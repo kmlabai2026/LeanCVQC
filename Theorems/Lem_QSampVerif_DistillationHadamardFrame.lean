@@ -205,6 +205,17 @@ noncomputable def trapHadamardCommonScale (v : ℕ) : ℂ :=
   plusTrapAmplitude (Half v) * (Finset.univ.filter fun y : Word (Half v) => y ∈ hadamardHalfSupport v).card *
     hadamardRawScale v
 
+theorem trapHadamardCommonScale_ne (v : ℕ) (hScale : logicalNormalization v * plusTrapAmplitude (7 ^ v) ≠ 0) :
+    trapHadamardCommonScale v ≠ 0 := by
+  classical
+  have hCard : 0 < (Finset.univ.filter fun y : Word (Half v) => y ∈ hadamardHalfSupport v).card :=
+    Finset.card_pos.mpr ⟨0, by simp⟩
+  have hBase : (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ≠ 0 := by
+    exact_mod_cast inv_ne_zero (Real.sqrt_ne_zero'.mpr (by norm_num : (0 : ℝ) < 2))
+  unfold trapHadamardCommonScale plusTrapAmplitude hadamardRawScale
+  exact mul_ne_zero (mul_ne_zero (pow_ne_zero _ hBase) (by exact_mod_cast hCard.ne'))
+    (mul_ne_zero (by norm_num) (pow_ne_zero _ hScale))
+
 /-- The physical Hadamard basis change gives a CSS uniform state in exactly the support
 whose complementary decoded checks were verified for the rotated trap pair. -/
 theorem trapHadamardCommonFrame_css (v : ℕ) :
