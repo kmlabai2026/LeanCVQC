@@ -55,6 +55,12 @@ def groupDilationAction {G A : Type*} [Group G] [DecidableEq G] [DecidableEq A]
     (g : G) : Matrix ((G × G) × A) ((G × G) × A) ℂ :=
   (groupDilationPerm g⁻¹).permMatrix ℂ
 
+theorem groupDilationAction_entry {G A : Type*} [Group G] [DecidableEq G] [DecidableEq A]
+    (g : G) (p q : (G × G) × A) :
+    groupDilationAction g p q = if ((g⁻¹ * p.1.1, p.1.2), p.2) = q then 1 else 0 := by
+  rcases p with ⟨⟨x, y⟩, z⟩
+  simp [groupDilationAction, PEquiv.toMatrix_apply, groupDilationPerm]
+
 theorem groupDilationAction_one {G A : Type*} [Group G] [DecidableEq G] [DecidableEq A] :
     (groupDilationAction (1 : G) : Matrix ((G × G) × A) ((G × G) × A) ℂ) = 1 := by
   have he : (groupDilationPerm (1 : G) : Equiv.Perm ((G × G) × A)) = 1 := by
@@ -74,6 +80,82 @@ theorem groupDilationAction_mul {G A : Type*} [Group G] [DecidableEq G] [Decidab
     rintro ⟨⟨t, u⟩, a⟩
     simp [groupDilationPerm, Equiv.Perm.mul_apply, _root_.mul_inv_rev, mul_assoc]
   simp only [groupDilationAction, he, Matrix.permMatrix_mul]
+
+theorem groupDilationAction_adjoint {G A : Type*} [Group G] [DecidableEq G] [DecidableEq A]
+    (g : G) :
+    ((groupDilationAction g : Matrix ((G × G) × A) ((G × G) × A) ℂ))ᴴ =
+      groupDilationAction g⁻¹ := by
+  have hi : (groupDilationPerm g⁻¹ : Equiv.Perm ((G × G) × A))⁻¹ = groupDilationPerm g := by
+    apply Equiv.ext
+    rintro ⟨⟨t, u⟩, a⟩
+    change (((g⁻¹)⁻¹ * t, u), a) = ((g * t, u), a)
+    rw [inv_inv]
+  rw [groupDilationAction, Matrix.conjTranspose_permMatrix, hi, groupDilationAction, inv_inv]
+
+/-- If all candidate group words use the same signed phase convention, the
+regular-representation dilation lies exactly in the corresponding sector. -/
+theorem groupDilation_central_sign {G A : Type*} [Group G] [Fintype G] [Fintype A]
+    [DecidableEq G] [DecidableEq A] (f : G → Matrix A A ℂ) (c : G)
+    (hSign : ∀ g, f (g * c) = -f g) :
+    groupDilationAction c * groupDilation f = -groupDilation f := by
+  have hPerm : groupDilationAction c * groupDilation f =
+      (groupDilation f).submatrix (groupDilationPerm c⁻¹) id :=
+    PEquiv.toMatrix_toPEquiv_mul (groupDilationPerm c⁻¹) (groupDilation f)
+  rw [hPerm]
+  ext ⟨⟨t, u⟩, k⟩ j
+  change ((Fintype.card G : ℝ)⁻¹ • f (u * (c⁻¹ * t)⁻¹)) k j =
+    -(((Fintype.card G : ℝ)⁻¹ • f (u * t⁻¹)) k j)
+  have hArg : u * (c⁻¹ * t)⁻¹ = (u * t⁻¹) * c := by simp [_root_.mul_inv_rev, mul_assoc]
+  rw [hArg, hSign, smul_neg, Matrix.neg_apply]
+
+/-- The minus sector of a central involution on the regular-representation
+register, with both spectator registers retained. -/
+noncomputable def groupDilationMinusSector {G A : Type*} [Group G] [DecidableEq G] [DecidableEq A]
+    (c : G) : Matrix ((G × G) × A) ((G × G) × A) ℂ :=
+  (1 / 2 : ℂ) • (1 - groupDilationAction c)
+
+theorem groupDilationMinusSector_adjoint {G A : Type*} [Group G] [DecidableEq G] [DecidableEq A]
+    (c : G) (hc : c * c = 1) :
+    ((groupDilationMinusSector c : Matrix ((G × G) × A) ((G × G) × A) ℂ))ᴴ =
+      groupDilationMinusSector c := by
+  have hi : c⁻¹ = c := inv_eq_of_mul_eq_one_right hc
+  simp [groupDilationMinusSector, Matrix.conjTranspose_smul, groupDilationAction_adjoint, hi]
+
+theorem groupDilationMinusSector_square {G A : Type*} [Group G] [Fintype G] [Fintype A]
+    [DecidableEq G] [DecidableEq A] (c : G) (hc : c * c = 1) :
+    (groupDilationMinusSector c : Matrix ((G × G) × A) ((G × G) × A) ℂ) *
+      groupDilationMinusSector c = groupDilationMinusSector c := by
+  let L : Matrix ((G × G) × A) ((G × G) × A) ℂ := groupDilationAction c
+  have hL : L * L = 1 := by
+    dsimp only [L]
+    rw [← groupDilationAction_mul, hc, groupDilationAction_one]
+  change ((1 / 2 : ℂ) • (1 - L)) * ((1 / 2 : ℂ) • (1 - L)) = (1 / 2 : ℂ) • (1 - L)
+  simp only [Matrix.smul_mul, Matrix.mul_smul, smul_smul,
+    Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul, hL]
+  module
+
+theorem groupDilationMinusSector_commutes {G A : Type*} [Group G] [Fintype G] [Fintype A]
+    [DecidableEq G] [DecidableEq A] (c g : G) (hc : c * g = g * c) :
+    (groupDilationMinusSector c : Matrix ((G × G) × A) ((G × G) × A) ℂ) *
+      groupDilationAction g = groupDilationAction g * groupDilationMinusSector c := by
+  simp only [groupDilationMinusSector, Matrix.smul_mul, Matrix.mul_smul, Matrix.sub_mul, Matrix.mul_sub,
+    Matrix.one_mul, Matrix.mul_one, ← groupDilationAction_mul, hc]
+
+theorem groupDilationMinusSector_fixes {G A : Type*} [Group G] [Fintype G] [Fintype A]
+    [DecidableEq G] [DecidableEq A] (f : G → Matrix A A ℂ) (c : G)
+    (hSign : ∀ g, f (g * c) = -f g) :
+    groupDilationMinusSector c * groupDilation f = groupDilation f := by
+  let B := (G × G) × A
+  let R : Matrix B B ℂ := groupDilationAction c
+  let V := groupDilation f
+  ext p q
+  have hRow : (∑ i, R p i * V i q) = -V p q :=
+    congrFun (congrFun (groupDilation_central_sign f c hSign) p) q
+  have hId : (∑ i, (1 : Matrix B B ℂ) p i * V i q) = V p q := by
+    simp [Matrix.one_apply]
+  change (∑ i, (1 / 2 : ℂ) * ((1 : Matrix B B ℂ) p i - R p i) * V i q) = V p q
+  simp only [mul_assoc, sub_mul, ← Finset.mul_sum, Finset.sum_sub_distrib, hRow, hId]
+  ring
 
 /-- The squared intertwining error of the explicit dilation equals the uniform
 average multiplication defect on the input density, without a square-root loss.
