@@ -55,7 +55,7 @@ private lemma circuitLinear_apply {n : ℕ} (c : Layered n) (ψ : QState n) :
     change circuitLinear c (layerLinear l ψ) = runLayered c (runLayer l ψ)
     rw [layerLinear_apply, ih]
 
-private lemma runLayered_smul {n : ℕ} (c : Layered n) (a : ℂ) (ψ : QState n) :
+lemma runLayered_smul {n : ℕ} (c : Layered n) (a : ℂ) (ψ : QState n) :
     runLayered c (a • ψ) = a • runLayered c ψ := by
   simp only [← circuitLinear_apply, map_smul]
 

@@ -10,7 +10,7 @@ open scoped Matrix
 
 private def bitSign (b : Bool) : ℝ := if b then -1 else 1
 
-private noncomputable def selectedReportWeight {n : ℕ} (step : RoundStep n)
+noncomputable def selectedReportWeight {n : ℕ} (step : RoundStep n)
     (msg : Str) (select : Str → Bool) (ψ : QState n) : ℝ :=
   ∑ a : Qubits step.outW.length, if select (List.ofFn a) then
     bornWeight (project step.outW a (runLayered step.circ (loadX step.inW (padEnc msg) ψ))) else 0

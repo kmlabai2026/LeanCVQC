@@ -30,7 +30,7 @@ def compiledCHSHFirstBit {answers : ℕ} (S : QFHEScheme) (κ L width : ℕ)
   let sk := (S.gen κ L (List.ofFn record.1)).1
   decodeBit (S.dec sk (List.ofFn record.2.2))
 
-private theorem bornWeight_scaleSqrt {A : Type*} [Fintype A]
+theorem bornWeight_scaleSqrt {A : Type*} [Fintype A]
     (c : ℝ) (hc : 0 ≤ c) (ψ : A → ℂ) :
     bornWeight (Complex.ofReal (Real.sqrt c) • ψ) = c * bornWeight ψ := by
   simp only [bornWeight, Pi.smul_apply, smul_eq_mul, norm_mul, Complex.norm_real,
