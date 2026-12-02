@@ -62,6 +62,8 @@ def sourceCoinCount : ℕ := (rankClifford 8).count
 
 theorem sourceCoinCount_pos : 0 < sourceCoinCount := (rankClifford 8).count_pos
 
+theorem sourceCoinCount_le : sourceCoinCount ≤ 2 ^ 120 := by decide
+
 def sourceCoinEquiv : SourceTestCoins ≃ Fin sourceCoinCount := (rankClifford 8).equiv
 
 theorem sourceCoinCount_eq_card : sourceCoinCount = Fintype.card SourceTestCoins := by
