@@ -1,0 +1,203 @@
+import Theorems.Lem_QSampVerif_HNTestLeaves
+
+set_option autoImplicit false
+
+namespace QSampVerif.HNTest
+
+open QAlgorithms QAlgorithms.Complexity
+
+private def parity {n : ℕ} (w : Axis) (m : Qubits n) : Small n := .parity (.pure w, m)
+
+private def answer (a : Str) (i : ℕ) : Bool := a.getD i false
+
+/-- Independent randomness for the named commutation leaves. -/
+structure CommutationCoins where
+  takeSecond : Bool
+  row : Fin 3
+  column : Fin 3
+  useColumn : Bool
+  consistent : Bool
+  secondMarginal : Bool
+  deriving Fintype
+
+private def CommutationCoins.wrap {n : ℕ} (c : CommutationCoins) (t : Trial n) : Trial n :=
+  wrapConsistency t c.consistent c.secondMarginal
+
+private def CommutationCoins.comm {n : ℕ} (c : CommutationCoins) (a b : Small n) : Trial n :=
+  c.wrap (commutation a b c.takeSecond)
+
+private def CommutationCoins.anti {n : ℕ} (c : CommutationCoins) (a b : Small n) : Trial n :=
+  c.wrap (anticommutation a b c.row c.column c.useColumn)
+
+/-- Independent randomness for all of Protocol 4. Unused coordinates of the
+randomness do not alter its question distribution. -/
+structure ConjugationCoins where
+  part : Fin 3
+  relation : Fin 5
+  commutation : CommutationCoins
+  conjugateQuestion : Fin 4
+  takeB : Bool
+  productQuestion : Fin 3
+  consistent : Bool
+  secondMarginal : Bool
+
+private abbrev ConjugationShape :=
+  (Fin 3 × Fin 5 × CommutationCoins × Fin 4) × (Bool × Fin 3 × Bool × Bool)
+
+private def conjugationProduct : ConjugationCoins ≃ ConjugationShape where
+  toFun c := ((c.part, c.relation, c.commutation, c.conjugateQuestion),
+    (c.takeB, c.productQuestion, c.consistent, c.secondMarginal))
+  invFun
+    | ((i, r, c, q), (b, p, s, m)) => ⟨i, r, c, q, b, p, s, m⟩
+  left_inv := by rintro ⟨i, r, c, q, b, p, s, m⟩; rfl
+  right_inv := by rintro ⟨⟨i, r, c, q⟩, ⟨b, p, s, m⟩⟩; rfl
+
+instance : Fintype ConjugationCoins := Fintype.ofEquiv ConjugationShape conjugationProduct.symm
+
+private def conjugateCharacterization {n : ℕ} (a b : ParityLabel n)
+    (alice : Fin 4) (takeB : Bool) : Trial n :=
+  let questions : Fin 4 → Small n := ![.parity a, .parity b, .conjugate a b, .auxiliaryZ]
+  let first := Question.small (.small (questions alice))
+  let second := Question.joint [.small (.parity (if takeB then b else a)), .small .auxiliaryZ]
+  let check (u v : Str) : Bool :=
+    let compared := answer u 0 == answer v 0
+    if alice = 0 then takeB || compared
+    else if alice = 1 then !takeB || compared
+    else if alice = 2 then (takeB != answer v 1) || compared
+    else answer u 0 == answer v 1
+  ⟨first, second, check⟩
+
+private def productXCharacterization {n : ℕ} (r : ParityLabel n) (alice : Fin 3) : Trial n :=
+  let questions : Fin 3 → Small n := ![.parity r, .auxiliaryX, .productX r]
+  ⟨.small (.small (questions alice)), .joint [.small (.parity r), .small .auxiliaryX],
+    fun u v => answer u 0 ==
+      if alice = 0 then answer v 0 else if alice = 1 then answer v 1 else xor (answer v 0) (answer v 1)⟩
+
+/-- Protocol 4, with its own consistency wrapper and the wrapped named
+commutation and anticommutation subtests. -/
+def conjugation {n : ℕ} (a b r : ParityLabel n) (c : ConjugationCoins) : Trial n :=
+  let t := if c.part = 0 then
+      let k := c.relation
+      if k = 0 then c.commutation.comm (.productX r) (.conjugate a b)
+      else if k = 1 then c.commutation.anti .auxiliaryX .auxiliaryZ
+      else if k = 2 then c.commutation.comm (.parity a) .auxiliaryX
+      else if k = 3 then c.commutation.comm (.parity b) .auxiliaryX
+      else c.commutation.comm (.parity r) .auxiliaryZ
+    else if c.part = 1 then conjugateCharacterization a b c.conjugateQuestion c.takeB
+    else productXCharacterization r c.productQuestion
+  wrapConsistency t c.consistent c.secondMarginal
+
+private def distinctIndex (i : Fin 3) (j : Fin 2) : Fin 3 :=
+  if j.val < i.val then ⟨j.val, by have := j.isLt; omega⟩
+  else ⟨j.val + 1, by have := j.isLt; omega⟩
+
+theorem distinctIndex_ne (i : Fin 3) (j : Fin 2) : distinctIndex i j ≠ i := by
+  intro h
+  have hEq := congrArg Fin.val h
+  unfold distinctIndex at hEq
+  split at hEq <;> simp only at hEq <;> omega
+
+/-- All random choices required by Protocol 11 and its named subtests.
+Uniform independent coordinates give the ideal test distribution. -/
+structure CliffordCoins (n : ℕ) where
+  item : Fin 6
+  groupItem : Fin 5
+  conjugationItem : Fin 3
+  conjugationRelation : Fin 3
+  ax₁ : Fin 3
+  ax₂ : Fin 2
+  pureAxis : Fin 5
+  relationBit : Bool
+  selectBit : Bool
+  pairing : Bool
+  component : Bool
+  consistent : Bool
+  secondMarginal : Bool
+  mask : Qubits (n + 1)
+  otherMask : Qubits (n + 1)
+  evenSeed : Qubits n
+  mixed : Fin (n + 1) → Axis
+  mixedXY : Qubits (n + 1)
+  commutation : CommutationCoins
+  conjugation : ConjugationCoins
+
+private abbrev CliffordShape (n : ℕ) :=
+  (Fin 6 × Fin 5 × Fin 3 × Fin 3 × Fin 3 × Fin 2 × Fin 5) ×
+  (Bool × Bool × Bool × Bool × Bool × Bool) ×
+  (Qubits (n + 1) × Qubits (n + 1) × Qubits n × (Fin (n + 1) → Axis) × Qubits (n + 1)) ×
+  (CommutationCoins × ConjugationCoins)
+
+private def cliffordProduct (n : ℕ) : CliffordCoins n ≃ CliffordShape n where
+  toFun c := ((c.item, c.groupItem, c.conjugationItem, c.conjugationRelation, c.ax₁, c.ax₂, c.pureAxis),
+    (c.relationBit, c.selectBit, c.pairing, c.component, c.consistent, c.secondMarginal),
+    (c.mask, c.otherMask, c.evenSeed, c.mixed, c.mixedXY), (c.commutation, c.conjugation))
+  invFun
+    | ((i, g, j, r, a, b, p), (d, s, x, y, v, w), (f, h, u, m, t), (cc, cj)) =>
+      ⟨i, g, j, r, a, b, p, d, s, x, y, v, w, f, h, u, m, t, cc, cj⟩
+  left_inv := by rintro ⟨i, g, j, r, a, b, p, d, s, x, y, v, w, f, h, u, m, t, cc, cj⟩; rfl
+  right_inv := by
+    rintro ⟨⟨i, g, j, r, a, b, p⟩, ⟨d, s, x, y, v, w⟩, ⟨f, h, u, m, t⟩, ⟨cc, cj⟩⟩
+    rfl
+
+instance (n : ℕ) : Fintype (CliffordCoins n) := Fintype.ofEquiv (CliffordShape n) (cliffordProduct n).symm
+
+private def CliffordCoins.wrap {n : ℕ} (c : CliffordCoins n) (t : Trial (n + 1)) : Trial (n + 1) :=
+  wrapConsistency t c.consistent c.secondMarginal
+
+/-- Protocol 7 draws two distinct basis labels for the (anti)commutation part. -/
+def commutationRelation {n : ℕ} (axes : Fin 3 → Axis) (c : CliffordCoins n) : Trial (n + 1) :=
+  let a := axes c.ax₁
+  let b := axes (distinctIndex c.ax₁ c.ax₂)
+  if c.relationBit then
+    if dotBits c.mask c.otherMask then c.commutation.anti (parity a c.mask) (parity b c.otherMask)
+    else c.commutation.comm (parity a c.mask) (parity b c.otherMask)
+  else c.wrap (smallLarge (.pure a) c.mask)
+
+private def mixedFromBits {n : ℕ} (x y : Axis) (word : Qubits n) : Fin n → Axis :=
+  fun i => if word i then y else x
+
+/-- Protocol 9 is a dispatcher. The selected named leaf is consistency wrapped. -/
+def cliffordConjugation {n : ℕ} (c : CliffordCoins n) : Trial (n + 1) :=
+  let A := Basis.mixed (mixedFromBits X Y c.mask)
+  if c.conjugationItem = 0 then
+    if c.conjugationRelation = 0 then
+      conjugation (.pure G, c.mask) (.pure F, c.mask) (.pure Y, c.mask) c.conjugation
+    else if c.conjugationRelation = 1 then
+      conjugation (.pure X, c.mask) (.pure Y, c.mask) (.pure G, c.mask) c.conjugation
+    else conjugation (.pure X, c.otherMask) (A, c.otherMask) (.pure G, c.mask) c.conjugation
+  else if c.conjugationItem = 1 then
+    let axes : Fin 5 → Basis (n + 1) := ![A, .pure X, .pure Y, .pure G, .pure F]
+    c.wrap (smallLarge (axes c.pureAxis) c.otherMask)
+  else
+    c.wrap (mixedBasis (if c.selectBit then Y else X) (mixedFromBits X Y c.mixedXY))
+
+/-- Protocol 10 dispatches to exactly the five named group relations. -/
+def cliffordGroup {n : ℕ} (c : CliffordCoins n) : Trial (n + 1) :=
+  if c.groupItem = 0 then commutationRelation ![X, Y, Z] c
+  else if c.groupItem = 1 then commutationRelation ![Z, F, G] c
+  else if c.groupItem = 2 then c.wrap (productRelation X Z Y (evenMask c.evenSeed) c.relationBit c.selectBit)
+  else if c.groupItem = 3 then c.wrap (productRelation G Z F (evenMask c.evenSeed) c.relationBit c.selectBit)
+  else cliffordConjugation c
+
+/-- Protocol 11. The Bell, sign and CHSH items are the unwrapped inline tests. -/
+def cliffordTrial {n : ℕ} (c : CliffordCoins n) : Trial (n + 1) :=
+  if c.item = 0 then cliffordGroup c
+  else if c.item = 1 then bellBasis (n + 1) c.pairing c.component
+  else if c.item = 2 then signConsistency (n + 1) c.pairing c.component
+  else if c.item = 3 then
+    c.wrap (mixedBasis (if c.selectBit then F else G) (alternatingGF (n + 1)))
+  else if c.item = 4 then chsh (n + 1) c.pairing c.component
+  else c.wrap (mixedBasis c.pureAxis c.mixed)
+
+abbrev SourceTestCoins := CliffordCoins 8
+
+def sourceTrial (c : SourceTestCoins) : Trial 9 := cliffordTrial c
+
+/-- The preparation question for every requested bank occurs in the first
+question set via the Bob-marginal branch of the final mixed-basis test. -/
+theorem sourceTrial_preparation_question (c : SourceTestCoins) (w : Fin 9 → Axis) :
+    (sourceTrial { c with item := 5, consistent := true, secondMarginal := true, mixed := w }).first =
+      preparationQuestion 9 w := by
+  simp [sourceTrial, cliffordTrial, CliffordCoins.wrap, wrapConsistency, mixedBasis, preparationQuestion]
+
+end QSampVerif.HNTest
