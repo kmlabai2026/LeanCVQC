@@ -15,8 +15,8 @@ The project pins Lean 4.33.1 and the mission’s Mathlib revision. The build use
 
 ## Project layout
 
-- `Definitions/` contains the mission definitions and their Prove2Me imports.
-- `Theorems/` contains the published statements for Theorem 14.5 and all ten milestones. The mission statement files mirror the platform’s `sorry` placeholders.
+- `Definitions/` contains the mission definitions and their Prove2Me imports, along with the checked Pauli binary representation and concatenated Steane check spaces.
+- `Theorems/` contains the published statements for Theorem 14.5 and all ten milestones. The mission statement files mirror the platform’s `sorry` placeholders. Supporting proofs cover the interaction probabilities, finite-coin simulation bounds, and protocol parameter estimates.
 - `Solutions/` contains accepted proofs of Lemmas 3.15, 3.16, 3.18, 3.19, 4.3, 12.14, 13.10, and 13.11. Each submission builds as its own module and retains its top-level `solution` declaration. The proofs of Lemmas 4.3, 13.10, and 13.11 are by **I am wealthy**, and the proof of Lemma 3.18 is by **OvermanOu**.
 
 Lemma 3.15 uses **milia**’s verified Margulis–Gabber–Galil quadratic-form bound and its dependencies from [Formalpedia](https://github.com/prove2me/formalpedia/tree/22c157a4124cae346929f3f8ef86a31c3c0e63f2/envs/0df444a). The local `Thm_DetANN_*` modules contain the accepted proofs under their published theorem names.
