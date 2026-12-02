@@ -13,36 +13,36 @@ structure BrickworkStripPair (rows : ℕ) where
   even : Fin (brickworkPairs rows 0) → BrickworkTileInstruction
   odd : Fin (brickworkPairs rows 1) → BrickworkTileInstruction
 
-private def rowCast {width rows : ℕ} (h : width = rows) : Qubits rows ≃ Qubits width :=
+def brickworkRowCast {width rows : ℕ} (h : width = rows) : Qubits rows ≃ Qubits width :=
   Equiv.arrowCongr (finCongr h.symm) (Equiv.refl Bool)
 
-private noncomputable def reindexStrip {width rows : ℕ} (h : width = rows)
+noncomputable def brickworkReindexStrip {width rows : ℕ} (h : width = rows)
     (M : Matrix (Qubits width) (Qubits width) ℂ) : Matrix (Qubits rows) (Qubits rows) ℂ :=
-  M.submatrix (rowCast h) (rowCast h)
+  M.submatrix (brickworkRowCast h) (brickworkRowCast h)
 
 private theorem reindexStrip_mul {width rows : ℕ} (h : width = rows)
     (A B : Matrix (Qubits width) (Qubits width) ℂ) :
-    reindexStrip h (A * B) = reindexStrip h A * reindexStrip h B := by
+    brickworkReindexStrip h (A * B) = brickworkReindexStrip h A * brickworkReindexStrip h B := by
   exact (Matrix.submatrix_mul_equiv A B _ _ _).symm
 
 private theorem reindexStrip_one {width rows : ℕ} (h : width = rows) :
-    reindexStrip h (1 : Matrix (Qubits width) (Qubits width) ℂ) = 1 :=
+    brickworkReindexStrip h (1 : Matrix (Qubits width) (Qubits width) ℂ) = 1 :=
   Matrix.submatrix_one_equiv _
 
-private noncomputable def stripOn {rows leading : ℕ} (hLead : leading ≤ rows)
+noncomputable def brickworkStripOn {rows leading : ℕ} (hLead : leading ≤ rows)
     (g : Fin (brickworkPairs rows leading) → BrickworkTileInstruction) :
     Matrix (Qubits rows) (Qubits rows) ℂ :=
-  reindexStrip (brickworkRowLayout_width rows leading hLead)
+  brickworkReindexStrip (brickworkRowLayout_width rows leading hLead)
     (orderedBrickworkStrip leading (brickworkPairs rows leading) (brickworkTrailing rows leading) g)
 
 private theorem stripOn_idle {rows leading : ℕ} (hLead : leading ≤ rows) :
-    stripOn hLead (fun _ => .identity) = 1 := by
-  rw [stripOn, orderedBrickworkStrip_identity, reindexStrip_one]
+    brickworkStripOn hLead (fun _ => .identity) = 1 := by
+  rw [brickworkStripOn, orderedBrickworkStrip_identity, reindexStrip_one]
 
 /-- The operator on the public alternating matchings. -/
 noncomputable def BrickworkStripPair.operator {rows : ℕ} (hr : 2 ≤ rows)
     (s : BrickworkStripPair rows) : Matrix (Qubits rows) (Qubits rows) ℂ :=
-  stripOn (by omega : 1 ≤ rows) s.odd * stripOn (Nat.zero_le rows) s.even
+  brickworkStripOn (by omega : 1 ≤ rows) s.odd * brickworkStripOn (Nat.zero_le rows) s.even
 
 private def activePair {rows : ℕ} (g : BrickworkPairGate rows) (leading : ℕ)
     (hLeading : g.upper.val % 2 = leading) : Fin (brickworkPairs rows leading) :=
@@ -67,13 +67,13 @@ private def emitBrickworkTile {rows : ℕ} (g : BrickworkPairGate rows)
 
 private theorem emitBrickworkTile_even {rows : ℕ} (hr : 2 ≤ rows) (g : BrickworkPairGate rows)
     (t : BrickworkTileInstruction) (he : g.upper.val % 2 = 0) :
-    (emitBrickworkTile g t).operator hr = stripOn (Nat.zero_le rows)
+    (emitBrickworkTile g t).operator hr = brickworkStripOn (Nat.zero_le rows)
       (brickworkPlacedInstruction (activePair g 0 he) t) := by
   simp [emitBrickworkTile, he, BrickworkStripPair.operator, stripOn_idle]
 
 private theorem emitBrickworkTile_odd {rows : ℕ} (hr : 2 ≤ rows) (g : BrickworkPairGate rows)
     (t : BrickworkTileInstruction) (ho : g.upper.val % 2 = 1) :
-    (emitBrickworkTile g t).operator hr = stripOn (by omega : 1 ≤ rows)
+    (emitBrickworkTile g t).operator hr = brickworkStripOn (by omega : 1 ≤ rows)
       (brickworkPlacedInstruction (activePair g 1 ho) t) := by
   have he : g.upper.val % 2 ≠ 0 := by omega
   simp [emitBrickworkTile, he, BrickworkStripPair.operator, stripOn_idle]
@@ -92,11 +92,11 @@ private theorem transferPlacedWord {leading pairs trailing rows : ℕ}
     (h : leading + (pairs * 2 + trailing) = rows) (j : Fin pairs) (g : Instr 2) (ψ : QState rows) :
     let a := ((brickworkNativeTileWord g).map BrickworkTileInstruction.phase).prod
     let e := (brickworkPairEmbedding leading pairs trailing j).trans (finCongr h).toEmbedding
-    ‖a‖ = 1 ∧ (reindexStrip h (brickworkPlacedStripWord leading pairs trailing j
+    ‖a‖ = 1 ∧ (brickworkReindexStrip h (brickworkPlacedStripWord leading pairs trailing j
       (brickworkNativeTileWord g))).mulVec ψ = a • (Steane.embedInstr e g).apply ψ := by
   subst rows
   have hId (A : Matrix (Qubits (leading + (pairs * 2 + trailing))) _ ℂ) :
-      reindexStrip rfl A = A := by
+      brickworkReindexStrip rfl A = A := by
     ext x y
     rfl
   dsimp only
@@ -115,11 +115,11 @@ private theorem transferEmbedding {rows leading : ℕ} (hLead : leading ≤ rows
 
 private theorem stripPairsOfGate_matrix {rows leading : ℕ} (hr : 2 ≤ rows) (hLead : leading ≤ rows)
     (g : BrickworkPairGate rows) (hParity : g.upper.val % 2 = leading)
-    (he : ∀ t, (emitBrickworkTile g t).operator hr = stripOn hLead
+    (he : ∀ t, (emitBrickworkTile g t).operator hr = brickworkStripOn hLead
       (brickworkPlacedInstruction (activePair g leading hParity) t))
     (ts : List BrickworkTileInstruction) :
     brickworkStripPairProduct hr (ts.map (emitBrickworkTile g)) =
-      reindexStrip (brickworkRowLayout_width rows leading hLead)
+      brickworkReindexStrip (brickworkRowLayout_width rows leading hLead)
         (brickworkPlacedStripWord leading (brickworkPairs rows leading) (brickworkTrailing rows leading)
           (activePair g leading hParity) ts) := by
   induction ts with
@@ -145,7 +145,7 @@ theorem brickworkEmitGate_apply {rows : ℕ} (hr : 2 ≤ rows) (g : BrickworkPai
     ‖a‖ = 1 ∧ (brickworkStripPairProduct hr ((brickworkNativeTileWord g.instr).map
       (emitBrickworkTile g))).mulVec ψ = a • g.native.apply ψ := by
   have bridge (leading : ℕ) (hLead : leading ≤ rows) (hParity : g.upper.val % 2 = leading)
-      (he : ∀ t, (emitBrickworkTile g t).operator hr = stripOn hLead
+      (he : ∀ t, (emitBrickworkTile g t).operator hr = brickworkStripOn hLead
         (brickworkPlacedInstruction (activePair g leading hParity) t)) :
       let a := ((brickworkNativeTileWord g.instr).map BrickworkTileInstruction.phase).prod
       ‖a‖ = 1 ∧ (brickworkStripPairProduct hr ((brickworkNativeTileWord g.instr).map

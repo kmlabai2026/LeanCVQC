@@ -54,13 +54,13 @@ end BrickworkTileInstruction
 
 private abbrev StripBasis (Pairs Unpaired : Type*) := (Pairs → Bool × Bool) × (Unpaired → Bool)
 
-private noncomputable def stripHorizontal {Pairs Unpaired : Type*} [Fintype Pairs] [Fintype Unpaired]
+noncomputable def brickworkStripHorizontal {Pairs Unpaired : Type*} [Fintype Pairs] [Fintype Unpaired]
     (g : Pairs → BrickworkTileInstruction) (column : Fin 4) :
     Matrix (StripBasis Pairs Unpaired) (StripBasis Pairs Unpaired) ℂ :=
   rowTensor (fun i => brickworkStep ((g i).angles.1 column) ⊗ₖ brickworkStep ((g i).angles.2 column)) ⊗ₖ
     rowTensor (fun _ : Unpaired => hadamard)
 
-private noncomputable def stripVertical (Pairs Unpaired : Type*) [Fintype Pairs] [Fintype Unpaired] [DecidableEq Unpaired] :
+noncomputable def brickworkStripVertical (Pairs Unpaired : Type*) [Fintype Pairs] [Fintype Unpaired] [DecidableEq Unpaired] :
     Matrix (StripBasis Pairs Unpaired) (StripBasis Pairs Unpaired) ℂ :=
   rowTensor (fun _ : Pairs => controlled pauliZ) ⊗ₖ (1 : Matrix (Unpaired → Bool) (Unpaired → Bool) ℂ)
 
@@ -70,8 +70,8 @@ noncomputable def brickworkStrip {Pairs Unpaired : Type*}
     [Fintype Pairs] [Fintype Unpaired] [DecidableEq Pairs] [DecidableEq Unpaired]
     (g : Pairs → BrickworkTileInstruction) :
     Matrix (StripBasis Pairs Unpaired) (StripBasis Pairs Unpaired) ℂ :=
-  let V := stripVertical Pairs Unpaired
-  let J := stripHorizontal (Unpaired := Unpaired) g
+  let V := brickworkStripVertical Pairs Unpaired
+  let J := brickworkStripHorizontal (Unpaired := Unpaired) g
   V * (J 3 * J 2) * V * (J 1 * J 0)
 
 /-- Every strip implements the prescribed gates on its disjoint pairs and the
@@ -87,7 +87,7 @@ theorem brickworkStrip_eq {Pairs Unpaired : Type*}
   have hPair : brickworkStrip (Unpaired := Unpaired) g =
       rowTensor (fun i => brickworkTile (g i).angles.1 (g i).angles.2) ⊗ₖ
         (1 : Matrix (Unpaired → Bool) (Unpaired → Bool) ℂ) := by
-    simp only [brickworkStrip, stripVertical, stripHorizontal, ← Matrix.mul_kronecker_mul,
+    simp only [brickworkStrip, brickworkStripVertical, brickworkStripHorizontal, ← Matrix.mul_kronecker_mul,
       rowTensor_mul, hadamard_mul_self, rowTensor_one, Matrix.one_mul, Matrix.mul_one, brickworkTile]
   constructor
   · simp only [Complex.norm_prod, BrickworkTileInstruction.phase_norm, Finset.prod_const_one]
