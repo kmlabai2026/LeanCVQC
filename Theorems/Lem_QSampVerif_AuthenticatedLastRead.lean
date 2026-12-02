@@ -70,6 +70,16 @@ noncomputable def physicalReadLast {Ref : Type*} {v n : ℕ} (basis : Measuremen
     (input : RegisterBasis v (n+1) → Ref → ℂ) (a : RegisterBasis v n) (r : Ref) : ℂ :=
   readAuthenticatedBlock (Fin.last n) basis raw input (a ∘ beforeLast n) r
 
+/-- The literal trailing-packet read is the same X/Z amplitude used by the
+physical arbitrary-ciphertext cut, with all preceding packets in the reference. -/
+theorem physicalReadLast_eq_basisAmplitude {Ref : Type*} {v n : ℕ}
+    (basis : MeasurementBasis) (raw : Report v) (ψ : RegisterBasis v (n+1) → Ref → ℂ)
+    (a : RegisterBasis v n) (r : Ref) :
+    physicalReadLast basis raw ψ a r =
+      basis.amplitude (fun x (s : RegisterBasis v n × Ref) => ψ (Fin.snoc s.1 x) s.2) raw (a,r) := by
+  cases basis <;> simp only [physicalReadLast, readAuthenticatedBlock, splitLast_symm, MeasurementBasis.amplitude]
+  rfl
+
 theorem physicalReadLast_z {Ref : Type*} {v n : ℕ} (π : Equiv.Perm (Positions v))
     (key : RegisterKeys v (n+1)) (ψ : Qubits (n+1) → Ref → ℂ)
     (raw : Report v) (a : RegisterBasis v n) (r : Ref) :

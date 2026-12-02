@@ -82,4 +82,25 @@ theorem contractUseBranches_postUnitary_budget {I K M D : Type*} [Fintype I] [Fi
   ext x y
   by_cases hxy : x = y <;> simp [Matrix.one_apply, hxy]
 
+/-- Refining each earlier plaintext instrument outcome by a conditional
+accepted instrument preserves the full joint effect bound. -/
+theorem acceptedInstrument_comp_budget {I A B C : Type*}
+    [Fintype I] [Finite A] [Fintype B] [Fintype C] [DecidableEq B]
+    {J : I → Type*} [∀ i, Fintype (J i)]
+    (earlier : I → Matrix B A ℂ) (later : ∀ i, J i → Matrix C B ℂ)
+    (hLater : ∀ i, (∑ j, (later i j)ᴴ * later i j) ≤ 1) :
+    (∑ i, ∑ j, (later i j * earlier i)ᴴ * (later i j * earlier i)) ≤
+      ∑ i, (earlier i)ᴴ * earlier i := by
+  apply Matrix.le_iff.mpr
+  rw [← Finset.sum_sub_distrib]
+  apply Matrix.posSemidef_sum
+  intro i _
+  have h := (Matrix.le_iff.mp (hLater i)).conjTranspose_mul_mul_same (earlier i)
+  rw [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.mul_sum, Matrix.sum_mul] at h
+  convert h using 2
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Matrix.conjTranspose_mul]
+  simp only [Matrix.mul_assoc]
+
 end QSampVerif.CCZInjection
