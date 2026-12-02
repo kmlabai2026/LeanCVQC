@@ -13,7 +13,7 @@ private abbrev Reports (n : ℕ) := Fin 3 → Word n
 noncomputable def amplitudeDensity {B : Type*} (x : B → ℂ) : Matrix B B ℂ :=
   Matrix.vecMulVec x (star x)
 
-private theorem amplitudeDensity_sign {B : Type*} (c : ZMod 2) (x : B → ℂ) :
+theorem amplitudeDensity_sign {B : Type*} (c : ZMod 2) (x : B → ℂ) :
     amplitudeDensity (PauliBinary.sign c • x) = amplitudeDensity x := by
   obtain hc | hc := (by decide : ∀ z : ZMod 2, z = 0 ∨ z = 1) c
   all_goals

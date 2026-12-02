@@ -120,7 +120,7 @@ private theorem productSplit_word {w a b : ℕ} (e : Word w ≃+ Word a × Word 
 def measurementBank {n : ℕ} (A : Fin 4 → WMat n) : Matrix (Copies n) (Copies n) ℂ :=
   Matrix.of fun x y => ∏ j : Fin 4, A j (x j) (y j)
 
-private theorem measurementBank_mul {n : ℕ} (A B : Fin 4 → WMat n) :
+theorem measurementBank_mul {n : ℕ} (A B : Fin 4 → WMat n) :
     measurementBank A * measurementBank B = measurementBank (fun j => A j * B j) := by
   ext x z
   change (∑ y : Copies n, (∏ j : Fin 4, A j (x j) (y j)) * (∏ j : Fin 4, B j (y j) (z j))) =
@@ -167,7 +167,7 @@ private theorem sum_fixed_if {α : Type*} [Fintype α] (p : Prop) [Decidable p] 
     (∑ x, if p then f x else 0) = if p then ∑ x, f x else 0 := by
   split <;> simp
 
-private theorem measurementBank_second_report {n : ℕ} (ψ : Copies n → ℂ)
+theorem measurementBank_second_report {n : ℕ} (ψ : Copies n → ℂ)
     (u : Word n) (r : Reports n) :
     (measurementBank ![1, 1, wordHadamard n, 1] *ᵥ ψ) (Fin.cons u r) =
       binaryWalsh (fun y => ψ (Fin.cons u (Function.update r 1 y))) (r 1) := by
