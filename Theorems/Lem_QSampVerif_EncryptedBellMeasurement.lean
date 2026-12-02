@@ -35,7 +35,7 @@ private noncomputable def encryptedBlock {Ref : Type*} (v : ℕ) (π : Equiv.Per
     (p : Pad (Positions v)) (ψ : Bool → Ref → ℂ) : Report v → Ref → ℂ :=
   encrypt π p (encodeWithTraps v ψ)
 
-private theorem steanePairAmplitude_apply {Ref : Type*} (v : ℕ)
+theorem steanePairAmplitude_apply {Ref : Type*} (v : ℕ)
     (ψ : Bool × Bool → Ref → ℂ) (a b : BinaryWord (Fin (7 ^ v))) (r : Ref) :
     steanePairAmplitude v ψ a b r =
       ∑ d : Bool, (CSS.logicalState v d).ofLp (bitsOfZMod a) *
@@ -49,7 +49,7 @@ private theorem steanePairAmplitude_apply {Ref : Type*} (v : ℕ)
   intro e _
   ring
 
-private theorem encryptPair_attachTrapsPair {Ref : Type*} (v : ℕ)
+theorem encryptPair_attachTrapsPair {Ref : Type*} (v : ℕ)
     (π : Equiv.Perm (Positions v)) (p q : Pad (Positions v))
     (ψ : Bool × Bool → Ref → ℂ) (a b : Report v) (r : Ref) :
     encryptPair π p q (attachTrapsPair (steanePairAmplitude v ψ)) a b r =

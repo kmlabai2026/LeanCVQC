@@ -4,6 +4,7 @@ import Theorems.Lem_QSampVerif_SourceGateRecords
 import Theorems.Lem_QSampVerif_TicketPrecisionEmitter
 import Theorems.Lem_QSampVerif_TicketRows
 import Theorems.Lem_QSampVerif_TupleSharedHeader
+import Theorems.Lem_QSampVerif_TranscriptFieldSelector
 
 set_option autoImplicit false
 
@@ -194,41 +195,154 @@ private theorem embed_flatten {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n) 
     (Steane.embedCircuit e c).flatten = c.flatten.map (Steane.embedInstr e) := by
   simp [Steane.embedCircuit, List.map_flatten]
 
-/-- Relocate the instructions of any native Clifford+T circuit onto one contiguous bank.
-The output uses singleton layers in the original gate order. -/
-theorem offsetCircuit_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
-    ∀ (n m base : ℕ) (fits : base + n ≤ m) (layers : Layered n),
-      f (tup [unary base, encCirc layers]) = encCirc (singletonLayers (Steane.embedCircuit (wireOffset base fits) layers)) := by
-  obtain ⟨readBase, readCircuit, hBase, hCircuit, hp⟩ := readPair_polytime
+private theorem mapCircuitRecords_polytime {record : Str → Str} (hRecord : PolyTimeComputable record) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (n : ℕ) (metadata : Str) (layers : Layered n),
+        f (tup [metadata, encCirc layers]) = encNat layers.flatten.length ++
+          layers.flatten.flatMap (fun g => record (tup [metadata, SourceGateRecords.gateRecord g])) := by
+  obtain ⟨readMetadata, readCircuit, hMetadata, hCircuit, hp⟩ := readPair_polytime
   obtain ⟨flatten, hFlatten, hFlatSpec⟩ := CircuitCodeParser.flattenCode_polytime
   obtain ⟨normalize, hNormalize, hNormSpec⟩ := SourceGateRecords.normalizedRecords_polytime
   obtain ⟨counter, hCounter, hCountSpec⟩ := TicketPrecisionEmitter.GateCount.countPolytime
   obtain ⟨pair, hPair, hs⟩ := TupleSharedHeader.prependHeader_polytime
-  obtain ⟨offset, hOffset, hOffsetSpec⟩ := offsetRecord_polytime
-  obtain ⟨map, hMap, hm⟩ := StackMachineComposition.TupleMap.map_polytime hOffset
+  obtain ⟨map, hMap, hm⟩ := StackMachineComposition.TupleMap.map_polytime hRecord
   let flat := flatten ∘ readCircuit
   let count := close ∘ (counter ∘ flat)
-  let input (w : Str) := selfDelim (readBase w) ++ normalize (flat w)
+  let input (w : Str) := selfDelim (readMetadata w) ++ normalize (flat w)
   let body := map ∘ (pair ∘ input)
   have hpFlat : PolyTimeComputable flat := hFlatten.comp hCircuit
   have hpCount : PolyTimeComputable count := (affineField_polytime _ _).comp (hCounter.comp hpFlat)
-  have hpInput : PolyTimeComputable input := (StringTransducers.selfDelim_polytime.comp hBase).append
+  have hpInput : PolyTimeComputable input := (StringTransducers.selfDelim_polytime.comp hMetadata).append
     (hNormalize.comp hpFlat)
   have hpBody : PolyTimeComputable body := hMap.comp (hPair.comp hpInput)
-  refine ⟨fun w => count w ++ body w, hpCount.append hpBody, fun n m base fits layers => ?_⟩
-  let w := tup [unary base, encCirc layers]
+  refine ⟨fun w => count w ++ body w, hpCount.append hpBody, fun n metadata layers => ?_⟩
+  let w := tup [metadata, encCirc layers]
   have hFlat : flat w = layers.flatten.flatMap encInstr := by
     change flatten (readCircuit w) = _
     rw [(hp ..).2, hFlatSpec, CircuitCodeParser.flattenCode]
   have hCount : count w = encNat layers.flatten.length := by
     change close (counter (flat w)) = _
     rw [hFlat, hCountSpec n, close_spec]
-  have hBody : body w = layers.flatten.flatMap (fun g => encLayer [Steane.embedInstr (wireOffset base fits) g]) := by
-    change map (pair (selfDelim (readBase w) ++ normalize (flat w))) = _
+  have hBody : body w = layers.flatten.flatMap (fun g => record (tup [metadata, SourceGateRecords.gateRecord g])) := by
+    change map (pair (selfDelim (readMetadata w) ++ normalize (flat w))) = _
     rw [(hp ..).1, hFlat, hNormSpec n, hs, hm, List.map_map]
-    simp only [List.flatMap_map, Function.comp_def, offsetGateCode base fits _ offset hOffsetSpec]
+    simp only [List.flatMap_map, Function.comp_def]
   change count w ++ body w = _
-  rw [hCount, hBody, encode_singletons, embed_flatten, List.length_map, List.flatMap_map]
+  rw [hCount, hBody]
+
+/-- Relocate the instructions of any native Clifford+T circuit onto one contiguous bank.
+The output uses singleton layers in the original gate order. -/
+theorem offsetCircuit_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ (n m base : ℕ) (fits : base + n ≤ m) (layers : Layered n),
+      f (tup [unary base, encCirc layers]) = encCirc (singletonLayers (Steane.embedCircuit (wireOffset base fits) layers)) := by
+  obtain ⟨offset, hOffset, hOffsetSpec⟩ := offsetRecord_polytime
+  obtain ⟨compiler, hCompiler, h⟩ := mapCircuitRecords_polytime hOffset
+  refine ⟨compiler, hCompiler, fun n m base fits c => ?_⟩
+  rw [h, encode_singletons, embed_flatten, List.length_map, List.flatMap_map]
+  simp only [offsetGateCode base fits _ offset hOffsetSpec]
+
+private theorem wireLookup_polytime :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ {n m : ℕ} (e : Fin n ↪ Fin m) (i : Fin n),
+        f (tup [wireList (List.ofFn e), unary i.val]) = unary (e i).val := by
+  obtain ⟨table, index, hTable, hIndex, hPair⟩ := readPair_polytime
+  obtain ⟨lookup, hLookup, hAt⟩ := TranscriptFieldSelector.extractFieldWithIndex_polytime
+  let input (w : Str) := close (index w) ++ table w
+  have hClose : PolyTimeComputable close := affineField_polytime _ _
+  refine ⟨lookup ∘ input, hLookup.comp ((hClose.comp hIndex).append hTable), ?_⟩
+  intro n m e i
+  let values := List.ofFn (fun j : Fin n => unary (e j).val)
+  let w := tup [wireList (List.ofFn e), unary i.val]
+  have hLen : values.length = n := List.length_ofFn
+  have hi : i.val < values.length := hLen.symm ▸ i.isLt
+  have hField : values[i.val] = unary (e i).val := by simp [values, List.getElem_ofFn]
+  have hSplit : wireList (List.ofFn e) =
+      tup (values.take i.val) ++ selfDelim (unary (e i).val) ++ tup (values.drop (i.val + 1)) := by
+    have he : wireList (List.ofFn e) = tup values := by simp [wireList, values, Function.comp_def]
+    rw [he, ← List.take_append_drop i.val values, List.drop_eq_getElem_cons hi]
+    conv_lhs => rw [hField]
+    simp [tup]
+  have hBefore : (values.take i.val).length = i.val := List.length_take_of_le hi.le
+  change lookup (close (index w) ++ table w) = _
+  rw [(hPair ..).2, close_spec, (hPair ..).1, hSplit]
+  simpa only [hBefore] using hAt (values.take i.val) (unary (e i).val) (tup (values.drop (i.val + 1)))
+
+/-- Rename all operands of a parsed native gate using the supplied wire order,
+and emit one singleton layer. -/
+private theorem remapRecord_polytime :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ {n m : ℕ} (e : Fin n ↪ Fin m) (tag : Fin 5) (i j : Fin n),
+        f (tup [wireList (List.ofFn e), SourceGateRecords.record tag.val i.val j.val]) =
+          encNat 1 ++ (encNat tag.val ++ (encNat (e i).val ++ (if tag = 4 then encNat (e j).val else []))) := by
+  obtain ⟨table, record, hTable, hRecord, hPair⟩ := readPair_polytime
+  obtain ⟨op, first, second, hOp, hFirst, hSecond, hOperands⟩ := readOperands_polytime
+  obtain ⟨lookup, hLookup, hAt⟩ := wireLookup_polytime
+  obtain ⟨emit, hEmit, hEmitSpec⟩ := offsetRecord_polytime
+  let firstTarget := lookup ∘ (fun w => tup [table w, first (record w)])
+  let secondTarget := lookup ∘ (fun w => tup [table w, second (record w)])
+  let token (w : Str) := tup [op (record w), firstTarget w] ++ selfDelim (secondTarget w)
+  let wrap (w : Str) := selfDelim [] ++ selfDelim w
+  have hL : PolyTimeComputable firstTarget := hLookup.comp (hTable.tup2 (hFirst.comp hRecord))
+  have hR : PolyTimeComputable secondTarget := hLookup.comp (hTable.tup2 (hSecond.comp hRecord))
+  have hToken : PolyTimeComputable token := ((hOp.comp hRecord).tup2 hL).append
+    (StringTransducers.selfDelim_polytime.comp hR)
+  have hWrap : PolyTimeComputable wrap :=
+    (StringTransducers.prepend_polytime _).comp StringTransducers.selfDelim_polytime
+  refine ⟨emit ∘ wrap ∘ token, hEmit.comp (hWrap.comp hToken), ?_⟩
+  intro n m e tag i j
+  let r := SourceGateRecords.record tag.val i.val j.val
+  let w := tup [wireList (List.ofFn e), r]
+  have hT : table w = wireList (List.ofFn e) := (hPair ..).1
+  have hRcd : record w = r := (hPair ..).2
+  obtain ⟨hO, hI, hJ⟩ := hOperands tag.val i.val j.val
+  have hLeft : firstTarget w = unary (e i).val := by
+    change lookup (tup [table w, first (record w)]) = _
+    rw [hT, hRcd, hI, hAt e i]
+  have hRight : secondTarget w = unary (e j).val := by
+    change lookup (tup [table w, second (record w)]) = _
+    rw [hT, hRcd, hJ, hAt e j]
+  have hTokenSpec : token w = SourceGateRecords.record tag.val (e i).val (e j).val := by
+    change tup [op (record w), firstTarget w] ++ selfDelim (secondTarget w) = _
+    rw [hRcd, hO, hLeft, hRight]
+    simp [SourceGateRecords.record, tup]
+  change emit (wrap (token w)) = _
+  have hWrapSpec (r : Str) : wrap r = tup [unary 0, r] := by simp [wrap, tup, unary]
+  rw [hTokenSpec, hWrapSpec]
+  simpa only [Nat.zero_add] using hEmitSpec 0 tag (e i).val (e j).val
+
+private theorem remapGateCode {n m : ℕ} (e : Fin n ↪ Fin m) (g : Instr n)
+    (f : Str → Str)
+    (h : ∀ (tag : Fin 5) (i j : Fin n),
+      f (tup [wireList (List.ofFn e), SourceGateRecords.record tag.val i.val j.val]) =
+        encNat 1 ++ (encNat tag.val ++ (encNat (e i).val ++ (if tag = 4 then encNat (e j).val else [])))) :
+    f (tup [wireList (List.ofFn e), SourceGateRecords.gateRecord g]) = encLayer [Steane.embedInstr e g] := by
+  let zeroAt (i : Fin n) : Fin n := ⟨0, Nat.zero_lt_of_lt i.isLt⟩
+  cases g with
+  | h i =>
+    simpa [zeroAt, SourceGateRecords.gateRecord, Steane.embedInstr, encLayer, encStr, encInstr, List.append_assoc]
+      using h 0 i (zeroAt i)
+  | s i =>
+    simpa [zeroAt, SourceGateRecords.gateRecord, Steane.embedInstr, encLayer, encStr, encInstr, List.append_assoc]
+      using h 1 i (zeroAt i)
+  | t i =>
+    simpa [zeroAt, SourceGateRecords.gateRecord, Steane.embedInstr, encLayer, encStr, encInstr, List.append_assoc]
+      using h 2 i (zeroAt i)
+  | x i =>
+    simpa [zeroAt, SourceGateRecords.gateRecord, Steane.embedInstr, encLayer, encStr, encInstr, List.append_assoc]
+      using h 3 i (zeroAt i)
+  | cnot i j hij =>
+    simpa [SourceGateRecords.gateRecord, Steane.embedInstr, encLayer, encStr, encInstr, List.append_assoc] using h 4 i j
+
+/-- Relocate arbitrary native gate operands using an explicitly ordered wire map.
+This allows fixed gate templates to be instantiated on noncontiguous banks. -/
+theorem remapCircuit_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n),
+      f (tup [wireList (List.ofFn e), encCirc c]) = encCirc (singletonLayers (Steane.embedCircuit e c)) := by
+  obtain ⟨record, hRecord, hRenamed⟩ := remapRecord_polytime
+  obtain ⟨compiler, hc, hs⟩ := mapCircuitRecords_polytime hRecord
+  refine ⟨compiler, hc, fun {n m} e c => ?_⟩
+  rw [hs, encode_singletons, embed_flatten, List.length_map, List.flatMap_map]
+  simp only [remapGateCode e _ record (hRenamed e)]
 
 /-- The published three-field encoding of a round step inside a prover description. -/
 def roundCode {n : ℕ} (step : RoundStep n) : Str :=
@@ -354,6 +468,162 @@ theorem offsetRoundCode_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
   change tup [input w, circuit w, output w] = _
   rw [hInput, hCircuit, hOutput]
   rfl
+
+/-- Relocate measured or incoming wires using the same ordered lookup table as
+native instructions. -/
+theorem remapWireList_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ {n m : ℕ} (e : Fin n ↪ Fin m) (wires : List (Fin n)),
+      f (tup [wireList (List.ofFn e), wireList wires]) = wireList (wires.map e) := by
+  obtain ⟨table, list, hTable, hList, hFields⟩ := readPair_polytime
+  obtain ⟨copyHeader, hCopyHeader, hHeader⟩ := TupleSharedHeader.prependHeader_polytime
+  obtain ⟨lookup, hLookup, hAt⟩ := wireLookup_polytime
+  obtain ⟨emit, hEmit, hOutput⟩ := StackMachineComposition.TupleMap.map_polytime
+    (StringTransducers.selfDelim_polytime.comp hLookup)
+  let input (w : Str) := selfDelim (table w) ++ list w
+  have hInput := (StringTransducers.selfDelim_polytime.comp hTable).append hList
+  refine ⟨emit ∘ copyHeader ∘ input, hEmit.comp (hCopyHeader.comp hInput), ?_⟩
+  intro n m e wires
+  let w := tup [wireList (List.ofFn e), wireList wires]
+  have hLookupWire (i : Fin n) :
+      lookup (tup [wireList (List.ofFn e), unary i.val]) = unary (e i).val :=
+    hAt e i
+  change emit (copyHeader (selfDelim (table w) ++ list w)) = _
+  rw [(hFields ..).1, (hFields ..).2]
+  unfold wireList at *
+  rw [hHeader, hOutput]
+  simp only [List.map_map, List.flatMap_map, Function.comp_def, hLookupWire]
+  simp only [tup, List.flatMap_map]
+
+/-- Place a round on wires in a supplied order that may be noncontiguous. -/
+def remapStep {n m : ℕ} (e : Fin n ↪ Fin m) (step : RoundStep n) : RoundStep m where
+  inW := step.inW.map e
+  circ := singletonLayers (Steane.embedCircuit e step.circ)
+  outW := step.outW.map e
+
+theorem remapRoundCode_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ {n m : ℕ} (e : Fin n ↪ Fin m) (step : RoundStep n),
+      f (tup [wireList (List.ofFn e), roundCode step]) = roundCode (remapStep e step) := by
+  obtain ⟨table, round, hTable, hRound, hPair⟩ := readPair_polytime
+  obtain ⟨readIn, readCirc, readOut, hIn, hCirc, hOut, hFields⟩ := roundCodeFields_polytime
+  obtain ⟨wire, hWire, hWireSpec⟩ := remapWireList_polytime
+  obtain ⟨native, hNative, hNativeSpec⟩ := remapCircuit_polytime
+  let input := wire ∘ (fun w => tup [table w, readIn (round w)])
+  let body := native ∘ (fun w => tup [table w, readCirc (round w)])
+  let output := wire ∘ (fun w => tup [table w, readOut (round w)])
+  have hi : PolyTimeComputable input := hWire.comp (hTable.tup2 (hIn.comp hRound))
+  have hb : PolyTimeComputable body := hNative.comp (hTable.tup2 (hCirc.comp hRound))
+  have ho : PolyTimeComputable output := hWire.comp (hTable.tup2 (hOut.comp hRound))
+  refine ⟨fun w => tup [input w, body w] ++ selfDelim (output w),
+    (hi.tup2 hb).append (StringTransducers.selfDelim_polytime.comp ho), ?_⟩
+  intro n m e step
+  let w := tup [wireList (List.ofFn e), roundCode step]
+  have hT : table w = wireList (List.ofFn e) := (hPair ..).1
+  have hR : round w = roundCode step := (hPair ..).2
+  have hInput : input w = wireList (step.inW.map e) := by
+    change wire (tup [table w, readIn (round w)]) = _
+    rw [hT, hR, (hFields n step).1, hWireSpec]
+  have hBody : body w = encCirc (singletonLayers (Steane.embedCircuit e step.circ)) := by
+    change native (tup [table w, readCirc (round w)]) = _
+    rw [hT, hR, (hFields n step).2.1, hNativeSpec]
+  have hOutput : output w = wireList (step.outW.map e) := by
+    change wire (tup [table w, readOut (round w)]) = _
+    rw [hT, hR, (hFields n step).2.2, hWireSpec]
+  change tup [input w, body w] ++ selfDelim (output w) = _
+  simp [hInput, hBody, hOutput, roundCode, remapStep, tup]
+
+private theorem offset_zero {n : ℕ} (c : Layered n) :
+    Steane.embedCircuit (wireOffset 0 (show 0 + n ≤ n by simp)) c = c := by
+  have he : wireOffset 0 (show 0 + n ≤ n by simp) = Function.Embedding.refl (Fin n) := by
+    apply Function.Embedding.ext
+    intro i
+    apply Fin.ext
+    exact Nat.zero_add i.val
+  rw [he]
+  have hGate : Steane.embedInstr (Function.Embedding.refl (Fin n)) = id := by
+    funext g
+    cases g <;> rfl
+  simp only [Steane.embedCircuit, hGate, List.map_id_fun, List.map_id]
+
+/-- Join any ordered collection of native circuit fragments, preserving the gate order
+and producing the published singleton-layer encoding. -/
+theorem joinCircuitCodes_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ (n : ℕ) (parts : List (Layered n)),
+      f (tup (parts.map encCirc)) = encCirc (singletonLayers parts.flatten) := by
+  obtain ⟨flatten, hFlatten, hFlatSpec⟩ := CircuitCodeParser.flattenCode_polytime
+  obtain ⟨collect, hCollect, hCollected⟩ := StackMachineComposition.TupleMap.map_polytime hFlatten
+  obtain ⟨counter, hCounter, hCountSpec⟩ := TicketPrecisionEmitter.GateCount.countPolytime
+  obtain ⟨serialize, hSerialize, hSerial⟩ := offsetCircuit_polytime
+  let count := close ∘ (counter ∘ collect)
+  let allLayers (w : Str) := encNat 1 ++ (count w ++ collect w)
+  let pack (w : Str) := selfDelim [] ++ selfDelim w
+  have hCount : PolyTimeComputable count := (affineField_polytime _ _).comp (hCounter.comp hCollect)
+  have hLayers : PolyTimeComputable allLayers := (StringTransducers.prepend_polytime _).comp (hCount.append hCollect)
+  have hPack : PolyTimeComputable pack :=
+    (StringTransducers.prepend_polytime _).comp StringTransducers.selfDelim_polytime
+  refine ⟨serialize ∘ pack ∘ allLayers, hSerialize.comp (hPack.comp hLayers), ?_⟩
+  intro n parts
+  let w := tup (parts.map encCirc)
+  have hFlat : collect w = parts.flatten.flatten.flatMap encInstr := by
+    change collect (tup (parts.map encCirc)) = _
+    rw [hCollected]
+    induction parts with
+    | nil => rfl
+    | cons layer parts ih =>
+      simp only [List.map_cons, List.flatMap_cons, List.flatten_cons, List.flatten_append,
+        List.flatMap_append, hFlatSpec, CircuitCodeParser.flattenCode, ih]
+  have hOne : allLayers w = encCirc [parts.flatten.flatten] := by
+    change encNat 1 ++ (close (counter (collect w)) ++ collect w) = _
+    rw [hFlat, hCountSpec n, close_spec]
+    simp only [encCirc, encLayer, encStr, List.flatMap, List.map_cons, List.map_nil, List.length_cons,
+      List.length_nil, List.flatten_cons, List.flatten_nil, List.append_nil, List.length_map]
+  have hPackSpec (s : Str) : pack s = tup [unary 0, s] := by simp [pack, tup, unary]
+  change serialize (pack (allLayers w)) = _
+  rw [hOne, hPackSpec, hSerial n n 0 (by simp), offset_zero]
+  simp only [singletonLayers, List.flatten_cons, List.flatten_nil, List.append_nil]
+
+/-- A fixed circuit template equipped with its actual ambient wire placements. -/
+structure CircuitTemplate (ambient : ℕ) where
+  width : ℕ
+  wires : Fin width ↪ Fin ambient
+  source : Layered width
+
+def CircuitTemplate.input {ambient : ℕ} (job : CircuitTemplate ambient) : Str :=
+  tup [wireList (List.ofFn job.wires), encCirc job.source]
+
+def CircuitTemplate.instantiated {ambient : ℕ} (job : CircuitTemplate ambient) : Layered ambient :=
+  Steane.embedCircuit job.wires job.source
+
+/-- Emit a single compiled circuit from an ordered list of fixed templates
+with arbitrary injective wire placements. -/
+theorem instantiateCircuitTemplates_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ (ambient : ℕ) (jobs : List (CircuitTemplate ambient)),
+      f (tup (jobs.map CircuitTemplate.input)) =
+        encCirc (singletonLayers (jobs.map CircuitTemplate.instantiated).flatten) := by
+  obtain ⟨remap, hRemap, hRenamed⟩ := remapCircuit_polytime
+  obtain ⟨tasks, hTasks, hTaskSpec⟩ := StackMachineComposition.TupleMap.map_polytime
+    (StringTransducers.selfDelim_polytime.comp hRemap)
+  obtain ⟨join, hJoin, hJoined⟩ := joinCircuitCodes_polytime
+  refine ⟨join ∘ tasks, hJoin.comp hTasks, ?_⟩
+  intro ambient jobs
+  have hCode : tasks (tup (jobs.map CircuitTemplate.input)) =
+      tup ((jobs.map (singletonLayers ∘ CircuitTemplate.instantiated)).map encCirc) := by
+    rw [hTaskSpec]
+    simp only [List.map_map, List.flatMap_map, Function.comp_def, CircuitTemplate.input, hRenamed,
+      CircuitTemplate.instantiated]
+    simp only [tup, List.flatMap_map]
+  have hSame :
+      (jobs.map (singletonLayers ∘ CircuitTemplate.instantiated)).flatten.flatten =
+        (jobs.map CircuitTemplate.instantiated).flatten.flatten := by
+    clear hCode
+    have hFlatten {n : ℕ} (c : Layered n) : (singletonLayers c).flatten = c.flatten := by
+      simpa only [singletonLayers, List.flatMap] using List.flatMap_singleton' c.flatten
+    induction jobs with
+    | nil => rfl
+    | cons j js ih =>
+      simp only [List.map_cons, Function.comp_apply, List.flatten_cons, List.flatten_append, hFlatten, ih]
+  change join (tasks (tup (jobs.map CircuitTemplate.input))) = _
+  rw [hCode, hJoined]
+  simp only [singletonLayers, hSame]
 
 /-- A scheduled local round, together with its reserved bank in the ambient register. -/
 structure ScheduledRound (ambient : ℕ) where

@@ -33,7 +33,7 @@ theorem hadamardMagicInput_eq_pair {Ref : Type*} (v : ℕ)
       simp [hadamard, Distillation.hadamardPair, ← pow_two, hhalf]
   simp only [h]
 
-private theorem encrypt_encoded_scale {Ref : Type*} (v : ℕ)
+theorem encrypt_encoded_scale {Ref : Type*} (v : ℕ)
     (π : Equiv.Perm (Positions v)) (k : Pad (Positions v))
     (c : ℂ) (ψ : Bool → Ref → ℂ) (a : Report v) (r : Ref) :
     encrypt π k (encodeWithTraps v (fun b t => c * ψ b t)) a r =
