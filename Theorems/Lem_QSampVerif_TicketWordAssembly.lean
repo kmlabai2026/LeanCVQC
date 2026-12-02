@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_GateWordReverse
 import Theorems.Lem_QSampVerif_RealTicketMatrix
 import Theorems.Lem_QSampVerif_StringTransducers
+import Theorems.Lem_QSampVerif_ThresholdInterleave
 
 set_option autoImplicit false
 
@@ -217,6 +218,10 @@ theorem selectCode_polytime
     simp only [tSelectWord, realTicketSelectorWord, List.ofFn_eq_map, List.flatMap, branch]
   rw [hWord]
   exact hJoin (List.finRange 6)
+
+/-- Serialize the full six-way selector directly from unary precision. -/
+theorem effectiveSelectCode_polytime : WordComputable tSelectWord :=
+  selectCode_polytime ThresholdInterleave.comparatorFromPrecision_polytime
 
 /-- Assemble the exact amplified T word from the ticket preparation, selector,
 reflection, and sign words. Forward and adjoint words use one gate-record format. -/
