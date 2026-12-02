@@ -317,6 +317,30 @@ private lemma advantage_triangle (D : QDistinguisher) (μ ν ξ : Option Str →
     advantage D μ ξ ≤ advantage D μ ν + advantage D ν ξ :=
   abs_sub_le _ _ _
 
+/-- When replacing the compiled target by the original target, the sample-or-reject ideal
+changes by exactly the acceptance mass times the target sampling error. -/
+theorem tvDist_resampledDist_change_target (C C' : TargetCircuit) (μ : Option Str → ℝ) :
+    tvDist (resampledDist C' μ) (resampledDist C μ) =
+      |1 - μ none| * tvDist C'.pushSome C.pushSome := by
+  have hPoint : (fun z => |resampledDist C' μ z - resampledDist C μ z|) =
+      fun z => |1 - μ none| * |C'.pushSome z - C.pushSome z| := by
+    funext z
+    cases z <;> simp [resampledDist, TargetCircuit.pushSome, ← mul_sub, abs_mul]
+  rw [tvDist, hPoint, tsum_mul_left, tvDist]
+  ring
+
+/-- Changing from the compiled ideal law to the original ideal law contributes at most
+the target's compilation error to distinguishing advantage. -/
+theorem advantage_change_target_le (D : QDistinguisher) (C C' : TargetCircuit)
+    (μ : Option Str → ℝ) (hReject : μ none ∈ Set.Icc 0 1) :
+    advantage D μ (resampledDist C μ) ≤
+      advantage D μ (resampledDist C' μ) + tvDist C'.pushSome C.pushSome := by
+  refine (advantage_triangle D μ (resampledDist C' μ) (resampledDist C μ)).trans ?_
+  apply add_le_add le_rfl
+  refine (advantage_le_tvDist D (resampledDist_hasSum C' μ) (resampledDist_hasSum C μ)).trans ?_
+  rw [tvDist_resampledDist_change_target, abs_of_nonneg (sub_nonneg.mpr hReject.2)]
+  exact mul_le_of_le_one_left (by unfold tvDist; positivity) (by linarith [hReject.1])
+
 /-- Finite-precision randomness contributes at most twice its output TV error to soundness,
 because it changes both the real distribution and the acceptance-dependent ideal experiment. -/
 theorem advantage_approximate_output_le (D : QDistinguisher) (C : TargetCircuit)
@@ -356,5 +380,30 @@ theorem tvDist_approximate_output_le (C : TargetCircuit)
   apply mul_le_mul_of_nonneg_left _ (by norm_num)
   exact (hμ.sub hQ).abs.tsum_le_tsum
     (fun z => abs_sub_le (μ z) (ν z) (C.pushSome z)) (hLeft.add hRight)
+
+/-- The exact-randomness analysis may use the compiled target. When passing to the
+implemented protocol and the original target, soundness pays twice the implementation TV
+error and once the compilation TV error. -/
+theorem advantage_implementation_and_compilation_le (D : QDistinguisher)
+    (V : ClassicalVerifier) (P : Prover) (lam : ℕ) (C C' : TargetCircuit)
+    {ν : Option Str → ℝ} (hν : HasSum ν 1) :
+    advantage D (outDist V P lam C) (idealDist V P lam C) ≤
+      advantage D ν (resampledDist C' ν) + 2 * tvDist (outDist V P lam C) ν +
+        tvDist C'.pushSome C.pushSome := by
+  let μ := outDist V P lam C
+  have hReject : μ none ∈ Set.Icc 0 1 := by
+    refine ⟨outDist_nonneg V P lam C none, ?_⟩
+    change outDist V P lam C none ≤ 1
+    linarith [(acceptProb_bounds V P lam C).1, acceptProb_add_reject V P lam C]
+  rw [idealDist_eq_resampledDist]
+  exact (advantage_change_target_le D C C' μ hReject).trans
+    (add_le_add (advantage_approximate_output_le D C' (outDist_hasSum V P lam C) hν) le_rfl)
+
+/-- In the honest case the two approximation errors enter the target TV bound additively. -/
+theorem tvDist_implementation_and_compilation_le (C C' : TargetCircuit)
+    {μ ν : Option Str → ℝ} (hμ : Summable μ) (hν : Summable ν) :
+    tvDist μ C.pushSome ≤ tvDist μ ν + tvDist ν C'.pushSome + tvDist C'.pushSome C.pushSome := by
+  exact (tvDist_approximate_output_le C hμ C'.pushSome_hasSum.summable).trans
+    (add_le_add (tvDist_approximate_output_le C' hμ hν) le_rfl)
 
 end QSampVerif

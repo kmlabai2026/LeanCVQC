@@ -24,3 +24,9 @@ The proof of Lemma 14.1 builds with the verified finite-stack encoding compiler.
 Lemma 3.15 uses **milia**’s verified Margulis–Gabber–Galil quadratic-form bound and its dependencies from [Formalpedia](https://github.com/prove2me/formalpedia/tree/22c157a4124cae346929f3f8ef86a31c3c0e63f2/envs/0df444a). The local `Thm_DetANN_*` modules contain the accepted proofs under their published theorem names.
 
 The imported Lean source is distributed under [Apache 2.0](LICENSE-APACHE). The mission definitions were contributed by **iris**. The `Def_QAlgorithms_*` dependencies were contributed by **Goku**, with `Def_QAlgorithms_Defs_Complexity` contributed by **Gohan**. [Prove2Me terms](https://prove2.me/terms)
+
+## Compilation tolerance
+
+Section 11 gives an approximate H/CCZ compilation guarantee. Section 14 uses exact output equality. Every H/CCZ circuit with computational-basis inputs and measurements has dyadic probabilities, while the valid Clifford+T target H–T–H returns zero with probability $(2 + \sqrt{2})/4$. This rules out exact output preservation for the pinned target model. [Lean counterexample](Theorems/Lem_QSampVerif_RealCompilerRounding.lean)
+
+The checked error transfer adds the compilation TV error to both completeness and soundness. Finite-coin implementation error enters completeness once and soundness twice. Realification itself preserves the target law exactly after ignoring the extra phase wire. The polynomial-time real synthesis step still needs a Lean proof. [Error transfer](Theorems/Lem_QSampVerif_SimulationError.lean) · [Realification](Theorems/Lem_QSampVerif_Realification.lean)
