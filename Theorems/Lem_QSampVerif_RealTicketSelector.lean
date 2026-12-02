@@ -45,6 +45,17 @@ theorem eval_realTicketBranchWord {n : ℕ} (flag data phase zero spare : Fin n)
     cases hF : x flag <;> cases hD : x data <;> cases hP : x phase <;>
       simp [hx, hSame _ hP]
 
+private theorem realTicketBranchWord_distinct {n : ℕ} (flag data phase zero spare : Fin n)
+    (hfd : flag ≠ data) (hfp : flag ≠ phase) (hfz : flag ≠ zero) (hfa : flag ≠ spare)
+    (hda : data ≠ spare) (hpa : phase ≠ spare) (hza : zero ≠ spare) (i : Fin 6) :
+    ∀ q ∈ realTicketBranchWord flag data phase zero spare i, q.DistinctWires := by
+  intro q hq
+  have hData := RealInstr.czWord_distinct flag data spare hfd hfa hda q
+  have hPhaseZ := RealInstr.czWord_distinct flag phase spare hfp hfa hpa q
+  have hPhaseX := RealInstr.cxWord_distinct flag phase spare hfp hfa hpa q
+  have hSign := RealInstr.zWord_distinct flag zero spare hfz hfa hza q
+  fin_cases i <;> simp [realTicketBranchWord] at hq <;> tauto
+
 /-- Compute the interval predicate, apply the corresponding signed permutation, and
 erase the comparator workspace. -/
 def realTicketControlledWord {n : ℕ} (bits : ℕ) (w : Fin (3 * (bits + 1) + 3) ↪ Fin n)
@@ -53,6 +64,33 @@ def realTicketControlledWord {n : ℕ} (bits : ℕ) (w : Fin (3 * (bits + 1) + 3
   let flag := w ⟨3 * (bits + 1) + 2, by omega⟩
   compileReal w zero spare g ++ realTicketBranchWord flag data phase zero spare i ++
     compileReal w zero spare g.reverse
+
+private theorem realTicketControlledWord_distinct {n : ℕ} (bits : ℕ)
+    (w : Fin (3 * (bits + 1) + 3) ↪ Fin n) (data phase zero spare : Fin n)
+    (hd : ∀ j, w j ≠ data) (hp : ∀ j, w j ≠ phase) (hz : ∀ j, w j ≠ zero) (ha : ∀ j, w j ≠ spare)
+    (hda : data ≠ spare) (hpa : phase ≠ spare) (hza : zero ≠ spare) (i : Fin 6) :
+    ∀ q ∈ realTicketControlledWord bits w data phase zero spare i, q.DistinctWires := by
+  let lower := DyadicTickets.lowerBits bits i
+  let upper := DyadicTickets.upperBits bits i
+  let g := intervalFlagGates (bits + 1) lower upper
+  let f : Fin (3 * (bits + 1) + 3) := ⟨3 * (bits + 1) + 2, by omega⟩
+  have hLower : lower.length ≤ bits + 1 := (DyadicTickets.lowerBits_length bits i).le
+  have hUpper : upper.length ≤ bits + 1 := (DyadicTickets.upperBits_length bits i).le
+  have hValid : ∀ k ∈ g, k.Valid := intervalFlagGates_valid _ _ _ hLower hUpper
+  have hRange : ∀ k ∈ g, ∀ j ∈ k.wires, j < 3 * (bits + 1) + 3 := by
+    intro k hk j hj
+    exact (intervalFlagGates_wires _ _ _ hLower hUpper k hk j hj).trans_lt (by omega)
+  intro q hq
+  change q ∈ compileReal w zero spare g ++ realTicketBranchWord (w f) data phase zero spare i ++
+    compileReal w zero spare g.reverse at hq
+  simp only [List.mem_append] at hq
+  rcases hq with (h | h) | h
+  · exact compileReal_distinct w zero spare hz ha hza g hRange hValid q h
+  · exact realTicketBranchWord_distinct (w f) data phase zero spare (hd f) (hp f) (hz f) (ha f)
+      hda hpa hza i q h
+  · exact compileReal_distinct w zero spare hz ha hza g.reverse
+      (fun k hk => hRange k (List.mem_reverse.mp hk))
+      (fun k hk => hValid k (List.mem_reverse.mp hk)) q h
 
 /-- Every branch uses linear size, including computation and uncomputation of the interval. -/
 theorem realTicketControlledWord_length {n : ℕ} (bits : ℕ) (w : Fin (3 * (bits + 1) + 3) ↪ Fin n)
@@ -134,6 +172,17 @@ private theorem restrictBasis_update_external {m n : ℕ} (w : Fin m ↪ Fin n) 
 def realTicketSelectorWord {n : ℕ} (bits : ℕ) (w : Fin (3 * (bits + 1) + 3) ↪ Fin n)
     (data phase zero spare : Fin n) : List (RealInstr n) :=
   (List.ofFn fun i : Fin 6 => realTicketControlledWord bits w data phase zero spare i).flatten
+
+/-- Every CCZ in the ticket selector acts on three distinct wires. -/
+theorem realTicketSelectorWord_distinct {n : ℕ} (bits : ℕ)
+    (w : Fin (3 * (bits + 1) + 3) ↪ Fin n) (data phase zero spare : Fin n)
+    (hd : ∀ j, w j ≠ data) (hp : ∀ j, w j ≠ phase) (hz : ∀ j, w j ≠ zero) (ha : ∀ j, w j ≠ spare)
+    (hda : data ≠ spare) (hpa : phase ≠ spare) (hza : zero ≠ spare) :
+    ∀ q ∈ realTicketSelectorWord bits w data phase zero spare, q.DistinctWires := by
+  intro q hq
+  obtain ⟨branch, hb, hq⟩ := List.mem_flatten.mp hq
+  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hb
+  exact realTicketControlledWord_distinct bits w data phase zero spare hd hp hz ha hda hpa hza i q hq
 
 theorem realTicketSelectorWord_length {n : ℕ} (bits : ℕ) (w : Fin (3 * (bits + 1) + 3) ↪ Fin n)
     (data phase zero spare : Fin n) :

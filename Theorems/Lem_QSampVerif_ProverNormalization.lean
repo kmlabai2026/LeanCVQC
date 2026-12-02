@@ -49,7 +49,7 @@ theorem Prover.takeSteps_size_le (P : Prover) (R : ℕ) : (P.takeSteps R).size �
 /-- Serialize a circuit's gate order into layers with exactly one instruction apiece. -/
 def singletonLayers {n : ℕ} (c : Layered n) : Layered n := c.flatten.map fun g => [g]
 
-private theorem runLayered_eq_runLayer_flatten {n : ℕ} (c : Layered n) (ψ : QState n) :
+theorem runLayered_eq_runLayer_flatten {n : ℕ} (c : Layered n) (ψ : QState n) :
     runLayered c ψ = runLayer c.flatten ψ := by
   induction c generalizing ψ with
   | nil => rfl

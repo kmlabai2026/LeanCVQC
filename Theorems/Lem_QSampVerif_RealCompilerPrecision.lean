@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_SecurityParameters
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 set_option autoImplicit false
@@ -37,5 +38,15 @@ theorem realCompilerTicketBits_error (lam g : ℕ) :
       rw [pow_add, pow_add]
       norm_num
       field_simp
+
+/-- Doubling the binary accuracy exponent fits the exponential budget used in Section 14. -/
+theorem realCompilerTicketBits_protocol_error (μ g : ℕ) :
+    (g : ℝ) * Real.sqrt (240 / (2 : ℝ) ^ realCompilerTicketBits (2 * μ) g) ≤ Real.exp (-(μ : ℝ)) := by
+  refine (realCompilerTicketBits_error (2 * μ) g).trans ?_
+  rw [pow_mul, Real.exp_neg, show Real.exp (μ : ℝ) = Real.exp 1 ^ μ by
+    simpa only [mul_one] using Real.exp_nat_mul 1 μ]
+  have hBase : Real.exp 1 ≤ (2 : ℝ) ^ 2 := Real.exp_one_lt_three.le.trans (by norm_num)
+  have hPow : Real.exp 1 ^ μ ≤ ((2 : ℝ) ^ 2) ^ μ := pow_le_pow_left₀ (Real.exp_pos _).le hBase _
+  exact inv_anti₀ (by positivity) hPow
 
 end QSampVerif

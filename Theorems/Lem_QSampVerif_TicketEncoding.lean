@@ -70,6 +70,16 @@ def ticketSelectEncoding (H : Matrix τ τ ℝ) (G : τ → Matrix α α ℝ) :
     Matrix (α × τ) (α × τ) ℝ :=
   (ticketRegisterMap (α := α) H)ᴴ * Matrix.blockDiagonal G * ticketRegisterMap (α := α) H
 
+theorem ticketRegisterMap_conjTranspose_mul_self (H : Matrix τ τ ℝ) (hH : Hᴴ * H = 1) :
+    (ticketRegisterMap (α := α) H)ᴴ * ticketRegisterMap (α := α) H = 1 := by
+  have hAdj : (ticketRegisterMap (α := α) H)ᴴ = ticketRegisterMap Hᴴ := by
+    simp only [ticketRegisterMap, localMatrixWithSpectators, Matrix.conjTranspose_submatrix,
+      Matrix.blockDiagonal_conjTranspose]
+  rw [hAdj]
+  change localMatrixWithSpectators (Equiv.prodComm α τ) Hᴴ *
+    localMatrixWithSpectators (Equiv.prodComm α τ) H = _
+  rw [← localMatrixWithSpectators_mul, hH, localMatrixWithSpectators_one]
+
 /-- Preparation, selected orthogonal operators and unpreparation compose to an orthogonal
 block encoding on the full register. -/
 theorem ticketSelectEncoding_conjTranspose_mul_self
@@ -78,14 +88,7 @@ theorem ticketSelectEncoding_conjTranspose_mul_self
     (ticketSelectEncoding H G)ᴴ * ticketSelectEncoding H G = 1 := by
   let M : Matrix (α × τ) (α × τ) ℝ := ticketRegisterMap H
   let D := Matrix.blockDiagonal G
-  have hAdj : Mᴴ = ticketRegisterMap Hᴴ := by
-    simp only [M, ticketRegisterMap, localMatrixWithSpectators, Matrix.conjTranspose_submatrix,
-      Matrix.blockDiagonal_conjTranspose]
-  have hM : Mᴴ * M = 1 := by
-    rw [hAdj]
-    change localMatrixWithSpectators (Equiv.prodComm α τ) Hᴴ *
-      localMatrixWithSpectators (Equiv.prodComm α τ) H = _
-    rw [← localMatrixWithSpectators_mul, hH, localMatrixWithSpectators_one]
+  have hM : Mᴴ * M = 1 := ticketRegisterMap_conjTranspose_mul_self H hH
   have hM' : M * Mᴴ = 1 := mul_eq_one_comm.mp hM
   have hD : Dᴴ * D = 1 := by
     simp only [D, Matrix.blockDiagonal_conjTranspose, ← Matrix.blockDiagonal_mul, hG]

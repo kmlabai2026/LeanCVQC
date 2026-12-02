@@ -218,7 +218,7 @@ noncomputable def realBornReadout {α : Type*} [Fintype α] (ψ : EuclideanSpace
     (read : α → Option Str) (z : Option Str) : ℝ :=
   ∑ x, if read x = z then (ψ.ofLp x) ^ 2 else 0
 
-private theorem realBornReadout_tv_le {α : Type*} [Fintype α]
+theorem realBornReadout_tv_le {α : Type*} [Fintype α]
     (ψ φ : EuclideanSpace ℝ α) (hψ : ‖ψ‖ = 1) (hφ : ‖φ‖ = 1)
     (read : α → Option Str) :
     tvDist (realBornReadout ψ read) (realBornReadout φ read) ≤ ‖ψ - φ‖ := by

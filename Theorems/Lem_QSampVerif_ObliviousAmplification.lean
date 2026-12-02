@@ -330,4 +330,72 @@ theorem norm_obliviousAmplifier_initialized_sub_le
     (matrixLinearIsometry A hA) (matrixLinearIsometry W hW) (15 * δ) (by positivity) hStateBound x
   simpa only [matrixLinearIsometry_apply, W, P, show 2 * (15 * δ) = 30 * δ by ring] using hFull
 
+
+section CleanEmbedding
+
+variable {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ]
+  [DecidableEq α] [DecidableEq β] [DecidableEq γ]
+
+/-- When the compression of an isometry to a clean subspace is itself an isometry,
+the ambient operator preserves that subspace exactly. -/
+theorem mul_clean_embedding_of_compressed_isometry
+    (U : Matrix γ γ ℝ) (K : Matrix γ β ℝ) (A : Matrix β β ℝ)
+    (hU : Uᴴ * U = 1) (hK : Kᴴ * K = 1) (hA : Aᴴ * A = 1)
+    (hCompression : Kᴴ * U * K = A) :
+    U * K = K * A := by
+  have hAdj : Kᴴ * Uᴴ * K = Aᴴ := by
+    have h := congrArg Matrix.conjTranspose hCompression
+    simpa only [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose, Matrix.mul_assoc] using h
+  have hUU : (U * K)ᴴ * (U * K) = 1 := by
+    simp only [Matrix.conjTranspose_mul, Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc Uᴴ U, hU, Matrix.one_mul, hK]
+  have hUA : (U * K)ᴴ * (K * A) = 1 := by
+    rw [Matrix.conjTranspose_mul, ← Matrix.mul_assoc (Kᴴ * Uᴴ) K A, hAdj, hA]
+  have hAU : (K * A)ᴴ * (U * K) = 1 := by
+    rw [Matrix.conjTranspose_mul, Matrix.mul_assoc Aᴴ Kᴴ, ← Matrix.mul_assoc Kᴴ U K,
+      hCompression, hA]
+  have hAA : (K * A)ᴴ * (K * A) = 1 := by
+    simp only [Matrix.conjTranspose_mul, Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc Kᴴ K, hK, Matrix.one_mul, hA]
+  have hGram : (U * K - K * A)ᴴ * (U * K - K * A) = 0 := by
+    simp only [Matrix.conjTranspose_sub, Matrix.sub_mul, Matrix.mul_sub, hUU, hUA, hAU, hAA]
+    abel
+  have hNorm := Matrix.l2_opNorm_conjTranspose_mul_self (U * K - K * A)
+  rw [hGram, norm_zero] at hNorm
+  exact sub_eq_zero.mp (norm_eq_zero.mp ((mul_eq_zero.mp hNorm.symm).elim id id))
+
+omit [DecidableEq α] in
+/-- An implemented reflection may differ outside the clean workspace. Its action on the
+clean subspace suffices for the initialized oblivious amplification identity. -/
+theorem obliviousAmplifier_eq_on_clean_embedding
+    (U V F N : Matrix γ γ ℝ) (K : Matrix γ β ℝ) (J₀ : Matrix β α ℝ)
+    (U₀ V₀ : Matrix β β ℝ)
+    (hVU : V * U = 1) (hUV₀ : U₀ * V₀ = 1) (hK : Kᴴ * K = 1)
+    (hU : U * K = K * U₀) (hF : F * K = K * (1 - 2 * (J₀ * J₀ᴴ))) (hN : N * K = -K) :
+    N * (U * F * V * F * U) * (K * J₀) =
+      obliviousAmplifier U V ((K * J₀) * (K * J₀)ᴴ) * (K * J₀) := by
+  let R : Matrix γ γ ℝ := 1 - 2 * ((K * J₀) * (K * J₀)ᴴ)
+  let R₀ : Matrix β β ℝ := 1 - 2 * (J₀ * J₀ᴴ)
+  have hV : V * K = K * V₀ := by
+    calc
+      _ = (V * K) * (U₀ * V₀) := by rw [hUV₀, Matrix.mul_one]
+      _ = (V * (K * U₀)) * V₀ := by simp only [Matrix.mul_assoc]
+      _ = _ := by rw [← hU, ← Matrix.mul_assoc V U K, hVU, Matrix.one_mul]
+  have hProject : ((K * J₀) * (K * J₀)ᴴ) * K = K * (J₀ * J₀ᴴ) := by
+    simp only [Matrix.conjTranspose_mul, Matrix.mul_assoc]
+    rw [hK, Matrix.mul_one]
+  have hR : R * K = K * R₀ := by
+    simp only [R, R₀, two_mul, Matrix.sub_mul, Matrix.add_mul, Matrix.mul_sub,
+      Matrix.mul_add, Matrix.one_mul, Matrix.mul_one, hProject]
+  have hMove (A : Matrix γ γ ℝ) (B : Matrix β β ℝ) (h : A * K = K * B) (M : Matrix β α ℝ) :
+      A * (K * M) = K * (B * M) := by
+    rw [← Matrix.mul_assoc, h, Matrix.mul_assoc]
+  have hNMove (M : Matrix β α ℝ) : N * (K * M) = -(K * M) := by
+    rw [← Matrix.mul_assoc, hN, Matrix.neg_mul]
+  change N * (U * F * V * F * U) * (K * J₀) = -(U * R * V * R * U) * (K * J₀)
+  simp only [Matrix.neg_mul, Matrix.mul_assoc, hMove U U₀ hU, hMove V V₀ hV,
+    hMove F R₀ hF, hMove R R₀ hR, hNMove]
+
+end CleanEmbedding
+
 end QSampVerif

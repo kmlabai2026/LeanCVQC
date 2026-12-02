@@ -9,6 +9,28 @@ open scoped Matrix
 variable {ι α β : Type*} [Fintype ι] [Fintype α] [Fintype β]
   [DecidableEq ι] [DecidableEq α] [DecidableEq β]
 
+/-- Apply a rectangular local matrix, with independently laid-out input and output wires.
+The spectator basis assignment is preserved. -/
+def localMatrixBetweenWithSpectators {ι' α' : Type*}
+    (output : ι ≃ α × β) (input : ι' ≃ α' × β) (A : Matrix α α' ℝ) : Matrix ι ι' ℝ :=
+  (Matrix.blockDiagonal (fun _ : β => A)).submatrix output input
+
+omit [Fintype ι] [Fintype α] [Fintype β] [DecidableEq ι] [DecidableEq α] in
+theorem localMatrixBetweenWithSpectators_adjoint {ι' α' : Type*}
+    (output : ι ≃ α × β) (input : ι' ≃ α' × β) (A : Matrix α α' ℝ) :
+    (localMatrixBetweenWithSpectators output input A)ᴴ =
+      localMatrixBetweenWithSpectators input output Aᴴ := by
+  simp only [localMatrixBetweenWithSpectators, Matrix.conjTranspose_submatrix, Matrix.blockDiagonal_conjTranspose]
+
+omit [Fintype ι] [Fintype α] [DecidableEq ι] [DecidableEq α] in
+theorem localMatrixBetweenWithSpectators_mul {ι' ι'' α' α'' : Type*}
+    [Fintype ι'] [Fintype α'] (output : ι ≃ α × β) (middle : ι' ≃ α' × β) (input : ι'' ≃ α'' × β)
+    (A : Matrix α α' ℝ) (B : Matrix α' α'' ℝ) :
+    localMatrixBetweenWithSpectators output middle A * localMatrixBetweenWithSpectators middle input B =
+      localMatrixBetweenWithSpectators output input (A * B) := by
+  unfold localMatrixBetweenWithSpectators
+  rw [Matrix.submatrix_mul_equiv, ← Matrix.blockDiagonal_mul]
+
 /-- Apply the local matrix on the acted-on wires and the identity on every spectator. -/
 def localMatrixWithSpectators (layout : ι ≃ α × β) (A : Matrix α α ℝ) : Matrix ι ι ℝ :=
   (Matrix.blockDiagonal (fun _ : β => A)).submatrix layout layout
@@ -41,19 +63,41 @@ private theorem norm_sq_eq_sum_localSlices (layout : ι ≃ α × β)
     Fintype.sum_prod_type]
   exact Finset.sum_comm
 
+omit [Fintype ι] [Fintype α] [DecidableEq ι] [DecidableEq α] in
+/-- In each spectator slice, the rectangular extension acts by the original local matrix. -/
+theorem localMatrixBetweenWithSpectators_mulVec {ι' α' : Type*} [Fintype ι'] [Fintype α']
+    (output : ι ≃ α × β) (input : ι' ≃ α' × β) (A : Matrix α α' ℝ) (v : ι' → ℝ)
+    (x : ι) :
+    (localMatrixBetweenWithSpectators output input A *ᵥ v) x =
+      (A *ᵥ fun a => v (input.symm (a, (output x).2))) (output x).1 := by
+  change (∑ y, Matrix.blockDiagonal (fun _ : β => A) (output x) (input y) * v y) =
+    ∑ a, A (output x).1 a * v (input.symm (a, (output x).2))
+  rw [Fintype.sum_equiv input _
+    (fun p => Matrix.blockDiagonal (fun _ : β => A) (output x) p * v (input.symm p))
+    (by intro y; simp), Fintype.sum_prod_type]
+  simp only [Matrix.blockDiagonal_apply, ite_mul, zero_mul, Finset.sum_ite_eq,
+    Finset.mem_univ, if_true]
+
 omit [DecidableEq ι] [DecidableEq α] in
 /-- In each spectator slice, the ambient operator acts by the original local operator. -/
 theorem localMatrixWithSpectators_mulVec (layout : ι ≃ α × β) (A : Matrix α α ℝ) (v : ι → ℝ)
     (x : ι) :
     (localMatrixWithSpectators layout A *ᵥ v) x =
-      (A *ᵥ fun a => v (layout.symm (a, (layout x).2))) (layout x).1 := by
-  change (∑ y, Matrix.blockDiagonal (fun _ : β => A) (layout x) (layout y) * v y) =
-    ∑ a, A (layout x).1 a * v (layout.symm (a, (layout x).2))
-  rw [Fintype.sum_equiv layout _
-    (fun p => Matrix.blockDiagonal (fun _ : β => A) (layout x) p * v (layout.symm p))
-    (by intro x; simp), Fintype.sum_prod_type]
-  simp only [Matrix.blockDiagonal_apply, ite_mul, zero_mul, Finset.sum_ite_eq,
-    Finset.mem_univ, if_true]
+      (A *ᵥ fun a => v (layout.symm (a, (layout x).2))) (layout x).1 :=
+  localMatrixBetweenWithSpectators_mulVec layout layout A v x
+
+omit [Fintype ι] [Fintype α] [DecidableEq ι] [DecidableEq α] in
+private theorem localSlice_localMatrixBetweenWithSpectators {ι' α' : Type*}
+    [Fintype ι'] [Fintype α'] [DecidableEq ι'] [DecidableEq α']
+    (output : ι ≃ α × β) (input : ι' ≃ α' × β)
+    (A : Matrix α α' ℝ) (v : EuclideanSpace ℝ ι') (b : β) :
+    localSlice output (Matrix.toEuclideanLin (localMatrixBetweenWithSpectators output input A) v) b =
+      Matrix.toEuclideanLin A (localSlice input v b) := by
+  apply WithLp.ofLp_injective 2
+  funext a
+  change (localMatrixBetweenWithSpectators output input A *ᵥ v.ofLp) (output.symm (a, b)) = _
+  rw [localMatrixBetweenWithSpectators_mulVec, Equiv.apply_symm_apply]
+  rfl
 
 private theorem localSlice_localMatrixWithSpectators (layout : ι ≃ α × β)
     (A : Matrix α α ℝ) (v : EuclideanSpace ℝ ι) (b : β) :
@@ -102,5 +146,32 @@ theorem opNorm_sub_localMatrixWithSpectators_le (layout : ι ≃ α × β) (A B 
       Matrix.blockDiagonal_apply]
     split <;> simp_all
   simpa only [hSub, map_sub] using opNorm_localMatrixWithSpectators_le layout (A - B)
+
+/-- Extending an initialized approximation by the identity on spectator wires preserves
+its error bound. The input can be entangled across the local and spectator registers. -/
+theorem norm_initialized_sub_withSpectators_le {ι' α' : Type*}
+    [Fintype ι'] [Fintype α'] [DecidableEq ι'] [DecidableEq α']
+    (output : ι ≃ α × β) (input : ι' ≃ α' × β)
+    (U : Matrix α α ℝ) (J : Matrix α α' ℝ) (A : Matrix α' α' ℝ) (ε : ℝ) (hε : 0 ≤ ε)
+    (hError : ∀ x : EuclideanSpace ℝ α',
+      ‖Matrix.toEuclideanLin U (Matrix.toEuclideanLin J x) -
+        Matrix.toEuclideanLin J (Matrix.toEuclideanLin A x)‖ ≤ ε * ‖x‖)
+    (x : EuclideanSpace ℝ ι') :
+    ‖Matrix.toEuclideanLin (localMatrixWithSpectators output U)
+        (Matrix.toEuclideanLin (localMatrixBetweenWithSpectators output input J) x) -
+      Matrix.toEuclideanLin (localMatrixBetweenWithSpectators output input J)
+        (Matrix.toEuclideanLin (localMatrixWithSpectators input A) x)‖ ≤ ε * ‖x‖ := by
+  let u := Matrix.toEuclideanLin (localMatrixBetweenWithSpectators output output U)
+  let j := Matrix.toEuclideanLin (localMatrixBetweenWithSpectators output input J)
+  let a := Matrix.toEuclideanLin (localMatrixBetweenWithSpectators input input A)
+  change ‖u (j x) - j (a x)‖ ≤ ε * ‖x‖
+  have hSlice (v w : EuclideanSpace ℝ ι) (b : β) :
+      localSlice output (v - w) b = localSlice output v b - localSlice output w b := rfl
+  apply (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hε (norm_nonneg x))).mp
+  rw [norm_sq_eq_sum_localSlices output, mul_pow, norm_sq_eq_sum_localSlices input x, Finset.mul_sum]
+  apply Finset.sum_le_sum
+  intro b _
+  simp only [hSlice, u, j, a, localSlice_localMatrixBetweenWithSpectators, ← mul_pow]
+  exact pow_le_pow_left₀ (norm_nonneg _) (hError (localSlice input x b)) 2
 
 end QSampVerif
