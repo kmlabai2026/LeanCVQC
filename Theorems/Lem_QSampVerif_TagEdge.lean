@@ -177,4 +177,40 @@ theorem tagEdgeAverage_nonneg (b c reportX reportZ : Bool)
   rw [← from_bell_diagonal]
   exact (hDiag.mul_mul_conjTranspose_same bellBasis).nonneg
 
+/-- The auxiliary axes of the paper, in the order following X, Y and Z. -/
+noncomputable def sourceAxisF : Matrix Bool Bool ℂ :=
+  ((Real.sqrt 2)⁻¹ : ℝ) • (pauliY - pauliX)
+
+noncomputable def sourceAxisG : Matrix Bool Bool ℂ :=
+  ((Real.sqrt 2)⁻¹ : ℝ) • (pauliY + pauliX)
+
+/-- Conjugation fixes the X/Z labels, flips the Y sign, and exchanges F with G while
+flipping their signs. The permutation concerns the private labels alone. -/
+def conjugateSourceTagLabel (label : Fin 5 × Bool) : Fin 5 × Bool :=
+  ![(0, label.2), (1, !label.2), (2, label.2), (4, !label.2), (3, !label.2)] label.1
+
+theorem conjugateSourceTagLabel_involutive : Function.Involutive conjugateSourceTagLabel := by
+  rintro ⟨a, v⟩
+  fin_cases a <;> cases v <;> rfl
+
+/-- The same uniform samples supply both orientations after a private relabeling. -/
+def sourceTagConjugation : (Fin 5 × Bool) ≃ (Fin 5 × Bool) where
+  toFun := conjugateSourceTagLabel
+  invFun := conjugateSourceTagLabel
+  left_inv := conjugateSourceTagLabel_involutive
+  right_inv := conjugateSourceTagLabel_involutive
+
+/-- The one-tag density matrix for the orientation-zero label. -/
+noncomputable def sourceTagState (label : Fin 5 × Bool) : Matrix Bool Bool ℂ :=
+  tagState (tagAxis false sourceAxisF sourceAxisG label.1) label.2
+
+theorem sourceTagState_conj (label : Fin 5 × Bool) :
+    (sourceTagState label).map star = sourceTagState (sourceTagConjugation label) := by
+  rcases label with ⟨a, v⟩
+  change (sourceTagState (a, v)).map star = sourceTagState (conjugateSourceTagLabel (a, v))
+  ext i j
+  fin_cases a <;> cases v <;> cases i <;> cases j <;>
+    simp [sourceTagState, conjugateSourceTagLabel, tagState, tagAxis, sign,
+      sourceAxisF, sourceAxisG, pauliX, pauliY, pauliZ, Complex.real_smul, map_ofNat] <;> ring
+
 end QSampVerif
