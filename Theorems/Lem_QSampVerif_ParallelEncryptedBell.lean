@@ -137,6 +137,17 @@ noncomputable def logicalBellPairs {Ref : Type*} (n : ℕ)
   ∑ labels : Fin n → BellLabel,
     (∏ i, logicalBellKernel (reports i) (labels i)) * ψ labels r
 
+/-- The exact amplitude on a retained raw and decoded table of Bell outcomes. -/
+theorem parallelEncryptedBell_branch {Ref : Type*} (v n : ℕ)
+    (π : Equiv.Perm (Positions v)) (p q : Fin n → Pad (Positions v))
+    (ψ : (Fin n → BellLabel) → Ref → ℂ) (raw : Fin n → BellRecord v)
+    (b : Fin n → BellLabel) (h : decodeBellPairs v n π p q raw = some b) (r : Ref) :
+    measureRawPairs v n (encodeBellPairs v n π p q ψ) raw r =
+      (∏ i, bellScale v (p i) (q i) (raw i)) * logicalBellPairs n ψ b r := by
+  have hi := (decodeBellPairs_eq_some v n π p q raw b).1 h
+  simp only [measureRawPairs_encodeBellPairs, rawBellKernel_eq, hi, logicalBellPairs,
+    Finset.prod_mul_distrib, Finset.mul_sum, mul_assoc]
+
 /-- Exact retained density for parallel physical consumption of arbitrarily many entangled
 encrypted pairs, including each upper and lower track of a garden-hose layer. -/
 theorem reportDensity_parallelEncryptedBell {Ref : Type*} (v n : ℕ)
@@ -148,11 +159,6 @@ theorem reportDensity_parallelEncryptedBell {Ref : Type*} (v n : ℕ)
   let D := decodeBellPairs v n π p q
   let A := measureRawPairs v n (encodeBellPairs v n π p q ψ)
   let S (raw : Fin n → BellRecord v) := ∏ i, bellScale v (p i) (q i) (raw i)
-  have hraw (raw : Fin n → BellRecord v) (h : D raw = some b) (t : Ref) :
-      A raw t = S raw * logicalBellPairs n ψ b t := by
-    have hi := (decodeBellPairs_eq_some v n π p q raw b).1 h
-    simp only [A, measureRawPairs_encodeBellPairs, rawBellKernel_eq, hi, logicalBellPairs,
-      S, Finset.prod_mul_distrib, Finset.mul_sum, mul_assoc]
   have hw : reportWeight D S b = 1 := by
     rw [reportWeight_eq_sum_ite]
     have hi (raw : Fin n → BellRecord v) :
@@ -176,6 +182,7 @@ theorem reportDensity_parallelEncryptedBell {Ref : Type*} (v n : ℕ)
       rw [← reportWeight_eq_sum_ite (decodeBell v π (p i) (q i)) (bellScale v (p i) (q i)) (b i)]
       exact reportWeight_bellScale v π (p i) (q i) (b i)
     simp only [hOne, Finset.prod_const_one]
-  exact reportDensity_of_scalars D A S (logicalBellPairs n ψ) b hraw hw r s
+  exact reportDensity_of_scalars D A S (logicalBellPairs n ψ) b
+    (fun raw h t => parallelEncryptedBell_branch v n π p q ψ raw b h t) hw r s
 
 end QSampVerif.TrapCode
