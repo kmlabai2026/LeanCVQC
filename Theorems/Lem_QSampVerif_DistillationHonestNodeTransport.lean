@@ -59,10 +59,10 @@ private theorem commonMeasurement_isometry (n : ℕ) :
   funext j
   fin_cases j <;> simp [wordHadamard_adjoint, wordHadamard_sq]
 
-private noncomputable def commonNodeBank (n : ℕ) : Matrix (Copies n) (Copies n) ℂ :=
+noncomputable def commonNodeBank (n : ℕ) : Matrix (Copies n) (Copies n) ℂ :=
   commonMeasurement n * (ordinaryControlEquiv n).permMatrix ℂ
 
-private theorem commonNodeBank_isometry (n : ℕ) :
+theorem commonNodeBank_isometry (n : ℕ) :
     (commonNodeBank n)ᴴ * commonNodeBank n = 1 := by
   let C := (ordinaryControlEquiv n).permMatrix ℂ
   change (commonMeasurement n * C)ᴴ * (commonMeasurement n * C) = _
