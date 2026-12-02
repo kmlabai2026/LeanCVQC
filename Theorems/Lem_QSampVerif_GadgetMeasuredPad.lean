@@ -146,22 +146,37 @@ noncomputable def acceptedGadgetPadded {v m w : ℕ} (layout : GadgetEndpoint m 
     fun u => (mixedPhysicalMeasurement e *ᵥ (seed ∘ mixedControlBackward e)) (Fin.cons u r)
   else 0
 
-set_option maxHeartbeats 2500000 in
+/-- The physical mixed-basis measurement followed by its chosen strict check. -/
+noncomputable def acceptedDistillationBasis {w : ℕ} (p : Fin w → Bool) (check : Reports w → Prop)
+    (ψ : Copies w → ℂ) (r : Reports w) : Word w → ℂ :=
+  open Classical in
+  if check r then fun u => (mixedPhysicalMeasurement (publicFrameSplit p) *ᵥ ψ) (Fin.cons u r) else 0
+
+/-- The corresponding keyed mixed-control round, with its check on decoded
+physical reports after using the exact updated consumed mask. -/
+noncomputable def acceptedDistillationPadded {w : ℕ} (p : Fin w → Bool) (check : Reports w → Prop)
+    (k : Fin 4 → Key w) (seed : Copies w → ℂ) (r : Reports w) : Word w → ℂ :=
+  open Classical in
+  let decoded := decodeGadgetReport (distillationMixedKeySplit p k).2 r
+  let e := publicFrameSplit p
+  if check decoded then
+    fun u => (mixedPhysicalMeasurement e *ᵥ (seed ∘ mixedControlBackward e)) (Fin.cons u r)
+  else 0
+
+set_option maxHeartbeats 800000 in
 /-- Arbitrary joint amplitudes give exactly the decrypted accepted branch with
 its updated live pad, times a report-dependent unit phase. -/
-theorem acceptedGadgetPadded_factor {v m w : ℕ} (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w)
-    (secret targetH : Bool) (k : Fin 4 → Key w) (seed : Copies w → ℂ) (r : Reports w) :
-    let p := gadgetPublicPattern layout targetH
+theorem acceptedDistillationPadded_factor {w : ℕ} (p : Fin w → Bool) (check : Reports w → Prop)
+    (k : Fin 4 → Key w) (seed : Copies w → ℂ) (r : Reports w) :
     let e := publicFrameSplit p
     let updated := distillationMixedKeySplit p k
     let decoded := decodeGadgetReport updated.2 r
     ∃ c : ℂ, ‖c‖ = 1 ∧
-      acceptedGadgetPadded layout secret targetH k (pauliCopies (fun j => (k j).1) (fun j => (k j).2) seed) r =
-        c • (wordPadMatrix updated.1 *ᵥ acceptedGadgetPhysical layout secret targetH
+      acceptedDistillationPadded p check k (pauliCopies (fun j => (k j).1) (fun j => (k j).2) seed) r =
+        c • (wordPadMatrix updated.1 *ᵥ acceptedDistillationBasis p check
           (seed ∘ mixedControlBackward e) decoded) := by
   classical
   dsimp only
-  let p := gadgetPublicPattern layout targetH
   let e := publicFrameSplit p
   let updated := distillationMixedKeySplit p k
   let d := decodeGadgetReport updated.2 r
@@ -171,9 +186,8 @@ theorem acceptedGadgetPadded_factor {v m w : ℕ} (layout : GadgetEndpoint m × 
   let D := ∏ j : Fin 3, PauliBinary.sign ((q j.succ).2 ⬝ᵥ d j)
   let ψ := seed ∘ mixedControlBackward e
   refine ⟨C * D, by simp only [C,D,norm_mul,norm_prod,measurementPhase_norm,sign_norm,Finset.prod_const_one,mul_one], ?_⟩
-  unfold acceptedGadgetPadded acceptedGadgetPhysical
-  by_cases hAccept : gadgetStrictAccept layout secret targetH
-    (decodeGadgetReport (distillationMixedKeySplit (gadgetPublicPattern layout targetH) k).2 r)
+  unfold acceptedDistillationPadded acceptedDistillationBasis
+  by_cases hAccept : check (decodeGadgetReport (distillationMixedKeySplit p k).2 r)
   · simp only [if_pos hAccept]
     have h₁ := pauliCopies_mixedDistillationPadUpdate p
       ((fun j => (k j).1), (fun j => (k j).2)) seed
@@ -206,5 +220,20 @@ theorem acceptedGadgetPadded_factor {v m w : ℕ} (layout : GadgetEndpoint m × 
       (C * D) * (PauliBinary.sign (updated.1.2 ⬝ᵥ (u + updated.1.1)) * M (Fin.cons (u + updated.1.1) d))
     ac_rfl
   · simp only [hAccept, ↓reduceIte, Matrix.mulVec_zero, smul_zero]
+
+/-- Specialization of the exact physical pad update to the strict privately
+paired whole-gadget acceptance test. -/
+theorem acceptedGadgetPadded_factor {v m w : ℕ} (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w)
+    (secret targetH : Bool) (k : Fin 4 → Key w) (seed : Copies w → ℂ) (r : Reports w) :
+    let p := gadgetPublicPattern layout targetH
+    let e := publicFrameSplit p
+    let updated := distillationMixedKeySplit p k
+    let decoded := decodeGadgetReport updated.2 r
+    ∃ c : ℂ, ‖c‖ = 1 ∧
+      acceptedGadgetPadded layout secret targetH k (pauliCopies (fun j => (k j).1) (fun j => (k j).2) seed) r =
+        c • (wordPadMatrix updated.1 *ᵥ acceptedGadgetPhysical layout secret targetH
+          (seed ∘ mixedControlBackward e) decoded) :=
+  acceptedDistillationPadded_factor (gadgetPublicPattern layout targetH) (gadgetStrictAccept layout secret targetH)
+    k seed r
 
 end QSampVerif.Distillation
