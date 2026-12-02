@@ -265,7 +265,7 @@ theorem rawMixedMeasurement_frame {w a b : ℕ} (e : Word w ≃+ Word a × Word 
     measurementBank_basisRotate]
   exact measurementBank_second_report _ u r
 
-private theorem publicSplit_dot {w : ℕ} (pattern : Fin w → Bool) (x y : Word w) :
+theorem publicSplit_dot {w : ℕ} (pattern : Fin w → Bool) (x y : Word w) :
     x ⬝ᵥ y = (publicFrameSplit pattern x).1 ⬝ᵥ (publicFrameSplit pattern y).1 +
       (publicFrameSplit pattern x).2 ⬝ᵥ (publicFrameSplit pattern y).2 := by
   let q := Equiv.subtypeEquivRight (fun j : Fin w => show pattern j = true ↔ ¬ pattern j = false from
@@ -279,15 +279,20 @@ private theorem publicSplit_dot {w : ℕ} (pattern : Fin w → Bool) (x y : Word
 
 private abbrev Block (v : ℕ) := 3 * 7 ^ v
 
+/-- All strict slot checks on a decoded physical three-copy report. -/
+def gadgetStrictAccept {v m w : ℕ}
+    (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w) (secret targetH : Bool) (r : Reports w) : Prop :=
+  (∀ slot, trapPairAccept v (gadgetSlotIsH targetH slot) false (gadgetSlotRead layout secret slot (r 0))) ∧
+    (∀ slot, trapPairAccept v (gadgetSlotIsH targetH slot) true (gadgetSlotRead layout secret slot (r 1))) ∧
+    (∀ slot, trapPairAccept v (gadgetSlotIsH targetH slot) false (gadgetSlotRead layout secret slot (r 2)))
+
 /-- The original physical-basis measured branch, followed by all the actual
 strict decoded slot acceptance tests. -/
 noncomputable def acceptedGadgetPhysical {v m w : ℕ}
     (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w) (secret targetH : Bool)
     (ψ : Copies w → ℂ) (r : Reports w) : Word w → ℂ :=
   open Classical in
-  if (∀ slot, trapPairAccept v (gadgetSlotIsH targetH slot) false (gadgetSlotRead layout secret slot (r 0))) ∧
-      (∀ slot, trapPairAccept v (gadgetSlotIsH targetH slot) true (gadgetSlotRead layout secret slot (r 1))) ∧
-      (∀ slot, trapPairAccept v (gadgetSlotIsH targetH slot) false (gadgetSlotRead layout secret slot (r 2))) then
+  if gadgetStrictAccept layout secret targetH r then
     fun u => (mixedPhysicalMeasurement (publicFrameSplit (gadgetPublicPattern layout targetH)) *ᵥ ψ) (Fin.cons u r)
   else 0
 
@@ -301,7 +306,7 @@ theorem acceptedGadgetPhysical_frame {v m w : ℕ}
       acceptedGadgetCommonFrame layout secret targetH (mixedFourWalsh e ψ) u r := by
   classical
   dsimp only
-  unfold acceptedGadgetPhysical acceptedGadgetCommonFrame
+  unfold acceptedGadgetPhysical acceptedGadgetCommonFrame gadgetStrictAccept
   split
   · exact rawMixedMeasurement_frame _ (publicSplit_dot _) ψ r u
   · simp [mixedSingleWalsh, binaryWalsh]

@@ -5,6 +5,8 @@ set_option autoImplicit false
 
 namespace QSampVerif.Distillation
 
+open scoped Matrix
+
 private abbrev Word (n : ℕ) := Fin n → ZMod 2
 private abbrev Copies (n : ℕ) := Fin 4 → Word n
 private abbrev Reports (n : ℕ) := Fin 3 → Word n
@@ -224,6 +226,41 @@ private theorem honestTree_common {w : ℕ} (p : Fin w → Bool) (h : ℕ) :
   induction h with
   | zero => rfl
   | succ k ih => simp only [honestTree, gadgetTreeCommon, hP, ih]
+
+/-- In an honest execution there is no residual Pauli or frame phase at any
+intermediate root, so its literal physical output can feed the next round. -/
+theorem rawGadgetTreeRoot_honest_eq_framed {v m w : ℕ}
+    (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w) (secret targetH : Bool) (h : ℕ)
+    (r : TreeReports w h) :
+    rawGadgetTreeRoot layout secret targetH (honestTree w h) r =
+      framedGadgetTree layout secret targetH (honestTree w h) r := by
+  let p := gadgetPublicPattern layout targetH
+  cases h with
+  | zero =>
+    have he := rawGadgetTreeRoot_common layout secret targetH (honestTree w 0) r
+    change mixedSingleWalsh (publicFrameSplit p) (rawGadgetTreeRoot layout secret targetH
+      (honestTree w 0) r) = (1 : ℂ) • _ at he
+    rw [one_smul] at he
+    have ht := congrArg (mixedSingleWalsh (publicFrameSplit p)) he
+    rw [mixedSingleWalsh_involutive] at ht
+    exact ht
+  | succ k =>
+    have he := rawGadgetTreeRoot_node_frame layout secret targetH (noMeasuredPaulis w)
+      (fun _ => honestTree w k) r
+    have hc : gadgetTreeCommon (gadgetPublicPattern layout targetH)
+        (.node (noMeasuredPaulis w) (fun _ => honestTree w k)) = honestTree w (k+1) :=
+      honestTree_common _ _
+    have hs : gadgetTreeFrameSign (gadgetPublicPattern layout targetH)
+        (.node (noMeasuredPaulis w) (fun _ => honestTree w k)) = 1 := by
+      simp [gadgetTreeFrameSign, noMeasuredPaulis, framePadSign]
+    have hSign : framePadSign (gadgetPublicPattern layout targetH) (0,0) = 1 := by simp [framePadSign]
+    have hPad : publicFrameMaskSwap (gadgetPublicPattern layout targetH) 0 0 = (0,0) := by
+      simp [publicFrameMaskSwap]
+    simp only [hc, honestTree_clean_support, Bool.false_eq_true, ↓reduceIte, hs,
+      honestTree_replacement, hSign, one_mul, one_smul, hPad] at he
+    funext x
+    simpa only [honestTree, wordPadMatrix_apply, zero_dotProduct, PauliBinary.sign_zero, one_mul, add_zero] using
+      congrFun he x
 
 /-- The honest Bell/Hadamard gadget pair is retained exactly. This is the
 physical mixed-basis output before the optional final free CNOT. -/

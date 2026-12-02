@@ -19,7 +19,7 @@ theorem wordPadMatrix_apply {w : ℕ} (p : Key w) (ψ : Word w → ℂ) (x : Wor
   change (∑ y : Word w, wordPadMatrix p x y * ψ y) = _
   simp only [wordPadMatrix_entry, ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, if_true]
 
-private theorem bank_wordPad_apply {w : ℕ} (a z : Copies w) (ψ : Copies w → ℂ) :
+theorem bank_wordPad_apply {w : ℕ} (a z : Copies w) (ψ : Copies w → ℂ) :
     measurementBank (fun j => wordPadMatrix (a j, z j)) *ᵥ ψ = pauliCopies a z ψ := by
   classical
   funext x
@@ -36,7 +36,7 @@ private theorem bank_wordPad_apply {w : ℕ} (a z : Copies w) (ψ : Copies w →
     rw [Finset.prod_eq_zero (Finset.mem_univ j) h0, zero_mul]
   · simp
 
-private theorem bank_scaled {w : ℕ} (c : Fin 4 → ℂ) (T : Fin 4 → Matrix (Word w) (Word w) ℂ) :
+theorem bank_scaled {w : ℕ} (c : Fin 4 → ℂ) (T : Fin 4 → Matrix (Word w) (Word w) ℂ) :
     measurementBank (fun j => c j • T j) = (∏ j, c j) • measurementBank T := by
   ext x y
   simp only [measurementBank, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul, Finset.prod_mul_distrib]
@@ -53,7 +53,7 @@ theorem framePadSign_norm {w : ℕ} (pattern : Fin w → Bool) (p : Key w) :
   obtain ha | ha := (by decide : ∀ z : ZMod 2, z = 0 ∨ z = 1) a
   all_goals simp [ha]
 
-private theorem basisRotate_wordPad {w : ℕ} (pattern : Fin w → Bool) (p : Key w) :
+theorem basisRotate_wordPad {w : ℕ} (pattern : Fin w → Bool) (p : Key w) :
     let e := publicFrameSplit pattern
     basisRotate e * wordPadMatrix p =
       framePadSign pattern p • (wordPadMatrix (publicFrameMaskSwap pattern p.1 p.2) * basisRotate e) := by

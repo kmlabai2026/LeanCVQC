@@ -95,6 +95,21 @@ theorem CNOTLayer.matrix_rootPad {n : ℕ} (L : CNOTLayer n) {S : Type*} [Fintyp
       ψ (L.pullback (x.1 + L.pullback p.1),x.2)
   rw [hArgs, L.dot_transport]
 
+theorem CNOTLayer.wordPad {n : ℕ} (L : CNOTLayer n) (p : Key n) (ψ : Word n → ℂ) :
+    (wordPadMatrix p *ᵥ ψ) ∘ L.pullback = wordPadMatrix (L.padUpdate p) *ᵥ (ψ ∘ L.pullback) := by
+  funext x
+  simp only [Function.comp_apply, wordPadMatrix_apply]
+  have hArgs : L.pullback x + p.1 = L.pullback (x + L.pullback p.1) := by
+    rw [L.pullback_add, L.pullback_involutive]
+  change PauliBinary.sign (p.2 ⬝ᵥ (L.pullback x + p.1)) * ψ (L.pullback x + p.1) =
+    PauliBinary.sign (L.transpose.pullback p.2 ⬝ᵥ (x + L.pullback p.1)) *
+      ψ (L.pullback (x + L.pullback p.1))
+  rw [hArgs, L.dot_transport]
+
+theorem CNOTLayer.weight_pullback {n : ℕ} (L : CNOTLayer n) (ψ : Word n → ℂ) :
+    vectorWeight (ψ ∘ L.pullback) = vectorWeight ψ :=
+  Equiv.sum_comp L.basis (fun x => ‖ψ x‖ ^ 2)
+
 /-- A public terminal CNOT layer preserves a ciphertext-level component, with
 the exact updated key and a conjugated, still contractive residual. -/
 theorem CNOTLayer.after_outer {n : ℕ} (L : CNOTLayer n) {S : Type*} [Fintype S] [DecidableEq S]
@@ -182,10 +197,8 @@ theorem honestGadgetTree_terminalCNOT {v m w : ℕ}
   let out := rawGadgetTreeRoot layout secret false (honestTree w h)
   obtain ⟨hMass,hDyad⟩ := honestGadgetTree_physical layout secret false h
   refine ⟨?_, fun x y => hDyad (L.pullback x) (L.pullback y)⟩
-  have he (r : TreeReports w h) : vectorWeight (out r ∘ L.pullback) = vectorWeight (out r) :=
-    Equiv.sum_comp L.basis (fun x => ‖out r x‖ ^ 2)
   change (∑ r, vectorWeight (out r ∘ L.pullback)) = 1
-  simp only [he]
+  simp only [L.weight_pullback]
   exact hMass
 
 end QSampVerif.Distillation

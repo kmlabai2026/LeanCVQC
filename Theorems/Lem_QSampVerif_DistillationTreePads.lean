@@ -94,7 +94,7 @@ theorem pauliCopies_mixedDistillationPadUpdate {n : ℕ} (pattern : Fin n → Bo
   apply congrArg (fun t => t * ψ (U (x + q.1)))
   simpa only [Fin.sum_univ_four, Fin.prod_univ_four, PauliBinary.sign_add, mul_assoc, U, q] using h
 
-private def measuredPattern {n : ℕ} (p : Fin n → Bool) (i : Fin (3 * n)) : Bool :=
+def measuredPattern {n : ℕ} (p : Fin n → Bool) (i : Fin (3 * n)) : Bool :=
   let q := (finProdFinEquiv : Fin 3 × Fin n ≃ Fin (3 * n)).symm i
   if q.1 = 1 then !p q.2 else p q.2
 
