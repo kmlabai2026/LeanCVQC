@@ -1,0 +1,126 @@
+import Theorems.Lem_QSampVerif_HNCliffordCHSH
+import Theorems.Lem_QSampVerif_HNCompiledSampling
+
+set_option autoImplicit false
+
+namespace QSampVerif.HNTest
+
+open QAlgorithms QAlgorithms.Complexity
+
+private abbrev RemainingSourceCoins :=
+  (Fin 5 × Fin 3 × Fin 3 × Fin 3 × Fin 2 × Fin 5) ×
+  (Bool × Bool × Bool × Bool) ×
+  (Qubits 9 × Qubits 9 × Qubits 8 × (Fin 9 → Axis) × Qubits 9) ×
+  (CommutationCoins × ConjugationCoins)
+
+private def mainCoinReorder :
+    CliffordShape 8 ≃ (Fin 6 × Bool × Bool) × RemainingSourceCoins where
+  toFun
+    | ((i, rest), (r, s, x, y, c, d), words, checks) => ((i, x, y), rest, (r, s, c, d), words, checks)
+  invFun
+    | ((i, x, y), rest, (r, s, c, d), words, checks) => ((i, rest), (r, s, x, y, c, d), words, checks)
+  left_inv := by rintro ⟨⟨i, rest⟩, ⟨r, s, x, y, c, d⟩, words, checks⟩; rfl
+  right_inv := by rintro ⟨⟨i, x, y⟩, rest, ⟨r, s, c, d⟩, words, checks⟩; rfl
+
+private def mainCoinSplit : SourceTestCoins ≃ (Fin 6 × Bool × Bool) × RemainingSourceCoins :=
+  (cliffordProduct 8).trans mainCoinReorder
+
+private theorem mean_product_left {I R : Type*} [Fintype I] [Fintype R] [Nonempty I] [Nonempty R]
+    (f : I → ℝ) :
+    (Fintype.card (I × R) : ℝ)⁻¹ * (∑ p : I × R, f p.1) =
+      (Fintype.card I : ℝ)⁻¹ * ∑ i, f i := by
+  rw [Fintype.card_prod, Nat.cast_mul, Fintype.sum_prod_type]
+  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum, ← mul_assoc]
+  have hI : (Fintype.card I : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+  have hR : (Fintype.card R : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+  have hCoeff : ((Fintype.card I : ℝ) * Fintype.card R)⁻¹ * Fintype.card R =
+      (Fintype.card I : ℝ)⁻¹ := by field_simp
+  rw [hCoeff]
+
+private theorem mean_relabel {I J : Type*} [Fintype I] [Fintype J] (e : I ≃ J) (f : J → ℝ) :
+    (Fintype.card I : ℝ)⁻¹ * (∑ i : I, f (e i)) =
+      (Fintype.card J : ℝ)⁻¹ * ∑ j, f j := by
+  rw [Fintype.card_congr e, Equiv.sum_comp e f]
+
+/-- The top-level test chooses the six branches uniformly, independently of
+the two settings in its CHSH branch. -/
+theorem cliffordMainCoins_mean (f : Fin 6 → Bool → Bool → ℝ) :
+    (Fintype.card SourceTestCoins : ℝ)⁻¹ * (∑ c : SourceTestCoins, f c.item c.pairing c.component) =
+      (1 / 24 : ℝ) * ∑ i : Fin 6, ∑ x : Bool, ∑ y : Bool, f i x y := by
+  letI : Nonempty RemainingSourceCoins := ⟨(mainCoinSplit (sampleSourceCoins 0 (fun i => i.elim0))).2⟩
+  let k (t : Fin 6 × Bool × Bool) := f t.1 t.2.1 t.2.2
+  have hRelabel :
+      (Fintype.card SourceTestCoins : ℝ)⁻¹ * (∑ c : SourceTestCoins, f c.item c.pairing c.component) =
+        (Fintype.card ((Fin 6 × Bool × Bool) × RemainingSourceCoins) : ℝ)⁻¹ *
+          ∑ p : (Fin 6 × Bool × Bool) × RemainingSourceCoins, k p.1 :=
+    mean_relabel mainCoinSplit (fun p => k p.1)
+  rw [hRelabel]
+  refine (mean_product_left (R := RemainingSourceCoins) k).trans ?_
+  simp [Fintype.card_prod, Fintype.sum_prod_type, k, one_div]
+
+private theorem chshTopAverage (mass : ℝ) (s : Bool → Bool → ℝ) :
+    (1 / 24 : ℝ) * (∑ i : Fin 6, ∑ x : Bool, ∑ y : Bool, if i = 4 then s x y else mass) =
+      (5 * mass + (1 / 4 : ℝ) * ∑ x : Bool, ∑ y : Bool, s x y) / 6 := by
+  have h (i : Fin 6) : (∑ x : Bool, ∑ y : Bool, if i = 4 then s x y else mass) =
+      4 * mass + (if i = 4 then (∑ x : Bool, ∑ y : Bool, s x y) - 4 * mass else 0) := by
+    by_cases he : i = 4
+    · simp only [he, if_pos]
+      ring
+    · simp [he]
+      ring
+  simp only [h, Finset.sum_add_distrib, Fintype.sum_ite_eq', Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, nsmul_eq_mul]
+  ring
+
+/-- The full Clifford test can collect at most the full Born mass on the
+five perfect-completeness branches and its actual compiled CHSH score on
+the remaining branch. -/
+theorem idealCliffordScore_le_chsh {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first second : RoundStep n) (ψ : QState n) :
+    idealCliffordScore S κ L (Question.frameWidth 9) first second ψ ≤
+      (5 * bornWeight ψ + compiledCliffordChshScore S κ L first second ψ) / 6 := by
+  let s (x y : Bool) := ((chsh 9 x y).questionSet (Question.frameWidth 9)).testScore S κ L first second ψ
+  let f (i : Fin 6) (x y : Bool) := if i = 4 then s x y else bornWeight ψ
+  calc
+    _ ≤ (Fintype.card SourceTestCoins : ℝ)⁻¹ *
+        (∑ c : SourceTestCoins, f c.item c.pairing c.component) := by
+      apply mul_le_mul_of_nonneg_left _ (by positivity)
+      apply Finset.sum_le_sum
+      intro c _
+      by_cases h : c.item = 4
+      · simp [sourceTrial, cliffordTrial, h, f, s]
+      · simpa only [f, if_neg h] using
+          ((sourceTrial c).questionSet (Question.frameWidth 9)).testScore_bounds S κ L first second ψ |>.2
+    _ = _ := by
+      rw [cliffordMainCoins_mean f]
+      exact chshTopAverage (bornWeight ψ) s
+
+/-- The full compiled test has the expected value bound, with separate
+contributions from hidden-question security and fair-bit sampling. -/
+theorem sampledCliffordScore_le {n : ℕ} (S : QFHEScheme) (κ L bits : ℕ)
+    (first second : RoundStep n) (ψ : QState n) (hψ : bornWeight ψ = 1) (η : ℝ)
+    (hHide : CliffordChshHiding S κ L first second ψ η) :
+    sampledCliffordScore S κ L (bits + 120) first second ψ ≤
+      (22 + Real.sqrt 2) / 24 + η / (24 * Real.sqrt 2) + ((2 : ℝ) ^ bits)⁻¹ := by
+  have hSampler := (abs_le.mp (sampledCliffordScore_precision_error S κ L bits first second ψ)).2
+  have hMain := idealCliffordScore_le_chsh S κ L first second ψ
+  have hChsh := compiledCliffordChshScore_le S κ L first second ψ hψ η hHide
+  rw [hψ, mul_one] at hSampler
+  rw [hψ] at hMain
+  have hScale :
+      (5 * 1 + (1 / 2 + Real.sqrt 2 / 4 + η / (4 * Real.sqrt 2))) / 6 =
+        (22 + Real.sqrt 2) / 24 + η / (24 * Real.sqrt 2) := by
+    have hSqrt : Real.sqrt 2 ≠ 0 := ne_of_gt (Real.sqrt_pos.2 (by norm_num))
+    field_simp
+    ring
+  calc
+    _ ≤ ((2 : ℝ) ^ bits)⁻¹ + idealCliffordScore S κ L (Question.frameWidth 9) first second ψ :=
+      (sub_le_iff_le_add).mp hSampler
+    _ ≤ ((2 : ℝ) ^ bits)⁻¹ + (5 * 1 + compiledCliffordChshScore S κ L first second ψ) / 6 :=
+      add_le_add le_rfl hMain
+    _ ≤ ((2 : ℝ) ^ bits)⁻¹ +
+        (5 * 1 + (1 / 2 + Real.sqrt 2 / 4 + η / (4 * Real.sqrt 2))) / 6 :=
+      add_le_add le_rfl (div_le_div_of_nonneg_right (add_le_add le_rfl hChsh) (by norm_num : 0 ≤ (6 : ℝ)))
+    _ = _ := by rw [hScale, add_comm (((2 : ℝ) ^ bits)⁻¹)]
+
+end QSampVerif.HNTest
