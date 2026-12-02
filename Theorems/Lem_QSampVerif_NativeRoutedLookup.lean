@@ -167,7 +167,7 @@ theorem circuit_clean (L : Layout m inputs outputs bits) (f : Fin outputs → (F
 private theorem numInstr_append {n : ℕ} (a b : Layered n) :
     numInstr (a ++ b) = numInstr a + numInstr b := by simp [numInstr]
 
-private theorem numInstr_embed {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n) :
+theorem embedCircuit_numInstr {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n) :
     numInstr (Steane.embedCircuit e c) = numInstr c := by
   induction c with
   | nil => rfl
@@ -179,7 +179,7 @@ private theorem numInstr_embed {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n)
 theorem circuit_numInstr_le (L : Layout m inputs outputs bits) (f : Fin outputs → (Fin bits → Bool) → Bool) :
     numInstr (circuit L f) ≤ 2 * (outputs * bits) +
       outputs * 2 ^ bits * (2 * (2 + 35 * (126 * (bits + 1) + 92)) + 75) := by
-  simp only [circuit, numInstr_append, numInstr_embed]
+  simp only [circuit, numInstr_append, embedCircuit_numInstr]
   have h₁ := NativeWireGather.circuit_numInstr_le L.gather
   have h₂ := NativeParallelLookup.circuit_numInstr_le f
   omega
@@ -242,7 +242,7 @@ private theorem support_embed {n m : ℕ} (e : Fin n ↪ Fin m) (g : Instr n) :
     (Steane.embedInstr e g).support = g.support.map e := by
   cases g <;> simp [Steane.embedInstr, Instr.support]
 
-private theorem embed_valid {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n)
+theorem embedCircuit_valid {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n)
     (h : ∀ l ∈ c, LayerOk l) : ∀ l ∈ Steane.embedCircuit e c, LayerOk l := by
   intro l hl
   obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hl
@@ -257,7 +257,7 @@ theorem circuit_valid (L : Layout m inputs outputs bits) (f : Fin outputs → (F
   simp only [circuit, List.mem_append] at hl
   rcases hl with (h | h) | h
   · exact NativeWireGather.circuit_valid _ _ h
-  · exact embed_valid _ _ (NativeParallelLookup.circuit_valid f) _ h
+  · exact embedCircuit_valid _ _ (NativeParallelLookup.circuit_valid f) _ h
   · exact NativeWireGather.circuit_valid _ _ h
 
 end QSampVerif.NativeRoutedLookup
