@@ -22,7 +22,7 @@ noncomputable def encodeRegister {Ref : Type*} (v n : ℕ) (π : Equiv.Perm (Pos
     (k : RegisterKeys v n) (ψ : Qubits n → Ref → ℂ) (a : RegisterBasis v n) (r : Ref) : ℂ :=
   ∑ b : Qubits n, (∏ j, cipherBasis v π (k j) (b j) (a j)) * ψ b r
 
-private theorem cipherBasis_sum (v : ℕ) (π : Equiv.Perm (Positions v)) (k : Pad (Positions v))
+theorem cipherBasis_sum (v : ℕ) (π : Equiv.Perm (Positions v)) (k : Pad (Positions v))
     (a : Report v) (φ : Bool → ℂ) :
     (∑ b, cipherBasis v π k b a * φ b) = encrypt π k (encodeWithTraps v (fun b (_ : Unit) => φ b)) a () := by
   unfold cipherBasis
@@ -32,21 +32,21 @@ private theorem cipherBasis_sum (v : ℕ) (π : Equiv.Perm (Positions v)) (k : P
   funext b r
   simp [mul_ite]
 
-private abbrev Off {n : ℕ} (i : Fin n) := {j : Fin n // j ≠ i}
+abbrev Off {n : ℕ} (i : Fin n) := {j : Fin n // j ≠ i}
 
-private def splitAt {n : ℕ} (i : Fin n) (A : Type*) : (Fin n → A) ≃ A × (Off i → A) :=
+def splitAt {n : ℕ} (i : Fin n) (A : Type*) : (Fin n → A) ≃ A × (Off i → A) :=
   Equiv.funSplitAt i A
 
-private theorem splitAt_symm_same {n : ℕ} (i : Fin n) {A : Type*} (a : A) (off : Off i → A) :
+theorem splitAt_symm_same {n : ℕ} (i : Fin n) {A : Type*} (a : A) (off : Off i → A) :
     (splitAt i A).symm (a,off) i = a := by
   simp [splitAt, Equiv.funSplitAt, Equiv.piSplitAt]
 
-private theorem splitAt_symm_off {n : ℕ} (i : Fin n) {A : Type*} (a : A)
+theorem splitAt_symm_off {n : ℕ} (i : Fin n) {A : Type*} (a : A)
     (off : Off i → A) (j : Off i) :
     (splitAt i A).symm (a,off) j.1 = off j := by
   simp [splitAt, Equiv.funSplitAt, Equiv.piSplitAt, j.2]
 
-private theorem splitAt_update {n : ℕ} (i : Fin n) {A : Type*} (a : Fin n → A) (b : A) :
+theorem splitAt_update {n : ℕ} (i : Fin n) {A : Type*} (a : Fin n → A) (b : A) :
     Function.update a i b = (splitAt i A).symm (b,fun j => a j.1) := by
   funext j
   by_cases h : j = i
@@ -110,7 +110,7 @@ private theorem focusEncodedRegister_hadamard {Ref : Type*} (v n : ℕ) (π : Eq
   intro s _
   ring
 
-private theorem focusEncodedRegister_update {Ref : Type*} (v n : ℕ) (π : Equiv.Perm (Positions v))
+theorem focusEncodedRegister_update {Ref : Type*} (v n : ℕ) (π : Equiv.Perm (Positions v))
     (k : RegisterKeys v n) (i : Fin n) (new : Pad (Positions v)) (ψ : Qubits n → Ref → ℂ) :
     focusEncodedRegister v n π (Function.update k i new) i ψ =
       focusEncodedRegister v n π k i ψ := by
