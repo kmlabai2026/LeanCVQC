@@ -213,4 +213,64 @@ theorem sourceTagState_conj (label : Fin 5 × Bool) :
     simp [sourceTagState, conjugateSourceTagLabel, tagState, tagAxis, sign,
       sourceAxisF, sourceAxisG, pauliX, pauliY, pauliZ, Complex.real_smul, map_ofNat] <;> ring
 
+private theorem sourceAxis_square (i : Fin 5) :
+    tagAxis false sourceAxisF sourceAxisG i * tagAxis false sourceAxisF sourceAxisG i = 1 := by
+  have hX : pauliX * pauliX = 1 := by
+    ext a b
+    cases a <;> cases b <;> simp [pauliX, Matrix.mul_apply]
+  have hY : pauliY * pauliY = 1 := by
+    ext a b
+    cases a <;> cases b <;> simp [pauliY, Matrix.mul_apply, Complex.I_mul_I]
+  have hZ : pauliZ * pauliZ = 1 := by
+    ext a b
+    cases a <;> cases b <;> simp [pauliZ, Matrix.mul_apply]
+  have hAnti : pauliY * pauliX = -(pauliX * pauliY) := by
+    ext a b
+    cases a <;> cases b <;> simp [pauliX, pauliY, Matrix.mul_apply]
+  have hF : (pauliY - pauliX) * (pauliY - pauliX) = (1 : TagMatrix) + 1 := by
+    simp only [Matrix.mul_sub, Matrix.sub_mul, hX, hY, hAnti]
+    abel
+  have hG : (pauliY + pauliX) * (pauliY + pauliX) = (1 : TagMatrix) + 1 := by
+    simp only [Matrix.mul_add, Matrix.add_mul, hX, hY, hAnti]
+    abel
+  have hScale : ((Real.sqrt 2)⁻¹ : ℝ) * (Real.sqrt 2)⁻¹ = 1 / 2 := by
+    rw [← pow_two, inv_pow, Real.sq_sqrt (by norm_num : 0 ≤ (2 : ℝ)), one_div]
+  have hScaleOne : (1 / 2 : ℝ) • ((1 : TagMatrix) + 1) = 1 := by module
+  have hSquare (A : TagMatrix) (hA : A * A = 1 + 1) :
+      ((Real.sqrt 2)⁻¹ : ℝ) • A * (((Real.sqrt 2)⁻¹ : ℝ) • A) = 1 := by
+    rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, hA, hScale, hScaleOne]
+  fin_cases i
+  · exact hX
+  · simpa [tagAxis, sign] using hY
+  · exact hZ
+  · exact hSquare (pauliY - pauliX) hF
+  · exact hSquare (pauliY + pauliX) hG
+
+/-- Each source basis is a complete two-outcome projective measurement. -/
+theorem sourceTagState_sum (i : Fin 5) : (∑ v : Bool, sourceTagState (i, v)) = 1 := by
+  rw [Fintype.sum_bool, add_comm]
+  exact tagState_total _
+
+theorem sourceTagState_mul (i : Fin 5) (v w : Bool) :
+    sourceTagState (i, v) * sourceTagState (i, w) = if v = w then sourceTagState (i, v) else 0 := by
+  let A := tagAxis false sourceAxisF sourceAxisG i
+  have h := sourceAxis_square i
+  change A * A = (1 : TagMatrix) at h
+  change tagState A v * tagState A w = if v = w then tagState A v else 0
+  cases v <;> cases w <;>
+    norm_num [tagState, sign, Matrix.smul_mul, Matrix.mul_smul, Matrix.add_mul,
+      Matrix.mul_add, Matrix.mul_sub, Matrix.sub_mul, smul_smul, h] <;>
+    module
+
+theorem sourceTagState_hermitian (i : Fin 5) (v : Bool) : (sourceTagState (i, v))ᴴ = sourceTagState (i, v) := by
+  ext a b
+  fin_cases i <;> cases v <;> cases a <;> cases b <;>
+    simp [sourceTagState, tagState, sign, tagAxis, sourceAxisF, sourceAxisG, pauliX, pauliY,
+      pauliZ, Matrix.conjTranspose_apply, Complex.real_smul] <;> ring
+
+theorem sourceTagState_trace (i : Fin 5) (v : Bool) : (sourceTagState (i, v)).trace = 1 := by
+  fin_cases i <;> cases v <;>
+    norm_num [Matrix.trace, Matrix.diag_apply, sourceTagState, tagState, sign, tagAxis, sourceAxisF, sourceAxisG,
+      pauliX, pauliY, pauliZ]
+
 end QSampVerif

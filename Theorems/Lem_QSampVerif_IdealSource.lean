@@ -23,7 +23,7 @@ theorem traceExtracted_trace {Q R : Type*} [Fintype Q] [Fintype R]
 def flagProjector (M : Type*) [DecidableEq M] (b : Bool) : Matrix (Bool × M) (Bool × M) ℂ :=
   Matrix.diagonal fun p => if p.1 = b then 1 else 0
 
-private theorem flagProjector_mul {M : Type*} [Fintype M] [DecidableEq M] (b c : Bool) :
+theorem flagProjector_mul {M : Type*} [Fintype M] [DecidableEq M] (b c : Bool) :
     flagProjector M b * flagProjector M c = if b = c then flagProjector M b else 0 := by
   ext ⟨u, i⟩ ⟨v, j⟩
   rcases b with _ | _ <;> rcases c with _ | _ <;> cases u <;> cases v <;>
@@ -97,7 +97,7 @@ theorem traceExtracted_kraus {Q R : Type*}
   ext u v
   simp only [traceExtracted, Matrix.of_apply, Matrix.sum_apply, selectData_mul_conjTranspose]
 
-private theorem flagProjector_conjTranspose {M : Type*} [DecidableEq M] (b : Bool) :
+theorem flagProjector_conjTranspose {M : Type*} [DecidableEq M] (b : Bool) :
     (flagProjector M b)ᴴ = flagProjector M b := by
   ext ⟨x, m⟩ ⟨y, n⟩
   by_cases h : (x, m) = (y, n)
