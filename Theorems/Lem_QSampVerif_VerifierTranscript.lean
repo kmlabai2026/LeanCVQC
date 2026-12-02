@@ -51,4 +51,25 @@ theorem verifierReplyField_polytime :
   rw [hFirst, hSecond, hContent, hFields, ← hPrefix]
   exact hSelectEq preceding _ _
 
+/-- Recover the current round from the actual verifier view, for every bounded
+transcript and every number of completed rounds. -/
+theorem verifierTranscriptLength_polytime :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (V : ClassicalVerifier) (input coins : Str) (tr : List (Str × Str)),
+        f (V.view input coins tr) = unary tr.length := by
+  obtain ⟨get, hGet, hGetEq⟩ := TupleFieldEmitter.extractField_polytime 2
+  obtain ⟨count, hCount, hCountEq⟩ := TranscriptFieldSelector.countTuplePairs_polytime
+  refine ⟨count ∘ get, hCount.comp hGet, ?_⟩
+  intro V input coins tr
+  let trim (p : Str × Str) : Str × Str := (p.1.take (V.msgBound input), p.2.take (V.msgBound input))
+  let kept := tr.map trim
+  let data := tup (kept.flatMap fun p => [p.1, p.2])
+  have hView : V.view input coins tr = tup [input, coins, data] := by
+    simp only [ClassicalVerifier.view, data, kept, List.flatMap_map, Function.comp_def, trim]
+  have hRead : get (tup [input, coins, data]) = data := by
+    simpa only [tup, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc] using
+      hGetEq [input, coins] rfl data []
+  rw [Function.comp_apply, hView, hRead]
+  simpa only [kept, List.length_map] using hCountEq kept
+
 end QSampVerif

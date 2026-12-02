@@ -250,4 +250,112 @@ theorem definingRepresentation_central {n : ℕ} (p : ZMod 4) :
     definingRepresentation (central n p) = centralCoefficient p • (1 : Matrix (Qubits n) (Qubits n) ℂ) := by
   simp [definingRepresentation, central, letterOperator_identity, tensorLetters_one]
 
+private noncomputable def letterBase (a : ExtendedPauliLetter) : ℂ :=
+  if a.g then (Real.sqrt 2 : ℂ)⁻¹ * (1 + Complex.I) else 1
+
+private def letterRatio (a : ExtendedPauliLetter) : ℂ :=
+  (if a.g then -Complex.I else 1) * minusSign a.z
+
+private theorem letterBase_ne_zero (a : ExtendedPauliLetter) : letterBase a ≠ 0 := by
+  have hS : (Real.sqrt 2 : ℂ) ≠ 0 := by exact_mod_cast Real.sqrt_ne_zero'.2 (by norm_num : 0 < (2 : ℝ))
+  have hI : (1 : ℂ) + Complex.I ≠ 0 := by
+    intro h
+    have he := congrArg Complex.re h
+    norm_num at he
+  cases hg : a.g <;> simp [letterBase, hg, hS, hI]
+
+private theorem letter_entry (a : ExtendedPauliLetter) (x y : Bool) :
+    letterOperator a x y = if x = xor (xor a.x a.g) y then
+      letterBase a * (if y then letterRatio a else 1) else 0 := by
+  rcases a with ⟨a, g, z⟩
+  cases a <;> cases g <;> cases z <;> cases x <;> cases y <;>
+    simp [letterOperator, bitGate, sourceAxisG, pauliX, pauliY, pauliZ, letterBase, letterRatio,
+      minusSign, Matrix.mul_apply, Complex.real_smul, Complex.ofReal_inv] <;>
+    ring_nf <;> simp [Complex.I_sq] <;> ring
+
+private theorem letterRatio_eq_one (a : ExtendedPauliLetter) (h : letterRatio a = 1) :
+    a.g = false ∧ a.z = false := by
+  rcases a with ⟨_, g, z⟩
+  have hre := congrArg Complex.re h
+  cases g <;> cases z <;> norm_num [letterRatio, minusSign] at hre <;> exact ⟨rfl, rfl⟩
+
+/-- The defining representation is faithful. Support identifies each wire's
+binary shift, and the phase ratio on a single excited coordinate identifies G and Z. -/
+theorem definingRepresentation_injective (n : ℕ) :
+    Function.Injective (definingRepresentation (n := n)) := by
+  have hKernel (a : ExtendedPauli n) (ha : definingRepresentation a = 1) : a = 1 := by
+    let zero : Qubits n := fun _ => false
+    let shift (y : Qubits n) : Qubits n := fun i => xor (xor (a.word i).x (a.word i).g) (y i)
+    let base := centralCoefficient a.phase * ∏ i, letterBase (a.word i)
+    have hEntry (y : Qubits n) : definingRepresentation a (shift y) y =
+        base * ∏ i, if y i then letterRatio (a.word i) else 1 := by
+      simp only [definingRepresentation, tensorLetters, Matrix.smul_apply, Matrix.of_apply,
+        smul_eq_mul, letter_entry, shift, if_true, Finset.prod_mul_distrib, base, mul_assoc]
+    have hAtZero : definingRepresentation a (shift zero) zero = base := by
+      simpa only [zero, Bool.false_eq_true, if_false, Finset.prod_const_one, mul_one] using hEntry zero
+    have hBase : base ≠ 0 := by
+      apply mul_ne_zero
+      · exact pow_ne_zero _ Complex.I_ne_zero
+      · exact Finset.prod_ne_zero_iff.mpr fun i _ => letterBase_ne_zero _
+    have hZero : shift zero = zero := by
+      by_contra h
+      rw [ha, Matrix.one_apply_ne h] at hAtZero
+      exact hBase hAtZero.symm
+    have hAtOne : base = 1 := by simpa only [ha, hZero, Matrix.one_apply_eq] using hAtZero.symm
+    have hShift (y : Qubits n) : shift y = y := by
+      funext i
+      have hi := congrFun hZero i
+      change xor (xor (a.word i).x (a.word i).g) false = false at hi
+      change xor (xor (a.word i).x (a.word i).g) (y i) = y i
+      simp only [Bool.xor_false] at hi
+      rw [hi, Bool.false_xor]
+    have hLetter (i : Fin n) : a.word i = ExtendedPauliLetter.identity := by
+      let y := Function.update zero i true
+      have hProduct : (∏ j, if y j then letterRatio (a.word j) else 1) = letterRatio (a.word i) := by
+        rw [Finset.prod_eq_single i]
+        · simp [y]
+        · intro j _ hj
+          simp [y, zero, Function.update_of_ne hj]
+        · simp
+      have hRatio := hEntry y
+      rw [hProduct, hShift y, ha, Matrix.one_apply_eq, hAtOne, one_mul] at hRatio
+      obtain ⟨hg, hz⟩ := letterRatio_eq_one (a.word i) hRatio.symm
+      have hx := congrFun hZero i
+      change xor (xor (a.word i).x (a.word i).g) false = false at hx
+      simp only [hg, Bool.xor_false] at hx
+      cases hw : a.word i with
+      | mk x g z =>
+        rw [hw] at hx hg hz
+        change x = false at hx
+        change g = false at hg
+        change z = false at hz
+        subst x
+        subst g
+        subst z
+        rfl
+    have hPhase : centralCoefficient a.phase = 1 := by
+      have h := congrFun (congrFun ha zero) zero
+      simp only [definingRepresentation, hLetter, letterOperator_identity, tensorLetters_one,
+        Matrix.one_apply_eq, Matrix.smul_apply, smul_eq_mul, mul_one] at h
+      exact h
+    have hp : a.phase = 0 := by
+      generalize a.phase = p at hPhase ⊢
+      fin_cases p
+      · rfl
+      · change Complex.I ^ 1 = 1 at hPhase
+        have h := congrArg Complex.re hPhase
+        norm_num at h
+      · change Complex.I ^ 2 = 1 at hPhase
+        rw [Complex.I_sq] at hPhase
+        norm_num at hPhase
+      · change Complex.I ^ 3 = 1 at hPhase
+        rw [pow_succ, Complex.I_sq, neg_one_mul] at hPhase
+        have h := congrArg Complex.re hPhase
+        norm_num at h
+    exact ExtendedPauli.ext hp (funext hLetter)
+  intro a b hab
+  have h : definingRepresentation (a * b⁻¹) = 1 := by
+    rw [definingRepresentation_mul, hab, ← definingRepresentation_mul, mul_inv_cancel, definingRepresentation_one]
+  exact mul_inv_eq_one.mp (hKernel _ h)
+
 end QSampVerif.ExtendedPauli

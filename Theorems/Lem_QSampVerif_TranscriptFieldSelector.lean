@@ -19,7 +19,7 @@ private instance : Fintype Stack where
   complete k := by cases k <;> decide
 
 private inductive Label where
-  | read | choose | field (capture : Bool) | clear | finish
+  | read | choose | field (capture : Bool) | clear | finish | countPair (second : Bool)
   deriving DecidableEq, Fintype
 
 private def program : Label → Stmt Stack Label
@@ -32,6 +32,9 @@ private def program : Label → Stmt Stack Label
       else jump (if capture then .clear else .choose)) (jump .finish)
   | .clear => sweep .input (fun _ => []) .clear (jump .finish)
   | .finish => sweep .reversed (fun b => [(.output, b)]) .finish .halt
+  | .countPair second => onPop .input (fun lead => if lead then
+      onPop .input (fun _ => jump (.countPair second)) .halt
+      else write (if second then [(.output, true)] else []) (jump (.countPair (!second)))) .halt
 
 private abbrev Config := Cfg Stack Label
 private abbrev Run (a b : Config) (t : ℕ) := EvalsToInTime (TM2.step program) a (some b) t
@@ -209,24 +212,18 @@ private def indexedRun (before : List Str) (field tail : Str) :
     rw [hHeader]
     omega
 
-/-- Select any position in the unbounded verifier transcript. The prefix encodes
-the position in unary, and the machine uses one stack entry per preceding field. -/
-theorem extractFieldWithIndex_polytime :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ (before : List Str) (field tail : Str),
-        f (encNat before.length ++ (tup before ++ selfDelim field ++ tail)) = field := by
-  let I := List Str × Str × Str
-  let inp (p : I) := encNat p.1.length ++ (tup p.1 ++ selfDelim p.2.1 ++ p.2.2)
-  let out (p : I) := p.2.1
+private theorem polytime_of_runs {I : Type} (start : Label) (inp out : I → Str)
+    (runs : ∀ p, Run (cfg start (store (inp p) [] [] [])) (final (out p)) (4 * ((inp p).length + 1))) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ p, f (inp p) = out p := by
   have hClock (p : I) :
       ∃ t ≤ ((inp p).length + 4) ^ 2, ∃ cf : Config,
-        (flip bind (TM2.step program))^[t + 1] (some (cfg .read (store (inp p) [] [] []))) = some cf ∧
+        (flip bind (TM2.step program))^[t + 1] (some (cfg start (store (inp p) [] [] []))) = some cf ∧
           cf.l = none ∧ cf.stk .output = out p := by
     let L := (inp p).length
     have hBound : 4 * (L + 1) ≤ (L + 4) ^ 2 := by
       rw [pow_two]
       exact Nat.mul_le_mul (by omega) (by omega)
-    let h := weaken (indexedRun p.1 p.2.1 p.2.2) hBound
+    let h := weaken (runs p) hBound
     have hPos : h.steps ≠ 0 := by
       intro hz
       have hEval := h.evals_in_steps
@@ -238,14 +235,96 @@ theorem extractFieldWithIndex_polytime :
     rw [ht] at hEval
     exact ⟨t, by change t ≤ (L + 4) ^ 2; have := h.steps_le_m; omega,
       final (out p), hEval, rfl, rfl⟩
-  obtain ⟨f, hf, h⟩ := QAlgorithms.DeWolf.clocked_tm2_polytime
-    (K := Stack) (Γ := fun _ => Bool) .input .output program .read
+  exact QAlgorithms.DeWolf.clocked_tm2_polytime
+    (K := Stack) (Γ := fun _ => Bool) .input .output program start
     4 2 none (Equiv.refl Bool) (Equiv.refl Bool) inp out (by
       intro p
       have hId : (Equiv.refl Bool : Bool → Bool) = id := rfl
       have hInit : Function.update (fun _ : Stack => ([] : Str)) .input (inp p) =
           store (inp p) [] [] [] := by funext k; cases k <;> rfl
       simpa only [Equiv.refl_symm, hId, List.map_id, cfg, hInit] using hClock p)
+
+/-- Select any position in the unbounded verifier transcript. The prefix encodes
+the position in unary, and the machine uses one stack entry per preceding field. -/
+theorem extractFieldWithIndex_polytime :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (before : List Str) (field tail : Str),
+        f (encNat before.length ++ (tup before ++ selfDelim field ++ tail)) = field := by
+  let I := List Str × Str × Str
+  let inp (p : I) := encNat p.1.length ++ (tup p.1 ++ selfDelim p.2.1 ++ p.2.2)
+  let out (p : I) := p.2.1
+  obtain ⟨f, hf, h⟩ := polytime_of_runs .read inp out (fun p => indexedRun p.1 p.2.1 p.2.2)
   exact ⟨f, hf, fun before field tail => h (before, field, tail)⟩
+
+private def countBit (second b : Bool) (tail out : Str) :
+    Run (cfg (.countPair second) (store (true :: b :: tail) [] [] out))
+      (cfg (.countPair second) (store tail [] [] out)) 1 := by
+  apply oneStep
+  change some (stepAux (program (.countPair second)) none _) = _
+  rw [program, stepAux_onPop]
+  change some (stepAux (onPop Stack.input (fun _ => jump (Label.countPair second)) .halt) (some true)
+    (Function.update (store (true :: b :: tail) [] [] out) .input (b :: tail))) = _
+  rw [input_update, stepAux_onPop]
+  change some (stepAux (jump (Label.countPair second)) (some b)
+    (Function.update (store (b :: tail) [] [] out) .input tail)) = _
+  rw [input_update, stepAux_jump]
+
+private def countDelimiter (second : Bool) (tail out : Str) :
+    Run (cfg (.countPair second) (store (false :: tail) [] [] out))
+      (cfg (.countPair (!second)) (store tail [] [] (if second then true :: out else out))) 1 := by
+  apply oneStep
+  change some (stepAux (program (.countPair second)) none _) = _
+  rw [program, stepAux_onPop]
+  change some (stepAux (write (if second then [(.output, true)] else []) (jump (Label.countPair (!second))))
+    (some false) (Function.update (store (false :: tail) [] [] out) .input tail)) = _
+  rw [input_update, stepAux_write, stepAux_jump]
+  congr 2
+  funext k
+  cases k <;> cases second <;> simp [store, deposit]
+
+private def countField (second : Bool) (field tail out : Str) :
+    Run (cfg (.countPair second) (store (selfDelim field ++ tail) [] [] out))
+      (cfg (.countPair (!second)) (store tail [] [] (if second then true :: out else out))) (field.length + 1) := by
+  induction field with
+  | nil => exact countDelimiter second tail out
+  | cons b field ih =>
+    change Run (cfg (.countPair second) (store (true :: b :: selfDelim field ++ tail) [] [] out)) _ _
+    simpa only [List.length_cons, List.cons_append, Nat.add_comm 1] using
+      thenRun (countBit second b (selfDelim field ++ tail) out) ih
+
+private def countPairs (pairs : List (Str × Str)) (out : Str) :
+    let fields := tup (pairs.flatMap fun p => [p.1, p.2])
+    Run (cfg (.countPair false) (store fields [] [] out)) (final (unary pairs.length ++ out)) (fields.length + 1) := by
+  induction pairs generalizing out with
+  | nil =>
+    apply oneStep
+    change some (stepAux (program (.countPair false)) none (store [] [] [] out)) = some (final out)
+    rw [program, stepAux_onPop]
+    rfl
+  | cons p pairs ih =>
+    let rest := tup (pairs.flatMap fun p => [p.1, p.2])
+    have hFirst := countField false p.1 (selfDelim p.2 ++ rest) out
+    have hSecond := countField true p.2 rest out
+    have h := thenRun (thenRun hFirst hSecond) (ih (true :: out))
+    apply weaken
+    · have hOut : unary pairs.length ++ true :: out = unary (pairs.length + 1) ++ out := by
+        rw [unary, unary, List.replicate_succ', List.append_assoc]
+        rfl
+      simpa only [rest, tup, List.flatMap_cons, List.flatMap_append, List.flatMap_nil, List.append_nil,
+        List.append_assoc, List.length_cons, ← hOut] using h
+    · simp only [tup, List.flatMap_cons, List.flatMap_append, List.flatMap_nil, List.append_nil,
+        List.length_append, fieldLength]
+      omega
+
+/-- Count all complete message/reply pairs in the self-delimited encoding. -/
+theorem countTuplePairs_polytime :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ pairs : List (Str × Str),
+      f (tup (pairs.flatMap fun p => [p.1, p.2])) = unary pairs.length := by
+  apply polytime_of_runs (.countPair false)
+    (fun pairs : List (Str × Str) => tup (pairs.flatMap fun p => [p.1, p.2])) (fun pairs => unary pairs.length)
+  intro pairs
+  have h := countPairs pairs []
+  simp only [List.append_nil] at h
+  exact weaken h (by omega)
 
 end QSampVerif.TranscriptFieldSelector
