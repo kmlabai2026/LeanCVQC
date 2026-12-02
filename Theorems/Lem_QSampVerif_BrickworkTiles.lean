@@ -48,12 +48,6 @@ private theorem cz_twice : controlled pauliZ * controlled pauliZ = (1 : Matrix Q
   have h := cz_keeps_diagonal (fun _ => 1)
   rwa [Matrix.diagonal_one, Matrix.mul_one] at h
 
-private theorem eighthRoot_sq : eighthRoot ^ 2 = Complex.I := by
-  rw [eighthRoot, ← Complex.exp_nat_mul]
-  change Complex.exp ((2 : ℂ) * (Complex.I * Real.pi / 4)) = Complex.I
-  rw [show (2 : ℂ) * (Complex.I * Real.pi / 4) = (Real.pi : ℂ) / 2 * Complex.I by ring,
-    Complex.exp_pi_div_two_mul_I]
-
 theorem brickworkT_squared : gateT ^ 2 = phaseS := by
   have h : Complex.exp (Complex.I * Real.pi / 4) ^ 2 = Complex.I := eighthRoot_sq
   ext a b

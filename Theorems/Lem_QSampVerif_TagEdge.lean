@@ -204,6 +204,11 @@ def sourceTagConjugation : (Fin 5 × Bool) ≃ (Fin 5 × Bool) where
 noncomputable def sourceTagState (label : Fin 5 × Bool) : Matrix Bool Bool ℂ :=
   tagState (tagAxis false sourceAxisF sourceAxisG label.1) label.2
 
+theorem sourceTagState_formula (w : Fin 5) (v : Bool) :
+    sourceTagState (w, v) = (1 / 2 : ℂ) • (1 + (if v then (-1 : ℂ) else 1) •
+      (![pauliX, pauliY, pauliZ, sourceAxisF, sourceAxisG] w)) := by
+  fin_cases w <;> simp [sourceTagState, tagState, tagAxis, sign]
+
 theorem sourceTagState_conj (label : Fin 5 × Bool) :
     (sourceTagState label).map star = sourceTagState (sourceTagConjugation label) := by
   rcases label with ⟨a, v⟩

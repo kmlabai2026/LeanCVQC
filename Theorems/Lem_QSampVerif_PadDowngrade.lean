@@ -36,6 +36,12 @@ private lemma exponent_one (t : ZMod 8) :
 
 noncomputable def eighthRoot : ℂ := Complex.exp (Complex.I * Real.pi / 4)
 
+theorem eighthRoot_sq : eighthRoot ^ 2 = Complex.I := by
+  rw [eighthRoot, ← Complex.exp_nat_mul]
+  change Complex.exp ((2 : ℂ) * (Complex.I * Real.pi / 4)) = Complex.I
+  rw [show (2 : ℂ) * (Complex.I * Real.pi / 4) = (Real.pi : ℂ) / 2 * Complex.I by ring,
+    Complex.exp_pi_div_two_mul_I]
+
 lemma eighthRoot_four : eighthRoot ^ 4 = -1 := by
   rw [eighthRoot, ← Complex.exp_nat_mul, ← Complex.exp_pi_mul_I]
   congr 1
