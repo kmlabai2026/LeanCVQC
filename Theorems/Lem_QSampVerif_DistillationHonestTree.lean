@@ -62,7 +62,7 @@ private theorem all_css_measurement {n : ℕ} (V : AddSubgroup (Word n)) (s : �
   rw [hMid]
   ring
 
-private noncomputable def honestReportAmplitude {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ)
+noncomputable def honestReportAmplitude {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ)
     (r : Reports n) : ℂ :=
   cssAmplitudes V s (r 0) * binaryWalsh (cssAmplitudes V s) (r 1) * cssAmplitudes V s (r 2)
 
@@ -191,7 +191,7 @@ private theorem honestTree_framed {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ)
     change framedNode V s (noMeasuredPaulis n) bad children r.2 x = _
     simp only [framedNode, hGood, Bool.false_eq_true, ↓reduceIte, ha, honestTreeReportAmplitude, coeff]
 
-private theorem honestTreeReportAmplitude_weight {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ)
+theorem honestTreeReportAmplitude_weight {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ)
     (hNorm : vectorWeight (cssAmplitudes V s) = 1) (h : ℕ) :
     (∑ r : TreeReports n h, ‖honestTreeReportAmplitude V s h r‖ ^ 2) = 1 := by
   induction h with

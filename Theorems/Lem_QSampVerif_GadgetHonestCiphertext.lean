@@ -111,7 +111,7 @@ theorem honestPaddedGadgetTree_factor {v m w : ℕ} (layout : GadgetEndpoint m �
       rfl
     rw [hChildren]
 
-private theorem wordPad_weight {w : ℕ} (k : Key w) (ψ : Word w → ℂ) :
+theorem wordPad_weight {w : ℕ} (k : Key w) (ψ : Word w → ℂ) :
     vectorWeight (wordPadMatrix k *ᵥ ψ) = vectorWeight ψ := by
   unfold vectorWeight
   have hSign (b : ZMod 2) : ‖PauliBinary.sign b‖ = 1 := by
