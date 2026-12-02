@@ -32,30 +32,45 @@ theorem affineField_spec (a b k : ℕ) : affineField a b (unary k) = encNat (a *
   unfold encNat unary
   rw [List.replicate_add]
 
-private theorem fixedShiftedGate_polytime {k : ℕ} (a b : ℕ) (g : RealInstr k) :
+private theorem fixedGateFromWires_polytime {k : ℕ} (field : Fin k → Str → Str)
+    (hField : ∀ j, PolyTimeComputable (field j)) (g : RealInstr k) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ (bits n : ℕ) (wire : Fin k ↪ Fin n),
-        (∀ i, (wire i).val = a * bits + (b + i.val)) →
-        f (unary bits) = PhysicalEmitter.encodeGate (g.embed wire) := by
+      ∀ (w : Str) (n : ℕ) (wire : Fin k ↪ Fin n),
+        (∀ i, field i w = encNat (wire i).val) → f w = PhysicalEmitter.encodeGate (g.embed wire) := by
   cases g with
   | h i =>
     let wrap := fun w : Str => false :: w
     have hWrap : PolyTimeComputable wrap := StringTransducers.prepend_polytime [false]
-    refine ⟨wrap ∘ affineField a (b + i.val), hWrap.comp (affineField_polytime ..), fun bits n wire hWire => ?_⟩
-    simp [wrap, affineField_spec, PhysicalEmitter.encodeGate, RealInstr.embed, hWire]
+    refine ⟨wrap ∘ field i, hWrap.comp (hField i), fun w n wire hWire => ?_⟩
+    simp [wrap, PhysicalEmitter.encodeGate, RealInstr.embed, hWire]
   | ccz i j l =>
     let wrap := fun w : Str => true :: w
-    let v₁ := affineField a (b + i.val)
-    let v₂ := affineField a (b + j.val)
-    let v₃ := affineField a (b + l.val)
     have hWrap : PolyTimeComputable wrap := StringTransducers.prepend_polytime [true]
-    have h₁ : PolyTimeComputable v₁ := affineField_polytime ..
-    have h₂ : PolyTimeComputable v₂ := affineField_polytime ..
-    have h₃ : PolyTimeComputable v₃ := affineField_polytime ..
-    refine ⟨wrap ∘ (fun w => v₁ w ++ (v₂ w ++ v₃ w)), hWrap.comp (h₁.append (h₂.append h₃)),
-      fun bits n wire hWire => ?_⟩
-    simp [wrap, v₁, v₂, v₃, affineField_spec, PhysicalEmitter.encodeGate,
-      RealInstr.embed, hWire, List.append_assoc]
+    have hWires := (hField i).append ((hField j).append (hField l))
+    refine ⟨wrap ∘ (fun w => field i w ++ (field j w ++ field l w)), hWrap.comp hWires,
+      fun w n wire hWire => ?_⟩
+    simp [wrap, PhysicalEmitter.encodeGate, RealInstr.embed, hWire, List.append_assoc]
+
+/-- Serialize a fixed real-gate template given one polynomial-time unary field encoder
+for each of its wire parameters. -/
+theorem fixedWordFromWires_polytime {k : ℕ} (field : Fin k → Str → Str)
+    (hField : ∀ j, PolyTimeComputable (field j)) (word : List (RealInstr k)) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (w : Str) (n : ℕ) (wire : Fin k ↪ Fin n),
+        (∀ i, field i w = encNat (wire i).val) → f w = PhysicalEmitter.encodeWord (word.map (RealInstr.embed wire)) := by
+  induction word with
+  | nil =>
+    let f := StringTransducers.rewriteBits [] [] (fun _ => [])
+    have hF : PolyTimeComputable f := StringTransducers.rewriteBits_polytime ..
+    refine ⟨f, hF, fun w n wire hWire => ?_⟩
+    simp [f, StringTransducers.rewriteBits, PhysicalEmitter.encodeWord]
+  | cons g gs ih =>
+    obtain ⟨head, hHead, hHeadSpec⟩ := fixedGateFromWires_polytime field hField g
+    obtain ⟨tail, hTail, hTailSpec⟩ := ih
+    refine ⟨fun w => head w ++ tail w, hHead.append hTail, fun w n wire hWire => ?_⟩
+    change head w ++ tail w = _
+    rw [hHeadSpec w n wire hWire, hTailSpec w n wire hWire]
+    rfl
 
 /-- Serialize any fixed real-gate template whose wires have a common affine shift. -/
 theorem fixedShiftedWord_polytime {k : ℕ} (a b : ℕ) (word : List (RealInstr k)) :
@@ -63,19 +78,10 @@ theorem fixedShiftedWord_polytime {k : ℕ} (a b : ℕ) (word : List (RealInstr 
       ∀ (bits n : ℕ) (wire : Fin k ↪ Fin n),
         (∀ i, (wire i).val = a * bits + (b + i.val)) →
         f (unary bits) = PhysicalEmitter.encodeWord (word.map (RealInstr.embed wire)) := by
-  induction word with
-  | nil =>
-    let f := StringTransducers.rewriteBits [] [] (fun _ => [])
-    have hF : PolyTimeComputable f := StringTransducers.rewriteBits_polytime ..
-    refine ⟨f, hF, fun bits n wire hWire => ?_⟩
-    simp [f, StringTransducers.rewriteBits, PhysicalEmitter.encodeWord]
-  | cons g gs ih =>
-    obtain ⟨head, hHead, hHeadSpec⟩ := fixedShiftedGate_polytime a b g
-    obtain ⟨tail, hTail, hTailSpec⟩ := ih
-    refine ⟨fun w => head w ++ tail w, hHead.append hTail, fun bits n wire hWire => ?_⟩
-    change head (unary bits) ++ tail (unary bits) = _
-    rw [hHeadSpec bits n wire hWire, hTailSpec bits n wire hWire]
-    rfl
+  obtain ⟨f, hf, hs⟩ := fixedWordFromWires_polytime (fun i => affineField a (b + i.val))
+    (fun _ => affineField_polytime ..) word
+  refine ⟨f, hf, fun bits n wire hWire => hs (unary bits) n wire (fun i => ?_)⟩
+  rw [affineField_spec, hWire]
 
 private def branchWires (bits : ℕ) : Fin 5 ↪ Fin (width bits) where
   toFun i := ⟨3 * bits + (5 + i.val), by unfold width; omega⟩
@@ -185,7 +191,7 @@ def WordComputable (word : (bits : ℕ) → List (RealInstr (width bits))) : Pro
   ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ bits : ℕ, 3 ≤ bits →
     f (unary bits) = PhysicalEmitter.encodeWord (word bits)
 
-private theorem append_words {left right : (bits : ℕ) → List (RealInstr (width bits))}
+theorem WordComputable.append {left right : (bits : ℕ) → List (RealInstr (width bits))}
     (hLeft : WordComputable left) (hRight : WordComputable right) :
     WordComputable (fun bits => left bits ++ right bits) := by
   obtain ⟨f, hf, hs⟩ := hLeft
@@ -193,7 +199,7 @@ private theorem append_words {left right : (bits : ℕ) → List (RealInstr (wid
   exact ⟨fun w => f w ++ g w, hf.append hg, fun bits hBits => by
     simp [hs bits hBits, ht bits hBits, PhysicalEmitter.encodeWord, List.flatMap_append]⟩
 
-private theorem reverse_word {word : (bits : ℕ) → List (RealInstr (width bits))}
+theorem WordComputable.reverse {word : (bits : ℕ) → List (RealInstr (width bits))}
     (hWord : WordComputable word) : WordComputable (fun bits => (word bits).reverse) := by
   obtain ⟨f, hf, hs⟩ := hWord
   obtain ⟨rev, hRev, hr⟩ := GateWordReverse.reverseReal_polytime
@@ -212,7 +218,7 @@ theorem selectCode_polytime
       exact ⟨StringTransducers.rewriteBits [] [] (fun _ => []),
         StringTransducers.rewriteBits_polytime ..,
         fun bits _ => by simp [StringTransducers.rewriteBits, PhysicalEmitter.encodeWord]⟩
-    | cons i ids ih => exact append_words (hBranch i) ih
+    | cons i ids ih => exact WordComputable.append (hBranch i) ih
   have hWord : tSelectWord = fun bits => (List.finRange 6).flatMap (fun i => branch i bits) := by
     funext bits
     simp only [tSelectWord, realTicketSelectorWord, List.ofFn_eq_map, List.flatMap, branch]
@@ -228,8 +234,8 @@ reflection, and sign words. Forward and adjoint words use one gate-record format
 theorem amplifiedCode_polytime (hPrep : WordComputable (fun bits => prepareTicketWord (tickets bits)))
     (hSelect : WordComputable tSelectWord) (hReflect : WordComputable reflectionWord)
     (hMinus : WordComputable minusWord) : WordComputable amplifiedTWord := by
-  have hBlock : WordComputable tBlockWord := append_words (append_words hPrep hSelect) (reverse_word hPrep)
-  exact append_words (append_words (append_words (append_words (append_words hBlock hReflect)
-    (reverse_word hBlock)) hReflect) hBlock) hMinus
+  have hBlock : WordComputable tBlockWord := WordComputable.append (WordComputable.append hPrep hSelect) (WordComputable.reverse hPrep)
+  exact WordComputable.append (WordComputable.append (WordComputable.append (WordComputable.append (WordComputable.append hBlock hReflect)
+    (WordComputable.reverse hBlock)) hReflect) hBlock) hMinus
 
 end QSampVerif.TicketWordAssembly

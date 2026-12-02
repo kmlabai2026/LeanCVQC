@@ -20,6 +20,7 @@ private instance : Fintype Stack where
   complete k := by cases k <;> decide
 
 private inductive Label (index : ℕ) where
+  | readIndex (soFar : Fin (index + 1))
   | scan (remaining : Fin (index + 1))
   | clear | finish
   deriving DecidableEq, Fintype
@@ -34,7 +35,11 @@ private def fieldWrites {index : ℕ} (remaining : Fin (index + 1)) (b : Bool) :
 private def atDelimiter {index : ℕ} (remaining : Fin (index + 1)) : Label index :=
   if remaining.val = 0 then .clear else .scan (decrease remaining)
 
+private def advance {index : ℕ} (r : Fin (index + 1)) : Fin (index + 1) := Fin.ofNat _ (r.val + 1)
+
 private def program {index : ℕ} : Label index → Stmt Stack (Label index)
+  | .readIndex r => countUnary .input Label.readIndex advance (fun i => jump (.scan i))
+      (fun _ => jump .finish) r
   | .scan r => onPop .input (fun lead => if lead then
       onPop .input (fun b => write (fieldWrites r b) (jump (.scan r))) (jump .finish)
       else jump (atDelimiter r)) (jump .finish)
@@ -147,15 +152,16 @@ private def finishRun (index : ℕ) (data rev : Str) :
 private def initial (index : ℕ) (input : Str) : Config index :=
   cfg (.scan ⟨index, Nat.lt_succ_self _⟩) (store input [] [])
 
-private def extractRun (index : ℕ) (before : List Str) (hIndex : before.length = index)
+private def extractAtRun (index : ℕ) (before : List Str) (hIndex : before.length ≤ index)
     (field tail : Str) :
     let input := tup before ++ selfDelim field ++ tail
-    Run (initial index input) (final index field) (3 * (input.length + 1)) := by
+    Run (cfg (.scan ⟨before.length, Nat.lt_succ_of_le hIndex⟩) (store input [] []))
+      (final index field) (3 * (input.length + 1)) := by
   let input := tup before ++ selfDelim field ++ tail
-  have hBefore := skipFields (index := index) before hIndex.le (selfDelim field ++ tail)
-  have hStart : Run (initial index input)
+  have hBefore := skipFields (index := index) before hIndex (selfDelim field ++ tail)
+  have hStart : Run (cfg (.scan ⟨before.length, Nat.lt_succ_of_le hIndex⟩) (store input [] []))
       (cfg (.scan 0) (store (selfDelim field ++ tail) [] [])) (tup before).length := by
-    simpa [initial, input, List.append_assoc, Fin.mk.inj_iff, hIndex] using hBefore
+    simpa only [input, List.append_assoc] using hBefore
   have hField := readField (0 : Fin (index + 1)) field tail []
   have hField' : Run (index := index) (cfg (.scan 0) (store (selfDelim field ++ tail) [] []))
       (cfg .clear (store tail field.reverse [])) (field.length + 1) := by
@@ -164,6 +170,42 @@ private def extractRun (index : ℕ) (before : List Str) (hIndex : before.length
   rw [List.reverse_reverse] at h
   apply weaken h
   simp only [List.length_reverse, List.length_append, selfDelim_length]
+  omega
+
+private def extractRun (index : ℕ) (before : List Str) (hIndex : before.length = index)
+    (field tail : Str) :
+    let input := tup before ++ selfDelim field ++ tail
+    Run (initial index input) (final index field) (3 * (input.length + 1)) := by
+  simpa [initial, hIndex] using extractAtRun index before hIndex.le field tail
+
+private theorem iterate_advance {index : ℕ} (n : ℕ) (h : n ≤ index) :
+    (advance^[n] (0 : Fin (index + 1))) = ⟨n, Nat.lt_succ_of_le h⟩ := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [Function.iterate_succ_apply', ih (by omega)]
+    apply Fin.ext
+    change (n + 1) % (index + 1) = n + 1
+    exact Nat.mod_eq_of_lt (by omega)
+
+private def readIndexRun (index n : ℕ) (hN : n ≤ index) (input : Str) :
+    Run (cfg (.readIndex (0 : Fin (index + 1))) (store (encNat n ++ input) [] []))
+      (cfg (.scan ⟨n, Nat.lt_succ_of_le hN⟩) (store input [] [])) (n + 1) := by
+  let S := store (encNat n ++ input) [] []
+  have h := countUnaryExecution program Stack.input (Label.readIndex (index := index)) advance
+    (fun i => jump (.scan i)) (fun _ => jump .finish) (fun _ => rfl) 0 S n input (by simp [S, store, encNat])
+  rwa [iterate_advance n hN, stepAux_jump, input_update] at h
+
+private def indexedRun (index : ℕ) (before : List Str) (hIndex : before.length ≤ index) (field tail : Str) :
+    let fields := tup before ++ selfDelim field ++ tail
+    let input := encNat before.length ++ fields
+    Run (cfg (.readIndex (0 : Fin (index + 1))) (store input [] []))
+      (final index field) (4 * (input.length + 1)) := by
+  let fields := tup before ++ selfDelim field ++ tail
+  have h := thenRun (readIndexRun index before.length hIndex fields) (extractAtRun index before hIndex field tail)
+  apply weaken h
+  have hHeader : (encNat before.length).length = before.length + 1 := by simp [encNat]
+  simp only [List.length_append, hHeader]
   omega
 
 private theorem clockRun {index : ℕ} {a b : Config index} {cap : ℕ} (h : Run a b cap)
@@ -207,6 +249,36 @@ theorem extractField_polytime (index : ℕ) :
       have hInit : Function.update (fun _ : Stack => ([] : Str)) .input (inp p) =
           store (inp p) [] [] := by funext k; cases k <;> rfl
       simpa only [Equiv.refl_symm, hId, List.map_id, initial, cfg, hInit] using hClock p)
+  exact ⟨f, hf, fun before h field tail => hs (⟨before, h⟩, field, tail)⟩
+
+/-- Read a unary index bounded by a fixed maximum and select that tuple field. -/
+theorem extractFieldWithIndex_polytime (bound : ℕ) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (before : List Str), before.length ≤ bound → ∀ (field tail : Str),
+        f (encNat before.length ++ (tup before ++ selfDelim field ++ tail)) = field := by
+  let I := {before : List Str // before.length ≤ bound} × Str × Str
+  let inp (p : I) := encNat p.1.val.length ++ (tup p.1.val ++ selfDelim p.2.1 ++ p.2.2)
+  let out (p : I) := p.2.1
+  have hClock (p : I) :
+      ∃ t ≤ ((inp p).length + 4) ^ 2, ∃ cf : Config bound,
+        (flip bind (TM2.step program))^[t + 1]
+          (some (cfg (.readIndex 0) (store (inp p) [] []))) = some cf ∧
+          cf.l = none ∧ cf.stk .output = out p := by
+    let L := (inp p).length
+    have hBound : 4 * (L + 1) ≤ (L + 4) ^ 2 := by
+      rw [pow_two]
+      exact Nat.mul_le_mul (by omega) (by omega)
+    have h := indexedRun bound p.1.val p.1.property p.2.1 p.2.2
+    obtain ⟨t, ht, hr⟩ := clockRun (weaken h hBound) rfl rfl
+    exact ⟨t, ht, final bound (out p), hr, rfl, rfl⟩
+  obtain ⟨f, hf, hs⟩ := QAlgorithms.DeWolf.clocked_tm2_polytime
+    (K := Stack) (Γ := fun _ => Bool) .input .output program (.readIndex (0 : Fin (bound + 1)))
+    4 2 none (Equiv.refl Bool) (Equiv.refl Bool) inp out (by
+      intro p
+      have hId : (Equiv.refl Bool : Bool → Bool) = id := rfl
+      have hInit : Function.update (fun _ : Stack => ([] : Str)) .input (inp p) =
+          store (inp p) [] [] := by funext k; cases k <;> rfl
+      simpa only [Equiv.refl_symm, hId, List.map_id, cfg, hInit] using hClock p)
   exact ⟨f, hf, fun before h field tail => hs (⟨before, h⟩, field, tail)⟩
 
 end QSampVerif.TupleFieldEmitter

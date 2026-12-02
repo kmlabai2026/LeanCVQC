@@ -224,6 +224,36 @@ def basisReflectionWord {n : ℕ} (p : List (Fin n × Bool)) (flags : Fin (p.len
   let compute := patternWord z a (reflectionSteps p flags)
   compute ++ zWord (flags (Fin.last p.length)) z a ++ compute.reverse
 
+/-- The reflection's forward steps, indexed by the position of the pattern bit. -/
+def basisReflectionRows {n : ℕ} (p : List (Fin n × Bool)) (flags : Fin (p.length + 1) ↪ Fin n)
+    (z a : Fin n) : List (List (RealInstr n)) :=
+  List.ofFn fun j : Fin p.length =>
+    let wire := (p.get j).1
+    let toffoli := ccxWord (flags j.castSucc) wire (flags j.succ)
+    if (p.get j).2 then toffoli else xWord wire z a ++ toffoli ++ xWord wire z a
+
+private theorem patternWord_eq_rows {n : ℕ} (p : List (Fin n × Bool))
+    (flags : Fin (p.length + 1) ↪ Fin n) (z a : Fin n) :
+    patternWord z a (andSteps p flags) = (basisReflectionRows p flags z a).flatten := by
+  induction p with
+  | nil => rfl
+  | cons t p ih =>
+    rcases t with ⟨i, b⟩
+    simp only [andSteps, patternWord, List.flatMap_cons, basisReflectionRows, List.ofFn_succ,
+      List.flatten_cons, PatternStep.word]
+    congr 1
+    exact ih ((Fin.succEmb _).trans flags)
+
+/-- The explicit compute, phase, and uncompute decomposition used by the classical serializer. -/
+theorem basisReflectionWord_eq_rows {n : ℕ} (p : List (Fin n × Bool))
+    (flags : Fin (p.length + 1) ↪ Fin n) (z a : Fin n) :
+    let forward := xWord (flags 0) z a ++ (basisReflectionRows p flags z a).flatten
+    basisReflectionWord p flags z a =
+      forward ++ zWord (flags (Fin.last p.length)) z a ++ forward.reverse := by
+  dsimp only [basisReflectionWord]
+  rw [show patternWord z a (reflectionSteps p flags) =
+    xWord (flags 0) z a ++ patternWord z a (andSteps p flags) from rfl, patternWord_eq_rows]
+
 private theorem reflectionSteps_valid {n : ℕ} (p : List (Fin n × Bool)) (flags : Fin (p.length + 1) ↪ Fin n)
     (z a : Fin n) (hza : z ≠ a) (hFlagZ : ∀ j, flags j ≠ z) (hFlagA : ∀ j, flags j ≠ a)
     (hDataZ : ∀ t ∈ p, t.1 ≠ z) (hDataA : ∀ t ∈ p, t.1 ≠ a)
