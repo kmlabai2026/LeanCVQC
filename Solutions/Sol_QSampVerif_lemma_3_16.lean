@@ -52,7 +52,7 @@ private theorem boundary_le_disagreements {V : Type*} [DecidableEq V]
       Finset.sum_add_distrib]
     omega
 
-theorem solution {V : Type*} [Fintype V] [DecidableEq V] (G : Multigraph V) (Δ : ℕ)
+theorem VerifiedMilestones.lemma_3_16 {V : Type*} [Fintype V] [DecidableEq V] (G : Multigraph V) (Δ : ℕ)
     (hΔ : ∀ v, G.degree v ≤ Δ) (α : ℝ) (_hα : 0 ≤ α) (hG : G.HasEdgeExpansion α)
     (S : Finset V) (s : V → Bool) :
     α * (min (Finset.univ.filter fun v => v ∉ S ∧ s v = false).card

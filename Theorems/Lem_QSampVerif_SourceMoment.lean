@@ -191,7 +191,7 @@ theorem sourceMoment_exact_conditional_drift
     simpa only [increment, show n - 1 + 1 = n by omega] using h
   have hAcceptance : MeasurableSet[ℱ N] {x | D N x ≤ δ * N} :=
     measurableSet_le (hD N le_rfl).measurable measurable_const
-  have hBound := (_root_.solution P ℱ N B D hB hD hB₀ hD₀ s v hs hv c
+  have hBound := (VerifiedMilestones.lemma_3_18 P ℱ N B D hB hD hB₀ hD₀ s v hs hv c
     (fun _ _ _ => Real.exp_pos _) hIncIntegrable hIncBound).2 (δ * N) _ hAcceptance (by rfl)
   have hCard : (Finset.Icc 1 N).card = N := by rw [Nat.card_Icc]; omega
   have hProduct : ∏ i ∈ Finset.Icc 1 N, c i = Real.exp (N * v ^ 2 / 8) := by

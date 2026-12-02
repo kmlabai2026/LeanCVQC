@@ -28,7 +28,7 @@ private lemma character_average_labels (p q : ZMod 2 × ZMod 2) :
   rw [Fintype.sum_prod_type, character_average]
   simp [CharTwo.add_eq_zero, Prod.ext_iff]
 
-theorem solution {κ κ' κ₁ κ₂ : Type*} [Fintype κ] [Fintype κ'] [Fintype κ₁] [Fintype κ₂]
+theorem VerifiedMilestones.lemma_3_19 {κ κ' κ₁ κ₂ : Type*} [Fintype κ] [Fintype κ'] [Fintype κ₁] [Fintype κ₂]
     (ρ : Matrix (Bool × κ) (Bool × κ') ℂ) (B : ZMod 2 → ZMod 2 → Matrix κ₁ κ ℂ)
     (C : ZMod 2 → ZMod 2 → Matrix κ₂ κ' ℂ) :
     (1 / 4 : ℂ) • ∑ r : ZMod 2, ∑ x : ZMod 2, ∑ a : ZMod 2, ∑ b : ZMod 2, ∑ a' : ZMod 2,

@@ -255,7 +255,7 @@ end QSampVerif
 
 open QSampVerif QAlgorithms QAlgorithms.Complexity
 
-theorem solution :
+theorem VerifiedMilestones.lemma_14_1 :
     ∃ (R : (C : TargetCircuit) → Resampler C.outW.length) (f : Str → Str),
       PolyTimeComputable f ∧
       ∀ C : TargetCircuit, C.Valid →

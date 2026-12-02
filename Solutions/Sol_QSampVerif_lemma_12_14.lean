@@ -158,7 +158,7 @@ end QSampVerif
 
 open QSampVerif
 
-theorem solution {ι₀ ι₁ ι₂ ι₃ : Type*} [Fintype ι₀] [DecidableEq ι₀] [Fintype ι₁]
+theorem VerifiedMilestones.lemma_12_14 {ι₀ ι₁ ι₂ ι₃ : Type*} [Fintype ι₀] [DecidableEq ι₀] [Fintype ι₁]
     [DecidableEq ι₁] [Fintype ι₂] [DecidableEq ι₂] [Fintype ι₃] [DecidableEq ι₃]
     (ξ : Matrix ι₀ ι₀ ℂ) (hξ : ξ.PosSemidef) (hξtr : ξ.trace = 1)
     (M : Matrix ι₃ ι₃ ℂ) (hM : M.PosSemidef) (hMI : (1 - M).PosSemidef)

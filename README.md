@@ -17,7 +17,7 @@ The project pins Lean 4.33.1 and the mission’s Mathlib revision. The build use
 
 - `Definitions/` contains the mission definitions and their Prove2Me imports, along with the checked Pauli binary representation and concatenated Steane check spaces.
 - `Theorems/` contains the published statements for Theorem 14.5 and all ten milestones. The mission statement files mirror the platform’s `sorry` placeholders. Supporting proofs cover the interaction probabilities, finite-coin simulation bounds, and protocol parameter estimates.
-- `Solutions/` contains accepted proofs for all ten published milestones. Each submission builds as its own module and retains its top-level `solution` declaration. The proofs of Lemmas 4.3, 13.10, and 13.11 are by **I am wealthy**, and the proof of Lemma 3.18 is by **OvermanOu**.
+- `Solutions/` contains accepted proofs for all ten published milestones. Each proof has a distinct declaration under `VerifiedMilestones` so that later proofs can import several milestones together. The proofs of Lemmas 4.3, 13.10, and 13.11 are by **I am wealthy**, and the proof of Lemma 3.18 is by **OvermanOu**.
 
 Lemma 3.13 verifies the concatenated Steane code's exact distance, encoding circuit, logical gates, and polynomial-time encoder and strict decoders. The encoder uses **Nickrobbins95**'s verified clocking theorem to obtain a total polynomial-time compiler on binary strings. [Steane proof](https://prove2.me/submissions/d8acf43a-8584-4e1a-8fc1-5748657b0cc0) · [Clocking theorem proof](https://prove2.me/submissions/abe2c10a-a848-4708-ade7-19a1321ac161)
 

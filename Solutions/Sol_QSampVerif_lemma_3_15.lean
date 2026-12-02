@@ -126,7 +126,7 @@ end QSampVerif
 
 open QSampVerif
 
-theorem solution (r : ℕ) [NeZero r] (A : Finset (ZMod r × ZMod r))
+theorem VerifiedMilestones.lemma_3_15 (r : ℕ) [NeZero r] (A : Finset (ZMod r × ZMod r))
     (hA : (A.card : ℝ) ≤ (r : ℝ) ^ 2 / 2) :
     (8 - 5 * Real.sqrt 2) / 2 * (A.card : ℝ) ≤ ((mggGraph r).boundary A : ℝ) := by
   have hSqrt := Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num)

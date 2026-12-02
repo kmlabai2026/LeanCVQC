@@ -8,7 +8,7 @@ set_option autoImplicit false
 open QSampVerif QAlgorithms QAlgorithms.Complexity QAlgorithms.Stabilizer
 
 /-- Exact proof of the published concatenated Steane code milestone. -/
-theorem solution :
+theorem VerifiedMilestones.lemma_3_13 :
     ∃ (Sx Sz : (v : ℕ) → Submodule (ZMod 2) (Fin (7 ^ v) → ZMod 2))
       (enc : (v : ℕ) → Layered (7 ^ v)) (inWire : (v : ℕ) → Fin (7 ^ v)),
       (∃ f : Str → Str, PolyTimeComputable f ∧ ∀ v : ℕ, 1 ≤ v →

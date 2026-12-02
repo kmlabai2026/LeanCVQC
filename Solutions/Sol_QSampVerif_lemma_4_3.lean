@@ -74,7 +74,7 @@ open QAlgorithms
 open scoped Matrix
 open scoped Kronecker
 
-theorem solution (x₁ x₂ : ZMod 2) (t₁ t₂ : ZMod 8) :
+theorem VerifiedMilestones.lemma_4_3 (x₁ x₂ : ZMod 2) (t₁ t₂ : ZMod 8) :
     ∃ ω : ℂ, ‖ω‖ = 1 ∧
       (padXT x₁ t₁ ⊗ₖ padXT x₂ t₂) * controlled pauliZ =
         ω • (controlled pauliZ *

@@ -158,7 +158,7 @@ private lemma qs_trunc_step {Ω : Type*} {m0 : MeasurableSpace Ω} (P : Measure 
     _ = ⨆ K : ℕ, ∫⁻ ω in S, g K ω ∂P := lintegral_iSup hg_meas hg_mono
     _ ≤ ENNReal.ofReal (∫ ω in S, Mn ω ∂P) := iSup_le h_sup
 
-theorem solution {Ω : Type*} {m0 : MeasurableSpace Ω} (P : Measure Ω) [IsProbabilityMeasure P]
+theorem VerifiedMilestones.lemma_3_18 {Ω : Type*} {m0 : MeasurableSpace Ω} (P : Measure Ω) [IsProbabilityMeasure P]
     (ℱ : Filtration ℕ m0) (N : ℕ) (B D : ℕ → Ω → ℝ)
     (hB : ∀ n, n ≤ N → StronglyMeasurable[ℱ n] (B n))
     (hD : ∀ n, n ≤ N → StronglyMeasurable[ℱ n] (D n))

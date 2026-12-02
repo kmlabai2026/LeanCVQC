@@ -44,7 +44,7 @@ end QSampVerif
 
 open QSampVerif
 
-theorem solution {ι : Type*} [Fintype ι] (a b : EuclideanSpace ℂ ι) (ha : ‖a‖ ≤ 1)
+theorem VerifiedMilestones.lemma_13_10 {ι : Type*} [Fintype ι] (a b : EuclideanSpace ℂ ι) (ha : ‖a‖ ≤ 1)
     (hb : ‖b‖ ≤ 1) :
     Matrix.vecMulVec (WithLp.ofLp a) (star (WithLp.ofLp b)) =
       ∑ k : Fin 4, zPhase k • Matrix.vecMulVec (WithLp.ofLp ((2⁻¹ : ℂ) • (a + zPhase k • b)))

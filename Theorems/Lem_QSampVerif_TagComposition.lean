@@ -138,7 +138,7 @@ theorem weighted_tag_relative_bound {V X : Type*} [Fintype V] [DecidableEq V]
   have hPer (x : X) (hx : x ∈ H) : accepted x ≤ c * total x := by
     have ht : t ≤ tagMinority S (s x) := (Finset.mem_filter.mp hx).2
     have hExp : α * (tagMinority S (s x) : ℝ) - 8 * S.card ≤ G.disagreements S (s x) := by
-      exact solution G 8 hDegree α hα hG S (s x)
+      exact VerifiedMilestones.lemma_3_16 G 8 hDegree α hα hG S (s x)
     have hExponent : α * t - 8 * S.card ≤ G.disagreements S (s x) :=
       (sub_le_sub_right (mul_le_mul_of_nonneg_left ht hα) _).trans hExp
     have hPower := Real.rpow_le_rpow_of_exponent_ge (by norm_num : 0 < (24 / 25 : ℝ))
