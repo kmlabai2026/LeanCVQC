@@ -130,6 +130,20 @@ theorem RoundStep.responseEffect_idempotent {n : ℕ} (s : RoundStep n) (m : Str
     _ = Uᴴ * (D * (U * Uᴴ) * D) * U := by simp only [Matrix.mul_assoc]
     _ = _ := by rw [hU, Matrix.mul_one, hD]
 
+theorem RoundStep.responseEffect_compl {n : ℕ} (s : RoundStep n) (m : Str) (accepts : Str → Bool) :
+    s.responseEffect m (fun r => !accepts r) = 1 - s.responseEffect m accepts := by
+  let U := s.responseMatrix m
+  let read (x : Qubits n) := List.ofFn fun j => x (s.outW.get j)
+  let D : Matrix (Qubits n) (Qubits n) ℂ := Matrix.diagonal fun x => if accepts (read x) then 1 else 0
+  have hDiag : (Matrix.diagonal fun x => if !accepts (read x) then (1 : ℂ) else 0) = 1 - D := by
+    ext x y
+    by_cases h : x = y
+    · subst y
+      cases ha : accepts (read x) <;> simp [D, ha]
+    · simp [Matrix.diagonal_apply_ne _ h, Matrix.one_apply_ne h, D, h]
+  change Uᴴ * (Matrix.diagonal fun x => if !accepts (read x) then (1 : ℂ) else 0) * U = 1 - Uᴴ * D * U
+  rw [hDiag, Matrix.mul_sub, Matrix.mul_one, Matrix.sub_mul, s.responseMatrix_unitary]
+
 /-- The two reported signs define an actual Hermitian reflection, even for repeated
 report wires or malformed strings sent to the decoder. -/
 noncomputable def RoundStep.responseSign {n : ℕ} (s : RoundStep n) (m : Str)
@@ -187,5 +201,21 @@ theorem RoundStep.responseEffect_trace {n : ℕ} (s : RoundStep n) (m : Str)
     simp
     exact fun _ ht => (h ht).elim
   · simp
+
+/-- The consistency-test loss on a physical response branch is the squared norm
+of the component outside the projector for the required report. -/
+theorem RoundStep.responseConsistency_sq {n : ℕ} (s : RoundStep n) (m : Str)
+    (correct : Str → Bool) (ψ : QState n) :
+    bornWeight ((1 - s.responseEffect m correct) *ᵥ ψ) =
+      ∑ a : Qubits s.outW.length, if !correct (List.ofFn a) then bornWeight (project s.outW a
+        (runLayered s.circ (loadX s.inW (padEnc m) ψ))) else 0 := by
+  let P := s.responseEffect m (fun r => !correct r)
+  let ρ := Matrix.vecMulVec ψ (star ψ)
+  have hP : Pᴴ * P = P := by
+    rw [s.responseEffect_hermitian, s.responseEffect_idempotent]
+  rw [← s.responseEffect_compl m correct]
+  change (∑ x, ‖(P *ᵥ ψ) x‖ ^ 2) = _
+  rw [← refMass_ket, refMass, Matrix.trace_mul_comm (P * ρ), ← Matrix.mul_assoc, hP]
+  exact s.responseEffect_trace m (fun r => !correct r) ψ
 
 end QSampVerif
