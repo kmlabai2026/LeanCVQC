@@ -16,7 +16,7 @@ The project pins Lean 4.33.1 and the mission’s Mathlib revision. The build use
 ## Project layout
 
 - `Definitions/` contains the mission definitions and their Prove2Me imports.
-- `Theorems/` contains the published statements for Theorem 14.5 and all ten milestones. These mirror the platform’s `sorry` placeholders. Theorem 14.5 and six milestones are open.
-- `Solutions/` contains the accepted submissions for Lemmas 13.10, 13.11, and 4.3 by **I am wealthy** and Lemma 3.18 by **OvermanOu**. Each submission builds as its own module and retains its top-level `solution` declaration.
+- `Theorems/` contains the published statements for Theorem 14.5 and all ten milestones. The mission statement files mirror the platform’s `sorry` placeholders.
+- `Solutions/` contains accepted proofs of Lemmas 3.16, 3.18, 3.19, 4.3, 12.14, 13.10, and 13.11. Each submission builds as its own module and retains its top-level `solution` declaration. The proofs of Lemmas 4.3, 13.10, and 13.11 are by **I am wealthy**, and the proof of Lemma 3.18 is by **OvermanOu**.
 
 The imported Lean source is distributed under [Apache 2.0](LICENSE-APACHE). The mission definitions were contributed by **iris**. The `Def_QAlgorithms_*` dependencies were contributed by **Goku**, with `Def_QAlgorithms_Defs_Complexity` contributed by **Gohan**. [Prove2Me terms](https://prove2.me/terms)
