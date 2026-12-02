@@ -139,6 +139,55 @@ private theorem matches_update {n : ℕ} (L : Layout n) (x : Qubits n) (b : Bool
 def circuit {n : ℕ} (L : Layout n) : Layered n :=
   [[.h L.target]] ++ nativeLayeredWord (RealInstr.basisReflectionWord (expanded L) L.flags L.zero L.borrow) ++ [[.h L.target]]
 
+private theorem embed_basisReflectionWord {n m : ℕ} (e : Fin n ↪ Fin m)
+    (p : List (Fin n × Bool)) (q : List (Fin m × Bool))
+    (f : Fin (p.length + 1) ↪ Fin n) (g : Fin (q.length + 1) ↪ Fin m)
+    (z a : Fin n) (hp : q = p.map (fun t => (e t.1, t.2)))
+    (hf : ∀ i j, i.val = j.val → g j = e (f i)) :
+    RealInstr.basisReflectionWord q g (e z) (e a) =
+      (RealInstr.basisReflectionWord p f z a).map (RealInstr.embed e) := by
+  have hLen : q.length = p.length := by rw [hp, List.length_map]
+  have hx (i : Fin n) : (RealInstr.xWord i z a).map (RealInstr.embed e) =
+      RealInstr.xWord (e i) (e z) (e a) := rfl
+  have hz (i : Fin n) : (RealInstr.zWord i z a).map (RealInstr.embed e) =
+      RealInstr.zWord (e i) (e z) (e a) := rfl
+  have hc (i j k : Fin n) : (RealInstr.ccxWord i j k).map (RealInstr.embed e) =
+      RealInstr.ccxWord (e i) (e j) (e k) := rfl
+  have hRows :
+      RealInstr.basisReflectionRows q g (e z) (e a) =
+        (RealInstr.basisReflectionRows p f z a).map (List.map (RealInstr.embed e)) := by
+    apply List.ext_getElem (by simp [RealInstr.basisReflectionRows, hLen])
+    intro i hi hj
+    have hiq : i < q.length := by simpa [RealInstr.basisReflectionRows] using hi
+    have hip : i < p.length := by simpa [RealInstr.basisReflectionRows] using hj
+    have hPair : q[i] = (e p[i].1, p[i].2) := by simp [hp]
+    have hPrev := hf (Fin.castSucc ⟨i, hip⟩) (Fin.castSucc ⟨i, hiq⟩) rfl
+    have hNext := hf (Fin.succ ⟨i, hip⟩) (Fin.succ ⟨i, hiq⟩) rfl
+    simp only [RealInstr.basisReflectionRows, List.getElem_map, List.getElem_ofFn,
+      List.get_eq_getElem]
+    rw [hPair, hPrev, hNext]
+    cases p[i].2 <;> simp [List.map_append, hx, hc]
+  rw [RealInstr.basisReflectionWord_eq_rows, RealInstr.basisReflectionWord_eq_rows]
+  simp only [List.map_append, List.map_reverse, hRows, ← List.map_flatten, hx, hz,
+    hf 0 0 rfl, hf (Fin.last p.length) (Fin.last q.length) hLen.symm]
+
+private theorem embedCircuit_append {n m : ℕ} (e : Fin n ↪ Fin m) (a b : Layered n) :
+    Steane.embedCircuit e (a ++ b) = Steane.embedCircuit e a ++ Steane.embedCircuit e b :=
+  List.map_append
+
+/-- A literal-match circuit depends only on its ordered pattern and workspace wires. -/
+theorem circuit_embed {n m : ℕ} (e : Fin n ↪ Fin m) (L : Layout n) (R : Layout m)
+    (hp : R.pattern = L.pattern.map (fun t => (e t.1, t.2)))
+    (ht : R.target = e L.target) (hz : R.zero = e L.zero) (ha : R.borrow = e L.borrow)
+    (hf : ∀ i j, i.val = j.val → R.flags j = e (L.flags i)) :
+    circuit R = Steane.embedCircuit e (circuit L) := by
+  have hw : expanded R = (expanded L).map (fun t => (e t.1, t.2)) := by
+    simp [expanded, hp, ht]
+  have hr := embed_basisReflectionWord e (expanded L) (expanded R) L.flags R.flags L.zero L.borrow hw hf
+  rw [circuit, circuit, embedCircuit_append, embedCircuit_append, hz, ha, hr, nativeLayeredWord_embed]
+  rw [ht]
+  rfl
+
 private theorem run_append {n : ℕ} (a b : Layered n) (ψ : QState n) :
     runLayered (a ++ b) ψ = runLayered b (runLayered a ψ) := List.foldl_append ..
 
@@ -240,6 +289,32 @@ private def controlledPart {n : ℕ} (g : MatchedInstruction n) : List (Instr n)
 /-- Compute the record match, run the selected gate, and erase the match bit. -/
 def matchedCircuit {n : ℕ} (g : MatchedInstruction n) : Layered n :=
   circuit g.layout ++ singletonLayers [controlledPart g] ++ circuit g.layout
+
+/-- A literal-controlled X is one fixed template under ordered wire placement. -/
+theorem matchedCircuit_embed_x {n m : ℕ} (e : Fin n ↪ Fin m)
+    (L : MatchedInstruction n) (R : MatchedInstruction m) (i : Fin n)
+    (hl : L.gate = .x i) (hr : R.gate = .x (e i))
+    (hp : R.layout.pattern = L.layout.pattern.map (fun t => (e t.1, t.2)))
+    (ht : R.layout.target = e L.layout.target) (hz : R.layout.zero = e L.layout.zero)
+    (ha : R.layout.borrow = e L.layout.borrow)
+    (hf : ∀ j k, j.val = k.val → R.layout.flags k = e (L.layout.flags j)) :
+    matchedCircuit R = Steane.embedCircuit e (matchedCircuit L) := by
+  have hL : ∃ h : L.layout.target ≠ i, controlledPart L = [.cnot L.layout.target i h] := by
+    rcases L with ⟨layout, gate, hTarget, hZero, hFlags, hPattern⟩
+    cases hl
+    exact ⟨by simpa [Instr.support] using hTarget, rfl⟩
+  have hR : ∃ h : R.layout.target ≠ e i, controlledPart R = [.cnot R.layout.target (e i) h] := by
+    rcases R with ⟨layout, gate, hTarget, hZero, hFlags, hPattern⟩
+    cases hr
+    exact ⟨by simpa [Instr.support] using hTarget, rfl⟩
+  obtain ⟨hL, hPartL⟩ := hL
+  obtain ⟨hR, hPartR⟩ := hR
+  have hC := circuit_embed e L.layout R.layout hp ht hz ha hf
+  rw [matchedCircuit, matchedCircuit, embedCircuit_append, embedCircuit_append, hC, hPartL, hPartR]
+  congr 1
+  congr 1
+  simp only [singletonLayers, List.flatten_cons, List.flatten_nil, List.append_nil, ht, Steane.embedCircuit,
+    List.map_cons, List.map_nil, Steane.embedInstr]
 
 private theorem zero_gate_on_fiber {n : ℕ} (g : Instr n) (ψ : QState n) (x : Qubits n)
     (h : ∀ y : Qubits n, (∀ j, j ∉ g.support → y j = x j) → ψ y = 0) : g.apply ψ x = 0 := by

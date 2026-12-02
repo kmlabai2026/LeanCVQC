@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_RealExactGadgets
 import Theorems.Lem_QSampVerif_ProverNormalization
+import Definitions.QSampVerif_SteaneEncoder
 
 set_option autoImplicit false
 
@@ -108,6 +109,18 @@ def nativeGateWord {n : ℕ} (g : RealInstr n) : List (Instr n) :=
   | .h i => [.h i]
   | .ccz i j k => if h : i ≠ j ∧ i ≠ k ∧ j ≠ k then nativeCCZWord i j k h.1 h.2.1 h.2.2 else []
 
+private theorem nativeGateWord_embed {n m : ℕ} (e : Fin n ↪ Fin m) (g : RealInstr n) :
+    nativeGateWord (g.embed e) = (nativeGateWord g).map (Steane.embedInstr e) := by
+  cases g with
+  | h i => rfl
+  | ccz i j k =>
+    have hEq : (e i ≠ e j ∧ e i ≠ e k ∧ e j ≠ e k) ↔ (i ≠ j ∧ i ≠ k ∧ j ≠ k) :=
+      by simp only [e.injective.ne_iff]
+    by_cases h : i ≠ j ∧ i ≠ k ∧ j ≠ k
+    · simp [RealInstr.embed, nativeGateWord, dif_pos h, dif_pos (hEq.mpr h),
+        nativeCCZWord, parityPair, parityTriple, Steane.embedInstr]
+    · simp [RealInstr.embed, nativeGateWord, dif_neg h]
+
 theorem nativeGateWord_length {n : ℕ} (g : RealInstr n) : (nativeGateWord g).length ≤ 35 := by
   cases g with
   | h => simp [nativeGateWord]
@@ -129,6 +142,16 @@ theorem runLayer_nativeGateWord {n : ℕ} (g : RealInstr n) (hg : g.DistinctWire
 /-- Put the native H/CCZ gates into the published layered prover instruction model. -/
 def nativeLayeredWord {n : ℕ} (word : List (RealInstr n)) : Layered n :=
   singletonLayers [word.flatMap nativeGateWord]
+
+/-- Translation from real gates to the prover gate set commutes with relocation. -/
+theorem nativeLayeredWord_embed {n m : ℕ} (e : Fin n ↪ Fin m) (word : List (RealInstr n)) :
+    nativeLayeredWord (word.map (RealInstr.embed e)) =
+      Steane.embedCircuit e (nativeLayeredWord word) := by
+  have hw : (word.map (RealInstr.embed e)).flatMap nativeGateWord =
+      (word.flatMap nativeGateWord).map (Steane.embedInstr e) := by
+    rw [List.flatMap_map, List.map_flatMap]
+    exact List.flatMap_congr (fun g _ => nativeGateWord_embed e g)
+  simp [nativeLayeredWord, hw, Steane.embedCircuit, singletonLayers, List.map_map, Function.comp_def]
 
 theorem nativeLayeredWord_valid {n : ℕ} (word : List (RealInstr n)) :
     ∀ l ∈ nativeLayeredWord word, LayerOk l := singletonLayers_layerOk _

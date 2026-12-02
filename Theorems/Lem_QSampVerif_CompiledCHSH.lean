@@ -18,7 +18,7 @@ private theorem chshExpect_smul {A : Type*} [Fintype A] (r : ℝ) (X ρ : Matrix
     chshExpect (r • X) ρ = r * chshExpect X ρ := by
   simp [chshExpect, Matrix.smul_mul, Matrix.trace_smul, Complex.real_smul]
 
-private theorem chshExpect_sum {A I : Type*} [Fintype A] [Fintype I]
+theorem chshExpect_sum {A I : Type*} [Fintype A] [Fintype I]
     (X : Matrix A A ℂ) (ρ : I → Matrix A A ℂ) :
     chshExpect X (∑ i, ρ i) = ∑ i, chshExpect X (ρ i) := by
   simp only [chshExpect, Matrix.mul_sum, Matrix.trace_sum, Complex.re_sum]

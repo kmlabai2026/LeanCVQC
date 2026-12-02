@@ -224,6 +224,103 @@ executed in order, so grouping consecutive alternatives by slot gives instructio
 def circuit {n slots bits : ℕ} (table : List (Row n slots bits)) : Layered (width n slots bits) :=
   NativeLiteralMatch.tableCircuit (table.map instantiate)
 
+theorem circuit_eq_rows {n slots bits : ℕ} (table : List (Row n slots bits)) :
+    circuit table = table.flatMap (fun row => circuit [row]) := by
+  simp [circuit, NativeLiteralMatch.tableCircuit, List.flatMap_map]
+
+/-- Numerical placement of a one-slot lookup's data, record, and shared
+workspace wires in a parallel table. -/
+def lookupRowWire (n bits i j : ℕ) : ℕ :=
+  if j = 0 then i
+  else if j < 1 + bits then n + i * bits + (j - 1)
+  else n + n * bits + (j - (1 + bits))
+
+private theorem lookupRowWire_limit (n bits : ℕ) (i : Fin n) (j : Fin (width 1 1 bits)) :
+    lookupRowWire n bits i j < width n n bits := by
+  have hLast := Nat.mul_le_mul_right bits (Nat.succ_le_of_lt i.isLt)
+  rw [Nat.succ_mul] at hLast
+  have hi := i.isLt
+  have hj := j.isLt
+  simp only [width, Nat.one_mul] at hj ⊢
+  unfold lookupRowWire
+  split
+  · omega
+  · split <;> omega
+
+/-- Ordered injection for one literal lookup at a given parallel output index. -/
+def lookupRowEmbedding (n bits : ℕ) (i : Fin n) : Fin (width 1 1 bits) ↪ Fin (width n n bits) :=
+  ⟨fun j => ⟨lookupRowWire n bits i j, lookupRowWire_limit n bits i j⟩, by
+    apply StrictMono.injective
+    intro j k hjk
+    change lookupRowWire n bits i j < lookupRowWire n bits i k
+    have hLast := Nat.mul_le_mul_right bits (Nat.succ_le_of_lt i.isLt)
+    rw [Nat.succ_mul] at hLast
+    have hi := i.isLt
+    have hlt : j.val < k.val := hjk
+    by_cases hjZero : j.val = 0
+    · have hkZero : k.val ≠ 0 := by omega
+      simp only [lookupRowWire, if_pos hjZero, if_neg hkZero]
+      split <;> omega
+    · have hkZero : k.val ≠ 0 := by omega
+      simp only [lookupRowWire, if_neg hjZero, if_neg hkZero]
+      split
+      · split <;> omega
+      · have hkLarge : ¬k.val < 1 + bits := by omega
+        rw [if_neg hkLarge]
+        omega⟩
+
+/-- Fixed circuit template implementing one literal match and controlled flip. -/
+def lookupRowTemplate {bits : ℕ} (code : Fin bits → Bool) : Layered (width 1 1 bits) :=
+  circuit [⟨0, code, .x 0⟩]
+
+theorem lookupRow_eq_template {n bits : ℕ} (i : Fin n) (code : Fin bits → Bool) :
+    circuit [⟨i, code, .x i⟩] = Steane.embedCircuit (lookupRowEmbedding n bits i) (lookupRowTemplate code) := by
+  let e := lookupRowEmbedding n bits i
+  have hData : e (dataWire 1 1 bits 0) = dataWire n n bits i := rfl
+  have hRecord (j : Fin bits) : e (recordWire 1 1 bits 0 j) = recordWire n n bits i j := by
+    have hj := j.isLt
+    apply Fin.ext
+    change lookupRowWire n bits i (1 + (0 : ℕ) * bits + j.val) = n + i.val * bits + j.val
+    simp only [Nat.zero_mul, Nat.add_zero]
+    rw [lookupRowWire, if_neg (by omega), if_pos (by omega)]
+    omega
+  have hSelect : e (selectionWire 1 1 bits) = selectionWire n n bits := by
+    apply Fin.ext
+    change lookupRowWire n bits i (1 + 1 * bits) = n + n * bits
+    simp [lookupRowWire]
+  have hZero : e (zeroWire 1 1 bits) = zeroWire n n bits := by
+    apply Fin.ext
+    change lookupRowWire n bits i (1 + 1 * bits + bits + 3) = n + n * bits + bits + 3
+    simp only [Nat.one_mul]
+    rw [lookupRowWire, if_neg (by omega), if_neg (by omega)]
+    omega
+  have hBorrow : e (borrowWire 1 1 bits) = borrowWire n n bits := by
+    apply Fin.ext
+    change lookupRowWire n bits i (1 + 1 * bits + bits + 4) = n + n * bits + bits + 4
+    simp only [Nat.one_mul]
+    rw [lookupRowWire, if_neg (by omega), if_neg (by omega)]
+    omega
+  have hCarry (j : Fin (bits + 2)) : e (carryWire 1 1 bits j) = carryWire n n bits j := by
+    apply Fin.ext
+    change lookupRowWire n bits i (1 + 1 * bits + 1 + j.val) = n + n * bits + 1 + j.val
+    simp only [Nat.one_mul]
+    rw [lookupRowWire, if_neg (by omega), if_neg (by omega)]
+    omega
+  have h := NativeLiteralMatch.matchedCircuit_embed_x e
+    (instantiate (n := 1) (slots := 1) ⟨0, code, .x 0⟩)
+    (instantiate ⟨i, code, .x i⟩) (dataWire 1 1 bits 0) rfl
+    (by change Instr.x (dataWire n n bits i) = .x (e (dataWire 1 1 bits 0)); rw [hData])
+    (by simp [instantiate, layout, pattern, List.map_ofFn, Function.comp_def, hRecord])
+    hSelect.symm hZero.symm hBorrow.symm
+    (by
+      intro j k hjk
+      change carryWire n n bits (Fin.cast (patternLength ⟨i, code, .x i⟩) k) =
+        e (carryWire 1 1 bits (Fin.cast (patternLength (n := 1) (slots := 1) ⟨0, code, .x 0⟩) j))
+      rw [hCarry]
+      exact congrArg (carryWire n n bits) (Fin.ext hjk.symm))
+  simpa only [lookupRowTemplate, circuit, List.map_cons, List.map_nil, NativeLiteralMatch.tableCircuit,
+    List.flatMap_cons, List.flatMap_nil, List.append_nil] using h
+
 /-- The native word described by the program registers, viewed in the original data space. -/
 def decodedWord {n slots bits : ℕ} (table : List (Row n slots bits)) (code : Fin slots → Fin bits → Bool) :
     List (Instr n) :=

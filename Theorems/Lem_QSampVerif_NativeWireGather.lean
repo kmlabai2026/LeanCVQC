@@ -135,6 +135,31 @@ private theorem run_copyWord {n inputs outputs : ℕ} (L : Layout n inputs outpu
 def circuit {n inputs outputs : ℕ} (L : Layout n inputs outputs) : Layered n :=
   singletonLayers [copyWord L (List.finRange outputs)]
 
+/-- The two ordered wires of a CNOT template. -/
+def pairEmbedding {n : ℕ} (a b : Fin n) (h : a ≠ b) : Fin 2 ↪ Fin n :=
+  ⟨fun i => if i = 0 then a else b, by
+    intro i j he
+    fin_cases i <;> fin_cases j <;> simp_all [Ne.symm h]⟩
+
+def copyTemplate : Layered 2 := [[.cnot 0 1 (by decide)]]
+
+theorem copyTemplate_embed {n : ℕ} (a b : Fin n) (h : a ≠ b) :
+    Steane.embedCircuit (pairEmbedding a b h) copyTemplate = [[.cnot a b h]] := rfl
+
+/-- Each present gather route instantiates a fixed CNOT template. Missing
+sources require no gates. -/
+theorem circuit_eq_templates {n inputs outputs : ℕ} (L : Layout n inputs outputs) :
+    circuit L = (List.finRange outputs).flatMap (fun j =>
+      match L.route j with
+      | none => []
+      | some i => Steane.embedCircuit (pairEmbedding (L.input i) (L.output j) (L.disjoint i j)) copyTemplate) := by
+  simp only [circuit, singletonLayers, List.flatten_cons, List.flatten_nil, List.append_nil]
+  induction (List.finRange outputs) with
+  | nil => rfl
+  | cons j js ih =>
+    simp only [copyWord, copyTemplate_embed] at ih ⊢
+    cases h : L.route j <;> simp [h, ih]
+
 /-- Gather acts coherently on arbitrary complex amplitudes and is its own inverse. -/
 theorem run_circuit {n inputs outputs : ℕ} (L : Layout n inputs outputs) (ψ : QState n) (x : Qubits n) :
     runLayered (circuit L) ψ x = ψ (gatherBasis L x) := by

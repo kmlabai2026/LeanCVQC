@@ -130,6 +130,26 @@ def circuit {n bits : ℕ} (f : Fin n → (Fin bits → Bool) → Bool) :
     Layered (width n n bits) :=
   NativeProgramInterpreter.circuit (table f)
 
+/-- The fixed input patterns on which a Boolean lookup toggles its output. -/
+def lookupCodes {bits : ℕ} (f : (Fin bits → Bool) → Bool) : List (Fin bits → Bool) :=
+  (bitWords bits).filter f
+
+/-- Decompose each parallel slot into relocations of one-slot templates. -/
+theorem circuit_eq_templates {n bits : ℕ} (f : Fin n → (Fin bits → Bool) → Bool) :
+    circuit f = (List.finRange n).flatMap (fun i =>
+      (lookupCodes (f i)).flatMap (fun code =>
+        Steane.embedCircuit (NativeProgramInterpreter.lookupRowEmbedding n bits i) (NativeProgramInterpreter.lookupRowTemplate code))) := by
+  rw [circuit, NativeProgramInterpreter.circuit_eq_rows, table, List.flatMap_assoc]
+  apply List.flatMap_congr
+  intro i _
+  have hActive : activeRows f i = (lookupCodes (f i)).map (row i) := by
+    unfold activeRows lookupCodes
+    induction bitWords bits with
+    | nil => rfl
+    | cons code codes ih => cases hf : f i code <;> simp [hf, ih]
+  rw [hActive, List.flatMap_map]
+  exact List.flatMap_congr (fun code _ => NativeProgramInterpreter.lookupRow_eq_template i code)
+
 /-- Lookup is an exact reversible update on each basis fiber and also applies
 to arbitrary complex superpositions of input records. -/
 theorem run_circuit {n bits : ℕ} (f : Fin n → (Fin bits → Bool) → Bool)
