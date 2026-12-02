@@ -154,7 +154,8 @@ noncomputable def nativeOuterEncoding {Ref : Type*} (ψ : Blocks Logical → Ref
     (p : OuterBlockLabels) (r : Ref) : ℂ :=
   encodeThree ψ (asBlocks p) r
 
-private theorem nativeOuterEncoding_badZ {Ref : Type*} (ψ : Blocks Logical → Ref → ℂ)
+/-- Each joint outer-code word has zero Z syndrome in all three blocks. -/
+theorem nativeOuterEncoding_badZ {Ref : Type*} (ψ : Blocks Logical → Ref → ℂ)
     (p : OuterBlockLabels) (r : Ref) (h : ∃ b, zCheckSyndrome (p b) ≠ 0) :
     nativeOuterEncoding ψ p r = 0 := by
   obtain ⟨j, h⟩ := h
@@ -175,7 +176,9 @@ private theorem nativeOuterEncoding_badZ {Ref : Type*} (ψ : Blocks Logical → 
   rw [hh]
   exact zCheck_encodeRows c _
 
-private theorem nativeOuterEncoding_shiftX {Ref : Type*} (ψ : Blocks Logical → Ref → ℂ)
+/-- The exact joint outer-code amplitudes are invariant under the three
+independent rows of X-check translations. -/
+theorem nativeOuterEncoding_shiftX {Ref : Type*} (ψ : Blocks Logical → Ref → ℂ)
     (p : OuterBlockLabels) (x : Fin 3 → Check) (r : Ref) :
     nativeOuterEncoding ψ (fun k => p k + xCheckShift (x k)) r =
       nativeOuterEncoding ψ p r := by
