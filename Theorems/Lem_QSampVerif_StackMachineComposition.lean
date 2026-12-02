@@ -1,4 +1,4 @@
-import Definitions.Def_QAlgorithms_ClassicalStringComputability
+import Definitions.Def_QSampVerif_tup
 import Theorems.Thm_QAlgorithms_DeWolf_clocked_tm2_polytime
 
 set_option autoImplicit false
@@ -462,6 +462,402 @@ noncomputable def computation {f g : Str → Str}
     Polynomial.eval_one, Polynomial.eval_comp]
   omega
 
+namespace Parallel
+
+private inductive Stage where
+  | reverseInput | splitInput | frameLeft | frameRight | output
+  deriving DecidableEq
+
+private instance : Fintype Stage where
+  elems := {.reverseInput, .splitInput, .frameLeft, .frameRight, .output}
+  complete k := by cases k <;> decide
+
+private abbrev PLabel := A.Λ ⊕ (B.Λ ⊕ Stage)
+private abbrev PConfig := TM2.Cfg (Alphabet A B) (PLabel A B) (State A B)
+private abbrev PCmd := TM2.Stmt (Alphabet A B) (PLabel A B) (State A B)
+
+private abbrev temp : Stack A B := .inr (.inr ())
+private def stage (s : Stage) : PLabel A B := .inr (.inr s)
+private def first (s : A.Λ) : PLabel A B := .inl s
+private def second (s : B.Λ) : PLabel A B := .inr (.inl s)
+
+private def liftF : A.Stmt → PCmd A B
+  | .push k f q => .push (.inl k) (fun s => f s.1.1) (liftF q)
+  | .peek k f q => .peek (.inl k) (fun s b => ((f s.1.1 b, s.1.2), s.2)) (liftF q)
+  | .pop k f q => .pop (.inl k) (fun s b => ((f s.1.1 b, s.1.2), s.2)) (liftF q)
+  | .load f q => .load (fun s => ((f s.1.1, s.1.2), s.2)) (liftF q)
+  | .branch f q r => .branch (fun s => f s.1.1) (liftF q) (liftF r)
+  | .goto f => .goto (fun s => first A B (f s.1.1))
+  | .halt => .goto (fun _ => second A B B.main)
+
+private def liftG : B.Stmt → PCmd A B
+  | .push k f q => .push (.inr (.inl k)) (fun s => f s.1.2) (liftG q)
+  | .peek k f q => .peek (.inr (.inl k)) (fun s b => ((s.1.1, f s.1.2 b), s.2)) (liftG q)
+  | .pop k f q => .pop (.inr (.inl k)) (fun s b => ((s.1.1, f s.1.2 b), s.2)) (liftG q)
+  | .load f q => .load (fun s => ((s.1.1, f s.1.2), s.2)) (liftG q)
+  | .branch f q r => .branch (fun s => f s.1.2) (liftG q) (liftG r)
+  | .goto f => .goto (fun s => second A B (f s.1.2))
+  | .halt => .goto (fun _ => stage A B .frameLeft)
+
+private def fConfig (T : ∀ k, List (B.Γ k)) (c : A.Cfg) : PConfig A B :=
+  ⟨some (c.l.elim (second A B B.main) (first A B)), ((c.var, B.initialState), none),
+    joined A B c.stk T []⟩
+
+private def gConfig (S : ∀ k, List (A.Γ k)) (c : B.Cfg) : PConfig A B :=
+  ⟨some (c.l.elim (stage A B .frameLeft) (second A B)), ((A.initialState, c.var), none),
+    joined A B S c.stk []⟩
+
+private theorem stepAux_f (q : A.Stmt) (s : A.σ) (S : ∀ k, List (A.Γ k))
+    (T : ∀ k, List (B.Γ k)) :
+    stepAux (liftF A B q) ((s, B.initialState), none) (joined A B S T []) =
+      fConfig A B T (stepAux q s S) := by
+  induction q generalizing s S with
+  | push k f q ih =>
+    rw [liftF, stepAux, joined_update_left]
+    exact ih s (Function.update S k (f s :: S k))
+  | peek k f q ih => exact ih (f s (S k).head?) S
+  | pop k f q ih =>
+    rw [liftF, stepAux, joined_update_left]
+    exact ih (f s (S k).head?) (Function.update S k (S k).tail)
+  | load f q ih => exact ih (f s) S
+  | branch f q r ihQ ihR => cases h : f s <;> simp [liftF, h, ihQ, ihR]
+  | goto f => rfl
+  | halt => rfl
+
+private theorem stepAux_g (q : B.Stmt) (s : B.σ) (S : ∀ k, List (A.Γ k))
+    (T : ∀ k, List (B.Γ k)) :
+    stepAux (liftG A B q) ((A.initialState, s), none) (joined A B S T []) =
+      gConfig A B S (stepAux q s T) := by
+  induction q generalizing s T with
+  | push k f q ih =>
+    rw [liftG, stepAux, joined_update_right]
+    exact ih s (Function.update T k (f s :: T k))
+  | peek k f q ih => exact ih (f s (T k).head?) T
+  | pop k f q ih =>
+    rw [liftG, stepAux, joined_update_right]
+    exact ih (f s (T k).head?) (Function.update T k (T k).tail)
+  | load f q ih => exact ih (f s) T
+  | branch f q r ihQ ihR => cases h : f s <;> simp [liftG, h, ihQ, ihR]
+  | goto f => rfl
+  | halt => rfl
+
+variable (aIn : A.Γ A.k₀ ≃ Bool) (bIn : B.Γ B.k₀ ≃ Bool)
+variable (aOut : A.Γ A.k₁ ≃ Bool) (bOut : B.Γ B.k₁ ≃ Bool)
+
+private def splitCmd : PCmd A B :=
+  .pop (temp A B) (fun s b => (s.1, b))
+    (.branch (fun s => s.2.isSome)
+      (.push (.inl A.k₀) (fun s => aIn.symm (s.2.getD false))
+        (.push (.inr (.inl B.k₀)) (fun s => bIn.symm (s.2.getD false))
+          (.load (fun s => (s.1, none)) (.goto fun _ => stage A B .splitInput))))
+      (.goto fun _ => first A B A.main))
+
+private def frameCmd (src : Stack A B) (readBit : Alphabet A B src → Bool)
+    (again done : Stage) : PCmd A B :=
+  .pop src (fun s b => (s.1, b.map readBit))
+    (.branch (fun s => s.2.isSome)
+      (.push (temp A B) (fun _ => true)
+        (.push (temp A B) (fun s => s.2.getD false)
+          (.load (fun s => (s.1, none)) (.goto fun _ => stage A B again))))
+      (.push (temp A B) (fun _ => false) (.goto fun _ => stage A B done)))
+
+private def program : PLabel A B → PCmd A B
+  | .inl l => liftF A B (A.m l)
+  | .inr (.inl l) => liftG A B (B.m l)
+  | .inr (.inr .reverseInput) => moveCmd (.inl A.k₀) (temp A B) aIn id
+      (stage A B .reverseInput) (stage A B .splitInput)
+  | .inr (.inr .splitInput) => splitCmd A B aIn bIn
+  | .inr (.inr .frameLeft) => frameCmd A B (.inl A.k₁) aOut .frameLeft .frameRight
+  | .inr (.inr .frameRight) => frameCmd A B (.inr (.inl B.k₁)) bOut .frameRight .output
+  | .inr (.inr .output) => .pop (temp A B) (fun s b => (s.1, b))
+      (.branch (fun s => s.2.isSome)
+        (.push (.inr (.inl B.k₁)) (fun s => bOut.symm (s.2.getD false))
+          (.load (fun s => (s.1, none)) (.goto fun _ => stage A B .output))) .halt)
+
+private abbrev PRun (a b : PConfig A B) (n : ℕ) :=
+  EvalsToInTime (TM2.step (program A B aIn bIn aOut bOut)) a (some b) n
+
+private def reset := (A.initialState, B.initialState)
+
+private theorem step_f (T : ∀ k, List (B.Γ k)) (c c' : A.Cfg) (hc : A.step c = some c') :
+    TM2.step (program A B aIn bIn aOut bOut) (fConfig A B T c) = some (fConfig A B T c') := by
+  rcases c with ⟨(_ | l), s, S⟩
+  · simp [FinTM2.step] at hc
+  · change some (stepAux (A.m l) s S) = _ at hc
+    obtain rfl := Option.some.inj hc
+    exact congrArg some (stepAux_f A B (A.m l) s S T)
+
+private theorem step_g (S : ∀ k, List (A.Γ k)) (c c' : B.Cfg) (hc : B.step c = some c') :
+    TM2.step (program A B aIn bIn aOut bOut) (gConfig A B S c) = some (gConfig A B S c') := by
+  rcases c with ⟨(_ | l), s, T⟩
+  · simp [FinTM2.step] at hc
+  · change some (stepAux (B.m l) s T) = _ at hc
+    obtain rfl := Option.some.inj hc
+    exact congrArg some (stepAux_g A B (B.m l) s S T)
+
+private def splitRun (xs : Str) (S : ∀ k, List (A.Γ k)) (T : ∀ k, List (B.Γ k)) :
+    PRun A B aIn bIn aOut bOut
+      (moveCfg (stage A B .splitInput) (reset A B) (joined A B S T xs))
+      (moveCfg (first A B A.main) (reset A B) (joined A B
+        (Function.update S A.k₀ ((xs.map aIn.symm).reverse ++ S A.k₀))
+        (Function.update T B.k₀ ((xs.map bIn.symm).reverse ++ T B.k₀)) [])) (xs.length + 1) := by
+  induction xs generalizing S T with
+  | nil =>
+    apply singleStep
+    change some (stepAux (splitCmd A B aIn bIn) _ _) = _
+    simp [splitCmd, temp, joined_update_middle, joined, Function.update_eq_self, moveCfg]
+  | cons bit xs ih =>
+    let S' := Function.update S A.k₀ (aIn.symm bit :: S A.k₀)
+    let T' := Function.update T B.k₀ (bIn.symm bit :: T B.k₀)
+    have h : PRun A B aIn bIn aOut bOut
+        (moveCfg (stage A B .splitInput) (reset A B) (joined A B S T (bit :: xs)))
+        (moveCfg (stage A B .splitInput) (reset A B) (joined A B S' T' xs)) 1 := by
+      apply singleStep
+      change some (stepAux (splitCmd A B aIn bIn) _ _) = _
+      simp [splitCmd, temp, joined_update_middle, joined_update_left, joined_update_right,
+        joined, S', T', moveCfg]
+    have hTail := ih S' T'
+    have hRun := appendRun h hTail
+    simpa [S', T', List.reverse_cons, List.append_assoc, Nat.add_comm 1] using hRun
+
+private def frameRun (src : Stack A B) (readBit : Alphabet A B src → Bool) (again done : Stage)
+    (hProg : program A B aIn bIn aOut bOut (stage A B again) = frameCmd A B src readBit again done)
+    (hNe : temp A B ≠ src) (xs : List (Alphabet A B src)) (S : Stacks A B) (hS : S src = xs) :
+    PRun A B aIn bIn aOut bOut (moveCfg (stage A B again) (reset A B) S)
+      (moveCfg (stage A B done) (reset A B) (Function.update (Function.update S src []) (temp A B)
+        ((selfDelim (xs.map readBit)).reverse ++ S (temp A B)))) (xs.length + 1) := by
+  induction xs generalizing S with
+  | nil =>
+    apply singleStep
+    change some (stepAux (program A B aIn bIn aOut bOut (stage A B again)) _ _) = _
+    rw [hProg]
+    simp [frameCmd, stepAux, hS, selfDelim, moveCfg, Function.update_of_ne hNe]
+  | cons x xs ih =>
+    let tmp := temp A B
+    let b := readBit x
+    let U := Function.update (Function.update S src xs) tmp (b :: true :: S tmp)
+    have hStep : PRun A B aIn bIn aOut bOut (moveCfg (stage A B again) (reset A B) S)
+        (moveCfg (stage A B again) (reset A B) U) 1 := by
+      apply singleStep
+      change some (stepAux (program A B aIn bIn aOut bOut (stage A B again)) _ _) = _
+      rw [hProg]
+      simp [frameCmd, stepAux, U, tmp, b, hS, moveCfg, Function.update_of_ne hNe, Function.update_idem]
+    have hSrc : U src = xs := by simp [U, tmp, Function.update_of_ne hNe.symm]
+    have hTmp : U tmp = b :: true :: S tmp := Function.update_self tmp _ _
+    have hTail := ih U hSrc
+    have hErase : Function.update U src [] =
+        Function.update (Function.update S src []) tmp (b :: true :: S tmp) := by
+      dsimp only [U]
+      rw [Function.update_comm hNe, Function.update_idem]
+    rw [hErase, hTmp, Function.update_idem] at hTail
+    have h := appendRun hStep hTail
+    simpa [selfDelim, List.flatMap_cons, List.reverse_append, List.append_assoc, Nat.add_comm 1, b, tmp] using h
+
+private def outputRun (xs : Str) (T : ∀ k, List (B.Γ k)) :
+    PRun A B aIn bIn aOut bOut
+      (moveCfg (stage A B .output) (reset A B) (joined A B (fun _ => []) T xs))
+      ⟨none, (reset A B, none), joined A B (fun _ => [])
+        (Function.update T B.k₁ ((xs.map bOut.symm).reverse ++ T B.k₁)) []⟩ (xs.length + 1) := by
+  induction xs generalizing T with
+  | nil =>
+    apply singleStep
+    change some (stepAux (program A B aIn bIn aOut bOut (stage A B .output)) _ _) = _
+    simp [program, stage, temp, joined_update_middle, joined, Function.update_eq_self]
+  | cons bit xs ih =>
+    let T' := Function.update T B.k₁ (bOut.symm bit :: T B.k₁)
+    have hStep : PRun A B aIn bIn aOut bOut
+        (moveCfg (stage A B .output) (reset A B) (joined A B (fun _ => []) T (bit :: xs)))
+        (moveCfg (stage A B .output) (reset A B) (joined A B (fun _ => []) T' xs)) 1 := by
+      apply singleStep
+      change some (stepAux (program A B aIn bIn aOut bOut (stage A B .output)) _ _) = _
+      simp [program, stage, temp, joined_update_middle, joined_update_right, joined, moveCfg, T']
+    have h := appendRun hStep (ih T')
+    simpa [T', List.reverse_cons, List.append_assoc, Nat.add_comm 1] using h
+
+private def pairedMachine : FinTM2 where
+  K := Stack A B
+  k₀ := .inl A.k₀
+  k₁ := .inr (.inl B.k₁)
+  Γ := Alphabet A B
+  Λ := PLabel A B
+  main := stage A B .reverseInput
+  σ := State A B
+  initialState := (reset A B, none)
+  m := program A B aIn bIn aOut bOut
+
+private def inputRun (w : Str) :
+    PRun A B aIn bIn aOut bOut (initList (pairedMachine A B aIn bIn aOut bOut) (w.map aIn.symm))
+      (fConfig A B (initList B (w.map bIn.symm)).stk (initList A (w.map aIn.symm)))
+      (2 * (w.length + 1)) := by
+  let S := (initList A (w.map aIn.symm)).stk
+  let T := (initList B (w.map bIn.symm)).stk
+  let L : ∀ k, List (A.Γ k) := fun _ => []
+  let R : ∀ k, List (B.Γ k) := fun _ => []
+  have hStart : initList (pairedMachine A B aIn bIn aOut bOut) (w.map aIn.symm) =
+      moveCfg (stage A B .reverseInput) (reset A B) (joined A B S R []) := by
+    have hStores : (initList (pairedMachine A B aIn bIn aOut bOut) (w.map aIn.symm)).stk =
+        joined A B S R [] := by
+      rw [init_stacks]
+      change Function.update (fun k : Stack A B => ([] : List (Alphabet A B k))) (.inl A.k₀) (w.map aIn.symm) = _
+      rw [show S = Function.update L A.k₀ (w.map aIn.symm) from init_stacks ..,
+        ← joined_update_left, joined_empty]
+    simp only [initList, pairedMachine] at hStores ⊢
+    rw [moveCfg, hStores]
+  let src : Stack A B := .inl A.k₀
+  let tmp : Stack A B := .inr (.inr ())
+  have hRev := moveRun (program A B aIn bIn aOut bOut) src tmp aIn id
+    (stage A B .reverseInput) (stage A B .splitInput) rfl (by simp [src, tmp])
+    (reset A B) (joined A B S R [])
+  have hSrc : joined A B S R [] src = w.map aIn.symm := by
+    change S A.k₀ = _
+    rw [show S = Function.update L A.k₀ (w.map aIn.symm) from init_stacks .., Function.update_self]
+  have hTmp : joined A B S R [] tmp = [] := rfl
+  rw [hSrc, hTmp, List.length_map, List.append_nil] at hRev
+  have hBits : (w.map aIn.symm).map (id ∘ aIn) = w := by simp [List.map_map, Function.comp_def]
+  dsimp only [src, tmp] at hRev
+  rw [hBits] at hRev
+  have hReverse : Function.update (Function.update (joined A B S R []) src []) tmp w.reverse =
+      joined A B L R w.reverse := by
+    rw [show S = Function.update L A.k₀ (w.map aIn.symm) from init_stacks ..]
+    simp only [src, tmp, joined_update_left, joined_update_middle, Function.update_idem]
+    rw [Function.update_eq_self]
+  rw [hReverse] at hRev
+  have hSplit := splitRun A B aIn bIn aOut bOut w.reverse L R
+  simp only [List.length_reverse, List.map_reverse, List.reverse_reverse, L, R, List.append_nil] at hSplit
+  have hEnd : fConfig A B (initList B (w.map bIn.symm)).stk (initList A (w.map aIn.symm)) =
+      moveCfg (first A B A.main) (reset A B) (joined A B
+        (Function.update L A.k₀ (w.map aIn.symm)) (Function.update R B.k₀ (w.map bIn.symm)) []) := by
+    unfold fConfig
+    rw [init_stacks, init_stacks]
+    rfl
+  rw [hStart, hEnd, two_mul]
+  exact appendRun hRev hSplit
+
+private def outputFinish (left right : Str) :
+    PRun A B aIn bIn aOut bOut
+      (gConfig A B (haltList A (left.map aOut.symm)).stk (haltList B (right.map bOut.symm)))
+      (haltList (pairedMachine A B aIn bIn aOut bOut) ((tup [left, right]).map bOut.symm))
+      (3 * (left.length + right.length) + 5) := by
+  let L : ∀ k, List (A.Γ k) := fun _ => []
+  let R : ∀ k, List (B.Γ k) := fun _ => []
+  let S := (haltList A (left.map aOut.symm)).stk
+  let T := (haltList B (right.map bOut.symm)).stk
+  let fleft := selfDelim left
+  let fright := selfDelim right
+  let ls : Stack A B := .inl A.k₁
+  let rs : Stack A B := .inr (.inl B.k₁)
+  have hL : joined A B S T [] ls = left.map aOut.symm := by
+    change S A.k₁ = _
+    rw [show S = Function.update L A.k₁ (left.map aOut.symm) from halt_stacks .., Function.update_self]
+  have hR : joined A B L T fleft.reverse rs = right.map bOut.symm := by
+    change T B.k₁ = _
+    rw [show T = Function.update R B.k₁ (right.map bOut.symm) from halt_stacks .., Function.update_self]
+  have hFirst := frameRun A B aIn bIn aOut bOut ls aOut .frameLeft .frameRight rfl
+    (by simp [ls, temp]) (left.map aOut.symm) (joined A B S T []) hL
+  have hSecond := frameRun A B aIn bIn aOut bOut rs bOut .frameRight .output rfl
+    (by simp [rs, temp]) (right.map bOut.symm) (joined A B L T fleft.reverse) hR
+  have hLeftBits : (left.map aOut.symm).map aOut = left := by simp [List.map_map, Function.comp_def]
+  have hRightBits : (right.map bOut.symm).map bOut = right := by simp [List.map_map, Function.comp_def]
+  have hClearL : Function.update (joined A B S T []) ls [] = joined A B L T [] := by
+    rw [show S = Function.update L A.k₁ (left.map aOut.symm) from halt_stacks ..]
+    simp only [ls, joined_update_left, Function.update_idem]
+    rw [Function.update_eq_self]
+  have hClearR : Function.update (joined A B L T fleft.reverse) rs [] =
+      joined A B L R fleft.reverse := by
+    rw [show T = Function.update R B.k₁ (right.map bOut.symm) from halt_stacks ..]
+    simp only [rs, joined_update_right, Function.update_idem]
+    rw [Function.update_eq_self]
+  rw [hLeftBits, hClearL, List.length_map] at hFirst
+  rw [hRightBits, hClearR, List.length_map] at hSecond
+  have hTmpL : joined A B S T [] (temp A B) = [] := rfl
+  have hTmpR : joined A B L T fleft.reverse (temp A B) = fleft.reverse := rfl
+  rw [hTmpL, List.append_nil] at hFirst
+  rw [hTmpR] at hSecond
+  simp only [temp, joined_update_middle] at hFirst hSecond
+  have hFinish := outputRun A B aIn bIn aOut bOut (fright.reverse ++ fleft.reverse) R
+  have hEnd : haltList (pairedMachine A B aIn bIn aOut bOut) ((tup [left, right]).map bOut.symm) =
+      ⟨none, (reset A B, none), joined A B L
+        (Function.update R B.k₁ ((tup [left, right]).map bOut.symm)) []⟩ := by
+    have hStores : (haltList (pairedMachine A B aIn bIn aOut bOut)
+        ((tup [left, right]).map bOut.symm)).stk =
+        joined A B L (Function.update R B.k₁ ((tup [left, right]).map bOut.symm)) [] := by
+      calc
+        _ = Function.update (fun k : Stack A B => ([] : List (Alphabet A B k)))
+              (.inr (.inl B.k₁)) ((tup [left, right]).map bOut.symm) :=
+          halt_stacks (pairedMachine A B aIn bIn aOut bOut) _
+        _ = _ := by rw [← joined_update_right, joined_empty]
+    simp only [haltList, pairedMachine] at hStores ⊢
+    rw [hStores]
+  have hFinal := appendRun (appendRun hFirst hSecond) hFinish
+  have hLength (w : Str) : (selfDelim w).length = 2 * w.length + 1 := by
+    induction w with
+    | nil => rfl
+    | cons b w ih => simp [selfDelim, List.flatMap_cons] at ih ⊢; omega
+  have hTime : left.length + 1 + (right.length + 1) +
+      ((fright.reverse ++ fleft.reverse).length + 1) = 3 * (left.length + right.length) + 5 := by
+    simp only [List.length_append, List.length_reverse, fleft, fright, hLength]
+    omega
+  have hBytes : ((List.map bOut.symm (fright.reverse ++ fleft.reverse)).reverse ++ R B.k₁) =
+      (tup [left, right]).map bOut.symm := by
+    simp only [R, fleft, fright, tup, List.flatMap_cons, List.flatMap_nil, List.map_append,
+      List.map_reverse, List.reverse_append, List.reverse_reverse, List.append_nil]
+  rw [hBytes] at hFinal
+  rw [hEnd, ← hTime]
+  exact hFinal
+
+/-- Pair two binary string computations on the same input. The output uses the
+published self-delimiting encoding of a two-field tuple. -/
+noncomputable def computation {f g : Str → Str}
+    (hF : TM2ComputableInPolyTime (id : Str → Str) id f)
+    (hG : TM2ComputableInPolyTime (id : Str → Str) id g) :
+    TM2ComputableInPolyTime (id : Str → Str) id (fun w => tup [f w, g w]) := by
+  let A := hF.tm
+  let B := hG.tm
+  let aIn := hF.inputAlphabet
+  let bIn := hG.inputAlphabet
+  let aOut := hF.outputAlphabet
+  let bOut := hG.outputAlphabet
+  let lBound := Polynomial.X + Polynomial.C (E261Clock.pushMax A.m) * hF.time
+  let rBound := Polynomial.X + Polynomial.C (E261Clock.pushMax B.m) * hG.time
+  refine {
+    tm := pairedMachine A B aIn bIn aOut bOut
+    inputAlphabet := aIn
+    outputAlphabet := bOut
+    time := 2 * (Polynomial.X + 1) + hF.time + hG.time + (3 * (lBound + rBound) + 5)
+    outputsFun := ?_
+  }
+  intro w
+  let initA := w.map aIn.symm
+  let initB := w.map bIn.symm
+  let finalA := (f w).map aOut.symm
+  let finalB := (g w).map bOut.symm
+  let T := (initList B initB).stk
+  let S := (haltList A finalA).stk
+  have r₁ : EvalsToInTime A.step (initList A initA) (some (haltList A finalA))
+      (hF.time.eval w.length) := hF.outputsFun w
+  have r₂ : EvalsToInTime B.step (initList B initB) (some (haltList B finalB))
+      (hG.time.eval w.length) := hG.outputsFun w
+  have hBegin := inputRun A B aIn bIn aOut bOut w
+  have hFirst := simulate (fConfig A B T) (step_f A B aIn bIn aOut bOut T) r₁
+  have hSecond := simulate (gConfig A B S) (step_g A B aIn bIn aOut bOut S) r₂
+  have hEnd := outputFinish A B aIn bIn aOut bOut (f w) (g w)
+  have hMiddle : fConfig A B T (haltList A finalA) = gConfig A B S (initList B initB) := rfl
+  rw [hMiddle] at hFirst
+  have hRun := appendRun (appendRun (appendRun hBegin hFirst) hSecond) hEnd
+  have hLeft : (f w).length ≤ lBound.eval w.length := by
+    simpa [initA, finalA, lBound] using output_length_bound A initA finalA _ r₁
+  have hRight : (g w).length ≤ rBound.eval w.length := by
+    simpa [initB, finalB, rBound] using output_length_bound B initB finalB _ r₂
+  change EvalsToInTime (TM2.step (program A B aIn bIn aOut bOut))
+    (initList (pairedMachine A B aIn bIn aOut bOut) initA)
+    (some (haltList (pairedMachine A B aIn bIn aOut bOut) ((tup [f w, g w]).map bOut.symm))) _
+  refine ⟨hRun.toEvalsTo, hRun.steps_le_m.trans ?_⟩
+  simp only [id, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_X,
+    Polynomial.eval_one]
+  omega
+
+end Parallel
+
 end QSampVerif.StackMachineComposition
 
 namespace QAlgorithms.Complexity
@@ -476,6 +872,13 @@ theorem PolyTimeComputable.comp {f g : Str → Str} (hG : PolyTimeComputable g)
   obtain ⟨F⟩ := hF
   obtain ⟨G⟩ := hG
   exact ⟨QSampVerif.StackMachineComposition.computation F G⟩
+
+/-- Polynomial-time binary string functions are closed under self-delimiting tuple pairing. -/
+theorem PolyTimeComputable.tup2 {f g : Str → Str} (hF : PolyTimeComputable f)
+    (hG : PolyTimeComputable g) : PolyTimeComputable (fun w => QSampVerif.tup [f w, g w]) := by
+  obtain ⟨F⟩ := hF
+  obtain ⟨G⟩ := hG
+  exact ⟨QSampVerif.StackMachineComposition.Parallel.computation F G⟩
 
 /-- The binary output of a finite-stack computation is bounded by its input size
 and the maximum number of symbols written in all scheduled steps. -/

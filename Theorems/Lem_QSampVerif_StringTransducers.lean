@@ -1,5 +1,6 @@
 import Definitions.Def_QSampVerif_tup
 import Definitions.QSampVerif_BinaryTM2
+import Theorems.Lem_QSampVerif_StackMachineComposition
 
 set_option autoImplicit false
 
@@ -314,3 +315,17 @@ theorem unpackTuple_polytime : PolyTimeComputable unpackTuple := by
   simpa [id, init_machine, halt_machine] using h
 
 end QSampVerif.StringTransducers
+
+namespace QAlgorithms.Complexity
+
+/-- Concatenate the outputs of two polynomial-time functions on the same input. -/
+theorem PolyTimeComputable.append {f g : Str → Str} (hF : PolyTimeComputable f)
+    (hG : PolyTimeComputable g) : PolyTimeComputable (fun w => f w ++ g w) := by
+  open QSampVerif QSampVerif.StringTransducers in
+  have h : unpackTuple ∘ (fun w => tup [f w, g w]) = fun w => f w ++ g w := by
+    funext w
+    simp [unpackTuple_tup]
+  rw [← h]
+  exact QSampVerif.StringTransducers.unpackTuple_polytime.comp (hF.tup2 hG)
+
+end QAlgorithms.Complexity
