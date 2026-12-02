@@ -46,6 +46,21 @@ def orientBellReports {v n : ℕ} (π : Equiv.Perm (Positions v))
   fun i => let k := cnotPadUpdate (p i) (q i)
     (rawXIndex π k.1 (raw i).1, rawZIndex π k.2 (raw i).2)
 
+/-- The X-read phase from reindexing the translated computational word.
+The extra independent Z-read phase appears unchanged on both sides. -/
+theorem bellFourierPhase_move (D : ℂ) (a x z c : ZMod 2) :
+    (D * PauliBinary.sign a) * PauliBinary.sign (z + c) =
+      (PauliBinary.sign x * PauliBinary.sign c) * (D * PauliBinary.sign (a + x + z)) := by
+  have hzero : x + x = 0 := (by decide : ∀ a : ZMod 2, a + a = 0) x
+  have he : a + (z + c) = x + (c + (a + x + z)) := by
+    calc
+      _ = a + (z + c) + (x + x) := by rw [hzero, add_zero]
+      _ = _ := by abel
+  calc
+    _ = D * PauliBinary.sign (a + (z + c)) := by simp only [PauliBinary.sign_add, mul_assoc]
+    _ = D * PauliBinary.sign (x + (c + (a + x + z))) := by rw [he]
+    _ = _ := by simp only [PauliBinary.sign_add]; ring
+
 /-- Moving all the original pads to the physical Bell read cut changes the
 retained amplitude by one input-independent sign, even for entangled input. -/
 theorem measureRawPairs_orientedPads {Ref : Type*} (v n : ℕ)
@@ -112,22 +127,15 @@ theorem measureRawPairs_orientedPads {Ref : Type*} (v n : ℕ)
   have hnative : native = a₀ + x + z := by
     dsimp only [native, a₀, x, z]
     rw [add_dotProduct, dotProduct_add (raw i).1]
-  have hzero : x + x = 0 := (by decide : ∀ a : ZMod 2, a + a = 0) x
-  have hExp : a₀ + (z + c) = x + (c + native) := by
-    rw [hnative]
-    calc
-      _ = a₀ + (z + c) + (x + x) := by rw [hzero, add_zero]
-      _ = _ := by abel
   change (D * PauliBinary.sign a₀) * PauliBinary.sign (z + c) =
     (PauliBinary.sign x * PauliBinary.sign c) * (D * PauliBinary.sign native)
-  calc
-    _ = D * PauliBinary.sign (a₀ + (z + c)) := by simp only [PauliBinary.sign_add, mul_assoc]
-    _ = D * PauliBinary.sign (x + (c + native)) := by rw [hExp]
-    _ = _ := by simp only [PauliBinary.sign_add]; ring
+  rw [hnative]
+  exact bellFourierPhase_move D a₀ x z c
 
 private abbrev BellReadWord (v n : ℕ) := Fin (n * (3 * 7 ^ v + 3 * 7 ^ v)) → ZMod 2
 
-private theorem physicalBellWordPad_orient (v n : ℕ) (π : Equiv.Perm (Positions v))
+/-- The compiler decodes the same unpadded report at every Bell endpoint. -/
+theorem physicalBellWordPad_orient (v n : ℕ) (π : Equiv.Perm (Positions v))
     (p q : Fin n → Pad (Positions v)) (raw : Fin n → BellRecord v) :
     (fun i : Fin n =>
       let r := (packBellWords v n).symm (packBellWords v n raw + (physicalBellWordPad v n p q).1) i
@@ -177,7 +185,8 @@ theorem physicalBellUseRound_identity_amplitude {A C : Type*}
   rw [physicalBellWordPad_orient v n π p q raw] at he
   exact he
 
-private theorem bellPhase_unit (x : ZMod 2) :
+/-- Binary Pauli signs have unit squared magnitude. -/
+theorem bellPhase_unit (x : ZMod 2) :
     PauliBinary.sign x * star (PauliBinary.sign x) = 1 := by
   have h : x = 0 ∨ x = 1 := (by decide : ∀ a : ZMod 2, a = 0 ∨ a = 1) x
   rcases h with rfl | rfl <;> simp

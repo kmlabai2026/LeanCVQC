@@ -31,10 +31,10 @@ def logicalCNOTAt {Ref : Type*} {n : ℕ} (select : Fin 2 ↪ Fin n)
     (ψ : Qubits n → Ref → ℂ) (x : Qubits n) (r : Ref) : ℂ :=
   ψ (Function.update x (select 1) (xor (x (select 0)) (x (select 1)))) r
 
-private def logicalCNOT₂ {Ref : Type*} (ψ : Qubits 2 → Ref → ℂ) (x : Qubits 2) (r : Ref) : ℂ :=
+def logicalCNOT₂ {Ref : Type*} (ψ : Qubits 2 → Ref → ℂ) (x : Qubits 2) (r : Ref) : ℂ :=
   ψ ![x 0,xor (x 0) (x 1)] r
 
-private theorem focusSelectedRegister_cnot {Ref : Type*} {v n : ℕ} (select : Fin 2 ↪ Fin n)
+theorem focusSelectedRegister_cnot {Ref : Type*} {v n : ℕ} (select : Fin 2 ↪ Fin n)
     (π : Equiv.Perm (Positions v)) (k : RegisterKeys v n) (ψ : Qubits n → Ref → ℂ) :
     focusSelectedRegister select π k (logicalCNOTAt select ψ) =
       logicalCNOT₂ (focusSelectedRegister select π k ψ) := by
