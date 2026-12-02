@@ -87,7 +87,7 @@ private theorem dyad_mulVec {A B : Type*} [Fintype A] (L : Matrix B A ℂ) (x : 
     Matrix.conjTranspose_mul]
   simp only [Matrix.mul_assoc]
 
-private theorem rootPad_density_map {n : ℕ} {R S B : Type*} [Fintype R] [Fintype S]
+theorem rootPad_density_map {n : ℕ} {R S B : Type*} [Fintype R] [Fintype S]
     (A : Matrix B (Word n × S) ℂ) (p : Pad n) (aux : S → ℂ) (μ : R → Word n → ℂ)
     (kept : Word n → ℂ) (mass : ℂ)
     (h : ∀ u u', (∑ r, μ r u * star (μ r u')) = (kept u * star (kept u')) * mass) :

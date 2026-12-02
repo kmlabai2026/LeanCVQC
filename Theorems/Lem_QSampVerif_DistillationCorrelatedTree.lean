@@ -82,7 +82,7 @@ noncomputable def idealLeafTensor {n : ℕ} (ideal : Word n → ℂ) :
   | 0 => ideal
   | h + 1 => fun x => ∏ j : Fin 4, idealLeafTensor ideal h (x j)
 
-private theorem idealLeafTensor_normalized {n : ℕ} (ideal : Word n → ℂ) (hNorm : vectorWeight ideal = 1)
+theorem idealLeafTensor_normalized {n : ℕ} (ideal : Word n → ℂ) (hNorm : vectorWeight ideal = 1)
     (h : ℕ) : (∑ x : LeafBasis n h, ‖idealLeafTensor ideal h x‖ ^ 2) = 1 := by
   induction h with
   | zero => exact hNorm
@@ -92,7 +92,7 @@ private theorem idealLeafTensor_normalized {n : ℕ} (ideal : Word n → ℂ) (h
     rw [← Fintype.prod_sum (fun (_ : Fin 4) x => ‖idealLeafTensor ideal h x‖ ^ 2)]
     simp only [ih, Finset.prod_const_one]
 
-private theorem CSSOuterTree.jointOperator_apply_node {n h : ℕ} (ideal : Word n → ℂ)
+theorem CSSOuterTree.jointOperator_apply_node {n h : ℕ} (ideal : Word n → ℂ)
     (P : MeasuredPaulis n) (children : Fin 4 → CSSOuterTree n h) (K : LeafOperators n (h + 1))
     (x : LeafBasis n (h + 1)) :
     ((CSSOuterTree.node P children).jointOperator K *ᵥ idealLeafTensor ideal (h + 1)) x =
