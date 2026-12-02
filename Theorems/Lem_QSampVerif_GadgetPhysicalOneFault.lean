@@ -41,11 +41,11 @@ private theorem bank_scaled {w : ℕ} (c : Fin 4 → ℂ) (T : Fin 4 → Matrix 
   ext x y
   simp only [measurementBank, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul, Finset.prod_mul_distrib]
 
-private noncomputable def framePadSign {w : ℕ} (pattern : Fin w → Bool) (p : Key w) : ℂ :=
+noncomputable def framePadSign {w : ℕ} (pattern : Fin w → Bool) (p : Key w) : ℂ :=
   let e := publicFrameSplit pattern
   PauliBinary.sign ((e p.2).2 ⬝ᵥ (e p.1).2)
 
-private theorem framePadSign_norm {w : ℕ} (pattern : Fin w → Bool) (p : Key w) :
+theorem framePadSign_norm {w : ℕ} (pattern : Fin w → Bool) (p : Key w) :
     ‖framePadSign pattern p‖ = 1 := by
   unfold framePadSign
   dsimp only
@@ -101,7 +101,7 @@ noncomputable def commonFramePaulis {w : ℕ} (p : Fin w → Bool) (Q : Measured
   x_survivor := by simp only [Q.x_survivor, Q.z_survivor, swap_masks_zero]
   z_survivor := by simp only [Q.x_survivor, Q.z_survivor, swap_masks_zero]
 
-private theorem acceptedCommonFrame_smul {v m w : ℕ} (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w)
+theorem acceptedCommonFrame_smul {v m w : ℕ} (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w)
     (secret targetH : Bool) (ψ : Copies w → ℂ) (c : ℂ) (u : Word w) (r : Reports w) :
     acceptedGadgetCommonFrame layout secret targetH (c • ψ) u r =
       c * acceptedGadgetCommonFrame layout secret targetH ψ u r := by
@@ -116,13 +116,13 @@ private theorem acceptedCommonFrame_smul {v m w : ℕ} (layout : GadgetEndpoint 
     ring
   · simp
 
-private theorem mixedSingleWalsh_smul {w a b : ℕ} (e : Word w ≃+ Word a × Word b)
+theorem mixedSingleWalsh_smul {w a b : ℕ} (e : Word w ≃+ Word a × Word b)
     (c : ℂ) (ψ : Word w → ℂ) : mixedSingleWalsh e (c • ψ) = c • mixedSingleWalsh e ψ := by
   funext x
   rw [← productSplit_word, Matrix.mulVec_smul, Pi.smul_apply, productSplit_word]
   rfl
 
-private theorem mixedSingleWalsh_involutive {w a b : ℕ} (e : Word w ≃+ Word a × Word b)
+theorem mixedSingleWalsh_involutive {w a b : ℕ} (e : Word w ≃+ Word a × Word b)
     (ψ : Word w → ℂ) : mixedSingleWalsh e (mixedSingleWalsh e ψ) = ψ := by
   funext x
   rw [← productSplit_word]
@@ -150,7 +150,7 @@ theorem mixedSingleWalsh_weight {w a b : ℕ} (e : Word w ≃+ Word a × Word b)
   simpa only [TrapCode.fourier, binaryWalsh, hScale] using
     TrapCode.fourier_preserves_weight (ι := Fin b) (Ref := Unit) (fun z _ => ψ (e.symm (x,z))) ()
 
-private theorem mixedSingleWalsh_wordPad {w : ℕ} (pattern : Fin w → Bool) (p : Key w) (ψ : Word w → ℂ) :
+theorem mixedSingleWalsh_wordPad {w : ℕ} (pattern : Fin w → Bool) (p : Key w) (ψ : Word w → ℂ) :
     let e := publicFrameSplit pattern
     mixedSingleWalsh e (wordPadMatrix p *ᵥ ψ) =
       framePadSign pattern p • (wordPadMatrix (publicFrameMaskSwap pattern p.1 p.2) *ᵥ mixedSingleWalsh e ψ) := by
