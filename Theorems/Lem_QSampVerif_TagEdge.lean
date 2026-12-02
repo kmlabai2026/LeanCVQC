@@ -157,4 +157,24 @@ theorem tagEdgeAverage_le (b c reportX reportZ : Bool) (leftF leftG rightF right
   rw [tagEdgeAverage_eq_payoff]
   exact tagEdgePayoff_le b c reportX reportZ
 
+/-- The average of the accepted tag pairs is positive, as witnessed by its Bell spectrum. -/
+theorem tagEdgeAverage_nonneg (b c reportX reportZ : Bool)
+    (leftF leftG rightF rightG : TagMatrix) :
+    0 ≤ tagEdgeAverage b c reportX reportZ leftF leftG rightF rightG := by
+  rw [tagEdgeAverage_eq_payoff]
+  let x := sign reportX / 200
+  let y := -(sign reportX * sign reportZ * sign (b != c)) / 200
+  let z := sign reportZ / 200
+  have hDiag : (Matrix.diagonal (bellDiagonal (47 / 200) x y z)).PosSemidef := by
+    apply Matrix.posSemidef_diagonal_iff.mpr
+    rintro ⟨r, s⟩
+    cases b <;> cases c <;> cases reportX <;> cases reportZ <;> cases r <;> cases s <;>
+      norm_num [x, y, z, bellDiagonal, sign, Complex.nonneg_iff, Complex.div_re, Complex.div_im,
+        Complex.normSq_apply, Complex.mul_re, Complex.mul_im, Complex.sub_re, Complex.sub_im,
+        Complex.add_re, Complex.add_im]
+  change 0 ≤ (47 / 200 : ℂ) • (1 : Matrix Tag₂ Tag₂ ℂ) + x • (pauliX ⊗ₖ pauliX) +
+    y • (pauliY ⊗ₖ pauliY) + z • (pauliZ ⊗ₖ pauliZ)
+  rw [← from_bell_diagonal]
+  exact (hDiag.mul_mul_conjTranspose_same bellBasis).nonneg
+
 end QSampVerif
