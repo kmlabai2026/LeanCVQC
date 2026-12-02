@@ -7,7 +7,7 @@ namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity
 
-private theorem selfDelim_length (s : Str) : (selfDelim s).length = 2 * s.length + 1 := by
+theorem selfDelim_length (s : Str) : (selfDelim s).length = 2 * s.length + 1 := by
   induction s with
   | nil => rfl
   | cons b s ih =>
@@ -23,7 +23,7 @@ private theorem tup_pair_length (s t : Str) :
   change 2 * s.length + 1 + (2 * t.length + 1 + 0) = _
   omega
 
-private theorem tup_triple_length (s t u : Str) :
+theorem tup_triple_length (s t u : Str) :
     (tup [s, t, u]).length = 2 * (s.length + t.length + u.length) + 3 := by
   rw [tup_cons, List.length_append, selfDelim_length, tup_pair_length]
   omega
