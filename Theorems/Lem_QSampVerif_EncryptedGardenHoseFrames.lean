@@ -154,7 +154,7 @@ noncomputable def idealControlledGadget {ι Ref : Type*} [Fintype ι] [Decidable
     (ψ χ : BinaryWord ι → Ref → ℂ) : Tracks ι → Ref → ℂ :=
   if c then tensorTracks (trackGate E ψ) χ else tensorTracks ψ (trackGate E χ)
 
-private noncomputable def gadgetFramePhase {ι : Type*} [Fintype ι]
+noncomputable def gadgetFramePhase {ι : Type*} [Fintype ι]
     (f : BinaryWord ι × BinaryWord ι → BinaryWord ι × BinaryWord ι)
     (θ : BinaryWord ι × BinaryWord ι → ℂ)
     (c : Bool) (i o : BellReports ι) : ℂ :=
@@ -211,7 +211,7 @@ private theorem sign_unit (z : ZMod 2) : sign z * star (sign z) = 1 := by
   unfold sign
   split <;> simp
 
-private theorem gadgetFramePhase_unit {ι : Type*} [Fintype ι]
+theorem gadgetFramePhase_unit {ι : Type*} [Fintype ι]
     (f : BinaryWord ι × BinaryWord ι → BinaryWord ι × BinaryWord ι)
     (θ : BinaryWord ι × BinaryWord ι → ℂ)
     (hθ : ∀ p, θ p * star (θ p) = 1) (c : Bool) (i o : BellReports ι) :
@@ -225,7 +225,7 @@ private theorem gadgetFramePhase_unit {ι : Type*} [Fintype ι]
   cases c <;> unfold gadgetFramePhase <;> simp only [Bool.false_eq_true, if_false, if_true] <;>
     apply hmul (ha := hmul (ha := hθ _) (hb := sign_unit _)) (hb := sign_unit _)
 
-private theorem encodeTracks_scale {Ref : Type*} {n m v : ℕ} (tr : Fin n ≃ Bool × Fin m)
+theorem encodeTracks_scale {Ref : Type*} {n m v : ℕ} (tr : Fin n ≃ Bool × Fin m)
     (π : Equiv.Perm (Positions v)) (k : Fin n → Pad (Positions v))
     (a : ℂ) (ψ : Tracks (Fin m) → Ref → ℂ) (raw : Fin n → Report v) (r : Ref) :
     encodeTracks tr v π k (fun z t => a * ψ z t) raw r = a * encodeTracks tr v π k ψ raw r := by

@@ -148,6 +148,39 @@ theorem parallelEncryptedBell_branch {Ref : Type*} (v n : ℕ)
   simp only [measureRawPairs_encodeBellPairs, rawBellKernel_eq, hi, logicalBellPairs,
     Finset.prod_mul_distrib, Finset.mul_sum, mul_assoc]
 
+/-- Accepted physical reports for a fixed logical Bell label have total
+squared scalar weight one, with every original pad held fixed. -/
+theorem reportWeight_parallelBellScale (v n : ℕ)
+    (π : Equiv.Perm (Positions v)) (p q : Fin n → Pad (Positions v))
+    (b : Fin n → BellLabel) :
+    reportWeight (decodeBellPairs v n π p q)
+        (fun raw : Fin n → BellRecord v => ∏ i, bellScale v (p i) (q i) (raw i)) b = 1 := by
+  let D := decodeBellPairs v n π p q
+  let S (raw : Fin n → BellRecord v) := ∏ i, bellScale v (p i) (q i) (raw i)
+  change reportWeight D S b = 1
+  rw [reportWeight_eq_sum_ite]
+  have hi (raw : Fin n → BellRecord v) :
+      (if D raw = some b then ‖S raw‖ ^ 2 else 0) =
+        ∏ i, if decodeBell v π (p i) (q i) (raw i) = some (b i) then
+          ‖bellScale v (p i) (q i) (raw i)‖ ^ 2 else 0 := by
+    by_cases h : D raw = some b
+    · have hb := (decodeBellPairs_eq_some v n π p q raw b).1 h
+      simp only [h, hb, if_true, S, norm_prod, Finset.prod_pow]
+    · have hn : ∃ i, decodeBell v π (p i) (q i) (raw i) ≠ some (b i) := by
+        simpa only [D, decodeBellPairs_eq_some, not_forall] using h
+      obtain ⟨i, hi⟩ := hn
+      rw [if_neg h, Finset.prod_eq_zero (Finset.mem_univ i) (if_neg hi)]
+  simp only [hi]
+  rw [← Fintype.prod_sum (fun (i : Fin n) (a : BellRecord v) =>
+    if decodeBell v π (p i) (q i) a = some (b i) then
+      ‖bellScale v (p i) (q i) a‖ ^ 2 else 0)]
+  have hOne (i : Fin n) :
+      (∑ a : BellRecord v, if decodeBell v π (p i) (q i) a = some (b i) then
+        ‖bellScale v (p i) (q i) a‖ ^ 2 else 0) = 1 := by
+    rw [← reportWeight_eq_sum_ite (decodeBell v π (p i) (q i)) (bellScale v (p i) (q i)) (b i)]
+    exact reportWeight_bellScale v π (p i) (q i) (b i)
+  simp only [hOne, Finset.prod_const_one]
+
 /-- Exact retained density for parallel physical consumption of arbitrarily many entangled
 encrypted pairs, including each upper and lower track of a garden-hose layer. -/
 theorem reportDensity_parallelEncryptedBell {Ref : Type*} (v n : ℕ)
@@ -159,29 +192,7 @@ theorem reportDensity_parallelEncryptedBell {Ref : Type*} (v n : ℕ)
   let D := decodeBellPairs v n π p q
   let A := measureRawPairs v n (encodeBellPairs v n π p q ψ)
   let S (raw : Fin n → BellRecord v) := ∏ i, bellScale v (p i) (q i) (raw i)
-  have hw : reportWeight D S b = 1 := by
-    rw [reportWeight_eq_sum_ite]
-    have hi (raw : Fin n → BellRecord v) :
-        (if D raw = some b then ‖S raw‖ ^ 2 else 0) =
-          ∏ i, if decodeBell v π (p i) (q i) (raw i) = some (b i) then
-            ‖bellScale v (p i) (q i) (raw i)‖ ^ 2 else 0 := by
-      by_cases h : D raw = some b
-      · have hb := (decodeBellPairs_eq_some v n π p q raw b).1 h
-        simp only [h, hb, if_true, S, norm_prod, Finset.prod_pow]
-      · have hn : ∃ i, decodeBell v π (p i) (q i) (raw i) ≠ some (b i) := by
-          simpa only [D, decodeBellPairs_eq_some, not_forall] using h
-        obtain ⟨i, hi⟩ := hn
-        rw [if_neg h, Finset.prod_eq_zero (Finset.mem_univ i) (if_neg hi)]
-    simp only [hi]
-    rw [← Fintype.prod_sum (fun (i : Fin n) (a : BellRecord v) =>
-      if decodeBell v π (p i) (q i) a = some (b i) then
-        ‖bellScale v (p i) (q i) a‖ ^ 2 else 0)]
-    have hOne (i : Fin n) :
-        (∑ a : BellRecord v, if decodeBell v π (p i) (q i) a = some (b i) then
-          ‖bellScale v (p i) (q i) a‖ ^ 2 else 0) = 1 := by
-      rw [← reportWeight_eq_sum_ite (decodeBell v π (p i) (q i)) (bellScale v (p i) (q i)) (b i)]
-      exact reportWeight_bellScale v π (p i) (q i) (b i)
-    simp only [hOne, Finset.prod_const_one]
+  have hw : reportWeight D S b = 1 := reportWeight_parallelBellScale v n π p q b
   exact reportDensity_of_scalars D A S (logicalBellPairs n ψ) b
     (fun raw h t => parallelEncryptedBell_branch v n π p q ψ raw b h t) hw r s
 

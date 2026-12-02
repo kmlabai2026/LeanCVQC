@@ -26,15 +26,26 @@ theorem logicalInstruction_real {Ref : Type*} {n : ℕ} (g : RealInstr n)
     cases hi : x i <;> cases hj : x j <;> cases hk : x k <;>
       simp [logicalInstruction, RealInstr.apply, hi, hj, hk]
 
-/-- The chronological original report type of each actual instruction. -/
-abbrev InstructionReport (v : ℕ) {n : ℕ} : RealInstr n → Type
+/-- The original report type transmitted to the verifier. -/
+abbrev InstructionRawReport (v : ℕ) {n : ℕ} : RealInstr n → Type
   | .h _ => Report v × Report v
   | .ccz _ _ _ => CCZInjection.UseRawRecord v
+
+/-- The branch index includes the original report and, for CCZ, the internal
+basis indices tracing out the three unused lower tracks. Those indices are
+never transmitted or used for verifier key updates. -/
+abbrev InstructionReport (v : ℕ) {n : ℕ} : RealInstr n → Type
+  | .h _ => Report v × Report v
+  | .ccz _ _ _ => CCZInjection.UseRawRecord v × (Fin 3 → Fin 2 → Report v)
+
+def InstructionReport.original {v n : ℕ} : {g : RealInstr n} → InstructionReport v g → InstructionRawReport v g
+  | .h _, raw => raw
+  | .ccz _ _ _, branch => branch.1
 
 noncomputable instance {v n : ℕ} (g : RealInstr n) : Fintype (InstructionReport v g) := by
   cases g with
   | h i => exact inferInstanceAs (Fintype (Report v × Report v))
-  | ccz i j k => exact inferInstanceAs (Fintype (CCZInjection.UseRawRecord v))
+  | ccz i j k => exact inferInstanceAs (Fintype (CCZInjection.UseRawRecord v × (Fin 3 → Fin 2 → Report v)))
 
 private abbrev CipherState (v n : ℕ) (Ref : Type*) := RegisterBasis v n → Ref → ℂ
 private abbrev PlainState (n : ℕ) (Ref : Type*) := Qubits n → Ref → ℂ
@@ -100,7 +111,8 @@ inductive HonestAuthenticatedSchedule (v n : ℕ) (Ref : Type*) (π : Equiv.Perm
       HonestAuthenticatedStep v n Ref π g → HonestAuthenticatedSchedule v n Ref π gs →
         HonestAuthenticatedSchedule v n Ref π (g :: gs)
 
-/-- Keep every original measurement report at its actual instruction index. -/
+/-- Keep each original report and each internal partial-trace index at its
+actual instruction position. -/
 abbrev InstructionRecords (v : ℕ) {n : ℕ} : List (RealInstr n) → Type
   | [] => Unit
   | g :: gs => InstructionReport v g × InstructionRecords v gs

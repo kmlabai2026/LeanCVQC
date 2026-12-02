@@ -121,7 +121,7 @@ noncomputable def encodeTracks {Ref : Type*} {n m : ℕ} (tracks : Fin n ≃ Boo
     (ψ : Tracks (Fin m) → Ref → ℂ) (raw : Fin n → Report v) (r : Ref) : ℂ :=
   ∑ z : Tracks (Fin m), outputKernel tracks v π k z raw * ψ z r
 
-private theorem logicalBellPairs_encodeTracks {Ref : Type*} {N n m v : ℕ}
+theorem logicalBellPairs_encodeTracks {Ref : Type*} {N n m v : ℕ}
     (tracks : Fin n ≃ Bool × Fin m) (π : Equiv.Perm (Positions v))
     (k : Fin n → Pad (Positions v)) (ψ : (Fin N → BellLabel) → Tracks (Fin m) → Ref → ℂ)
     (b : Fin N → BellLabel) (raw : Fin n → Report v) (r : Ref) :
