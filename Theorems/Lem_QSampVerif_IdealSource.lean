@@ -12,6 +12,13 @@ def traceExtracted {Q R : Type*} [Fintype Q]
     (X : Matrix (Q × R) (Q × R) ℂ) : Matrix R R ℂ :=
   Matrix.of fun u v => ∑ q : Q, X (q, u) (q, v)
 
+/-- The partial trace preserves the total trace on arbitrary matrices. -/
+theorem traceExtracted_trace {Q R : Type*} [Fintype Q] [Fintype R]
+    (X : Matrix (Q × R) (Q × R) ℂ) : (traceExtracted X).trace = X.trace := by
+  change (∑ r : R, ∑ q : Q, X (q, r) (q, r)) = ∑ p : Q × R, X p p
+  rw [Finset.sum_comm]
+  exact (Fintype.sum_prod_type (fun p : Q × R => X p p)).symm
+
 /-- Computational-basis projector onto one conjugation flag sector. -/
 def flagProjector (M : Type*) [DecidableEq M] (b : Bool) : Matrix (Bool × M) (Bool × M) ℂ :=
   Matrix.diagonal fun p => if p.1 = b then 1 else 0
@@ -52,10 +59,7 @@ the two sectors are summed. -/
 theorem sourceMemorySector_sum_trace {Q M : Type*} [Fintype Q] [Fintype M] [DecidableEq M]
     (X : Matrix (Q × (Bool × M)) (Q × (Bool × M)) ℂ) :
     (sourceMemorySector X false + sourceMemorySector X true).trace = X.trace := by
-  rw [← show (traceExtracted X).trace = X.trace by
-    change (∑ r : Bool × M, ∑ q : Q, X (q, r) (q, r)) = ∑ p : Q × (Bool × M), X p p
-    rw [Finset.sum_comm]
-    exact (Fintype.sum_prod_type (fun p : Q × (Bool × M) => X p p)).symm]
+  rw [← traceExtracted_trace X]
   rw [Matrix.trace_add]
   unfold Matrix.trace
   rw [← Finset.sum_add_distrib]
