@@ -84,13 +84,13 @@ variable [∀ k, Fintype (A.tm.Γ k)]
 abbrev width (cap t : ℕ) :=
   inputCodecWidth A cap + historyWidth A.tm.m cap t + outputCodecWidth A cap
 
-private abbrev frontend (cap t : ℕ) :=
+abbrev frontend (cap t : ℕ) :=
   firstBank (inputCodecWidth A cap) (historyWidth A.tm.m cap t) (outputCodecWidth A cap)
 
-private abbrev worker (cap t : ℕ) :=
+abbrev worker (cap t : ℕ) :=
   middleBank (inputCodecWidth A cap) (historyWidth A.tm.m cap t) (outputCodecWidth A cap)
 
-private abbrev backend (cap t : ℕ) :=
+abbrev backend (cap t : ℕ) :=
   lastBank (inputCodecWidth A cap) (historyWidth A.tm.m cap t) (outputCodecWidth A cap)
 
 /-- Padded input bank of the assembled circuit. -/
@@ -101,14 +101,14 @@ def inputWire (cap t : ℕ) : Fin (2 * cap) ↪ Fin (width A cap t) :=
 def outputWire (cap t : ℕ) : Fin (2 * cap) ↪ Fin (width A cap t) :=
   (NativeRoutedLookup.dataWire (outputCodecLayout A cap)).trans (backend A cap t)
 
-private def startCopy (cap t : ℕ) :
+def startCopy (cap t : ℕ) :
     NativeWireGather.Layout (width A cap t) (fieldCount A.tm.Γ A.tm.Λ A.tm.σ cap)
       (fieldCount A.tm.Γ A.tm.Λ A.tm.σ cap) :=
   copy ((NativeRoutedLookup.dataWire (inputCodecLayout A cap)).trans (frontend A cap t))
     ((historySource A.tm.m cap t 0).trans (worker A cap t))
     (fun _ _ => first_ne_middle _ _)
 
-private def finishCopy (cap t : ℕ) :
+def finishCopy (cap t : ℕ) :
     NativeWireGather.Layout (width A cap t) (fieldCount A.tm.Γ A.tm.Λ A.tm.σ cap)
       (fieldCount A.tm.Γ A.tm.Λ A.tm.σ cap) :=
   copy ((historySource A.tm.m cap t (Fin.last t)).trans (worker A cap t))
