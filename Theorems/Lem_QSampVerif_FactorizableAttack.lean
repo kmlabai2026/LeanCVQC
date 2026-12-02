@@ -74,4 +74,43 @@ theorem factorizableAttackBranch_contraction {B R : Type*} [Fintype B] [Fintype 
       (IsKrausContraction.mul pad plaintext hP hPlain)
   exact IsKrausContraction.mul outer _ hOuter hpadded
 
+/-- Reference mass is nonnegative on positive inputs, with zero mass detecting precisely
+the operators that vanish on the range of the reference factor. -/
+theorem refMass_factor_zero_iff {A B : Type*} [Fintype A] [Fintype B]
+    (F : Matrix A A ℂ) (K : Matrix B A ℂ) :
+    refMass (Fᴴ * F) K = 0 ↔ K * Fᴴ = 0 := by
+  let L := K * Fᴴ
+  have h : refMass (Fᴴ * F) K = (L * Lᴴ).trace.re := by
+    simp only [refMass, L, Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose, Matrix.mul_assoc]
+  have hReal : (L * Lᴴ).trace.im = 0 := by
+    have hHerm : (L * Lᴴ)ᴴ = L * Lᴴ := by
+      simp only [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose]
+    have hIm := congrArg Complex.im ((Matrix.trace_conjTranspose _).symm.trans (congrArg Matrix.trace hHerm))
+    change -(L * Lᴴ).trace.im = (L * Lᴴ).trace.im at hIm
+    linarith
+  rw [h]
+  have hZero : (L * Lᴴ).trace.re = 0 ↔ (L * Lᴴ).trace = 0 := by
+    constructor
+    · intro hRe
+      exact Complex.ext (by simpa using hRe) (by simpa using hReal)
+    · intro hTrace
+      simp [hTrace]
+  exact hZero.trans Matrix.trace_mul_conjTranspose_self_eq_zero_iff
+
+/-- A zero-mass operator makes the cross term vanish on every input supported by the
+reference factor. In Section 13 the factor has the fixed auxiliary ket as its range. -/
+theorem refMass_zero_cross_left {A B : Type*} [Fintype A] [Fintype B]
+    (F X : Matrix A A ℂ) (K L : Matrix B A ℂ) (hK : refMass (Fᴴ * F) K = 0) :
+    K * (Fᴴ * X * F) * Lᴴ = 0 := by
+  have hz := (refMass_factor_zero_iff F K).mp hK
+  rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, hz, Matrix.zero_mul, Matrix.zero_mul, Matrix.zero_mul]
+
+theorem refMass_zero_cross_right {A B : Type*} [Fintype A] [Fintype B]
+    (F X : Matrix A A ℂ) (K L : Matrix B A ℂ) (hL : refMass (Fᴴ * F) L = 0) :
+    K * (Fᴴ * X * F) * Lᴴ = 0 := by
+  have hz : F * Lᴴ = 0 := by
+    have h := congrArg Matrix.conjTranspose ((refMass_factor_zero_iff F L).mp hL)
+    simpa only [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose, Matrix.conjTranspose_zero] using h
+  rw [Matrix.mul_assoc, Matrix.mul_assoc, hz, Matrix.mul_zero, Matrix.mul_zero]
+
 end QSampVerif
