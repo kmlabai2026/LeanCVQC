@@ -64,6 +64,20 @@ private theorem RoundStep.responseLinear_apply {n : ℕ} (s : RoundStep n) (m : 
     simp only [List.foldr_cons, LinearMap.comp_apply, layerLinear_apply, runLayered, List.foldl_cons]
     exact ih _
 
+/-- The linear action of a native gate sequence without classical input. -/
+noncomputable def nativeCircuitLinear {n : ℕ} (c : Layered n) : QState n →ₗ[ℂ] QState n :=
+  (⟨[], c, []⟩ : RoundStep n).responseLinear []
+
+theorem nativeCircuitLinear_apply {n : ℕ} (c : Layered n) (ψ : QState n) :
+    nativeCircuitLinear c ψ = runLayered c ψ := by
+  unfold nativeCircuitLinear
+  rw [RoundStep.responseLinear_apply]
+  have h : loadX [] (padEnc []) ψ = ψ := by
+    unfold loadX
+    have hMask (i : Fin n) : xmask [] (padEnc []) i = false := rfl
+    simp only [hMask, Bool.xor_false]
+  exact congrArg (runLayered c) h
+
 /-- The literal response operation before the prover measures its report wires. -/
 noncomputable def RoundStep.responseMatrix {n : ℕ} (s : RoundStep n) (m : Str) :
     Matrix (Qubits n) (Qubits n) ℂ := LinearMap.toMatrix' (s.responseLinear m)

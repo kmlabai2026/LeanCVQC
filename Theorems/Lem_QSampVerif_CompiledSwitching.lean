@@ -13,7 +13,7 @@ private theorem bornWeight_answerSign {A : Type*} [Fintype A] (b : Bool) (ψ : A
     bornWeight (answerSign b • ψ) = bornWeight ψ := by
   cases b <;> simp [answerSign, bornWeight, Pi.smul_apply, smul_eq_mul]
 
-private theorem bornWeight_sub_le {A : Type*} [Fintype A] (u v : A → ℂ) :
+theorem bornWeight_sub_le {A : Type*} [Fintype A] (u v : A → ℂ) :
     bornWeight (u - v) ≤ 2 * bornWeight u + 2 * bornWeight v := by
   simpa only [sub_eq_add_neg, show bornWeight (-v) = bornWeight v by simp [bornWeight, Pi.neg_apply, norm_neg]]
     using bornWeight_add_le u (-v)

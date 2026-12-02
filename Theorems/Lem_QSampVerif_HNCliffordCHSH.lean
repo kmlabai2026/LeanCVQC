@@ -34,7 +34,7 @@ private theorem emptyCoins_card : (Fintype.card (Qubits 0) : ℝ) = 1 := by
 private theorem emptyCoins_sum (c : ℝ) : (∑ _ : Qubits 0, c) = c := by
   simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, emptyCoins_card, one_mul]
 
-private noncomputable def fixedTrialBranchScore {n : ℕ} (T : Trial 9) (S : QFHEScheme)
+noncomputable def fixedTrialBranchScore {n : ℕ} (T : Trial 9) (S : QFHEScheme)
     (κ L width inputSize : ℕ) (first second : RoundStep n) (ψ : QState n) : ℝ :=
   ((2 : ℝ) ^ S.genCoins κ L)⁻¹ * ∑ g : Qubits (S.genCoins κ L),
     let (sk, ek) := S.gen κ L (List.ofFn g)
@@ -51,7 +51,7 @@ private noncomputable def fixedTrialBranchScore {n : ℕ} (T : Trial 9) (S : QFH
 
 /-- A selected fixed subtest's exact two-round Born experiment, before
 absorbing the key and encryption coin weights into the first-response states. -/
-private theorem fixedTrial_score_expand {n : ℕ} (T : Trial 9) (S : QFHEScheme)
+theorem fixedTrial_score_expand {n : ℕ} (T : Trial 9) (S : QFHEScheme)
     (κ L width : ℕ) (first second : RoundStep n) (ψ : QState n) :
     (T.questionSet width).testScore S κ L first second ψ =
       fixedTrialBranchScore T S κ L width (T.first.fixedCode width).length first second ψ := by
@@ -85,7 +85,7 @@ theorem chsh_accept_implies_correct_parity (x y : Bool) (a b : Str)
   generalize hb : reportBit b = v at hParity ⊢
   cases x <;> cases y <;> cases u <;> cases v <;> simp_all
 
-private theorem secondReport_smulSqrt {n : ℕ} (second : RoundStep n) (m : Str)
+theorem secondReport_smulSqrt {n : ℕ} (second : RoundStep n) (m : Str)
     (ψ : QState n) (β : Qubits second.outW.length) (c : ℝ) (hc : 0 ≤ c) :
     bornWeight (project second.outW β (runLayered second.circ
       (loadX second.inW (padEnc m) (Complex.ofReal (Real.sqrt c) • ψ)))) =
