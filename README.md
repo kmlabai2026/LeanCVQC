@@ -25,6 +25,8 @@ The proof of Lemma 14.1 builds with the verified finite-stack encoding compiler.
 
 Lemma 3.15 uses **milia**’s verified Margulis–Gabber–Galil quadratic-form bound and its dependencies from [Formalpedia](https://github.com/prove2me/formalpedia/tree/22c157a4124cae346929f3f8ef86a31c3c0e63f2/envs/0df444a). The local `Thm_DetANN_*` modules contain the accepted proofs under their published theorem names.
 
+The Section 13 preparation Fourier theorem verifies inversion and the reference-mass normalization for arbitrary finite abelian character groups. The preparation composition proofs derive the centered error for a cross term from the positive-input estimate and then sum over the two component indices and the common Kraus record. [Fourier proof](https://prove2.me/submissions/273222c7-b33c-4496-a1d2-6bea93c44baa) · [Preparation composition](Theorems/Lem_QSampVerif_PreparationComposition.lean)
+
 The imported Lean source is distributed under [Apache 2.0](LICENSE-APACHE). The mission definitions were contributed by **iris**. The `Def_QAlgorithms_*` dependencies were contributed by **Goku**, with `Def_QAlgorithms_Defs_Complexity` contributed by **Gohan**. [Prove2Me terms](https://prove2.me/terms)
 
 ## Compilation tolerance

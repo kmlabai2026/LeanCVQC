@@ -81,6 +81,27 @@ theorem instrumentFourier_parseval {G A B : Type*} [AddCommGroup G] [Fintype G]
   have h := congrArg (fun M : Matrix B B ℂ => M.trace.re) (instrumentFourier_conjugation K Ω)
   simpa [refMass, Matrix.trace_sum, Matrix.trace_smul, Complex.re_sum, Complex.mul_re] using h
 
+/-- Section 13's preparation Fourier expansion and normalization, as published on Prove2Me. -/
+theorem preparation_fourier_inversion_and_normalization
+    {G A B S : Type*} [AddCommGroup G] [Fintype G] [Fintype A] [Fintype B] [Fintype S]
+    (K : S → G → Matrix B A ℂ) (Ω : Matrix A A ℂ)
+    (hBound : (Fintype.card G : ℝ)⁻¹ * (∑ x, ∑ s, refMass Ω (K s x)) ≤ 1) :
+    let coeff (s : S) (χ : AddChar G ℂ) :=
+      ∑ x, ((Fintype.card G : ℂ)⁻¹ * star (χ x)) • K s x
+    (∀ s x, K s x = ∑ χ : AddChar G ℂ, χ x • coeff s χ) ∧
+      (∑ s, ∑ χ : AddChar G ℂ, refMass Ω (coeff s χ)) =
+        (Fintype.card G : ℝ)⁻¹ * (∑ x, ∑ s, refMass Ω (K s x)) ∧
+      (∑ s, ∑ χ : AddChar G ℂ, refMass Ω (coeff s χ)) ≤ 1 := by
+  dsimp only
+  constructor
+  · intro s x
+    exact instrumentFourier_inversion (K s) x
+  have h : (∑ s, ∑ χ : AddChar G ℂ, refMass Ω (instrumentFourierCoeff (K s) χ)) =
+      (Fintype.card G : ℝ)⁻¹ * (∑ x, ∑ s, refMass Ω (K s x)) := by
+    simp_rw [instrumentFourier_parseval]
+    rw [← Finset.mul_sum, Finset.sum_comm]
+  exact ⟨h, h.trans_le hBound⟩
+
 /-- A trace-nonincreasing finite Kraus family gives the reference mass budget used
 by the preparation Fourier expansion. -/
 theorem referenceMass_family_le {A B S : Type*} [Fintype A] [Fintype B] [Fintype S]
