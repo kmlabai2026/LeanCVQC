@@ -241,6 +241,24 @@ theorem run_witness {f : List Bool → List Bool}
   exact congrArg writeRegisters (holdIter_pad M.tm.m _ _ rfl t
     ⟨hRun.toEvalsTo, hRun.steps_le_m.trans hTime⟩)
 
+/-- The same bank capacity that fits the execution also fits its entire output. -/
+theorem witness_output_fits {f : List Bool → List Bool}
+    (M : TM2ComputableInPolyTime (id : List Bool → List Bool) id f)
+    (w : List Bool) (t cap : ℕ) (hTime : M.time.eval w.length ≤ t)
+    (hCap : w.length + t * pushMax M.tm.m ≤ cap) : (f w).length ≤ cap := by
+  have hRun := M.outputsFun w
+  have hOut : E261Clock.tot (haltList M.tm ((f w).map M.outputAlphabet.invFun)).stk = (f w).length := by
+    unfold E261Clock.tot
+    rw [Finset.sum_eq_single M.tm.k₁]
+    · simp [haltList]
+    · intro k _ hk
+      simp [haltList, hk]
+    · simp
+  have hGrowth := E261Clock.tot_iter M.tm.m hRun.steps _ _ hRun.evals_in_steps
+  simp only [id_eq, hOut, initBank_size, List.length_map] at hGrowth
+  exact hGrowth.trans ((Nat.add_le_add_left (Nat.mul_le_mul_right _ (hRun.steps_le_m.trans hTime)) _).trans hCap)
+
+
 end Witness
 
 end QSampVerif.BoundedStackExecution
