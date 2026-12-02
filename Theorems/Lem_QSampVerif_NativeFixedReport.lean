@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_ChosenChallenge
 import Theorems.Lem_QSampVerif_NativeResponse
 import Theorems.Lem_QSampVerif_NativeRoutedLookupBasis
+import Theorems.Lem_QSampVerif_NativePacketResponse
 
 set_option autoImplicit false
 
@@ -52,6 +53,22 @@ theorem project_fixedReport {n : ℕ} (out : List (Fin n)) (word : Qubits out.le
         exact hψ x hx
     simp only [project, h]
     split <;> rfl
+
+theorem project_fixedPacket {n p : ℕ} (ψ : QState n) (word : Str)
+    (a : Qubits (List.ofFn (NativePacket.packetWire n p)).length) :
+    let x : Qubits p := fun i => word.getD i.val false
+    project (List.ofFn (NativePacket.packetWire n p)) a (NativePacket.withPacket ψ x) =
+      if a = (fun i => word.getD i.val false) then NativePacket.withPacket ψ x else 0 := by
+  classical
+  dsimp only
+  refine project_fixedReport _ _ _ ?_ a
+  intro y h j
+  have hy : y ∘ NativePacket.packetWire n p = (fun i => word.getD i.val false) := by
+    by_contra hn
+    exact h (if_neg hn)
+  let i : Fin p := Fin.cast List.length_ofFn j
+  have hWire : (List.ofFn (NativePacket.packetWire n p)).get j = NativePacket.packetWire n p i := List.get_ofFn _ j
+  exact (congrArg y hWire).trans (congrFun hy i)
 
 /-- Reading one output wire of a native CPA round selects exactly the Born
 mass on the coordinates where that wire is set. -/

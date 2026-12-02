@@ -54,7 +54,7 @@ private theorem wireList_count_le {n : ℕ} (w : List (Fin n)) :
     simp only [List.length_append, selfDelim_length]
     omega
 
-private theorem evalNat_monotone (p : Polynomial ℕ) : Monotone p.eval := by
+theorem evalNat_monotone (p : Polynomial ℕ) : Monotone p.eval := by
   induction p using Polynomial.induction_on' with
   | add p q hp hq =>
     intro a b h
