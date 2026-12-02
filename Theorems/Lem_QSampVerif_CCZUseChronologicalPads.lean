@@ -1,3 +1,4 @@
+import Theorems.Lem_QSampVerif_CCZUseHonestChronology
 import Theorems.Lem_QSampVerif_CCZUseOriginalPads
 import Theorems.Lem_QSampVerif_CCZUseFreshTwirl
 
@@ -219,5 +220,52 @@ theorem originalUseLayerPads_eq_twirl {v : ℕ} {V A R : ℕ → Type*}
             acceptingTwirlRound a.prepare a.attack a.accept a.raw) (14 * 59)) :=
   averagedOriginalPads_eq_twirl (fun _ => 3 * 7 ^ v) (14 * 59)
     (originalUseTwirlPadEquiv split tr π h c t) round
+
+private def NativeUseInstruction.canonicalReadSlots : NativeUseInstruction → List UseReadSlot
+  | .cnot .. | .pauli .. => []
+  | .hadamard _ h => hReads h
+  | .measure _ _ g => [.direct g]
+  | .controlledCNOT g .. => controlledReads g
+
+/-- Read the native instruction schedule in physical packet order. Within each
+controlled use, preserve its two Bell layers and the specified pair ordering. -/
+def nativeUsePhysicalReadOrder (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) : List UseReadSlot :=
+  (nativeUseInstructions.flatMap NativeUseInstruction.canonicalReadSlots).map
+    (relabelControlledPairs split)
+
+private theorem nativeUseCanonicalReadOrder :
+    nativeUseInstructions.flatMap NativeUseInstruction.canonicalReadSlots = cczUseReadOrder := by
+  decide
+
+theorem nativeUsePhysicalReadOrder_length (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) :
+    (nativeUsePhysicalReadOrder split).length = 59 := by
+  simp only [nativeUsePhysicalReadOrder, nativeUseCanonicalReadOrder, List.length_map,
+    cczUseReadOrder_length]
+
+/-- The exact packet index used to rearrange the original pads is the index
+used by the native injection instructions, including a noncanonical split. -/
+theorem nativeUsePhysicalReadOrder_get (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (i : Fin 59) :
+    (nativeUsePhysicalReadOrder split)[i.val]'(by
+      rw [nativeUsePhysicalReadOrder_length]
+      exact i.isLt) = cczUseReadEquiv split i := by
+  simp only [nativeUsePhysicalReadOrder, nativeUseCanonicalReadOrder, List.getElem_map]
+  rfl
+
+/-- The pad table read by the physical instruction at each position is the
+corresponding independent chronological pad used in the twirl. -/
+theorem useChronologicalReadPads_native {K : Type*} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (p : UseConsumedPads K) (i : Fin 59) :
+    useChronologicalReadPads split p i = chooseUseReadPad p
+      ((nativeUsePhysicalReadOrder split)[i.val]'(by
+        rw [nativeUsePhysicalReadOrder_length]
+        exact i.isLt)) := by
+  rw [nativeUsePhysicalReadOrder_get, useChronologicalReadPads_apply]
+
+/-- Combining the fourteen actual invocation schedules gives exactly the
+packet count of the chronological original-pad twirl. -/
+theorem nativeUseLayerReadOrder_length (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) :
+    ((List.finRange 14).flatMap fun i => (nativeUsePhysicalReadOrder split).map (i, ·)).length =
+      14 * 59 := by
+  simp [List.length_flatMap, nativeUsePhysicalReadOrder_length]
 
 end QSampVerif.CCZInjection
