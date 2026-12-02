@@ -50,6 +50,19 @@ private theorem paddedBank_value {cap : ℕ} (w : Str) (i : Fin cap) :
   change (padEnc w).getD (2 * i.val + 1) false = _
   rw [List.getD_eq_getElem?_getD, padEnc_value]
 
+/-- The ordered value wires of the presence/value input format. -/
+def payloadWire (cap : ℕ) : Fin cap ↪ Fin (2 * cap) where
+  toFun i := pairWire i 1
+  inj' i j h := by
+    have he := congrArg Fin.val h
+    change 2 * i.val + 1 = 2 * j.val + 1 at he
+    exact Fin.ext (by omega)
+
+theorem paddedBank_payload (cap : ℕ) (w : Str) (i : Fin cap) :
+    paddedBank cap w (payloadWire cap i) = w.getD i.val false := by
+  rw [List.getD_eq_getElem?_getD]
+  exact paddedBank_value w i
+
 /-- Decode the presence/value pairs of a fixed bank in their original order. -/
 def unpadBank {cap : ℕ} (x : Qubits (2 * cap)) : Str :=
   (List.finRange cap).filterMap (fun i => if x (pairWire i 0) then some (x (pairWire i 1)) else none)
