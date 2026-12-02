@@ -172,4 +172,26 @@ theorem highWeightTrapMeasurement_le {Ref : Type*} [Fintype Ref] (basis : Measur
   intro π
   simpa using (attackedAcceptedMass_le basis v π.symm (p π.symm) error (ψ π.symm) μ (hLive π.symm))
 
+/-- The authentication error at one cut sums over all public-history and Pauli records.
+The bound uses a common reference budget and the initial uniform permutation, so the
+live states may reflect previous private acceptance checks. -/
+theorem highWeightTrapMeasurement_family_le {J Ref : Type*} [Fintype J] [Fintype Ref]
+    (v d : ℕ) (basis : J → MeasurementBasis) (error : J → Pad (Fin 3 × Fin (7 ^ v)))
+    (hWeight : ∀ j, d ≤ ((basis j).flipSupport (error j)).card)
+    (p : J → Equiv.Perm (Fin 3 × Fin (7 ^ v)) → Pad (Fin 3 × Fin (7 ^ v)))
+    (ψ : J → Equiv.Perm (Fin 3 × Fin (7 ^ v)) → Bool → Ref → ℂ)
+    (μ : J → ℝ) (hNonneg : ∀ j, 0 ≤ μ j) (B : ℝ) (hBudget : ∑ j, μ j ≤ B)
+    (hLive : ∀ j π, (∑ raw, ∑ r,
+      ‖(basis j).amplitude (encrypt π (p j π) (encodeWithTraps v (ψ j π))) raw r‖ ^ 2) ≤ μ j) :
+    (∑ j, (Fintype.card (Equiv.Perm (Fin 3 × Fin (7 ^ v))) : ℝ)⁻¹ *
+      ∑ π : Equiv.Perm (Fin 3 × Fin (7 ^ v)),
+        (basis j).attackedAcceptedMass v π (p j π) (error j) (ψ j π)) ≤ B * (2 / 3 : ℝ) ^ d := by
+  calc
+    _ ≤ ∑ j, μ j * (2 / 3 : ℝ) ^ d := Finset.sum_le_sum fun j _ =>
+      highWeightTrapMeasurement_le (basis j) v d (error j) (hWeight j) (p j) (ψ j)
+        (μ j) (hNonneg j) (hLive j)
+    _ ≤ _ := by
+      rw [← Finset.sum_mul]
+      exact mul_le_mul_of_nonneg_right hBudget (by positivity)
+
 end QSampVerif.TrapCode

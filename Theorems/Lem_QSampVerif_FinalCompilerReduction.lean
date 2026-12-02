@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_CompiledOutput
 import Theorems.Lem_QSampVerif_RealCompilerNativeEncoding
+import Theorems.Lem_QSampVerif_FinalBounds
 
 set_option autoImplicit false
 
@@ -12,6 +13,18 @@ private theorem compiledTarget_sampleLaw (lam : ℕ) (C : TargetCircuit) :
       (compiledTargetCircuit lam C).pushSome := by
   funext z
   cases z <;> simp [sampleOrRejectLaw, TargetCircuit.pushSome]
+
+/-- A signed preparation analysis gives the native comparison needed by Theorem 14.5
+by testing both its accepted law and its acceptance mass. -/
+theorem compiledNativeTrial_advantage_le (D : QDistinguisher) (lam : ℕ) (C : TargetCircuit)
+    (μ : Option Str → ℝ) (hμ : HasSum μ 1) (Y : Str → ℝ) (hY : Summable Y) (εsrc εnat : ℝ)
+    (hDirect : |acceptedExpectation D (fun s => μ (some s) - Y s)| ≤ εsrc)
+    (hFlag : |acceptedExpectation acceptedFlagDistinguisher (fun s => μ (some s) - Y s)| ≤ εsrc)
+    (hNative : ∑' s, |Y s - (∑' t, Y t) * (compiledTargetCircuit lam C).pushSome (some s)| ≤ εnat) :
+    advantage D μ (sampleOrRejectLaw (fun s => (compiledTargetCircuit lam C).pushSome (some s)) (μ none)) ≤
+      2 * εsrc + εnat := by
+  exact advantage_le_compiled_of_signed_output D μ hμ _ Y (compiledTargetCircuit lam C).pushSome_hasSum_some
+    (fun s => (compiledTargetCircuit lam C).pushSome_nonneg (some s)) hY εsrc εnat hDirect hFlag hNative
 
 /-- Theorem 14.5 follows from completeness and soundness of the implemented native
 protocol and its exact-coin comparison experiment, with no exact compilation assumption.
