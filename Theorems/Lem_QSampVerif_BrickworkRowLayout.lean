@@ -60,6 +60,30 @@ theorem brickworkRowGrouping_pair (leading pairs trailing : ℕ)
       (x (brickworkRowAddresses leading pairs trailing (.inl (j, false))),
         x (brickworkRowAddresses leading pairs trailing (.inl (j, true)))) := rfl
 
+theorem brickworkRowGrouping_unpaired (leading pairs trailing : ℕ)
+    (x : Qubits (leading + (pairs * 2 + trailing))) (j : Fin leading ⊕ Fin trailing) :
+    (brickworkRowGrouping leading pairs trailing x).2 j =
+      x (brickworkRowAddresses leading pairs trailing (.inr j)) := rfl
+
+/-- Independent operations on the physical rows can be grouped into the same
+pair-and-endpoint basis as the public vertical matching. -/
+theorem brickworkRowGrouping_rowTensor (leading pairs trailing : ℕ)
+    (U : Fin (leading + (pairs * 2 + trailing)) → Matrix Bool Bool ℂ) :
+    let e := brickworkRowGrouping leading pairs trailing
+    let a := brickworkRowAddresses leading pairs trailing
+    rowTensor U = ((rowTensor fun j => U (a (.inl (j, false))) ⊗ₖ U (a (.inl (j, true)))) ⊗ₖ
+      (rowTensor fun j => U (a (.inr j)))).submatrix e e := by
+  let a := brickworkRowAddresses leading pairs trailing
+  ext x y
+  change (∏ j, U j (x j) (y j)) = _
+  rw [← a.prod_comp (fun j => U j (x j) (y j)), Fintype.prod_sum_type, Fintype.prod_prod_type]
+  simp only [Matrix.submatrix_apply, Matrix.kroneckerMap_apply, rowTensor, Matrix.of_apply,
+    brickworkRowGrouping_pair, brickworkRowGrouping_unpaired]
+  congr 1
+  apply Finset.prod_congr rfl
+  intro j _
+  rw [Fintype.prod_bool, mul_comm]
+
 /-- The brickwork strip on the actual ordered circuit wires. -/
 noncomputable def orderedBrickworkStrip (leading pairs trailing : ℕ) (g : Fin pairs → BrickworkTileInstruction) :
     Matrix (Qubits (leading + (pairs * 2 + trailing))) (Qubits (leading + (pairs * 2 + trailing))) ℂ :=
@@ -78,6 +102,13 @@ theorem orderedBrickworkStrip_eq (leading pairs trailing : ℕ) (g : Fin pairs �
   refine ⟨h.1, ?_⟩
   rw [orderedBrickworkStrip, h.2, Matrix.submatrix_smul]
   rfl
+
+theorem orderedBrickworkStrip_identity (leading pairs trailing : ℕ) :
+    orderedBrickworkStrip leading pairs trailing (fun _ => .identity) = 1 := by
+  simpa only [BrickworkTileInstruction.phase, Finset.prod_const_one, one_smul,
+    BrickworkTileInstruction.ideal, rowTensor_one, Matrix.one_kronecker_one,
+    Matrix.submatrix_one_equiv] using
+    (orderedBrickworkStrip_eq leading pairs trailing (fun _ => .identity)).2
 
 /-- Strip `s` uses the two public vertical edge columns with the parity matching
 of `s`. This is the coordinate congruence connecting the tile to the public sweep. -/

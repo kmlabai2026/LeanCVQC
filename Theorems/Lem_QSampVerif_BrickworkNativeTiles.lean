@@ -37,6 +37,9 @@ def brickworkNativeTileWord : Instr 2 → List BrickworkTileInstruction
   | .x i => [tileH (i == 0)] ++ List.replicate 4 (tileT (i == 0)) ++ [tileH (i == 0)]
   | .cnot i _ _ => [tileCNOT (i == 0)]
 
+theorem brickworkNativeTileWord_length_le (g : Instr 2) : (brickworkNativeTileWord g).length ≤ 6 := by
+  cases g <;> simp [brickworkNativeTileWord]
+
 noncomputable def nativePairOperator : Instr 2 → Matrix Pair Pair ℂ
   | .h i => pairedWire (i == 0) hMat
   | .s i => pairedWire (i == 0) sMat
