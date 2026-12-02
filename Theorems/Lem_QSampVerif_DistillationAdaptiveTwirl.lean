@@ -23,23 +23,23 @@ private def selectReport {R A : Type*} (r : R) : Density (R × A) →ₗ[ℂ] De
 
 /-- One fresh-pad round, with the prover's original output report selected only after
 the complete round map acts. The accepted decoded outcomes can depend on that report. -/
-noncomputable def acceptingPhysicalRound {m : ℕ} {A R : Type*} [Fintype A]
-    (pre : Matrix (Word m × A) A ℂ)
-    (M : Matrix (Word m × (R × A)) (Word m × A) ℂ)
-    (accepted : R → Finset (Word m)) (r : R) : Density A →ₗ[ℂ] Density A :=
+noncomputable def acceptingPhysicalRound {m : ℕ} {C A R B : Type*} [Fintype C] [Fintype A]
+    (pre : Matrix (Word m × A) C ℂ)
+    (M : Matrix (Word m × (R × B)) (Word m × A) ℂ)
+    (accepted : R → Finset (Word m)) (r : R) : Density C →ₗ[ℂ] Density B :=
   (selectReport r).comp ((Fintype.card (Masks m) : ℂ)⁻¹ •
     ∑ p : Masks m, ∑ y ∈ accepted r, conjugateMap (retainedPaddedBranch M y p * pre))
 
 /-- The actual accepted round with its original fixed pad. -/
-noncomputable def acceptingPhysicalRoundAt {m : ℕ} {A R : Type*} [Fintype A]
-    (pre : Matrix (Word m × A) A ℂ)
-    (M : Matrix (Word m × (R × A)) (Word m × A) ℂ)
-    (accepted : R → Finset (Word m)) (r : R) (p : Masks m) : Density A →ₗ[ℂ] Density A :=
+noncomputable def acceptingPhysicalRoundAt {m : ℕ} {C A R B : Type*} [Fintype C] [Fintype A]
+    (pre : Matrix (Word m × A) C ℂ)
+    (M : Matrix (Word m × (R × B)) (Word m × A) ℂ)
+    (accepted : R → Finset (Word m)) (r : R) (p : Masks m) : Density C →ₗ[ℂ] Density B :=
   (selectReport r).comp (∑ y ∈ accepted r, conjugateMap (retainedPaddedBranch M y p * pre))
 
-private theorem acceptingPhysicalRound_average {m : ℕ} {A R : Type*} [Fintype A]
-    (pre : Matrix (Word m × A) A ℂ)
-    (M : Matrix (Word m × (R × A)) (Word m × A) ℂ)
+theorem acceptingPhysicalRound_average {m : ℕ} {C A R B : Type*} [Fintype C] [Fintype A]
+    (pre : Matrix (Word m × A) C ℂ)
+    (M : Matrix (Word m × (R × B)) (Word m × A) ℂ)
     (accepted : R → Finset (Word m)) (r : R) :
     acceptingPhysicalRound pre M accepted r =
       (Fintype.card (Masks m) : ℂ)⁻¹ • ∑ p, acceptingPhysicalRoundAt pre M accepted r p := by
@@ -49,19 +49,19 @@ private theorem acceptingPhysicalRound_average {m : ℕ} {A R : Type*} [Fintype 
     LinearMap.smul_apply, LinearMap.sum_apply, map_smul, map_sum]
 
 /-- The same accepted round, expanded in its fixed measured-copy Pauli labels. -/
-noncomputable def acceptingTwirlRound {m : ℕ} {A R : Type*} [Fintype A]
-    (pre : Matrix (Word m × A) A ℂ)
-    (M : Matrix (Word m × (R × A)) (Word m × A) ℂ)
-    (accepted : R → Finset (Word m)) (r : R) : Density A →ₗ[ℂ] Density A :=
+noncomputable def acceptingTwirlRound {m : ℕ} {C A R B : Type*} [Fintype C] [Fintype A]
+    (pre : Matrix (Word m × A) C ℂ)
+    (M : Matrix (Word m × (R × B)) (Word m × A) ℂ)
+    (accepted : R → Finset (Word m)) (r : R) : Density C →ₗ[ℂ] Density B :=
   (selectReport r).comp
     (∑ q : Masks m, ∑ y ∈ accepted r,
       conjugateMap (retainedDecodedPauliBranch (measuredPauliCoeff M) y q * pre))
 
 /-- The single-round partial twirl commutes with selecting the actual retained report.
 This is a matrix equality on arbitrary incoming states, including spectators. -/
-theorem acceptingPhysicalRound_eq_twirl {m : ℕ} {A R : Type*} [Fintype A]
-    (pre : Matrix (Word m × A) A ℂ)
-    (M : Matrix (Word m × (R × A)) (Word m × A) ℂ)
+theorem acceptingPhysicalRound_eq_twirl {m : ℕ} {C A R B : Type*} [Fintype C] [Fintype A]
+    (pre : Matrix (Word m × A) C ℂ)
+    (M : Matrix (Word m × (R × B)) (Word m × A) ℂ)
     (accepted : R → Finset (Word m)) (r : R) :
     acceptingPhysicalRound pre M accepted r = acceptingTwirlRound pre M accepted r := by
   apply LinearMap.ext
