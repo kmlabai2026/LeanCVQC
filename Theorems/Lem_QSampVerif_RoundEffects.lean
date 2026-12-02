@@ -140,7 +140,7 @@ theorem RoundStep.responseEffect_compl {n : ℕ} (s : RoundStep n) (m : Str) (ac
     by_cases h : x = y
     · subst y
       cases ha : accepts (read x) <;> simp [D, ha]
-    · simp [Matrix.diagonal_apply_ne _ h, Matrix.one_apply_ne h, D, h]
+    · simp [Matrix.one_apply_ne h, D, h]
   change Uᴴ * (Matrix.diagonal fun x => if !accepts (read x) then (1 : ℂ) else 0) * U = 1 - Uᴴ * D * U
   rw [hDiag, Matrix.mul_sub, Matrix.mul_one, Matrix.sub_mul, s.responseMatrix_unitary]
 
