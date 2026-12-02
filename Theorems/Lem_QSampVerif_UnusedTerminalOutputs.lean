@@ -38,7 +38,8 @@ private theorem selectData_normalized {W R : Type*} [DecidableEq W] [DecidableEq
   simp only [Matrix.sum_apply, selectData_adj_mul, Matrix.diagonal_apply, Matrix.one_apply]
   by_cases h : x = y <;> simp [h]
 
-private theorem terminalWorkspaceInclusion_isometry {W R : Type*} [DecidableEq R]
+/-- Appending a normalized pure workspace preserves the input inner product. -/
+theorem terminalWorkspaceInclusion_isometry {W R : Type*} [DecidableEq R]
     [Fintype W] [Fintype R] (χ : W → ℂ) (hχ : ∑ w, star (χ w) * χ w = 1) :
     (terminalWorkspaceInclusion (R := R) χ)ᴴ * terminalWorkspaceInclusion (R := R) χ = 1 := by
   ext i j
