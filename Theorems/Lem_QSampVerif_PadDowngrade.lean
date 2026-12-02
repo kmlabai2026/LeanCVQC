@@ -48,6 +48,35 @@ private lemma eighthRoot_eight : eighthRoot ^ 8 = 1 := by
 private lemma eighthRoot_norm : ‖eighthRoot‖ = 1 := by
   simp [eighthRoot, Complex.norm_exp, Complex.mul_re]
 
+theorem gateT_pow_four_eq_pauliZ : gateT ^ 4 = pauliZ := by
+  have h := eighthRoot_four
+  dsimp [eighthRoot] at h
+  ext i j
+  cases i <;> cases j <;> simp [gateT, pauliZ, Matrix.diagonal_pow, h]
+
+private theorem gateT_pow_eight_eq_one : gateT ^ 8 = 1 := by
+  have h := eighthRoot_eight
+  dsimp [eighthRoot] at h
+  ext i j
+  cases i <;> cases j <;> simp [gateT, Matrix.diagonal_pow, h]
+
+/-- The `T` gate respects addition of its exponents modulo eight. -/
+theorem gateT_pow_add (a b : ZMod 8) : gateT ^ (a + b).val = gateT ^ a.val * gateT ^ b.val := by
+  rw [ZMod.val_add, ← pow_eq_pow_mod (a.val + b.val) gateT_pow_eight_eq_one, pow_add]
+
+/-- Moving `X` through the phase power negates its exponent, up to a scalar phase. -/
+theorem gateT_mul_pauliX (a b : ZMod 8) :
+    ∃ ω : ℂ, ‖ω‖ = 1 ∧ gateT ^ a.val * pauliX * gateT ^ b.val =
+      ω • (pauliX * gateT ^ (b - a).val) := by
+  have hPhase : eighthRoot ^ b.val = eighthRoot ^ a.val * eighthRoot ^ (b - a).val := by
+    rw [← pow_add, pow_eq_pow_mod (a.val + (b - a).val) eighthRoot_eight,
+      ← ZMod.val_add, show a + (b - a) = b by ring]
+  refine ⟨eighthRoot ^ a.val, by simp [norm_pow, eighthRoot_norm], ?_⟩
+  dsimp [eighthRoot] at hPhase ⊢
+  ext i j
+  cases i <;> cases j <;>
+    simp [gateT, pauliX, Matrix.diagonal_pow, Matrix.mul_apply, hPhase]
+
 /-- Given the equatorial preparation label and a fresh `X` key, compute the initial `T` key
 used by the verifier in Protocol 14.1. -/
 def equatorPadExponent (x : ZMod 2) (u : ZMod 8) : ZMod 8 := if x = 0 then u else -u
