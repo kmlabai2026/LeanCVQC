@@ -8,7 +8,7 @@ namespace QSampVerif
 open QAlgorithms QAlgorithms.Complexity
 open scoped Matrix
 
-private def shiftedReportWires {n : ℕ} (out : List (Fin n)) : List (Fin (n + 1)) :=
+abbrev shiftedReportWires {n : ℕ} (out : List (Fin n)) : List (Fin (n + 1)) :=
   out.map Fin.succ
 
 private def shiftedReportEquiv {n : ℕ} (out : List (Fin n)) :
@@ -27,7 +27,7 @@ private theorem shiftedReportEquiv_apply {n : ℕ} (out : List (Fin n)) (a : Qub
     (j : Fin (shiftedReportWires out).length) :
     shiftedReportEquiv out a j = a (Fin.cast (shiftedReportWires_length out) j) := rfl
 
-private def zeroControlInput {n : ℕ} (ψ : QState n) : QState (n + 1) :=
+def zeroControlInput {n : ℕ} (ψ : QState n) : QState (n + 1) :=
   fun x => if x 0 then 0 else ψ (Fin.tail x)
 
 private theorem project_shiftedReport {n : ℕ} (out : List (Fin n)) (a : Qubits out.length) (ψ : QState n) :

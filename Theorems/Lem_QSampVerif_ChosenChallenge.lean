@@ -67,7 +67,7 @@ private theorem runFrom_zero_input (A : ClassicalParty) (P : Prover) (z : Option
   simp only [Finset.sum_singleton, hAll.tsum_eq] at h
   exact le_antisymm h (hNonneg z)
 
-private theorem finalResponseOne_zero_input {n : ℕ} (s : RoundStep n) (m : Str) :
+theorem finalResponseOne_zero_input {n : ℕ} (s : RoundStep n) (m : Str) :
     finalResponseOne s m 0 = 0 := by
   have hAll := bornWeight_sum_project s.outW (runLayered s.circ (loadX s.inW (padEnc m) 0))
   have hEval : bornWeight (runLayered s.circ (loadX s.inW (padEnc m) 0)) = bornWeight (loadX s.inW (padEnc m) 0) :=

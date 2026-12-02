@@ -11,7 +11,7 @@ noncomputable section
 
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
-private theorem xmask_ofFn {n m : ℕ} (e : Fin n ↪ Fin m) (s : Str) :
+theorem xmask_ofFn {n m : ℕ} (e : Fin n ↪ Fin m) (s : Str) :
     xmask (List.ofFn e) s = Steane.replaceBits e (fun _ => false) (fun i => s.getD i.val false) := by
   let hLen : (List.ofFn e).length = n := List.length_ofFn
   funext j

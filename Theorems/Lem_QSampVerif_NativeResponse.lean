@@ -8,11 +8,11 @@ namespace QSampVerif
 open QAlgorithms QAlgorithms.Complexity
 open scoped Matrix
 
-private theorem x_apply_update {n : ℕ} (i : Fin n) (ψ : QState n) (x : Qubits n) :
+theorem x_apply_update {n : ℕ} (i : Fin n) (ψ : QState n) (x : Qubits n) :
     (Instr.x i).apply ψ x = ψ (Function.update x i (!x i)) := by
   cases h : x i <;> simp [Instr.apply, apply1, xMat, h]
 
-private theorem xWord_run {n : ℕ} (w : List (Fin n)) (hw : w.Nodup) (ψ : QState n) :
+theorem xWord_run {n : ℕ} (w : List (Fin n)) (hw : w.Nodup) (ψ : QState n) :
     runLayer (w.map Instr.x) ψ = fun x => ψ (fun j => xor (x j) (decide (j ∈ w))) := by
   induction w generalizing ψ with
   | nil =>

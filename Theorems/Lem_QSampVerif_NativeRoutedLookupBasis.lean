@@ -118,7 +118,7 @@ private theorem runLayer_zero {n : ℕ} (l : List (Instr n)) : runLayer l (fun _
   | nil => rfl
   | cons g gs ih => simpa only [runLayer, List.foldl_cons, instr_zero] using ih
 
-private theorem runLayered_zero {n : ℕ} (c : Layered n) : runLayered c (fun _ => 0) = fun _ => 0 := by
+theorem runLayered_zero {n : ℕ} (c : Layered n) : runLayered c (fun _ => 0) = fun _ => 0 := by
   induction c with
   | nil => rfl
   | cons g gs ih => simpa only [runLayered, List.foldl_cons, runLayer_zero] using ih

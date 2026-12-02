@@ -360,7 +360,7 @@ theorem relocateStep_valid {n m : ℕ} (base : ℕ) (fits : base + n ≤ m) (ste
       ∀ layer ∈ (relocateStep base fits step).circ, LayerOk layer := by
   exact ⟨hIn.map (wireOffset base fits).injective, hOut.map (wireOffset base fits).injective, singletonLayers_layerOk _⟩
 
-private theorem xmask_embedded {n m : ℕ} (embed : Fin n ↪ Fin m) (wires : List (Fin n))
+theorem xmask_embedded {n m : ℕ} (embed : Fin n ↪ Fin m) (wires : List (Fin n))
     (msg : Str) (i : Fin n) : xmask (wires.map embed) msg (embed i) = xmask wires msg i := by
   apply Bool.eq_iff_iff.mpr
   simp only [xmask, List.any_eq_true, List.mem_finRange, true_and, List.get_eq_getElem,
@@ -371,12 +371,12 @@ private theorem xmask_embedded {n m : ℕ} (embed : Fin n ↪ Fin m) (wires : Li
   · rintro ⟨j, hj⟩
     exact ⟨⟨j.val, by rw [List.length_map]; exact j.isLt⟩, hj⟩
 
-private theorem xmask_outside {n m : ℕ} (embed : Fin n ↪ Fin m) (wires : List (Fin n))
+theorem xmask_outside {n m : ℕ} (embed : Fin n ↪ Fin m) (wires : List (Fin n))
     (msg : Str) (j : Fin m) (hj : ¬∃ i, embed i = j) : xmask (wires.map embed) msg j = false := by
   have hNot (i : Fin n) : embed i ≠ j := fun he => hj ⟨i, he⟩
   simp [xmask, hNot]
 
-private theorem loadX_embedded {n m : ℕ} (embed : Fin n ↪ Fin m) (wires : List (Fin n))
+theorem loadX_embedded {n m : ℕ} (embed : Fin n ↪ Fin m) (wires : List (Fin n))
     (msg : Str) (x : Qubits m) (ψ : QState m) :
     (fun y => loadX (wires.map embed) msg ψ (Steane.replaceBits embed x y)) =
       loadX wires msg (fun y => ψ (Steane.replaceBits embed x y)) := by

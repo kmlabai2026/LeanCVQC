@@ -80,4 +80,44 @@ theorem chshPacketValue_eq_native {n : ℕ} (first second : RoundStep n) (ψ : Q
               (fun y => if y 0 then 0 else φ (Fin.tail y))) x‖ ^ 2 else 0) :=
   (forgottenCHSHCircuit_value first.outW second _ _ wire hHead _).symm
 
+theorem chshFirstQuestion_length (b : Bool) : (chshFirstQuestion b).length = Question.frameWidth 9 :=
+  (chsh 9 b false).first.fixedCode_length _
+    ((chsh 9 b false).first.code_fits_of_jointSize (by change 0 ≤ 3; decide))
+
+/-- The chosen-question reduction preserves both original coin choices and
+the physical acceptance on every generated public packet. -/
+theorem cliffordChshHiding_of_challenge {n m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first second : RoundStep n) (ψ : QState n) (prepare decide : RoundStep m)
+    (hPrepare : SendsChosenQuestions prepare (fun _ => chshFirstQuestion))
+    (hDecide : ∀ (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9))) (b : Bool),
+      let keys := S.gen κ L (List.ofFn g)
+      let ct := S.enc κ keys.1 (chshFirstQuestion b) (List.ofFn e)
+      (∑ a : Qubits prepare.outW.length, finalResponseOne decide ct
+        (project prepare.outW a (runLayered prepare.circ (loadX prepare.inW (padEnc keys.2) (zeroState m))))) =
+        chshPacketValue first second ψ keys.2 ct)
+    (hValid : (⟨m, [prepare, decide]⟩ : Prover).Valid) (σ η : ℝ)
+    (hSize : ((⟨m, [prepare, decide]⟩ : Prover).size : ℝ) ≤ σ)
+    (hSecure : ∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) :
+    CliffordChshHiding S κ L first second ψ η := by
+  have hEq (b : Bool) : chosenQuestionAccept S κ L (Question.frameWidth 9) prepare decide
+      (fun _ => chshFirstQuestion) b = chshExperimentValue S κ L first second ψ b := by
+    unfold chosenQuestionAccept chshExperimentValue
+    congr 1
+    apply Finset.sum_congr rfl
+    intro g _
+    let keys := S.gen κ L (List.ofFn g)
+    let initial := runLayered prepare.circ (loadX prepare.inW (padEnc keys.2) (zeroState m))
+    let k : ℝ := ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))⁻¹
+    let ct (e : Qubits (S.encCoins κ (Question.frameWidth 9))) :=
+      S.enc κ keys.1 (chshFirstQuestion b) (List.ofFn e)
+    change (∑ a : Qubits prepare.outW.length, k * ∑ e, finalResponseOne decide (ct e)
+      (project prepare.outW a initial)) = k * ∑ e, chshPacketValue first second ψ keys.2 (ct e)
+    simp only [← Finset.mul_sum]
+    congr 1
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl (fun e _ => hDecide g e b)
+  rw [cliffordChshHiding_iff, ← hEq false, ← hEq true]
+  exact chosenQuestion_hiding κ L (Question.frameWidth 9) prepare decide (fun _ => chshFirstQuestion)
+    hPrepare (fun _ => chshFirstQuestion_length) hValid σ η hSize hSecure
+
 end QSampVerif.HNTest

@@ -63,6 +63,16 @@ theorem paddedBank_payload (cap : ℕ) (w : Str) (i : Fin cap) :
   rw [List.getD_eq_getElem?_getD]
   exact paddedBank_value w i
 
+/-- Test whether a position is present in a zero-filled input bank. -/
+def presenceWire (cap : ℕ) (i : Fin cap) : Fin (2 * cap) := pairWire i 0
+
+theorem paddedBank_presence (cap : ℕ) (w : Str) (i : Fin cap) :
+    paddedBank cap w (presenceWire cap i) = decide (i.val < w.length) := by
+  rw [presenceWire, paddedBank_present]
+  by_cases hi : i.val < w.length
+  · simp [hi]
+  · simp [hi]
+
 /-- Decode the presence/value pairs of a fixed bank in their original order. -/
 def unpadBank {cap : ℕ} (x : Qubits (2 * cap)) : Str :=
   (List.finRange cap).filterMap (fun i => if x (pairWire i 0) then some (x (pairWire i 1)) else none)
