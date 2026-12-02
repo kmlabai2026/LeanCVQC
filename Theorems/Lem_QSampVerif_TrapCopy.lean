@@ -1,4 +1,3 @@
-import Solutions.Sol_QSampVerif_lemma_4_3
 import Theorems.Lem_QSampVerif_Teleportation
 
 set_option autoImplicit false
@@ -36,12 +35,6 @@ theorem controlledZ_edgeKet (d : Bool) :
   cases d <;> cases a <;> cases b <;>
     simp [edgeKet, pairKet, vertexKet, controlled, pauliZ, Matrix.mulVec, dotProduct, Fintype.sum_prod_type]
 
-private theorem controlledZ_involutive :
-    controlled pauliZ * controlled pauliZ = (1 : Matrix (Bool × Bool) (Bool × Bool) ℂ) := by
-  ext ⟨a, b⟩ ⟨c, d⟩
-  cases a <;> cases b <;> cases c <;> cases d <;>
-    simp [controlled, pauliZ, Matrix.mul_apply, Fintype.sum_prod_type]
-
 /-- After the literal encrypted CZ, the updated pads encrypt the same trap plaintext.
 The phase is independent of the basis components of the input. -/
 theorem encryptedCZ_edgeKet (d : Bool) (x y : ZMod 2) (t u : ZMod 8) :
@@ -50,14 +43,7 @@ theorem encryptedCZ_edgeKet (d : Bool) (x y : ZMod 2) (t u : ZMod 8) :
       controlled pauliZ *ᵥ ((padXT x t ⊗ₖ padXT y u) *ᵥ edgeKet d) =
         ω • ((padXT k.1 k.2.1 ⊗ₖ padXT k.2.2.1 k.2.2.2) *ᵥ edgeKet d) := by
   let k := updateCZ x t y u
-  obtain ⟨ω, hNorm, hKey⟩ := VerifiedMilestones.lemma_4_3 x y t u
-  have h := congrArg (fun M => controlled pauliZ * M * controlled pauliZ) hKey
-  have hEnc :
-      controlled pauliZ * (padXT x t ⊗ₖ padXT y u) =
-        ω • ((padXT k.1 k.2.1 ⊗ₖ padXT k.2.2.1 k.2.2.2) * controlled pauliZ) := by
-    simp only [Matrix.mul_assoc, controlledZ_involutive, Matrix.mul_one, Matrix.mul_smul] at h
-    simpa only [← Matrix.mul_assoc (controlled pauliZ) (controlled pauliZ), controlledZ_involutive,
-      Matrix.one_mul, Matrix.smul_mul] using h
+  obtain ⟨ω, hNorm, hEnc⟩ := encryptedCZ_pad_order x y t u
   refine ⟨ω, hNorm, ?_⟩
   rw [Matrix.mulVec_mulVec, hEnc, Matrix.smul_mulVec, ← Matrix.mulVec_mulVec, controlledZ_edgeKet]
 

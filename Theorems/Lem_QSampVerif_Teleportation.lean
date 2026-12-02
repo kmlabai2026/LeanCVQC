@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_PadDowngrade
+import Solutions.Sol_QSampVerif_lemma_4_3
 
 set_option autoImplicit false
 
@@ -6,6 +7,25 @@ namespace QSampVerif
 
 open QAlgorithms
 open scoped Matrix Kronecker
+
+private theorem controlledZ_sq :
+    controlled pauliZ * controlled pauliZ = (1 : Matrix (Bool × Bool) (Bool × Bool) ℂ) := by
+  ext ⟨a, b⟩ ⟨c, d⟩
+  cases a <;> cases b <;> cases c <;> cases d <;>
+    simp [controlled, pauliZ, Matrix.mul_apply, Fintype.sum_prod_type]
+
+/-- The encrypted CZ pulls the two updated pads to the left of the plaintext CZ. -/
+theorem encryptedCZ_pad_order (x y : ZMod 2) (t u : ZMod 8) :
+    let k := updateCZ x t y u
+    ∃ phase : ℂ, ‖phase‖ = 1 ∧
+      controlled pauliZ * (padXT x t ⊗ₖ padXT y u) =
+        phase • ((padXT k.1 k.2.1 ⊗ₖ padXT k.2.2.1 k.2.2.2) * controlled pauliZ) := by
+  obtain ⟨phase, hNorm, h⟩ := VerifiedMilestones.lemma_4_3 x y t u
+  refine ⟨phase, hNorm, ?_⟩
+  have he := congrArg (fun M => controlled pauliZ * M * controlled pauliZ) h
+  simp only [Matrix.mul_assoc, controlledZ_sq, Matrix.mul_one, Matrix.mul_smul] at he
+  simpa only [← Matrix.mul_assoc (controlled pauliZ) (controlled pauliZ), controlledZ_sq,
+    Matrix.one_mul, Matrix.smul_mul] using he
 
 private abbrev TwoPadKeys := ZMod 2 × ZMod 8 × ZMod 2 × ZMod 8
 
