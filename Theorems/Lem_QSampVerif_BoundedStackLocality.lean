@@ -142,7 +142,7 @@ def sampleWindow (B : Bank Γ cap) (radius pos : ℕ) : Window Γ radius :=
   fun k j => readCell (B k) ((relevantCells radius pos).get
     (Fin.cast (relevantCells_length radius pos).symm j))
 
-private def extendWindow (radius pos : ℕ) (W : Window Γ radius) : Bank Γ cap :=
+def extendWindow (radius pos : ℕ) (W : Window Γ radius) : Bank Γ cap :=
   fun k i =>
     if h : i.val ∈ relevantCells radius pos then
       W k (Fin.cast (relevantCells_length radius pos)

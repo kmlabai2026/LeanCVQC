@@ -1,4 +1,4 @@
-import Theorems.Lem_QSampVerif_BoundedStackLocality
+import Theorems.Lem_QSampVerif_BoundedStackWindowAlignment
 
 set_option autoImplicit false
 
@@ -67,9 +67,17 @@ private theorem fieldRoute_correct (M : Λ → Stmt Γ Λ σ) (R : Registers Γ 
     · simp only [Option.map_some, Option.getD_some, fieldBit]
     · simp only [Option.map_none, Option.getD_none, reduceCtorEq, decide_false]
 
-/-- A single Boolean lookup table for one configuration output. Inputs encode the
-bounded view of the starting configuration. -/
-def fieldTable (M : Λ → Stmt Γ Λ σ) (o : Field Γ Λ σ cap)
+/-- The meaning of a wire independently of the register position it targets. -/
+abbrev FieldKind (Γ : K → Type) (Λ σ : Type) := Λ ⊕ σ ⊕ (Σ k : K, Γ k)
+
+def fieldKind : Field Γ Λ σ cap → FieldKind Γ Λ σ
+  | .inl l => .inl l
+  | .inr (.inl v) => .inr (.inl v)
+  | .inr (.inr ⟨k, _, a⟩) => .inr (.inr ⟨k, a⟩)
+
+/-- A single Boolean lookup table. The local view of the starting configuration
+has fixed width, and the requested output is identified by position and kind. -/
+def fieldTableAt (M : Λ → Stmt Γ Λ σ) (cap pos : ℕ) (o : FieldKind Γ Λ σ)
     (r : Field Γ Λ σ (3 * maxReadDepth M + 1) → Bool) : Bool :=
   let label := decode (fun l => r (.inl l))
   let state := decode (fun v => r (.inr (.inl v)))
@@ -77,11 +85,33 @@ def fieldTable (M : Λ → Stmt Γ Λ σ) (o : Field Γ Λ σ cap)
   | none => false
   | some v =>
     let window : Window Γ (maxReadDepth M) := fun k j => decode (fun a => r (.inr (.inr ⟨k, j, a⟩)))
-    let next := windowStep M cap (fieldPosition o) label v window
+    let next := windowStep M cap pos label v window
     match o with
     | .inl l => decide (next.1 = some l)
     | .inr (.inl a) => decide (some next.2.1 = some a)
-    | .inr (.inr ⟨k, _, a⟩) => decide (next.2.2 k = some a)
+    | .inr (.inr ⟨k, a⟩) => decide (next.2.2 k = some a)
+
+def fieldTable (M : Λ → Stmt Γ Λ σ) (o : Field Γ Λ σ cap)
+    (r : Field Γ Λ σ (3 * maxReadDepth M + 1) → Bool) : Bool :=
+  fieldTableAt M cap (fieldPosition o) (fieldKind o) r
+
+theorem fieldTableAt_eq_class (M : Λ → Stmt Γ Λ σ) (cap pos : ℕ)
+    (o : FieldKind Γ Λ σ) (r : Field Γ Λ σ (3 * maxReadDepth M + 1) → Bool)
+    (hPos : pos = 0 ∨ pos < cap) :
+    let c := windowClass (maxReadDepth M) cap pos
+    fieldTableAt M cap pos o r = fieldTableAt M c.1 c.2 o r := by
+  dsimp only [fieldTableAt]
+  split
+  next => rfl
+  next v _ =>
+    rw [windowStep_eq_class M cap pos _ v _ hPos]
+
+omit [Fintype Λ] [DecidableEq K] in
+theorem fieldPosition_valid (o : Field Γ Λ σ cap) : fieldPosition o = 0 ∨ fieldPosition o < cap := by
+  rcases o with l | (v | ⟨k, i, a⟩)
+  · exact .inl rfl
+  · exact .inl rfl
+  · exact .inr i.isLt
 
 theorem fieldTable_correct (M : Λ → Stmt Γ Λ σ) (R : Registers Γ Λ σ cap) (o : Field Γ Λ σ cap) :
     fieldTable M o (fun i => ((fieldRoute M o i).map (fieldBit R)).getD false) =
@@ -96,14 +126,14 @@ theorem fieldTable_correct (M : Λ → Stmt Γ Λ σ) (R : Registers Γ Λ σ ca
       sampleWindow R.bank (maxReadDepth M) pos := by
     funext k j
     exact decode_option _
-  rw [he, fieldTable, hLabel, hState]
+  rw [he, fieldTable, fieldTableAt, hLabel, hState]
   simp only [hStack]
   have hNext := windowStep_correct M R pos
-  change (match o with
+  change (match fieldKind o with
     | .inl l => decide ((windowStep M cap pos R.label R.state (sampleWindow R.bank (maxReadDepth M) pos)).1 = some l)
     | .inr (.inl a) =>
       decide (some (windowStep M cap pos R.label R.state (sampleWindow R.bank (maxReadDepth M) pos)).2.1 = some a)
-    | .inr (.inr ⟨k, _, a⟩) =>
+    | .inr (.inr ⟨k, a⟩) =>
       decide ((windowStep M cap pos R.label R.state (sampleWindow R.bank (maxReadDepth M) pos)).2.2 k = some a)) = _
   rw [hNext]
   rcases o with l | (v | ⟨k, j, a⟩)
@@ -169,6 +199,19 @@ def bitRoute (M : Λ → Stmt Γ Λ σ) (cap : ℕ)
 def bitTable (M : Λ → Stmt Γ Λ σ) (cap : ℕ) (o : Fin (fieldCount Γ Λ σ cap))
     (r : Fin (fieldCount Γ Λ σ (3 * maxReadDepth M + 1)) → Bool) : Bool :=
   fieldTable M ((fieldIndex cap).symm o) (r ∘ fieldIndex (3 * maxReadDepth M + 1))
+
+/-- Packaged numerical truth tables available as fixed circuit templates. -/
+def classBitTable (M : Λ → Stmt Γ Λ σ)
+    (c : WindowClass (maxReadDepth M)) (o : FieldKind Γ Λ σ)
+    (r : Fin (fieldCount Γ Λ σ (3 * maxReadDepth M + 1)) → Bool) : Bool :=
+  fieldTableAt M c.1 c.2 o (r ∘ fieldIndex (3 * maxReadDepth M + 1))
+
+theorem bitTable_eq_class (M : Λ → Stmt Γ Λ σ) (cap : ℕ) (o : Fin (fieldCount Γ Λ σ cap))
+    (r : Fin (fieldCount Γ Λ σ (3 * maxReadDepth M + 1)) → Bool) :
+    let f := (fieldIndex cap).symm o
+    bitTable M cap o r =
+      classBitTable M (windowClass (maxReadDepth M) cap (fieldPosition f)) (fieldKind f) r :=
+  fieldTableAt_eq_class M cap _ _ _ (fieldPosition_valid ((fieldIndex cap).symm o))
 
 /-- The numerical encoding of a configuration. -/
 def pack (R : Registers Γ Λ σ cap) : Fin (fieldCount Γ Λ σ cap) → Bool :=
