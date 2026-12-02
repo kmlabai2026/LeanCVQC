@@ -31,6 +31,16 @@ private theorem matrixProduct_neg {R I C : Type*} [Fintype I]
 private theorem neg_matrixProduct {R I C : Type*} [Fintype I]
     (L : Matrix R I ℂ) (M : Matrix I C ℂ) : -L *ₘ M = -(L *ₘ M) := Matrix.neg_mul _ _
 
+private theorem matrixProduct_adjoint {R I C : Type*} [Fintype I]
+    (L : Matrix R I ℂ) (M : Matrix I C ℂ) : (L *ₘ M)ᴴ = Mᴴ *ₘ Lᴴ := Matrix.conjTranspose_mul _ _
+
+private theorem matrixProduct_sub {R I C : Type*} [Fintype I]
+    (L : Matrix R I ℂ) (M N : Matrix I C ℂ) : L *ₘ (M - N) = L *ₘ M - L *ₘ N := Matrix.mul_sub _ _ _
+
+private theorem matrixProduct_trace_comm {R I : Type*} [Fintype R] [Fintype I]
+    (L : Matrix R I ℂ) (M : Matrix I R ℂ) : (L *ₘ M).trace = (M *ₘ L).trace :=
+  Matrix.trace_mul_comm _ _
+
 variable {n : ℕ} {A : Type*} [Fintype A] [DecidableEq A]
 
 private noncomputable abbrev J : Matrix (OriginalBasis n A) (MinusBasis n A) ℂ := minusBasisEmbedding
@@ -112,5 +122,57 @@ noncomputable def minusSectorFlagExtract :
 theorem minusSectorFlagExtract_isometry :
     (minusSectorFlagExtract (n := n) (A := A))ᴴ *ₘ minusSectorFlagExtract (n := n) (A := A) = 1 :=
   flaggedExtract_isometry _ _ _
+
+/-- The central support proof permits the stability map to be expressed
+directly in the smaller basis. -/
+noncomputable def minusSectorDilation (f : (Fin n → ExtendedPauliLetter) → Matrix A A ℂ) :
+    Matrix (MinusBasis n A) A ℂ := Jᴴ *ₘ groupDilation (phaseExtend f)
+
+theorem minusSectorDilation_embed (f : (Fin n → ExtendedPauliLetter) → Matrix A A ℂ) :
+    J *ₘ minusSectorDilation f = groupDilation (phaseExtend f) := by
+  have hProj : (J (n := n) (A := A)) *ₘ Jᴴ = P := minusBasisEmbedding_projection
+  unfold minusSectorDilation
+  rw [← matrixProduct_assoc J, hProj]
+  exact groupDilationMinusSector_fixes _ _ (phaseExtend_sign f)
+
+theorem minusSectorDilation_isometry (f : (Fin n → ExtendedPauliLetter) → Matrix A A ℂ)
+    (hf : ∀ w, (f w)ᴴ * f w = 1) : (minusSectorDilation f)ᴴ *ₘ minusSectorDilation f = 1 := by
+  let V := minusSectorDilation f
+  have hJ : (J (n := n) (A := A))ᴴ *ₘ J = 1 := minusBasisEmbedding_isometry
+  calc
+    Vᴴ *ₘ V = Vᴴ *ₘ ((Jᴴ *ₘ J) *ₘ V) := by rw [hJ, one_matrixProduct]
+    _ = (J *ₘ V)ᴴ *ₘ (J *ₘ V) := by simp only [matrixProduct_adjoint, matrixProduct_assoc]
+    _ = (groupDilation (phaseExtend f))ᴴ *ₘ groupDilation (phaseExtend f) := by
+      rw [show J *ₘ V = groupDilation (phaseExtend f) from minusSectorDilation_embed f]
+    _ = 1 := (phaseExtendedDilation f hf).1
+
+private theorem refMass_embedded (ρ : Matrix A A ℂ) (W : Matrix (MinusBasis n A) A ℂ) :
+    refMass ρ (J *ₘ W) = refMass ρ W := by
+  have hJ : (J (n := n) (A := A))ᴴ *ₘ J = 1 := minusBasisEmbedding_isometry
+  change (((J *ₘ W) *ₘ ρ) *ₘ (J *ₘ W)ᴴ).trace.re = (W *ₘ ρ *ₘ Wᴴ).trace.re
+  have hEq : (J *ₘ W) *ₘ ρ *ₘ (J *ₘ W)ᴴ = (J *ₘ (W *ₘ ρ *ₘ Wᴴ)) *ₘ Jᴴ := by
+    simp only [matrixProduct_adjoint, matrixProduct_assoc]
+  rw [hEq, matrixProduct_trace_comm (J *ₘ (W *ₘ ρ *ₘ Wᴴ)),
+    ← matrixProduct_assoc Jᴴ J, hJ, one_matrixProduct]
+
+/-- Expressing the dilation in the signed regular representation preserves
+the exact average multiplication defect on every input density. -/
+theorem minusSectorDilation_intertwining_mass
+    (f : (Fin n → ExtendedPauliLetter) → Matrix A A ℂ) (g : ExtendedPauli n) (ρ : Matrix A A ℂ) :
+    refMass ρ (minusSectorDilation f *ₘ phaseExtend f g -
+      minusSectorAction g *ₘ minusSectorDilation f) =
+      (Fintype.card (ExtendedPauli n) : ℝ)⁻¹ *
+        ∑ h, refMass ρ (phaseExtend f h *ₘ phaseExtend f g - phaseExtend f (h * g)) := by
+  let V := minusSectorDilation f
+  have hEmbed : J *ₘ V = groupDilation (phaseExtend f) := minusSectorDilation_embed f
+  have hError :
+      J *ₘ (V *ₘ phaseExtend f g - minusSectorAction g *ₘ V) =
+        groupDilation (phaseExtend f) *ₘ phaseExtend f g -
+          groupDilationAction g *ₘ groupDilation (phaseExtend f) := by
+    rw [matrixProduct_sub, ← matrixProduct_assoc J V, ← matrixProduct_assoc J (minusSectorAction g),
+      ← minusSectorAction_intertwine g, matrixProduct_assoc (groupDilationAction g), hEmbed]
+  change refMass ρ (V *ₘ phaseExtend f g - minusSectorAction g *ₘ V) = _
+  rw [← refMass_embedded ρ, hError]
+  exact groupDilation_intertwining_mass (phaseExtend f) g ρ
 
 end QSampVerif.ExtendedPauli
