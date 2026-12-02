@@ -5,6 +5,7 @@ set_option autoImplicit false
 namespace QSampVerif
 
 open QAlgorithms
+open scoped Matrix
 
 /-- The public correction in the cut-and-choose protocol of Section 6. -/
 def downgradeCommand (x : ZMod 2) (t : ZMod 8) : ZMod 4 :=
@@ -47,17 +48,66 @@ private lemma eighthRoot_eight : eighthRoot ^ 8 = 1 := by
 private lemma eighthRoot_norm : ‖eighthRoot‖ = 1 := by
   simp [eighthRoot, Complex.norm_exp, Complex.mul_re]
 
+/-- Given the equatorial preparation label and a fresh `X` key, compute the initial `T` key
+used by the verifier in Protocol 14.1. -/
+def equatorPadExponent (x : ZMod 2) (u : ZMod 8) : ZMod 8 := if x = 0 then u else -u
+
+/-- The uniform equatorial label and fresh `X` key give a uniform pair of pad keys. -/
+def equatorPadKeyEquiv : (ZMod 2 × ZMod 8) ≃ (ZMod 2 × ZMod 8) where
+  toFun p := (p.1, equatorPadExponent p.1 p.2)
+  invFun p := (p.1, equatorPadExponent p.1 p.2)
+  left_inv := by
+    rintro ⟨x, u⟩
+    by_cases h : x = 0 <;> simp [equatorPadExponent, h]
+  right_inv := by
+    rintro ⟨x, u⟩
+    by_cases h : x = 0 <;> simp [equatorPadExponent, h]
+
+/-- The two computational-basis amplitudes of the equatorial state with label `u`. -/
+noncomputable def equatorialState (u : ZMod 8) : Bool → ℂ :=
+  fun b => ((Real.sqrt 2 : ℂ)⁻¹) * if b then eighthRoot ^ u.val else 1
+
+private lemma zero_or_one (x : ZMod 2) : x = 0 ∨ x = 1 := by
+  fin_cases x
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+/-- The prepared equatorial state is a padded `|+⟩` with the verifier's chosen keys. -/
+theorem padXT_apply_equator (x : ZMod 2) (u : ZMod 8) :
+    ∃ ω : ℂ, ‖ω‖ = 1 ∧
+      padXT x (equatorPadExponent x u) *ᵥ equatorialState 0 = ω • equatorialState u := by
+  rcases zero_or_one x with rfl | rfl
+  · refine ⟨1, norm_one, ?_⟩
+    funext b
+    cases b <;>
+      simp [padXT, equatorPadExponent, gateT, eighthRoot, equatorialState, Matrix.diagonal_pow,
+        Matrix.mulVec, dotProduct, mul_comm]
+  · have hProd : eighthRoot ^ (-u).val * eighthRoot ^ u.val = 1 := by
+      rw [← pow_add, pow_eq_pow_mod ((-u).val + u.val) eighthRoot_eight, ← ZMod.val_add, neg_add_cancel]
+      rfl
+    refine ⟨eighthRoot ^ (-u).val, by simp [norm_pow, eighthRoot_norm], ?_⟩
+    dsimp [eighthRoot] at hProd ⊢
+    funext b
+    cases b <;>
+      simp [padXT, equatorPadExponent, gateT, eighthRoot, equatorialState, pauliX, ZMod.val_one,
+        Matrix.diagonal_pow, Matrix.mul_apply, Matrix.mulVec, dotProduct]
+    rw [← mul_assoc, mul_comm _ ((Real.sqrt 2 : ℂ)⁻¹), mul_assoc, hProd, mul_one]
+
+/-- A computational-basis preparation uses the label as the `X` key. Any `T` key
+represents the same prepared basis state. -/
+theorem padXT_apply_basis_zero (x : ZMod 2) (t : ZMod 8) :
+    padXT x t *ᵥ (Pi.single false (1 : ℂ)) = Pi.single (decide (x = 1)) (1 : ℂ) := by
+  rcases zero_or_one x with rfl | rfl <;> funext b <;> cases b <;>
+    simp [padXT, gateT, pauliX, ZMod.val_one, Matrix.diagonal_pow, Matrix.mul_apply,
+      Matrix.mulVec, dotProduct, Pi.single_apply]
+
 /-- The Section 6 correction sends `X^x T^t` to the retained Pauli pad, up to a scalar of
 unit norm. -/
 theorem padDowngrade (x : ZMod 2) (t : ZMod 8) :
     ∃ ω : ℂ, ‖ω‖ = 1 ∧
       gateT ^ (downgradeCommand x t).val * padXT x t =
         ω • (pauliX ^ x.val * pauliZ ^ (downgradePhase x t).val) := by
-  have hx : x = 0 ∨ x = 1 := by
-    fin_cases x
-    · exact Or.inl rfl
-    · exact Or.inr rfl
-  rcases hx with rfl | rfl
+  rcases zero_or_one x with rfl | rfl
   · let τ := (downgradeCommand 0 t).val
     let z := (downgradePhase 0 t).val
     have hPhase : eighthRoot ^ τ * eighthRoot ^ t.val = (-1 : ℂ) ^ z := by
