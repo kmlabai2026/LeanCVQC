@@ -7,7 +7,7 @@ namespace QSampVerif
 
 open scoped Matrix
 
-private theorem bornWeight_add_le {A : Type*} [Fintype A] (x y : A → ℂ) :
+theorem bornWeight_add_le {A : Type*} [Fintype A] (x y : A → ℂ) :
     bornWeight (x + y) ≤ 2 * bornWeight x + 2 * bornWeight y := by
   simp only [bornWeight, Finset.mul_sum, ← Finset.sum_add_distrib]
   apply Finset.sum_le_sum
