@@ -95,7 +95,8 @@ noncomputable def logicalHadamardAt {Ref : Type*} {n : ℕ} (i : Fin n)
     (ψ : Qubits n → Ref → ℂ) (x : Qubits n) (r : Ref) : ℂ :=
   ∑ b, hadamard (x i) b * ψ (Function.update x i b) r
 
-private theorem focusEncodedRegister_hadamard {Ref : Type*} (v n : ℕ) (π : Equiv.Perm (Positions v))
+/-- Keep the spectator encoding while applying H on the focused logical wire. -/
+theorem focusEncodedRegister_hadamard {Ref : Type*} (v n : ℕ) (π : Equiv.Perm (Positions v))
     (k : RegisterKeys v n) (i : Fin n) (ψ : Qubits n → Ref → ℂ) :
     focusEncodedRegister v n π k i (logicalHadamardAt i ψ) =
       logicalHadamard (focusEncodedRegister v n π k i ψ) := by

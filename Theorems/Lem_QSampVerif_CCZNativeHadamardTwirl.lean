@@ -140,4 +140,108 @@ theorem nativeHadamardUseRound_twirl_attackedDyads {Ref B : Type*} [Fintype Ref]
   have hCheck (p : NativeHadamardPadTable v) := decodeBellPairs_one v π p.1 p.2 raw decoded
   simpa only [hPrepare, hCheck, attackedNativeHadamardAt] using h
 
+private theorem encodeBellPairs_one {Ref : Type*} (v : ℕ) (π : Equiv.Perm (Positions v))
+    (p q : Pad (Positions v)) (ψ : BellLabel → Ref → ℂ) (w : Fin 1 → BellRecord v) (r : Ref) :
+    encodeBellPairs v 1 π (fun _ => p) (fun _ => q) (fun z => ψ (z 0)) w r =
+      encodedPair v π p q ψ (w 0).1 (w 0).2 r := by
+  unfold encodeBellPairs
+  rw [← Equiv.sum_comp (Equiv.funUnique (Fin 1) BellLabel).symm]
+  simpa only [Equiv.funUnique, Equiv.piUnique_symm_apply, Fin.prod_univ_one, uniqueElim_const] using
+    (encodedPair_as_kernel v π p q ψ (w 0).1 (w 0).2 r).symm
+
+/-- On the authenticated input block, each actual H Pauli term matches the
+encoded one-pair formula, with every other ciphertext block in the reference. -/
+theorem attackedNativeHadamardAt_eq_attackedBellPairs {Ref : Type*} {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (i : Fin n) (key : RegisterKeys v n)
+    (first second e f : Pad (Positions v)) (raw : BellRecord v) (ψ : QAlgorithms.Qubits n → Ref → ℂ)
+    (a : RegisterBasis v n) (r : Ref) :
+    attackedNativeHadamardAt v n π i first second (fun _ => e, fun _ => f) raw
+        (encodeRegister v n π key ψ) (a,r) =
+      attackedBellPairs v 1 π (fun _ => key i) (fun _ => first) (fun _ => e) (fun _ => f)
+        (fun x => hadamardMagicInput v π second (focusEncodedRegister v n π key i ψ) (x 0))
+        (fun _ => raw) (a i,((fun j : Off i => a j.1),r)) := by
+  let ar := ((fun j : Off i => a j.1),r)
+  let φ := focusEncodedRegister v n π key i ψ
+  have hInput (x : Report v) : encodeRegister v n π key ψ (Function.update a i x) r =
+      encrypt π (key i) (encodeWithTraps v φ) x ar := by
+    rw [encodeRegister_focus v n π key i, Function.update_self]
+    have hOff : (fun j : Off i => (Function.update a i x) j.1) = (fun j : Off i => a j.1) := by
+      funext j
+      exact Function.update_of_ne j.2 x a
+    rw [hOff]
+  rw [← attackedPhysicalBellPackets_encoded]
+  unfold attackedNativeHadamardAt attackedPhysicalBellPackets
+  congr 1
+  funext w
+  simp only [hInput, encodeBellPairs_one]
+  exact (authenticatedHadamardInput_factors v π (key i) first second φ (w 0).1 (w 0).2 (a i) ar).symm
+
+/-- The actual trailing resource endpoint remains encrypted under its supplied
+key while only the two original measured H pads are averaged. -/
+noncomputable def nativeHadamardRawDensity {Ref : Type*} {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (i : Fin n) (key : RegisterKeys v n)
+    (second e f : Pad (Positions v)) (raw : BellRecord v) (b : BellLabel)
+    (ψ : QAlgorithms.Qubits n → Ref → ℂ) (a a' : RegisterBasis v n) (r s : Ref) : ℂ :=
+  (Fintype.card (BellPads v 1) : ℂ)⁻¹ * ∑ P : BellPads v 1,
+    let K := bellPads v 1 P
+    let p := (K 0).1
+    let first := (K 0).2
+    let F := attackedNativeHadamardAt v n π i first second (fun _ => e, fun _ => f)
+      raw (encodeRegister v n π (Function.update key i p) ψ)
+    if decodeBell v π p first raw = some b then F (a,r) * star (F (a',s)) else 0
+
+/-- Each low-weight physical H history either rejects or leaves exactly the
+updated authenticated Hadamard output at the original raw report. -/
+theorem nativeHadamardRawDensity_lowWeight {Ref : Type*} {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (i : Fin n) (key : RegisterKeys v n)
+    (second e f : Pad (Positions v)) (raw : BellRecord v) (b : BellLabel)
+    (ψ : QAlgorithms.Qubits n → Ref → ℂ) (a a' : RegisterBasis v n) (r s : Ref)
+    (he : (MeasurementBasis.x.flipSupport e).card < 3 ^ v)
+    (hf : (MeasurementBasis.z.flipSupport f).card < 3 ^ v) :
+    nativeHadamardRawDensity π i key second e f raw b ψ a a' r s =
+      if MeasurementBasis.x.undetectedFlip v π e ∧ MeasurementBasis.z.undetectedFlip v π f then
+        let k' := Function.update key i (absorbLogicalFrame π second b.1 b.2)
+        let φ := logicalHadamardAt i ψ
+        (Fintype.card (BellRecord v) : ℂ)⁻¹ * ((4 : ℂ)⁻¹ *
+          (encodeRegister v n π k' φ a r * star (encodeRegister v n π k' φ a' s)))
+      else 0 := by
+  let φ := focusEncodedRegister v n π key i ψ
+  let R (a : RegisterBasis v n) (t : Ref) := (a i,((fun j : Off i => a j.1),t))
+  let Q := encryptedHadamardRawDensity v π second φ e f raw b (R a r) (R a' s)
+  have hDensity : nativeHadamardRawDensity π i key second e f raw b ψ a a' r s = Q := by
+    unfold nativeHadamardRawDensity Q encryptedHadamardRawDensity
+    apply congrArg ((Fintype.card (BellPads v 1) : ℂ)⁻¹ * ·)
+    apply Finset.sum_congr rfl
+    intro P _
+    let p j := (bellPads v 1 P j).1
+    let q j := (bellPads v 1 P j).2
+    have hp : (fun _ : Fin 1 => p 0) = p := funext fun j => congrArg p (Subsingleton.elim 0 j)
+    have hq : (fun _ : Fin 1 => q 0) = q := funext fun j => congrArg q (Subsingleton.elim 0 j)
+    have hRaw (a : RegisterBasis v n) (r : Ref) := attackedNativeHadamardAt_eq_attackedBellPairs π i
+      (Function.update key i (p 0)) (q 0) second e f raw ψ a r
+    have hCheck := decodeBellPairs_one v π p q raw b
+    change (if decodeBell v π (p 0) (q 0) raw = some b then _ else 0) =
+      (if decodeBellPairs v 1 π p q (fun _ => raw) = some (fun _ => b) then _ else 0)
+    by_cases hGood : decodeBell v π (p 0) (q 0) raw = some b
+    · rw [if_pos hGood, if_pos (hCheck.2 hGood), hRaw a r, hRaw a' s, Function.update_self,
+        focusEncodedRegister_update, hp, hq]
+    · rw [if_neg hGood, if_neg (fun h => hGood (hCheck.1 h))]
+  rw [hDensity]
+  unfold Q
+  rw [encryptedHadamardRawDensity_eq _ _ _ _ _ _ _ _ _ _ he hf]
+  let k' := Function.update key i (absorbLogicalFrame π second b.1 b.2)
+  have hOut (a : RegisterBasis v n) (t : Ref) : encodeRegister v n π k' (logicalHadamardAt i ψ) a t =
+      encrypt π (absorbLogicalFrame π second b.1 b.2) (encodeWithTraps v (logicalHadamard φ))
+        (a i) ((fun j : Off i => a j.1),t) := by
+    unfold k'
+    rw [encodeRegister_focus v n π _ i, Function.update_self, focusEncodedRegister_update,
+      focusEncodedRegister_hadamard]
+  change (if MeasurementBasis.x.undetectedFlip v π e ∧ MeasurementBasis.z.undetectedFlip v π f then
+    (Fintype.card (BellRecord v) : ℂ)⁻¹ * ((4 : ℂ)⁻¹ *
+      (encrypt π (absorbLogicalFrame π second b.1 b.2) (encodeWithTraps v (logicalHadamard φ))
+        (a i) ((fun j : Off i => a j.1),r) *
+          star (encrypt π (absorbLogicalFrame π second b.1 b.2) (encodeWithTraps v (logicalHadamard φ))
+            (a' i) ((fun j : Off i => a' j.1),s)))) else 0) = _
+  rw [← hOut a r, ← hOut a' s]
+
 end QSampVerif.CCZInjection
