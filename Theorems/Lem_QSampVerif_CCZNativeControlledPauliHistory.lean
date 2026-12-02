@@ -146,4 +146,60 @@ theorem controlledNativeRawDensity_lowWeight {Ref : Type*} {v n : ℕ} (select :
       (joinCipherTracks tr (a ∘ select) down,((fun j => a j.1),r))
       (joinCipherTracks tr (a' ∘ select) down',((fun j => a' j.1),s))
 
+/-- The unused controlled-gadget output is a normalized encrypted copy of
+its fixed zero track under the actual updated lower keys. -/
+noncomputable def encodedCNOTLowerTrack (v : ℕ) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (key : Fin 4 → Pad (Positions v)) (down : Fin 2 → Report v) : ℂ :=
+  encodeSingleTrack v π (trackKeys tr key true) (fun z (_ : Unit) => cnotLowerTrack z) down ()
+
+theorem encodedCNOTLowerTrack_weight (v : ℕ) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (key : Fin 4 → Pad (Positions v)) :
+    (∑ down, star (encodedCNOTLowerTrack v tr π key down) * encodedCNOTLowerTrack v tr π key down) = 1 := by
+  simp only [mul_comm (star _), encodedCNOTLowerTrack, encodeSingleTrack_weight, cnotLowerTrack,
+    apply_ite (star : ℂ → ℂ), star_zero, star_one, ite_mul, one_mul, zero_mul,
+    Finset.sum_ite_eq', Finset.mem_univ, if_true]
+
+theorem encodeTracks_controlledCNOT_lower {Ref : Type*} {v : ℕ} (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (key : Fin 4 → Pad (Positions v)) (c : Bool)
+    (ψ : BinaryWord (Fin 2) → Ref → ℂ) (up down : Fin 2 → Report v) (r : Ref) :
+    encodeTracks tr v π key (idealControlledGadget c bundleCNOT ψ (fun z _ => cnotLowerTrack z))
+        (joinCipherTracks tr up down) r =
+      encodeSingleTrack v π (trackKeys tr key false) (if c then trackGate bundleCNOT ψ else ψ) up r *
+        encodedCNOTLowerTrack v tr π key down := by
+  cases c <;> simp only [idealControlledGadget, controlledCNOT_keepsLower, Bool.false_eq_true,
+    if_false, if_true, encodeTracks_tensor, encodedCNOTLowerTrack] <;> rfl
+
+/-- Complete low-weight native controlled output. Its upper register has the
+literal verifier keys and logical gate. Its independent lower packet remains
+available, including off-diagonal entries, for any later ciphertext action. -/
+theorem controlledNativeRawDensity_lowWeight_register {Ref : Type*} {v n : ℕ}
+    (select : Fin 2 ↪ Fin n) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (key : RegisterKeys v n)
+    (output : Fin 4 → Pad (Positions v)) (c : Bool) (ψ : Qubits n → Ref → ℂ)
+    (e f : Fin 8 → Pad (Positions v)) (raw : Fin 8 → BellRecord v) (b : Fin 8 → BellLabel)
+    (a a' : RegisterBasis v n) (down down' : Fin 2 → Report v) (r s : Ref)
+    (he : ∀ j, (MeasurementBasis.x.flipSupport (e j)).card < 3 ^ v)
+    (hf : ∀ j, (MeasurementBasis.z.flipSupport (f j)).card < 3 ^ v) :
+    controlledNativeRawDensity select split tr π (fun j => key j.1) output c ψ e f raw b a a' down down' r s =
+      if bellPairHistoryPasses v 8 π e f then
+        let I := layerReports tr (splitLayerLabels split b).1
+        let J := layerReports tr (splitLayerLabels split b).2
+        let k' := updateOutputKeys tr π output (gadgetOutputFrames cnotFrameUpdate c I J)
+        let L := encodedCNOTLowerTrack v tr π k'
+        let U := encodeRegister v n π (controlledRegisterKeys select split tr π key output c b)
+          (if c then logicalCNOTAt select ψ else ψ)
+        let σ := plusTrapScale (Fin 2) ^ 8
+        (Fintype.card (Fin 8 → BellRecord v) : ℂ)⁻¹ *
+          ((σ * star σ) * ((U a r * L down) * star (U a' s * L down')))
+      else 0 := by
+  rw [controlledNativeRawDensity_lowWeight select split tr π _ output c ψ e f raw b a a' down down' r s he hf]
+  by_cases h : bellPairHistoryPasses v 8 π e f
+  · rw [if_pos h, if_pos h]
+    have hFocus : controlledNativeFocusedState select π (fun j => key j.1) ψ =
+        fun z => focusSelectedRegister select π key ψ (bitsEquiv 2 z) := by
+      funext z t
+      simp only [controlledNativeFocusedState, focusSelectedRegister, selectedRegister_symm_unused]
+    simp only [encodeTracks_controlledCNOT_lower, hFocus, controlledCNOT_upper_eq_register]
+  · rw [if_neg h, if_neg h]
+
 end QSampVerif.CCZInjection

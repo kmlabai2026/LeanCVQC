@@ -80,6 +80,25 @@ theorem physicalReadLast_eq_basisAmplitude {Ref : Type*} {v n : ℕ}
   cases basis <;> simp only [physicalReadLast, readAuthenticatedBlock, splitLast_symm, MeasurementBasis.amplitude]
   rfl
 
+/-- Isolate the actual final authenticated packet without changing any
+spectator coordinate or its key. -/
+theorem encodeRegister_last_as_packet {Ref : Type*} {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (key : RegisterKeys v (n+1)) (ψ : Qubits (n+1) → Ref → ℂ)
+    (a : RegisterBasis v n) (x : Report v) (r : Ref) :
+    encodeRegister v (n+1) π key ψ (Fin.snoc a x) r =
+      encrypt π (key (Fin.last n)) (encodeWithTraps v (fun b (s : RegisterBasis v n × Ref) =>
+        encodeRegister v n π (fun j => key j.castSucc) (fun z t => ψ (Fin.snoc z b) t) s.1 s.2)) x (a,r) := by
+  rw [encodeRegister_focus v (n+1) π key (Fin.last n), Fin.snoc_last]
+  have h (j : Off (Fin.last n)) :
+      Fin.snoc (α := fun _ : Fin (n+1) => Report v) a x j.1 = a (beforeLast n j) := by
+    have hj : j.1 = (beforeLast n j).castSucc := rfl
+    rw [hj, Fin.snoc_castSucc]
+  have hh : (fun j : Off (Fin.last n) => Fin.snoc (α := fun _ : Fin (n+1) => Report v) a x j.1) =
+      a ∘ beforeLast n := funext h
+  rw [hh]
+  unfold encrypt encodeWithTraps
+  simp only [focusLast_z]
+
 theorem physicalReadLast_z {Ref : Type*} {v n : ℕ} (π : Equiv.Perm (Positions v))
     (key : RegisterKeys v (n+1)) (ψ : Qubits (n+1) → Ref → ℂ)
     (raw : Report v) (a : RegisterBasis v n) (r : Ref) :

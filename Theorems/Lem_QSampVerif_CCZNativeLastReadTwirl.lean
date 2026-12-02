@@ -79,4 +79,67 @@ theorem nativeLastRead_twirl_attackedDyads {Ref B : Type*} [Fintype Ref] [Decida
     exact physicalReadLast_pad_apply basis π p e φ raw s.1 s.2
   simpa only [hVector] using h
 
+/-- Average the actual original pad of the native trailing packet and keep the
+preceding ciphertext, the raw report, and the whole private reference. -/
+noncomputable def nativeLastReadRawDensity {Ref : Type*} {v n : ℕ}
+    (basis : MeasurementBasis) (π : Equiv.Perm (Positions v)) (key : RegisterKeys v (n+1))
+    (e : Pad (Positions v)) (raw : Report v) (decoded : Bool) (ψ : QAlgorithms.Qubits (n+1) → Ref → ℂ)
+    (a a' : RegisterBasis v n) (r s : Ref) : ℂ :=
+  (Fintype.card (Report v × Report v) : ℂ)⁻¹ * ∑ P : Report v × Report v,
+    let p := padComponents (Positions v) P
+    let F := physicalReadLast basis raw (padLastPacket (Equiv.refl _) e
+      (encodeRegister v (n+1) π (Function.update key (Fin.last n) p) ψ))
+    if basis.decode v π p raw = some decoded then F a r * star (F a' s) else 0
+
+/-- A fixed low-weight history at the actual native trailing X/Z read removes
+to the exact decoded logical projection, with the preceding authentication
+map intact. A history caught by traps contributes zero. -/
+theorem nativeLastReadRawDensity_lowWeight {Ref : Type*} {v n : ℕ}
+    (basis : MeasurementBasis) (π : Equiv.Perm (Positions v)) (key : RegisterKeys v (n+1))
+    (e : Pad (Positions v)) (raw : Report v) (decoded : Bool) (ψ : QAlgorithms.Qubits (n+1) → Ref → ℂ)
+    (a a' : RegisterBasis v n) (r s : Ref) (he : (basis.flipSupport e).card < 3 ^ v) :
+    nativeLastReadRawDensity basis π key e raw decoded ψ a a' r s =
+      if basis.undetectedFlip v π e then
+        let τ := encodeRegister v n π (fun j => key j.castSucc) (logicalReadLast basis decoded ψ)
+        (Fintype.card (Report v) : ℂ)⁻¹ * (τ a r * star (τ a' s))
+      else 0 := by
+  let k' (j : Fin n) := key j.castSucc
+  let φ (b : Bool) (t : LiveBasis v n Ref) :=
+    encodeRegister v n π k' (fun x r => ψ (Fin.snoc x b) r) t.1 t.2
+  have hInput (p : Pad (Positions v)) (x : Report v) (t : LiveBasis v n Ref) :
+      encodeRegister v (n+1) π (Function.update key (Fin.last n) p) ψ (Fin.snoc t.1 x) t.2 =
+        encrypt π p (encodeWithTraps v φ) x t := by
+    have hPrefix : (fun j : Fin n => Function.update key (Fin.last n) p j.castSucc) = k' := by
+      funext j
+      exact Function.update_of_ne (Fin.ne_of_lt (Fin.castSucc_lt_last j)) p key
+    rw [encodeRegister_last_as_packet, hPrefix, Function.update_self]
+  have hRead (p : Pad (Positions v)) (z : RegisterBasis v n) (t : Ref) :
+      physicalReadLast basis raw (padLastPacket (Equiv.refl _) e
+        (encodeRegister v (n+1) π (Function.update key (Fin.last n) p) ψ)) z t =
+      basis.amplitude (encrypt (Equiv.refl _) e (encrypt π p (encodeWithTraps v φ))) raw (z,t) := by
+    rw [physicalReadLast_eq_basisAmplitude]
+    have h (x : Report v) (u : LiveBasis v n Ref) :
+      padLastPacket (Equiv.refl _) e (encodeRegister v (n+1) π (Function.update key (Fin.last n) p) ψ)
+        (Fin.snoc u.1 x) u.2 = encrypt (Equiv.refl _) e (encrypt π p (encodeWithTraps v φ)) x u := by
+      simp only [padLastPacket, Fin.init_snoc, Fin.snoc_last, encrypt, hInput]
+    rw [show (fun x (u : LiveBasis v n Ref) => padLastPacket (Equiv.refl _) e
+      (encodeRegister v (n+1) π (Function.update key (Fin.last n) p) ψ) (Fin.snoc u.1 x) u.2) = _ from
+        funext fun x => funext (h x)]
+  have hOutput (z : RegisterBasis v n) (t : Ref) :
+      basis.logicalRead φ decoded (z,t) =
+        encodeRegister v n π k' (logicalReadLast basis decoded ψ) z t := by
+    cases basis with
+    | z => rfl
+    | x =>
+      unfold MeasurementBasis.logicalRead φ encodeRegister logicalReadLast
+      simp only [Finset.mul_sum]
+      rw [Finset.sum_comm]
+      apply Finset.sum_congr rfl
+      intro y _
+      apply Finset.sum_congr rfl
+      intro b _
+      ring
+  have h := basis.rawDensity_lowWeight_uniform v π e φ raw decoded (a,r) (a',s) he
+  simpa only [nativeLastReadRawDensity, hRead, MeasurementBasis.decodedDensity, hOutput, k'] using h
+
 end QSampVerif.CCZInjection

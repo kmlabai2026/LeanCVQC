@@ -73,7 +73,8 @@ noncomputable def controlledCNOTRawScalar {v : ℕ}
     encodeSingleTrack v π (trackKeys tr (updateOutputKeys tr π k α) true)
       (fun z (_ : Unit) => cnotLowerTrack z) down ()
 
-private theorem controlledCNOT_keepsLower {R : Type*} :
+/-- Either branch of the controlled gadget preserves its independent zero lower track. -/
+theorem controlledCNOT_keepsLower {R : Type*} :
     trackGate bundleCNOT (fun z (_ : R) => cnotLowerTrack z) = fun z _ => cnotLowerTrack z := by
   funext z r
   have h : ∀ z : BinaryWord (Fin 2), bundleCNOTWord z = 0 ↔ z = 0 := by decide
