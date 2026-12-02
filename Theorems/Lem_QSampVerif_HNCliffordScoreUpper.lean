@@ -123,4 +123,107 @@ theorem sampledCliffordScore_le {n : ℕ} (S : QFHEScheme) (κ L bits : ℕ)
       add_le_add le_rfl (div_le_div_of_nonneg_right (add_le_add le_rfl hChsh) (by norm_num : 0 ≤ (6 : ℝ)))
     _ = _ := by rw [hScale, add_comm (((2 : ℝ) ^ bits)⁻¹)]
 
+private abbrev ItemCoins := (Bool × Bool) × RemainingSourceCoins
+
+private def splitItemCoins : SourceTestCoins ≃ Fin 6 × ItemCoins :=
+  mainCoinSplit.trans {
+    toFun := fun p => (p.1.1, p.1.2, p.2)
+    invFun := fun p => ((p.1, p.2.1), p.2.2)
+    left_inv := fun _ => rfl
+    right_inv := fun _ => rfl }
+
+private theorem splitItemCoins_item (c : SourceTestCoins) : (splitItemCoins c).1 = c.item := rfl
+
+private theorem conditionalMean {I R : Type*} [Fintype I] [Fintype R] (f : I × R → ℝ) :
+    (Fintype.card (I × R) : ℝ)⁻¹ * (∑ p, f p) =
+      (Fintype.card I : ℝ)⁻¹ * ∑ i, (Fintype.card R : ℝ)⁻¹ * ∑ r, f (i, r) := by
+  rw [Fintype.card_prod, Nat.cast_mul, mul_inv, Fintype.sum_prod_type, Finset.mul_sum]
+  rw [Finset.mul_sum]
+  simp only [mul_assoc]
+
+private theorem mean_le_constant {I : Type*} [Fintype I] [Nonempty I] (f : I → ℝ) (b : ℝ)
+    (hf : ∀ i, f i ≤ b) :
+    (Fintype.card I : ℝ)⁻¹ * (∑ i, f i) ≤ b := by
+  have hcard : 0 < (Fintype.card I : ℝ) := by exact_mod_cast Fintype.card_pos
+  calc
+    _ ≤ (Fintype.card I : ℝ)⁻¹ * ∑ _ : I, b :=
+      mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => hf i) (inv_nonneg.mpr hcard.le)
+    _ = b := by
+      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
+        inv_mul_cancel₀ hcard.ne', one_mul]
+
+/-- Condition the original test coins on a selected one of the six protocol items. -/
+noncomputable def cliffordItemScore {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first second : RoundStep n) (ψ : QState n) (i : Fin 6) : ℝ :=
+  (Fintype.card ItemCoins : ℝ)⁻¹ * ∑ x : ItemCoins,
+    ((sourceTrial (splitItemCoins.symm (i, x))).questionSet (Question.frameWidth 9)).testScore S κ L first second ψ
+
+theorem idealCliffordScore_eq_items {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first second : RoundStep n) (ψ : QState n) :
+    idealCliffordScore S κ L (Question.frameWidth 9) first second ψ =
+      (1 / 6 : ℝ) * ∑ i, cliffordItemScore S κ L first second ψ i := by
+  let f (p : Fin 6 × ItemCoins) :=
+    ((sourceTrial (splitItemCoins.symm p)).questionSet (Question.frameWidth 9)).testScore S κ L first second ψ
+  have h := mean_relabel splitItemCoins f
+  simp only [f, Equiv.symm_apply_apply] at h
+  unfold idealCliffordScore
+  refine h.trans ((conditionalMean f).trans ?_)
+  simp only [cliffordItemScore, f, Fintype.card_fin, Nat.cast_ofNat, one_div]
+
+theorem cliffordItemScore_le_mass {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first second : RoundStep n) (ψ : QState n) (i : Fin 6) :
+    cliffordItemScore S κ L first second ψ i ≤ bornWeight ψ := by
+  letI : Nonempty ItemCoins := ⟨(splitItemCoins (sampleSourceCoins 0 (fun i => i.elim0))).2⟩
+  apply mean_le_constant
+  intro x
+  exact ((sourceTrial (splitItemCoins.symm (i, x))).questionSet (Question.frameWidth 9)).testScore_bounds S κ L first second ψ |>.2
+
+theorem cliffordItemScore_chsh {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first second : RoundStep n) (ψ : QState n) :
+    cliffordItemScore S κ L first second ψ 4 = compiledCliffordChshScore S κ L first second ψ := by
+  let f (p : Bool × Bool) := ((chsh 9 p.1 p.2).questionSet (Question.frameWidth 9)).testScore S κ L first second ψ
+  letI : Nonempty RemainingSourceCoins := ⟨(mainCoinSplit (sampleSourceCoins 0 (fun i => i.elim0))).2⟩
+  have hItem (x : ItemCoins) :
+      ((sourceTrial (splitItemCoins.symm (4, x))).questionSet (Question.frameWidth 9)).testScore S κ L first second ψ = f x.1 := by
+    have hi : (splitItemCoins.symm (4, x)).item = 4 := by
+      rw [← splitItemCoins_item, Equiv.apply_symm_apply]
+    rw [sourceTrial, cliffordTrial]
+    simp only [hi]
+    rfl
+  simp only [cliffordItemScore, hItem]
+  rw [mean_product_left f, Fintype.sum_prod_type]
+  simp [f, compiledCliffordChshScore, Fintype.card_prod, one_div]
+
+/-- A near-optimal global score forces every perfect-completeness item to
+have small loss. The only slack comes from the compiled CHSH bound and sampling. -/
+theorem cliffordItem_defect_le {n : ℕ} (S : QFHEScheme) (κ L bits : ℕ) (first second : RoundStep n)
+    (ψ : QState n) (hψ : bornWeight ψ = 1) (η ε : ℝ) (hHide : CliffordChshHiding S κ L first second ψ η)
+    (hScore : (22 + Real.sqrt 2) / 24 - ε ≤ sampledCliffordScore S κ L (bits + 120) first second ψ)
+    (i : Fin 6) (hi : i ≠ 4) :
+    1 - cliffordItemScore S κ L first second ψ i ≤
+      6 * (ε + ((2 : ℝ) ^ bits)⁻¹) + η / (4 * Real.sqrt 2) := by
+  classical
+  let b (j : Fin 6) : ℝ := if j = 4 then (1 / 2 + Real.sqrt 2 / 4) + η / (4 * Real.sqrt 2) else 1
+  let s := cliffordItemScore S κ L first second ψ
+  have hb (j : Fin 6) : s j ≤ b j := by
+    by_cases hj : j = 4
+    · subst j
+      change cliffordItemScore S κ L first second ψ 4 ≤ b 4
+      rw [cliffordItemScore_chsh]
+      simpa [b] using compiledCliffordChshScore_le S κ L first second ψ hψ η hHide
+    · simpa [s, b, hj, hψ] using cliffordItemScore_le_mass S κ L first second ψ j
+  have hTotal : (∑ j : Fin 6, b j) = 5 + (1 / 2 + Real.sqrt 2 / 4) + η / (4 * Real.sqrt 2) := by
+    rw [Fin.sum_univ_six]
+    simp [b]
+    ring
+  have hSwitch := (abs_le.mp (sampledCliffordScore_precision_error S κ L bits first second ψ)).2
+  rw [hψ, mul_one, idealCliffordScore_eq_items] at hSwitch
+  have hS : (22 + Real.sqrt 2) / 24 - ε ≤ (1 / 6 : ℝ) * (∑ j, s j) + ((2 : ℝ) ^ bits)⁻¹ :=
+    hScore.trans ((sub_le_iff_le_add.mp hSwitch).trans_eq (add_comm _ _))
+  have hSum := Finset.single_le_sum (f := fun j => b j - s j)
+    (fun j _ => sub_nonneg.mpr (hb j)) (Finset.mem_univ i)
+  rw [Finset.sum_sub_distrib, hTotal] at hSum
+  simp only [b, if_neg hi] at hSum
+  linarith
+
 end QSampVerif.HNTest
