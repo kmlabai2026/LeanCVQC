@@ -60,6 +60,18 @@ theorem Loader.run (L : Loader m n gates reports) (ψ : QState m) (x : Qubits m)
   rw [Loader.circuit, show ∀ (a b : Layered m), runLayered (a ++ b) ψ = runLayered b (runLayered a ψ) from
     fun _ _ => List.foldl_append .., NativeWireGather.run_circuit, NativeWireGather.run_circuit]
 
+/-- The basis assignment before the transfer, for any assignment afterward. -/
+noncomputable def Loader.before (L : Loader m n gates reports) (x : Qubits m) : Qubits m :=
+  NativeWireGather.gatherBasis (gateLoad L) (NativeWireGather.gatherBasis (addressLoad L) x)
+
+theorem Loader.run_before (L : Loader m n gates reports) (ψ : QState m) (x : Qubits m) :
+    runLayered L.circuit ψ x = ψ (L.before x) := L.run ψ x
+
+theorem Loader.loaded_before (L : Loader m n gates reports) (x : Qubits m) :
+    L.loaded (L.before x) = x := by
+  unfold Loader.loaded Loader.before
+  rw [NativeWireGather.gatherBasis_involution, NativeWireGather.gatherBasis_involution]
+
 theorem Loader.run_basis (L : Loader m n gates reports) (x : Qubits m) :
     runLayered L.circuit (basisAmplitudes x) = basisAmplitudes (L.loaded x) := by
   rw [Loader.circuit, show ∀ (a b : Layered m),

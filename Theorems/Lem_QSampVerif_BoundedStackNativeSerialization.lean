@@ -80,7 +80,7 @@ private theorem gatherSizeInput_polytime {size : (Fin 1 → ℕ) → ℕ} (hSize
   change tup [unary cap, n (selfDelim (unary cap))] = _
   rw [← hInput, hnSpec]
 
-private theorem familyRows_polytime {width : ℕ → ℕ} {count : ℕ → ℕ}
+theorem familyRows_polytime {width : ℕ → ℕ} {count : ℕ → ℕ}
     (hCount : HasProgram (fun a : Fin 1 → ℕ => count (a 0)))
     (jobs : ∀ cap, Fin (count cap) → List (CircuitTemplate (width cap)))
     (hRow : ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ cap i, f (tup [unary cap, unary i.val]) =
@@ -256,7 +256,7 @@ private theorem embedCircuit_flatMap {n m : ℕ} {α : Type} (e : Fin n ↪ Fin 
     Steane.embedCircuit e (xs.flatMap f) = xs.flatMap (fun i => Steane.embedCircuit e (f i)) := by
   exact List.map_flatMap
 
-private theorem parallelJobs_eq_circuit {m n bits : ℕ}
+theorem parallelJobs_eq_circuit {m n bits : ℕ}
     (e : Fin (NativeProgramInterpreter.width n n bits) ↪ Fin m)
     (f : Fin n → (Fin bits → Bool) → Bool) :
     ((List.finRange n).flatMap (fun i => NativeTemplateStream.jobs
