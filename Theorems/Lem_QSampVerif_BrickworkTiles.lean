@@ -54,7 +54,7 @@ private theorem eighthRoot_sq : eighthRoot ^ 2 = Complex.I := by
   rw [show (2 : ℂ) * (Complex.I * Real.pi / 4) = (Real.pi : ℂ) / 2 * Complex.I by ring,
     Complex.exp_pi_div_two_mul_I]
 
-private theorem t_squared : gateT ^ 2 = phaseS := by
+theorem brickworkT_squared : gateT ^ 2 = phaseS := by
   have h : Complex.exp (Complex.I * Real.pi / 4) ^ 2 = Complex.I := eighthRoot_sq
   ext a b
   cases a <;> cases b <;> simp [gateT, phaseS, Matrix.diagonal_pow, h]
@@ -113,9 +113,9 @@ theorem brickworkTile_upper_H : brickworkTile ![2, 2, 2, 0] ![0, 0, 0, 0] =
       phaseS ⊗ₖ (1 : Matrix Bool Bool ℂ) := by
     rw [phaseS, ← Matrix.diagonal_one, Matrix.diagonal_kronecker_diagonal, cz_keeps_diagonal]
   have hTwo : (2 : ZMod 8).val = 2 := by decide
-  simp only [brickworkTwo_zero, ZMod.val_zero, pow_zero, hTwo, t_squared, hPhase]
+  simp only [brickworkTwo_zero, ZMod.val_zero, pow_zero, hTwo, brickworkT_squared, hPhase]
   rw [← Matrix.mul_kronecker_mul, Matrix.one_mul]
-  simp only [brickworkStep, hTwo, t_squared, s_h_s_h_s, Matrix.smul_kronecker]
+  simp only [brickworkStep, hTwo, brickworkT_squared, s_h_s_h_s, Matrix.smul_kronecker]
 
 private theorem cnot_core :
     controlled pauliZ * (phaseS ⊗ₖ (hadamard * Matrix.diagonal (fun b : Bool => if b then -Complex.I else 1) * hadamard)) *
@@ -140,7 +140,7 @@ theorem brickworkTile_cnot : brickworkTile ![0, 0, 2, 0] ![0, 2, 0, 6] = cnot :=
   have hSix : (6 : ZMod 8).val = 6 := by decide
   have hHS : hadamard * (hadamard * phaseS) = phaseS := by
     rw [← Matrix.mul_assoc, hadamard_mul_self, Matrix.one_mul]
-  simp only [ZMod.val_zero, pow_zero, hTwo, hSix, brickworkStep, Matrix.mul_one, t_squared, tz_six,
+  simp only [ZMod.val_zero, pow_zero, hTwo, hSix, brickworkStep, Matrix.mul_one, brickworkT_squared, tz_six,
     hadamard_mul_self, hHS, cnot_core]
 
 private def swapRows (M : Matrix QubitPair QubitPair ℂ) : Matrix QubitPair QubitPair ℂ :=
