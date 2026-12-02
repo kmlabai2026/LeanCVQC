@@ -41,7 +41,7 @@ def residualWithRootPauli {n : ℕ} {S B : Type*} (A : Matrix B (Word n × S) �
     Matrix B (Word n × S) ℂ :=
   Matrix.of fun b x => A b (x.1 + p.1, x.2) * PauliBinary.sign (p.2 ⬝ᵥ x.1)
 
-private theorem residualWithRootPauli_apply {n : ℕ} {S B : Type*} [Fintype S]
+theorem residualWithRootPauli_apply {n : ℕ} {S B : Type*} [Fintype S]
     (A : Matrix B (Word n × S) ℂ) (p : Pad n) (ψ : Word n × S → ℂ) :
     residualWithRootPauli A p *ᵥ ψ = A *ᵥ rootPad p ψ := by
   funext b
@@ -61,7 +61,7 @@ theorem residualWithRootPauli_contract {n : ℕ} {S B : Type*} [Fintype S] [Fint
   rw [residualWithRootPauli_apply, ← rootPad_weight p ψ]
   exact hA (rootPad p ψ)
 
-private theorem rootPad_commute {n : ℕ} {S : Type*} (q p : Pad n) (ψ : Word n × S → ℂ) :
+theorem rootPad_commute {n : ℕ} {S : Type*} (q p : Pad n) (ψ : Word n × S → ℂ) :
     rootPad p (rootPad q ψ) = padCharacter q p • rootPad q (rootPad p ψ) := by
   funext x
   have hArg : (x.1 + p.1 + q.1) = x.1 + q.1 + p.1 := by abel
@@ -73,7 +73,7 @@ private theorem rootPad_commute {n : ℕ} {S : Type*} (q p : Pad n) (ψ : Word n
   ring_nf
   simp [show (2 : ZMod 2) = 0 by decide]
 
-private theorem rootPad_css {n : ℕ} {S : Type*} (V : AddSubgroup (Word n)) (s : ℂ)
+theorem rootPad_css {n : ℕ} {S : Type*} (V : AddSubgroup (Word n)) (s : ℂ)
     (q : Pad n) (aux : S → ℂ) :
     rootPad q (fun x : Word n × S => cssAmplitudes V s x.1 * aux x.2) =
       fun x : Word n × S => cssWithPauli V s q.1 q.2 x.1 * aux x.2 := by
