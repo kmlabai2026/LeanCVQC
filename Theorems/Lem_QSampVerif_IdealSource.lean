@@ -68,7 +68,8 @@ theorem sourceMemorySector_sum_trace {Q M : Type*} [Fintype Q] [Fintype M] [Deci
   cases b <;> simp [Matrix.diag_apply, sourceMemorySector, flagProjector, Matrix.diagonal_mul,
     Matrix.mul_diagonal]
 
-private def selectData {Q R : Type*} [DecidableEq Q] [DecidableEq R]
+/-- Extract one computational-basis component of the first register. -/
+def selectData {Q R : Type*} [DecidableEq Q] [DecidableEq R]
     (q : Q) : Matrix R (Q × R) ℂ :=
   Matrix.of fun u p => if p = (q, u) then 1 else 0
 
@@ -88,7 +89,8 @@ private theorem selectData_mul_conjTranspose {Q R : Type*}
     simp [Matrix.conjTranspose_apply, selectData, hp]
   · simp
 
-private theorem traceExtracted_kraus {Q R : Type*}
+/-- The partial trace has one Kraus operator for each discarded basis component. -/
+theorem traceExtracted_kraus {Q R : Type*}
     [Fintype Q] [Fintype R] [DecidableEq Q] [DecidableEq R]
     (X : Matrix (Q × R) (Q × R) ℂ) :
     traceExtracted X = ∑ q : Q, selectData (R := R) q * X * (selectData (R := R) q)ᴴ := by
