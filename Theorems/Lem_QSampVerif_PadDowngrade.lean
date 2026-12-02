@@ -34,9 +34,9 @@ private lemma exponent_zero (t : ZMod 8) :
 private lemma exponent_one (t : ZMod 8) :
     t.val = ((downgradeCommand 1 t).val + 4 * (downgradePhase 1 t).val) % 8 := by decide +revert
 
-private noncomputable def eighthRoot : ℂ := Complex.exp (Complex.I * Real.pi / 4)
+noncomputable def eighthRoot : ℂ := Complex.exp (Complex.I * Real.pi / 4)
 
-private lemma eighthRoot_four : eighthRoot ^ 4 = -1 := by
+lemma eighthRoot_four : eighthRoot ^ 4 = -1 := by
   rw [eighthRoot, ← Complex.exp_nat_mul, ← Complex.exp_pi_mul_I]
   congr 1
   ring
@@ -45,8 +45,11 @@ private lemma eighthRoot_eight : eighthRoot ^ 8 = 1 := by
   rw [show 8 = 4 * 2 by decide, pow_mul, eighthRoot_four]
   norm_num
 
-private lemma eighthRoot_norm : ‖eighthRoot‖ = 1 := by
+lemma eighthRoot_norm : ‖eighthRoot‖ = 1 := by
   simp [eighthRoot, Complex.norm_exp, Complex.mul_re]
+
+theorem eighthRoot_pow_add (a b : ZMod 8) : eighthRoot ^ (a + b).val = eighthRoot ^ a.val * eighthRoot ^ b.val := by
+  rw [ZMod.val_add, ← pow_eq_pow_mod (a.val + b.val) eighthRoot_eight, pow_add]
 
 theorem gateT_pow_four_eq_pauliZ : gateT ^ 4 = pauliZ := by
   have h := eighthRoot_four
@@ -64,18 +67,23 @@ private theorem gateT_pow_eight_eq_one : gateT ^ 8 = 1 := by
 theorem gateT_pow_add (a b : ZMod 8) : gateT ^ (a + b).val = gateT ^ a.val * gateT ^ b.val := by
   rw [ZMod.val_add, ← pow_eq_pow_mod (a.val + b.val) gateT_pow_eight_eq_one, pow_add]
 
-/-- Moving `X` through the phase power negates its exponent, up to a scalar phase. -/
-theorem gateT_mul_pauliX (a b : ZMod 8) :
-    ∃ ω : ℂ, ‖ω‖ = 1 ∧ gateT ^ a.val * pauliX * gateT ^ b.val =
-      ω • (pauliX * gateT ^ (b - a).val) := by
+/-- Moving `X` through the phase power negates its exponent with the displayed scalar. -/
+theorem gateT_mul_pauliX_phase (a b : ZMod 8) :
+    gateT ^ a.val * pauliX * gateT ^ b.val =
+      eighthRoot ^ a.val • (pauliX * gateT ^ (b - a).val) := by
   have hPhase : eighthRoot ^ b.val = eighthRoot ^ a.val * eighthRoot ^ (b - a).val := by
     rw [← pow_add, pow_eq_pow_mod (a.val + (b - a).val) eighthRoot_eight,
       ← ZMod.val_add, show a + (b - a) = b by ring]
-  refine ⟨eighthRoot ^ a.val, by simp [norm_pow, eighthRoot_norm], ?_⟩
   dsimp [eighthRoot] at hPhase ⊢
   ext i j
   cases i <;> cases j <;>
     simp [gateT, pauliX, Matrix.diagonal_pow, Matrix.mul_apply, hPhase]
+
+/-- The same commutation identity with its scalar retained only up to unit norm. -/
+theorem gateT_mul_pauliX (a b : ZMod 8) :
+    ∃ ω : ℂ, ‖ω‖ = 1 ∧ gateT ^ a.val * pauliX * gateT ^ b.val =
+      ω • (pauliX * gateT ^ (b - a).val) :=
+  ⟨eighthRoot ^ a.val, by simp [norm_pow, eighthRoot_norm], gateT_mul_pauliX_phase a b⟩
 
 /-- Given the equatorial preparation label and a fresh `X` key, compute the initial `T` key
 used by the verifier in Protocol 14.1. -/

@@ -97,42 +97,45 @@ private theorem retainedPaddedBranch_character {m : ℕ} {A B : Type*}
       _ = _ := by rw [hPhase]; simp only [PauliBinary.sign_add]; ring
   · simp [h, he]
 
-private theorem conjugate_sum_char {m : ℕ} {A B : Type*} [Fintype A]
-    (F : Masks m → Matrix B A ℂ) (τ : Matrix A A ℂ) (pad : Masks m) :
-    (∑ q, padCharacter q pad • F q) * τ * (∑ q, padCharacter q pad • F q)ᴴ =
-      ∑ q, ∑ r, (padCharacter q pad * star (padCharacter r pad)) • (F q * τ * (F r)ᴴ) := by
+private theorem conjugate_sum_char {m : ℕ} {A B C : Type*} [Fintype A]
+    (F : Masks m → Matrix B A ℂ) (G : Masks m → Matrix C A ℂ) (τ : Matrix A A ℂ) (pad : Masks m) :
+    (∑ q, padCharacter q pad • F q) * τ * (∑ q, padCharacter q pad • G q)ᴴ =
+      ∑ q, ∑ r, (padCharacter q pad * star (padCharacter r pad)) • (F q * τ * (G r)ᴴ) := by
   simp only [Matrix.conjTranspose_sum, Matrix.conjTranspose_smul, Matrix.sum_mul, Matrix.mul_sum,
     Matrix.smul_mul, Matrix.mul_smul, Finset.smul_sum, smul_smul]
   rw [Finset.sum_comm]
   simp only [mul_comm]
 
 set_option maxHeartbeats 800000 in
-/-- Fixed decoded-outcome partial twirl. The measured keys are averaged, and the
-retained output indices are untouched on both sides. -/
-theorem retainedReport_partial_twirl {m : ℕ} {A B : Type*} [Fintype A]
-    (R : Masks m → Matrix B A ℂ) (τ : Matrix (Word m × A) (Word m × A) ℂ) (y : Word m) :
+/-- Fixed decoded-outcome partial twirl for a paired term. Both sets of retained output
+indices stay intact, even when the two attacks have different output spaces. -/
+theorem retainedReport_partial_twirl_cross {m : ℕ} {A B C : Type*} [Fintype A]
+    (R : Masks m → Matrix B A ℂ) (S : Masks m → Matrix C A ℂ)
+    (τ : Matrix (Word m × A) (Word m × A) ℂ) (y : Word m) :
     (Fintype.card (Masks m) : ℂ)⁻¹ •
       (∑ p : Masks m, retainedPaddedBranch (measuredPauliExpansion R) y p * τ *
-        (retainedPaddedBranch (measuredPauliExpansion R) y p)ᴴ) =
-      ∑ q : Masks m, retainedDecodedPauliBranch R y q * τ * (retainedDecodedPauliBranch R y q)ᴴ := by
+        (retainedPaddedBranch (measuredPauliExpansion S) y p)ᴴ) =
+      ∑ q : Masks m, retainedDecodedPauliBranch R y q * τ * (retainedDecodedPauliBranch S y q)ᴴ := by
   classical
   let F := retainedDecodedPauliBranch R y
+  let G := retainedDecodedPauliBranch S y
   let d : ℂ := Fintype.card (Masks m)
   have hd : d ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   have hPhase (p : Masks m) :
-      let S : Matrix B (Word m × A) ℂ := ∑ q, padCharacter q p • F q
-      (PauliBinary.sign (p.2 ⬝ᵥ y) • S) * τ * (PauliBinary.sign (p.2 ⬝ᵥ y) • S)ᴴ = S * τ * Sᴴ := by
+      let left : Matrix B (Word m × A) ℂ := ∑ q, padCharacter q p • F q
+      let right : Matrix C (Word m × A) ℂ := ∑ q, padCharacter q p • G q
+      (PauliBinary.sign (p.2 ⬝ᵥ y) • left) * τ * (PauliBinary.sign (p.2 ⬝ᵥ y) • right)ᴴ = left * τ * rightᴴ := by
     dsimp only
     simp only [Matrix.conjTranspose_smul, Matrix.smul_mul, Matrix.mul_smul, smul_smul,
       star_sign, sign_mul_self, one_smul]
   simp_rw [retainedPaddedBranch_character]
   change d⁻¹ • (∑ p, (PauliBinary.sign (p.2 ⬝ᵥ y) • (∑ q, padCharacter q p • F q)) * τ *
-    (PauliBinary.sign (p.2 ⬝ᵥ y) • (∑ q, padCharacter q p • F q))ᴴ) = _
+    (PauliBinary.sign (p.2 ⬝ᵥ y) • (∑ q, padCharacter q p • G q))ᴴ) = _
   simp_rw [hPhase, conjugate_sum_char]
   calc
     _ = d⁻¹ • ∑ q : Masks m, ∑ r : Masks m, ∑ p : Masks m,
-        (padCharacter q p * star (padCharacter r p)) • (F q * τ * (F r)ᴴ) := by
-      apply congrArg (fun W : Matrix B B ℂ => d⁻¹ • W)
+        (padCharacter q p * star (padCharacter r p)) • (F q * τ * (G r)ᴴ) := by
+      apply congrArg (fun W : Matrix B C ℂ => d⁻¹ • W)
       rw [Finset.sum_comm]
       apply Finset.sum_congr rfl
       intro q _
@@ -140,7 +143,16 @@ theorem retainedReport_partial_twirl {m : ℕ} {A B : Type*} [Fintype A]
     _ = _ := by
       simp_rw [← Finset.sum_smul, padCharacter_orthogonal]
       simp only [ite_smul, zero_smul, Fintype.sum_ite_eq, ← Finset.smul_sum, smul_smul,
-        show (Fintype.card (Masks m) : ℂ) = d from rfl, inv_mul_cancel₀ hd, one_smul, F]
+        show (Fintype.card (Masks m) : ℂ) = d from rfl, inv_mul_cancel₀ hd, one_smul, F, G]
+
+/-- Fixed decoded-outcome partial twirl on a single attack. -/
+theorem retainedReport_partial_twirl {m : ℕ} {A B : Type*} [Fintype A]
+    (R : Masks m → Matrix B A ℂ) (τ : Matrix (Word m × A) (Word m × A) ℂ) (y : Word m) :
+    (Fintype.card (Masks m) : ℂ)⁻¹ •
+      (∑ p : Masks m, retainedPaddedBranch (measuredPauliExpansion R) y p * τ *
+        (retainedPaddedBranch (measuredPauliExpansion R) y p)ᴴ) =
+      ∑ q : Masks m, retainedDecodedPauliBranch R y q * τ * (retainedDecodedPauliBranch R y q)ᴴ :=
+  retainedReport_partial_twirl_cross R R τ y
 
 private theorem unscaledWalsh_inversion {m : ℕ} (f : Word m → ℂ) (x : Word m) :
     (∑ z : Word m, PauliBinary.sign (z ⬝ᵥ x) * ((Fintype.card (Word m) : ℂ)⁻¹ *
@@ -206,6 +218,59 @@ theorem retainedReport_partial_twirl_actual {m : ℕ} {A B : Type*} [Fintype A]
         (retainedDecodedPauliBranch (measuredPauliCoeff M) y q)ᴴ := by
   have h := retainedReport_partial_twirl (measuredPauliCoeff M) τ y
   rwa [measuredPauliExpansion_coeff] at h
+
+/-- Coherent histories can carry different measured-register maps on the two sides.
+The same measured pad removes the off-diagonal Pauli terms. -/
+theorem retainedReport_partial_twirl_cross_actual {m : ℕ} {A B C : Type*} [Fintype A]
+    (M : Matrix (Word m × B) (Word m × A) ℂ) (N : Matrix (Word m × C) (Word m × A) ℂ)
+    (τ : Matrix (Word m × A) (Word m × A) ℂ) (y : Word m) :
+    (Fintype.card (Masks m) : ℂ)⁻¹ •
+      (∑ p : Masks m, retainedPaddedBranch M y p * τ * (retainedPaddedBranch N y p)ᴴ) =
+      ∑ q : Masks m, retainedDecodedPauliBranch (measuredPauliCoeff M) y q * τ *
+        (retainedDecodedPauliBranch (measuredPauliCoeff N) y q)ᴴ := by
+  have h := retainedReport_partial_twirl_cross (measuredPauliCoeff M) (measuredPauliCoeff N) τ y
+  rwa [measuredPauliExpansion_coeff, measuredPauliExpansion_coeff] at h
+
+open scoped Kronecker ComplexConjugate in
+/-- The measured-register identity of Section 13 with arbitrary decoded-outcome
+feedback. Both cross-term sides have the same public report and decoded outcome. -/
+theorem retainedReport_cross_feedback {m : ℕ} {A B C : Type*} [Fintype A] [DecidableEq A]
+    (M : Matrix (Word m × B) (Word m × A) ℂ) (N : Matrix (Word m × C) (Word m × A) ℂ)
+    (τ : Matrix (Word m × A) (Word m × A) ℂ) (F : Word m → Matrix A A ℂ) (phase : Word m → ℂ)
+    (hPhase : ∀ y, ‖phase y‖ = 1) (accepted : Finset (Word m)) :
+    let lifted (y : Word m) := (1 : Matrix (Word m) (Word m) ℂ) ⊗ₖ F y
+    (Fintype.card (Masks m) : ℂ)⁻¹ • (∑ p : Masks m, ∑ y ∈ accepted,
+      (retainedPaddedBranch M y p * (phase y • lifted y)) * τ *
+        (retainedPaddedBranch N y p * (phase y • lifted y))ᴴ) =
+      ∑ q : Masks m, ∑ y ∈ accepted,
+        (retainedDecodedPauliBranch (measuredPauliCoeff M) y q * lifted y) * τ *
+          (retainedDecodedPauliBranch (measuredPauliCoeff N) y q * lifted y)ᴴ := by
+  let lifted (y : Word m) := (1 : Matrix (Word m) (Word m) ℂ) ⊗ₖ F y
+  let ρ (y : Word m) := lifted y * τ * (lifted y)ᴴ
+  have hUnit (y : Word m) : star (phase y) * phase y = 1 := by
+    rw [mul_comm, Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq, hPhase, one_pow, Complex.ofReal_one]
+  have hLeft (p : Masks m) (y : Word m) :
+      (retainedPaddedBranch M y p * (phase y • lifted y)) * τ *
+          (retainedPaddedBranch N y p * (phase y • lifted y))ᴴ =
+        retainedPaddedBranch M y p * ρ y * (retainedPaddedBranch N y p)ᴴ := by
+    simp only [Matrix.mul_smul, Matrix.smul_mul, Matrix.conjTranspose_smul, smul_smul,
+      hUnit, one_smul, Matrix.conjTranspose_mul, Matrix.mul_assoc, ρ]
+  have hRight (q : Masks m) (y : Word m) :
+      (retainedDecodedPauliBranch (measuredPauliCoeff M) y q * lifted y) * τ *
+          (retainedDecodedPauliBranch (measuredPauliCoeff N) y q * lifted y)ᴴ =
+        retainedDecodedPauliBranch (measuredPauliCoeff M) y q * ρ y *
+          (retainedDecodedPauliBranch (measuredPauliCoeff N) y q)ᴴ := by
+    simp only [Matrix.conjTranspose_mul, Matrix.mul_assoc, ρ]
+  change (Fintype.card (Masks m) : ℂ)⁻¹ • (∑ p : Masks m, ∑ y ∈ accepted,
+    (retainedPaddedBranch M y p * (phase y • lifted y)) * τ *
+      (retainedPaddedBranch N y p * (phase y • lifted y))ᴴ) =
+    ∑ q : Masks m, ∑ y ∈ accepted,
+      (retainedDecodedPauliBranch (measuredPauliCoeff M) y q * lifted y) * τ *
+        (retainedDecodedPauliBranch (measuredPauliCoeff N) y q * lifted y)ᴴ
+  simp only [hLeft, hRight]
+  rw [Finset.sum_comm, Finset.smul_sum]
+  simp_rw [retainedReport_partial_twirl_cross_actual]
+  exact Finset.sum_comm
 
 /-- The verifier may select any subset of decoded outcomes before forgetting the temporary
 outcome; the original retained report labels remain in both output matrices. -/
