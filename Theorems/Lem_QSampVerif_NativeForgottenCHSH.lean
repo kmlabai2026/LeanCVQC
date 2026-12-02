@@ -48,7 +48,7 @@ private theorem project_shiftedReport {n : ℕ} (out : List (Fin n)) (a : Qubits
   simp only [hMap]
   split <;> simp_all
 
-private def controlSplit (n : ℕ) : Qubits (n + 1) ≃ Bool × Qubits n where
+def controlSplit (n : ℕ) : Qubits (n + 1) ≃ Bool × Qubits n where
   toFun y := (y 0, Fin.tail y)
   invFun p := controlCons p.1 p.2
   left_inv := fun y => Fin.cons_self_tail y

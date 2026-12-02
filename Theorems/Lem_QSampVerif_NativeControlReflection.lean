@@ -9,7 +9,7 @@ namespace QSampVerif
 open QAlgorithms QAlgorithms.Complexity
 open scoped Matrix
 
-private def afterControl (n : ℕ) : Fin n ↪ Fin (n + 1) := ⟨Fin.succ, Fin.succ_injective _⟩
+abbrev afterControl (n : ℕ) : Fin n ↪ Fin (n + 1) := ⟨Fin.succ, Fin.succ_injective _⟩
 
 def controlCons {n : ℕ} (b : Bool) (x : Qubits n) : Qubits (n + 1) :=
   Fin.cons (α := fun _ => Bool) b x
@@ -30,7 +30,7 @@ private theorem replaceAfterControl {n : ℕ} (b : Bool) (x y : Qubits n) :
       exact Fin.succ_ne_zero i hi
   · exact Steane.replaceBits_inside (afterControl n) _ _ i
 
-private theorem embedAfterControl_fiber {n : ℕ} (c : Layered n) (ψ : QState (n + 1)) (b : Bool) :
+theorem embedAfterControl_fiber {n : ℕ} (c : Layered n) (ψ : QState (n + 1)) (b : Bool) :
     (fun x => runLayered (Steane.embedCircuit (afterControl n) c) ψ (controlCons b x)) =
       runLayered c (fun x => ψ (controlCons b x)) := by
   let x₀ : Qubits n := fun _ => false
@@ -133,7 +133,7 @@ theorem RoundStep.nativeWireReflection_eq_head {n : ℕ} (s : RoundStep n) (m : 
   rw [hSign, Matrix.mul_sub, Matrix.mul_one, Matrix.sub_mul, Matrix.mul_smul,
     Matrix.smul_mul, s.responseMatrix_unitary]
 
-private theorem controlHadamard_run {n : ℕ} (ψ : QState (n + 1)) (b : Bool) (x : Qubits n) :
+theorem controlHadamard_run {n : ℕ} (ψ : QState (n + 1)) (b : Bool) (x : Qubits n) :
     runLayered [[.h 0]] ψ (controlCons b x) = ∑ c : Bool, hadamard b c * ψ (controlCons c x) := by
   have hUpdate (c : Bool) : Function.update (controlCons b x) 0 c = controlCons c x := by
     funext j
