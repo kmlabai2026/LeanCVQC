@@ -1,3 +1,4 @@
+import Theorems.Lem_QSampVerif_UnusedTerminalOutputs
 import Theorems.Lem_QSampVerif_TrapCodeLowWeightParallelBell
 
 set_option autoImplicit false
@@ -5,7 +6,7 @@ set_option autoImplicit false
 namespace QSampVerif.TrapCode
 
 open PauliBinary
-open scoped Matrix Classical
+open scoped Matrix Kronecker Classical
 
 private def xFaultInput {v : ℕ} (e f : Pad (Positions v)) (a z : Report v) : BellRecord v :=
   (a + e.x, (z + f.x) + (a + e.x))
@@ -96,5 +97,90 @@ theorem bellReadMatrix_clean {Ref : Type*} (v n : ℕ)
   rw [bellReadMatrix_apply]
   simp only [rawFaultWeight, xFaultInput, add_zero, zero_dotProduct, sign_zero, mul_one]
   rfl
+
+private noncomputable def bellColumnPhase {v n : ℕ} (e f : Fin n → Pad (Positions v))
+    (p : (Fin n → Report v) × (Fin n → Report v)) : ℂ :=
+  ∏ i, PauliBinary.sign ((e i).z ⬝ᵥ (p.1 i + (e i).x) + (f i).z ⬝ᵥ (p.2 i + (f i).x))
+
+private theorem bellColumnPhase_unit {v n : ℕ} (e f : Fin n → Pad (Positions v))
+    (p : (Fin n → Report v) × (Fin n → Report v)) :
+    star (bellColumnPhase e f p) * bellColumnPhase e f p = 1 := by
+  unfold bellColumnPhase
+  rw [star_prod, ← Finset.prod_mul_distrib]
+  apply Finset.prod_eq_one
+  intro i _
+  have hs : ∀ z : ZMod 2, star (PauliBinary.sign z) * PauliBinary.sign z = 1 := by
+    intro z
+    have h : z = 0 ∨ z = 1 := (by decide : ∀ a : ZMod 2, a = 0 ∨ a = 1) z
+    rcases h with rfl | rfl <;> simp
+  exact hs _
+
+/-- The actual parallel transversal Bell operator, including any fixed
+physical Pauli before readout, is an isometry on all input packets. -/
+theorem bellReadMatrix_isometry (v n : ℕ) (e f : Fin n → Pad (Positions v)) :
+    (bellReadMatrix v n e f)ᴴ * bellReadMatrix v n e f = 1 := by
+  let W := Fin n → Report v
+  let C := Fin n → BellRecord v
+  let E : W × W ≃ C := bellInputCoordinates v n e f
+  let F : C ≃ W × W := Equiv.arrowProdEquivProdArrow (Fin n) (fun _ => Report v) (fun _ => Report v)
+  let T (_ : Fin n) (_ : Unit) : Matrix (Report v) (Report v) ℂ :=
+    fun a b => plusTrapScale (Positions v) * PauliBinary.sign (a ⬝ᵥ b)
+  let A : Matrix W W ℂ := tensorCopyKraus T (fun _ => ())
+  have hA : Aᴴ * A = 1 := by
+    have hT (i : Fin n) : QAlgorithms.IsKrausFamily (T i) := by
+      unfold QAlgorithms.IsKrausFamily
+      simp only [Fintype.sum_unique]
+      exact physicalFourierMatrix_isometry
+    have h := tensorCopyKraus_normalized T hT
+    unfold QAlgorithms.IsKrausFamily at h
+    have hOne (s : Fin n → Unit) : s = fun _ => () := funext fun _ => Subsingleton.elim _ _
+    simpa only [hOne, Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_unit,
+      one_pow, one_nsmul] using h
+  let P : Matrix (W × W) C ℂ := Matrix.of fun z x =>
+    if z = E.symm x then bellColumnPhase e f z else 0
+  have hP : Pᴴ * P = 1 := by
+    ext x y
+    rw [Matrix.mul_apply]
+    simp only [Matrix.conjTranspose_apply, P, Matrix.of_apply, apply_ite (star : ℂ → ℂ), star_zero,
+      ite_mul, zero_mul]
+    rw [Finset.sum_ite_eq', if_pos (Finset.mem_univ _)]
+    by_cases h : x = y
+    · subst y
+      rw [if_pos rfl, bellColumnPhase_unit, Matrix.one_apply_eq]
+    · have hs : E.symm x ≠ E.symm y := fun h' => h (E.symm.injective h')
+      rw [if_neg hs, mul_zero, Matrix.one_apply_ne h]
+  let B : Matrix (W × W) (W × W) ℂ := A ⊗ₖ (1 : Matrix W W ℂ)
+  have hB : Bᴴ * B = 1 := by
+    unfold B
+    rw [Matrix.conjTranspose_kronecker, ← Matrix.mul_kronecker_mul, hA, Matrix.conjTranspose_one,
+      Matrix.one_mul, Matrix.one_kronecker_one]
+  have hRead : bellReadMatrix v n e f = (B * P).submatrix F id := by
+    ext raw x
+    rw [Matrix.submatrix_apply, Matrix.mul_apply]
+    simp only [P, Matrix.of_apply, mul_ite, mul_zero, id_eq]
+    let z := E.symm x
+    change (if z.2 = fun i => (raw i).2 then ∏ i, rawFaultWeight (e i) (f i) (raw i) (z.1 i) else 0) =
+      ∑ q : W × W, if q = z then B (F raw) q * bellColumnPhase e f q else 0
+    rw [Finset.sum_ite_eq', if_pos (Finset.mem_univ _)]
+    change (if z.2 = fun i => (raw i).2 then ∏ i, rawFaultWeight (e i) (f i) (raw i) (z.1 i) else 0) =
+      (A (F raw).1 z.1 * (1 : Matrix W W ℂ) (F raw).2 z.2) * bellColumnPhase e f z
+    rw [Matrix.one_apply]
+    have hz : (F raw).2 = (fun i => (raw i).2) := rfl
+    rw [hz]
+    by_cases h : z.2 = fun i => (raw i).2
+    · rw [if_pos h, if_pos h.symm, mul_one]
+      unfold A bellColumnPhase
+      simp only [tensorCopyKraus, Matrix.of_apply, T, rawFaultWeight, ← Finset.prod_mul_distrib]
+      rw [h]
+      rfl
+    · rw [if_neg h, if_neg (fun e => h e.symm), mul_zero, zero_mul]
+  rw [hRead, Matrix.conjTranspose_submatrix, Matrix.submatrix_mul_equiv, Matrix.submatrix_id_id,
+    Matrix.conjTranspose_mul, Matrix.mul_assoc Pᴴ, ← Matrix.mul_assoc Bᴴ, hB, Matrix.one_mul, hP]
+
+/-- Both operator products required by ciphertext-reference transport. -/
+theorem bellReadMatrix_unitary (v n : ℕ) (e f : Fin n → Pad (Positions v)) :
+    (bellReadMatrix v n e f)ᴴ * bellReadMatrix v n e f = 1 ∧
+      bellReadMatrix v n e f * (bellReadMatrix v n e f)ᴴ = 1 :=
+  ⟨bellReadMatrix_isometry v n e f, mul_eq_one_comm.mp (bellReadMatrix_isometry v n e f)⟩
 
 end QSampVerif.TrapCode

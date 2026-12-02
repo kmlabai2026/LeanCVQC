@@ -25,6 +25,17 @@ theorem physicalPacketBasisMatrix_apply {Ref : Type*} (v : ℕ) (basis : Measure
   · simp only [MeasurementBasis.amplitude, physicalPacketBasisMatrix, Matrix.mulVec, Matrix.of_apply, dotProduct,
       TrapCode.fourier, Finset.mul_sum, mul_assoc]
 
+/-- The prescribed physical X/Z readout basis is a unitary change of the
+packet coordinates, before its original report is selected. -/
+theorem physicalPacketBasisMatrix_unitary (v : ℕ) (basis : MeasurementBasis) :
+    (physicalPacketBasisMatrix v basis)ᴴ * physicalPacketBasisMatrix v basis = 1 ∧
+      physicalPacketBasisMatrix v basis * (physicalPacketBasisMatrix v basis)ᴴ = 1 := by
+  have h : (physicalPacketBasisMatrix v basis)ᴴ * physicalPacketBasisMatrix v basis = 1 := by
+    cases basis with
+    | z => simp [physicalPacketBasisMatrix]
+    | x => exact physicalFourierMatrix_isometry
+  exact ⟨h, mul_eq_one_comm.mp h⟩
+
 /-- Move the packet's physical basis choice and its trap permutation into the
 prepare map of the computational-word twirl. The remaining quantum register
 is kept explicitly in the second matrix coordinate. -/

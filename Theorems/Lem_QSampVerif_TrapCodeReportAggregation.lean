@@ -160,32 +160,40 @@ private theorem weight_mulVec {α : Type*} [Fintype α] [DecidableEq α]
   rw [h, h, Matrix.star_mulVec, ← Matrix.dotProduct_mulVec, Matrix.mulVec_mulVec, hU,
     Matrix.one_mulVec]
 
+/-- The actual transversal X basis rotation is an isometry on arbitrary
+physical packet amplitudes. -/
+theorem physicalFourierMatrix_isometry {ι : Type*} [Fintype ι] [DecidableEq ι] :
+    let U : Matrix (BinaryWord ι) (BinaryWord ι) ℂ := fun a b => plusTrapScale ι * sign (a ⬝ᵥ b)
+    Uᴴ * U = 1 := by
+  let U : Matrix (BinaryWord ι) (BinaryWord ι) ℂ := fun a b => plusTrapScale ι * sign (a ⬝ᵥ b)
+  change Uᴴ * U = 1
+  ext a b
+  rw [Matrix.mul_apply]
+  calc
+    _ = (plusTrapScale ι * star (plusTrapScale ι)) * ∑ k : BinaryWord ι,
+        sign ((a + b) ⬝ᵥ k) := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro k _
+      rw [Matrix.conjTranspose_apply]
+      change star (plusTrapScale ι * sign (k ⬝ᵥ a)) * (plusTrapScale ι * sign (k ⬝ᵥ b)) = _
+      rw [star_mul, sign_star, add_dotProduct, sign_add, dotProduct_comm a k, dotProduct_comm b k]
+      ring
+    _ = _ := by
+      simp only [character_sum_word (a + b), word_add_eq_zero, Matrix.one_apply]
+      by_cases hab : a = b
+      · simp only [if_pos hab]
+        change plusTrapScale ι * (starRingEnd ℂ) (plusTrapScale ι) * _ = _
+        rw [Complex.mul_conj, ← Complex.sq_norm, ← Complex.ofReal_natCast, ← Complex.ofReal_mul,
+            plusTrapScale_weight, Complex.ofReal_one]
+      · simp [hab]
+
 /-- Measuring in the transversal X basis preserves total Born weight. -/
 theorem fourier_preserves_weight {ι Ref : Type*} [Fintype ι] [DecidableEq ι]
     (ψ : BinaryWord ι → Ref → ℂ) (r : Ref) :
     (∑ a, ‖fourier ψ a r‖ ^ 2) = ∑ a, ‖ψ a r‖ ^ 2 := by
   let U : Matrix (BinaryWord ι) (BinaryWord ι) ℂ := fun a b => plusTrapScale ι * sign (a ⬝ᵥ b)
-  have hU : Uᴴ * U = 1 := by
-    ext a b
-    rw [Matrix.mul_apply]
-    calc
-      _ = (plusTrapScale ι * star (plusTrapScale ι)) * ∑ k : BinaryWord ι,
-          sign ((a + b) ⬝ᵥ k) := by
-        rw [Finset.mul_sum]
-        apply Finset.sum_congr rfl
-        intro k _
-        rw [Matrix.conjTranspose_apply]
-        change star (plusTrapScale ι * sign (k ⬝ᵥ a)) * (plusTrapScale ι * sign (k ⬝ᵥ b)) = _
-        rw [star_mul, sign_star, add_dotProduct, sign_add, dotProduct_comm a k, dotProduct_comm b k]
-        ring
-      _ = _ := by
-        simp only [character_sum_word (a + b), word_add_eq_zero, Matrix.one_apply]
-        by_cases hab : a = b
-        · simp only [if_pos hab]
-          change plusTrapScale ι * (starRingEnd ℂ) (plusTrapScale ι) * _ = _
-          rw [Complex.mul_conj, ← Complex.sq_norm, ← Complex.ofReal_natCast, ← Complex.ofReal_mul,
-              plusTrapScale_weight, Complex.ofReal_one]
-        · simp [hab]
+  have hU : Uᴴ * U = 1 := physicalFourierMatrix_isometry
   have hv (a : BinaryWord ι) : (U *ᵥ (fun x => ψ x r)) a = fourier ψ a r := by
     simp only [Matrix.mulVec, dotProduct, U, fourier, Finset.mul_sum, mul_assoc]
   simpa only [hv] using weight_mulVec U hU (fun x => ψ x r)
