@@ -33,7 +33,7 @@ def historySource (M : Λ → Stmt Γ Λ σ) (cap t : ℕ) (i : Fin (t + 1)) :
     Fin (fieldCount Γ Λ σ cap) ↪ Fin (historyWidth M cap t) :=
   (nativeStepLayout M cap).gather.input.trans (historyBox M cap t i)
 
-private def advanceGather (M : Λ → Stmt Γ Λ σ) (cap t : ℕ) (i : Fin t) :
+def advanceGather (M : Λ → Stmt Γ Λ σ) (cap t : ℕ) (i : Fin t) :
     NativeWireGather.Layout (historyWidth M cap t) (fieldCount Γ Λ σ cap) (fieldCount Γ Λ σ cap) where
   input := (nativeStepResult M cap).trans (historyBox M cap t i.castSucc)
   output := historySource M cap t i.succ
@@ -44,7 +44,7 @@ private def advanceGather (M : Λ → Stmt Γ Λ σ) (cap t : ℕ) (i : Fin t) :
     change i.val = i.val + 1 at he
     omega) _ _
 
-private def historyStage (M : Λ → Stmt Γ Λ σ) (cap t : ℕ) (i : Fin t) : Layered (historyWidth M cap t) :=
+def historyStage (M : Λ → Stmt Γ Λ σ) (cap t : ℕ) (i : Fin t) : Layered (historyWidth M cap t) :=
   Steane.embedCircuit (historyBox M cap t i.castSucc) (nativeStep M cap) ++
     NativeWireGather.circuit (advanceGather M cap t i)
 
@@ -55,6 +55,20 @@ private def historyPrefix (M : Λ → Stmt Γ Λ σ) (cap t : ℕ) : (k : ℕ) �
 /-- A fixed Clifford+T circuit for a bounded number of classical stack transitions. -/
 def historyCircuit (M : Λ → Stmt Γ Λ σ) (cap t : ℕ) : Layered (historyWidth M cap t) :=
   historyPrefix M cap t t le_rfl
+
+/-- The native history is the ordered concatenation of its time slots. -/
+theorem historyCircuit_eq_stages (M : Λ → Stmt Γ Λ σ) (cap t : ℕ) :
+    historyCircuit M cap t = (List.finRange t).flatMap (historyStage M cap t) := by
+  have h (k : ℕ) (hk : k ≤ t) :
+      historyPrefix M cap t k hk =
+        (List.finRange k).flatMap (fun i => historyStage M cap t (i.castLE hk)) := by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [historyPrefix, List.finRange_succ_last, List.flatMap_append, List.flatMap_map,
+        List.flatMap_cons, List.flatMap_nil, List.append_nil, ih]
+      rfl
+  exact h t le_rfl
 
 /-- At an iteration position, the current source contains the configuration and
 its output/scratch and all later boxes remain fresh. -/
