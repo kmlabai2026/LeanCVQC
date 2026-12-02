@@ -466,11 +466,25 @@ end QSampVerif.StackMachineComposition
 
 namespace QAlgorithms.Complexity
 
+open Turing
+
+attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin FinTM2.Γk₀Fin
+
 /-- Polynomial-time binary string functions are closed under sequential composition. -/
 theorem PolyTimeComputable.comp {f g : Str → Str} (hG : PolyTimeComputable g)
     (hF : PolyTimeComputable f) : PolyTimeComputable (g ∘ f) := by
   obtain ⟨F⟩ := hF
   obtain ⟨G⟩ := hG
   exact ⟨QSampVerif.StackMachineComposition.computation F G⟩
+
+/-- The binary output of a finite-stack computation is bounded by its input size
+and the maximum number of symbols written in all scheduled steps. -/
+theorem PolyTimeComputable.output_length_polynomial {f : Str → Str} (hF : PolyTimeComputable f) :
+    ∃ p : Polynomial ℕ, ∀ w, (f w).length ≤ p.eval w.length := by
+  obtain ⟨F⟩ := hF
+  refine ⟨Polynomial.X + Polynomial.C (E261Clock.pushMax F.tm.m) * F.time, fun w => ?_⟩
+  have h := QSampVerif.StackMachineComposition.output_length_bound F.tm
+    (w.map F.inputAlphabet.symm) ((f w).map F.outputAlphabet.symm) _ (F.outputsFun w)
+  simpa using h
 
 end QAlgorithms.Complexity

@@ -32,12 +32,12 @@ theorem refMass_ket {A B : Type*} [Fintype A] [Fintype B] (u : A → ℂ) (K : M
       Matrix.conjTranspose_apply, star_sum, star_mul]
   rw [refMass, Matrix.mul_vecMulVec, Matrix.vecMulVec_mul, hStar, ketTrace, Complex.ofReal_re]
 
-private theorem refMass_sum {A B K : Type*} [Fintype A] [Fintype B] [Fintype K]
+theorem refMass_sum {A B K : Type*} [Fintype A] [Fintype B] [Fintype K]
     (ρ : K → Matrix A A ℂ) (L : Matrix B A ℂ) :
     refMass (∑ i, ρ i) L = ∑ i, refMass (ρ i) L := by
   simp only [refMass, Matrix.mul_sum, Matrix.sum_mul, Matrix.trace_sum, Complex.re_sum]
 
-private theorem refMass_realScale {A B : Type*} [Fintype A] [Fintype B]
+theorem refMass_realScale {A B : Type*} [Fintype A] [Fintype B]
     (a : ℝ) (ρ : Matrix A A ℂ) (L : Matrix B A ℂ) :
     refMass ((a : ℂ) • ρ) L = a * refMass ρ L := by
   simp only [refMass, Matrix.mul_smul, Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul, Complex.re_ofReal_mul]
