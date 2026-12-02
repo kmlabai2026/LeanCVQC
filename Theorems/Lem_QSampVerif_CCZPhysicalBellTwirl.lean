@@ -29,11 +29,65 @@ theorem physicalBellPadEquiv_apply (v n : ℕ) (p q : Fin n → Pad (Positions v
     Equiv.piCongrRight_apply, Pi.map_apply]
   rfl
 
-/-- Exact expansion of a physically compiled Bell round at the original raw
+/-- Exact expansion of a physically compiled Bell round on arbitrary incoming
+packets at the original raw
 report. All post-CNOT Pauli histories are included, and the ciphertext residual
 is the actual measured Fourier coefficient selected by that same raw report.
 Summing the redundant phase coordinate of the original input pad contributes
 one computational-word cardinality. -/
+theorem physicalBellUseRound_twirl_attackedPackets {A B C : Type*}
+    [Fintype A] [DecidableEq A] [Fintype C]
+    (v n : ℕ) (π : Equiv.Perm (Positions v)) (P : Matrix ((Fin n → BellRecord v) × A) C ℂ)
+    (M : Matrix (BellWord v n × B) (BellWord v n × A) ℂ)
+    (raw : Fin n → BellRecord v) (decoded : Fin n → BellLabel)
+    (ψ χ : C → ℂ) :
+    let a := physicalBellUseRound v n π P M raw decoded
+    (∑ pads : BellPadTable v n,
+      if decodeBellPairs v n π pads.1 pads.2 raw = some decoded then
+        ∑ faults : BellPadTable v n,
+          let q := bellFaultWord v n faults.1 faults.2
+          let R := retainedPauliResidual a.attack q a.raw
+          let F (u : C → ℂ) := R *ᵥ attackedPhysicalBellPackets v n faults.1 faults.2
+            (encryptBellPackets v n π pads.1 pads.2 (fun x a => (P *ᵥ u) (x,a))) raw
+          Matrix.vecMulVec (F ψ) (star (F χ))
+      else 0) = (Fintype.card (BellWord v n) : ℂ) •
+        acceptingTwirlRound a.prepare a.attack a.accept a.raw (Matrix.vecMulVec ψ (star χ)) := by
+  dsimp only
+  let a := physicalBellUseRound v n π P M raw decoded
+  let S := a.accept a.raw
+  let ρ := Matrix.vecMulVec ψ (star χ)
+  let E := physicalBellPadEquiv v n
+  let Q := bellFaultWordEquiv v n
+  let R (q : BellWord v n × BellWord v n) := retainedPauliResidual a.attack q a.raw
+  let F (q : BellWord v n × BellWord v n) (y : BellWord v n) :=
+    let K := retainedDecodedPauliBranch (fun _ => R q) y q * a.prepare
+    K * ρ * Kᴴ
+  let G (p f : BellPadTable v n) : Matrix B B ℂ :=
+    let H (u : C → ℂ) := R (Q f) *ᵥ attackedPhysicalBellPackets v n f.1 f.2
+      (encryptBellPackets v n π p.1 p.2 (fun x a => (P *ᵥ u) (x,a))) raw
+    Matrix.vecMulVec (H ψ) (star (H χ))
+  have hG (p f : BellPadTable v n) : G p f = F (Q f) (a.raw + (E p).1) := by
+    rcases p with ⟨p,q⟩
+    rcases f with ⟨e,f⟩
+    have h := (physicalBellRead_decodedPauli_packets v n π P p q e f raw
+      (R (Q (e,f))) ψ χ).symm
+    dsimp only at h
+    have hE := physicalBellPadEquiv_apply v n p q
+    change G (p,q) (e,f) = F (Q (e,f)) (a.raw + (physicalBellPadEquiv v n (p,q)).1)
+    rw [hE]
+    exact h
+  have hGuard (p : BellPadTable v n) : decodeBellPairs v n π p.1 p.2 raw = some decoded ↔
+      a.raw + (E p).1 ∈ S := by
+    rcases p with ⟨p,q⟩
+    change decodeBellPairs v n π p q raw = some decoded ↔
+      a.raw + (physicalBellPadEquiv v n (p,q)).1 ∈ S
+    rw [physicalBellPadEquiv_apply]
+    exact (physicalBellWordPad_accept v n π p q raw decoded).symm
+  exact acceptingTwirlRound_replayOriginalFaults E Q a a.raw
+    (fun p => decodeBellPairs v n π p.1 p.2 raw = some decoded) ρ G hGuard hG
+
+/-- The Bell-cut Fourier sum on the native Steane-encoded inputs, in the
+original physical history notation used by the low-weight estimates. -/
 theorem physicalBellUseRound_twirl_attackedDyads {A B C : Type*}
     [Fintype A] [DecidableEq A] [Fintype C]
     (v n : ℕ) (π : Equiv.Perm (Positions v)) (P : Matrix ((Fin n → BellRecord v) × A) C ℂ)
@@ -55,38 +109,19 @@ theorem physicalBellUseRound_twirl_attackedDyads {A B C : Type*}
           Matrix.vecMulVec (F η) (star (F ξ))
       else 0) = (Fintype.card (BellWord v n) : ℂ) •
         acceptingTwirlRound a.prepare a.attack a.accept a.raw (Matrix.vecMulVec ψ (star χ)) := by
-  dsimp only
-  let a := physicalBellUseRound v n π P M raw decoded
-  let S := a.accept a.raw
-  let ρ := Matrix.vecMulVec ψ (star χ)
-  let E := physicalBellPadEquiv v n
-  let Q := bellFaultWordEquiv v n
-  let R (q : BellWord v n × BellWord v n) := retainedPauliResidual a.attack q a.raw
-  let F (q : BellWord v n × BellWord v n) (y : BellWord v n) :=
-    let K := retainedDecodedPauliBranch (fun _ => R q) y q * a.prepare
-    K * ρ * Kᴴ
-  let G (p f : BellPadTable v n) : Matrix B B ℂ :=
-    let H (u : (Fin n → BellLabel) → A → ℂ) := R (Q f) *ᵥ (attackedBellPairs v n π p.1 p.2 f.1 f.2 u raw)
-    Matrix.vecMulVec (H η) (star (H ξ))
-  have hG (p f : BellPadTable v n) : G p f = F (Q f) (a.raw + (E p).1) := by
-    rcases p with ⟨p,q⟩
-    rcases f with ⟨e,f⟩
-    have h := (physicalBellRead_decodedPauli_dyad v n π P p q e f raw
-      (R (Q (e,f))) ψ χ η ξ hψ hχ).symm
-    dsimp only at h
-    have hE := physicalBellPadEquiv_apply v n p q
-    change G (p,q) (e,f) = F (Q (e,f)) (a.raw + (physicalBellPadEquiv v n (p,q)).1)
-    rw [hE]
-    exact h
-  have hGuard (p : BellPadTable v n) : decodeBellPairs v n π p.1 p.2 raw = some decoded ↔
-      a.raw + (E p).1 ∈ S := by
-    rcases p with ⟨p,q⟩
-    change decodeBellPairs v n π p q raw = some decoded ↔
-      a.raw + (physicalBellPadEquiv v n (p,q)).1 ∈ S
-    rw [physicalBellPadEquiv_apply]
-    exact (physicalBellWordPad_accept v n π p q raw decoded).symm
-  exact acceptingTwirlRound_replayOriginalFaults E Q a a.raw
-    (fun p => decodeBellPairs v n π p.1 p.2 raw = some decoded) ρ G hGuard hG
+  have hψ' : (fun x a => (P *ᵥ ψ) (x,a)) =
+      encodeBellPairs v n (Equiv.refl _) (fun _ => ⟨0,0⟩) (fun _ => ⟨0,0⟩) η :=
+    funext fun x => funext (hψ x)
+  have hχ' : (fun x a => (P *ᵥ χ) (x,a)) =
+      encodeBellPairs v n (Equiv.refl _) (fun _ => ⟨0,0⟩) (fun _ => ⟨0,0⟩) ξ :=
+    funext fun x => funext (hχ x)
+  have h := physicalBellUseRound_twirl_attackedPackets v n π P M raw decoded ψ χ
+  dsimp only at h ⊢
+  have hRead (p q e f : Fin n → Pad (Positions v)) (u : (Fin n → BellLabel) → A → ℂ) :
+      attackedPhysicalBellPackets v n e f (encodeBellPairs v n π p q u) raw =
+        attackedBellPairs v n π p q e f u raw :=
+    funext fun a => attackedPhysicalBellPackets_encoded v n π p q e f u raw a
+  simpa only [hψ', hχ', encryptBellPackets_encode, hRead] using h
 
 /-- For a fixed low-weight physical Bell history, averaging the original keys
 leaves either the exact decoded logical branch or zero. The outside residual

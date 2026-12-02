@@ -14,21 +14,39 @@ def shiftBellFaultReports {v n : ℕ} (e f : Fin n → Pad (Positions v))
     (raw : Fin n → BellRecord v) : Fin n → BellRecord v :=
   raw + fun i => ((e i).z, (f i).x)
 
-/-- Exact branch covariance of the physical Bell preparation and measurement
-with a fixed post-CNOT Pauli history and all original keys retained. -/
-theorem attackedBellPairs_shiftReports {Ref : Type*} (v n : ℕ)
+/-- Apply the actual transversal Bell circuit with a fixed physical Pauli to
+arbitrary incoming physical packets, including states outside the code. -/
+noncomputable def attackedPhysicalBellPackets {Ref : Type*} (v n : ℕ)
+    (e f : Fin n → Pad (Positions v)) (φ : (Fin n → BellRecord v) → Ref → ℂ)
+    (raw : Fin n → BellRecord v) (r : Ref) : ℂ :=
+  (bellReadMatrix v n e f *ᵥ (φ · r)) raw
+
+theorem attackedPhysicalBellPackets_encoded {Ref : Type*} (v n : ℕ)
     (π : Equiv.Perm (Positions v)) (p q e f : Fin n → Pad (Positions v))
     (ψ : (Fin n → BellLabel) → Ref → ℂ) (raw : Fin n → BellRecord v) (r : Ref) :
-    attackedBellPairs v n π p q e f ψ raw r =
+    attackedPhysicalBellPackets v n e f (encodeBellPairs v n π p q ψ) raw r =
+      attackedBellPairs v n π p q e f ψ raw r := by
+  unfold attackedPhysicalBellPackets
+  have h : (encodeBellPairs v n π p q ψ · r) = bellPacketMatrix v n π p q *ᵥ (ψ · r) :=
+    (funext fun a => bellPacketMatrix_apply v n π p q ψ a r).symm
+  rw [h, Matrix.mulVec_mulVec]
+  exact bellReadMatrix_mul_bellPacketMatrix v n π p q e f ψ raw r
+
+/-- Exact branch covariance of the physical Bell preparation and measurement
+with a fixed post-CNOT Pauli history and all original keys retained. -/
+theorem attackedPhysicalBellPackets_shiftReports {Ref : Type*} (v n : ℕ)
+    (e f : Fin n → Pad (Positions v))
+    (φ : (Fin n → BellRecord v) → Ref → ℂ) (raw : Fin n → BellRecord v) (r : Ref) :
+    attackedPhysicalBellPackets v n e f φ raw r =
       (∏ i, PauliBinary.sign ((raw i).1 ⬝ᵥ (e i).x) *
         PauliBinary.sign ((f i).z ⬝ᵥ ((raw i).2 + (f i).x))) *
-      measureRawPairs v n (encodeBellPairs v n π p q ψ) (shiftBellFaultReports e f raw) r := by
+      measureRawPairs v n φ (shiftBellFaultReports e f raw) r := by
+  rw [attackedPhysicalBellPackets, bellReadMatrix_apply]
   let E : (Fin n → Report v) ≃ (Fin n → Report v) :=
     Equiv.piCongrRight (fun i => unpadEquiv (Equiv.refl _) (e i).x)
   let D : ℂ := plusTrapScale (Positions v)
   let s i := PauliBinary.sign ((raw i).1 ⬝ᵥ (e i).x) *
     PauliBinary.sign ((f i).z ⬝ᵥ ((raw i).2 + (f i).x))
-  let φ := encodeBellPairs v n π p q ψ
   change (∑ a : Fin n → Report v,
       (∏ i, D * PauliBinary.sign ((raw i).1 ⬝ᵥ a i) *
         PauliBinary.sign ((e i).z ⬝ᵥ (a i + (e i).x) + (f i).z ⬝ᵥ ((raw i).2 + (f i).x))) *
@@ -59,6 +77,17 @@ theorem attackedBellPairs_shiftReports {Ref : Type*} (v n : ℕ)
     (PauliBinary.sign x * PauliBinary.sign c) * (D * PauliBinary.sign native)
   rw [hnative]
   exact bellFourierPhase_move D a₀ x z c
+
+/-- Exact branch covariance of the physical Bell preparation and measurement
+with a fixed post-CNOT Pauli history and all original keys retained. -/
+theorem attackedBellPairs_shiftReports {Ref : Type*} (v n : ℕ)
+    (π : Equiv.Perm (Positions v)) (p q e f : Fin n → Pad (Positions v))
+    (ψ : (Fin n → BellLabel) → Ref → ℂ) (raw : Fin n → BellRecord v) (r : Ref) :
+    attackedBellPairs v n π p q e f ψ raw r =
+      (∏ i, PauliBinary.sign ((raw i).1 ⬝ᵥ (e i).x) *
+        PauliBinary.sign ((f i).z ⬝ᵥ ((raw i).2 + (f i).x))) *
+      measureRawPairs v n (encodeBellPairs v n π p q ψ) (shiftBellFaultReports e f raw) r := by
+  rw [← attackedPhysicalBellPackets_encoded, attackedPhysicalBellPackets_shiftReports]
 
 /-- Pack the post-CNOT Paulis in the computational basis used by the
 physical Bell cut, including the Fourier swap on its first endpoint. -/
@@ -146,6 +175,59 @@ private theorem bellMulVec_scale {A B : Type*} [Fintype A]
   intro a _
   ring
 
+/-- A fixed term of the measured Pauli expansion acts by the literal physical
+Bell circuit with that Pauli, even on arbitrary malformed input packets. Both
+halves of the density retain the same arbitrary surviving residual. -/
+theorem physicalBellRead_decodedPauli_packets {A B C : Type*}
+    [Fintype A] [DecidableEq A] [Fintype C]
+    (v n : ℕ) (π : Equiv.Perm (Positions v)) (P : Matrix ((Fin n → BellRecord v) × A) C ℂ)
+    (p q e f : Fin n → Pad (Positions v)) (raw : Fin n → BellRecord v)
+    (R : Matrix B A ℂ) (ψ χ : C → ℂ) :
+    let y := packBellWords v n raw + (physicalBellWordPad v n p q).1
+    let fault := bellFaultWord v n e f
+    let K := retainedDecodedPauliBranch (fun _ => R) y fault * preparePhysicalBellRead v n π P
+    let F (u : C → ℂ) := R *ᵥ attackedPhysicalBellPackets v n e f
+      (encryptBellPackets v n π p q (fun x a => (P *ᵥ u) (x,a))) raw
+    K * Matrix.vecMulVec ψ (star χ) * Kᴴ = Matrix.vecMulVec (F ψ) (star (F χ)) := by
+  dsimp only
+  let y := packBellWords v n raw + (physicalBellWordPad v n p q).1
+  let fault := bellFaultWord v n e f
+  let K := retainedDecodedPauliBranch (fun _ => R) y fault * preparePhysicalBellRead v n π P
+  let F (u : C → ℂ) := R *ᵥ attackedPhysicalBellPackets v n e f
+    (encryptBellPackets v n π p q (fun x a => (P *ᵥ u) (x,a))) raw
+  let shifted := shiftBellFaultReports e f raw
+  let Q (u : C → ℂ) := measureRawPairs v n (fun x a => (P *ᵥ u) (x,a)) (orientBellReports π p q shifted)
+  let s := PauliBinary.sign (fault.2 ⬝ᵥ (y + fault.1))
+  let t := ∏ i, PauliBinary.sign ((raw i).1 ⬝ᵥ (e i).x) *
+    PauliBinary.sign ((f i).z ⬝ᵥ ((raw i).2 + (f i).x))
+  let k i := cnotPadUpdate (p i) (q i)
+  let w := ∏ i, PauliBinary.sign ((shifted i).1 ⬝ᵥ (k i).1.x) *
+    PauliBinary.sign ((k i).2.z ⬝ᵥ ((shifted i).2 + (k i).2.x))
+  have hK (u : C → ℂ) (b : B) : (K *ᵥ u) b = s * (R *ᵥ Q u) b :=
+    physicalBellRead_decodedPauli_amplitude v n π P p q e f raw R u b
+  have hF (u : C → ℂ) (b : B) : F u b = (t * w) * (R *ᵥ Q u) b := by
+    have hLogical (a : A) : attackedPhysicalBellPackets v n e f
+        (encryptBellPackets v n π p q (fun x a => (P *ᵥ u) (x,a))) raw a = (t * w) * Q u a := by
+      rw [attackedPhysicalBellPackets_shiftReports, measureRawPairs_orientedPads]
+      change t * (w * Q u a) = _
+      rw [mul_assoc]
+    unfold F
+    rw [funext hLogical, bellMulVec_scale]
+  have hs : s * star s = 1 := bellPhase_unit _
+  have ht : t * star t = 1 := bellPhase_pairProduct_unit _ _
+  have hw : w * star w = 1 := bellPhase_pairProduct_unit _ _
+  have htw : (t * w) * star (t * w) = 1 := by
+    rw [star_mul, show ∀ a b : ℂ, a * b * (star b * star a) = (a * star a) * (b * star b) by
+      intros; ring, ht, hw, one_mul]
+  change K * Matrix.vecMulVec ψ (star χ) * Kᴴ = Matrix.vecMulVec (F ψ) (star (F χ))
+  rw [Matrix.mul_vecMulVec, Matrix.vecMulVec_mul, ← Matrix.star_mulVec]
+  ext b d
+  simp only [Matrix.vecMulVec_apply, Pi.star_apply, hK, hF]
+  rw [show ∀ a b c : ℂ, (a * b) * star (a * c) = (a * star a) * (b * star c) by
+    intros; rw [star_mul]; ring, hs,
+    show ∀ a b c : ℂ, (a * b) * star (a * c) = (a * star a) * (b * star c) by
+      intros; rw [star_mul]; ring, htw, one_mul]
+
 /-- The fixed term of the twirled physical Bell cut is exactly the original
 post-CNOT Pauli-history instrument on encoded packets, including all cross
 terms. The same arbitrary ciphertext residual is left on the output. -/
@@ -164,57 +246,18 @@ theorem physicalBellRead_decodedPauli_dyad {A B C : Type*}
     let F (u : (Fin n → BellLabel) → A → ℂ) :=
       R *ᵥ (attackedBellPairs v n π p q e f u raw)
     K * Matrix.vecMulVec ψ (star χ) * Kᴴ = Matrix.vecMulVec (F η) (star (F ξ)) := by
-  dsimp only
-  let y := packBellWords v n raw + (physicalBellWordPad v n p q).1
-  let fault := bellFaultWord v n e f
-  let K := retainedDecodedPauliBranch (fun _ => R) y fault * preparePhysicalBellRead v n π P
-  let F (u : (Fin n → BellLabel) → A → ℂ) := R *ᵥ (attackedBellPairs v n π p q e f u raw)
-  let shifted := shiftBellFaultReports e f raw
-  let prepared (u : (Fin n → BellLabel) → A → ℂ) :=
-    encodeBellPairs v n (Equiv.refl _) (fun _ => ⟨0,0⟩) (fun _ => ⟨0,0⟩) u
-  let Q (u : (Fin n → BellLabel) → A → ℂ) := measureRawPairs v n
-    (prepared u) (orientBellReports π p q shifted)
-  let s := PauliBinary.sign (fault.2 ⬝ᵥ (y + fault.1))
-  let t := ∏ i, PauliBinary.sign ((raw i).1 ⬝ᵥ (e i).x) *
-    PauliBinary.sign ((f i).z ⬝ᵥ ((raw i).2 + (f i).x))
-  let k i := cnotPadUpdate (p i) (q i)
-  let w := ∏ i, PauliBinary.sign ((shifted i).1 ⬝ᵥ (k i).1.x) *
-    PauliBinary.sign ((k i).2.z ⬝ᵥ ((shifted i).2 + (k i).2.x))
-  have hK (z : C → ℂ) (u : (Fin n → BellLabel) → A → ℂ)
-      (h : ∀ x a, (P *ᵥ z) (x,a) = prepared u x a) (b : B) :
-      (K *ᵥ z) b = s * (R *ᵥ Q u) b := by
-    have he : (fun x a => (P *ᵥ z) (x,a)) = prepared u := by
-      funext x a
-      exact h x a
-    have hb := physicalBellRead_decodedPauli_amplitude v n π P p q e f raw R z b
-    dsimp only at hb
-    rw [he] at hb
-    exact hb
-  have hF (u : (Fin n → BellLabel) → A → ℂ) (b : B) :
-      F u b = (t * w) * (R *ᵥ Q u) b := by
-    have hLogical (a : A) : attackedBellPairs v n π p q e f u raw a = (t * w) * Q u a := by
-      rw [attackedBellPairs_shiftReports]
-      change t * measureRawPairs v n (encodeBellPairs v n π p q u) shifted a = _
-      rw [← encryptBellPackets_encode, measureRawPairs_orientedPads]
-      change t * (w * Q u a) = _
-      rw [mul_assoc]
-    have hVec : attackedBellPairs v n π p q e f u raw = (fun a => (t * w) * Q u a) :=
-      funext hLogical
-    unfold F
-    rw [hVec, bellMulVec_scale]
-  have hs : s * star s = 1 := bellPhase_unit _
-  have ht : t * star t = 1 := bellPhase_pairProduct_unit _ _
-  have hw : w * star w = 1 := bellPhase_pairProduct_unit _ _
-  have htw : (t * w) * star (t * w) = 1 := by
-    rw [star_mul, show ∀ a b : ℂ, a * b * (star b * star a) = (a * star a) * (b * star b) by
-      intros; ring, ht, hw, one_mul]
-  change K * Matrix.vecMulVec ψ (star χ) * Kᴴ = Matrix.vecMulVec (F η) (star (F ξ))
-  rw [Matrix.mul_vecMulVec, Matrix.vecMulVec_mul, ← Matrix.star_mulVec]
-  ext b d
-  simp only [Matrix.vecMulVec_apply, Pi.star_apply, hK ψ η hψ, hK χ ξ hχ, hF]
-  rw [show ∀ a b c : ℂ, (a * b) * star (a * c) = (a * star a) * (b * star c) by
-    intros; rw [star_mul]; ring, hs,
-    show ∀ a b c : ℂ, (a * b) * star (a * c) = (a * star a) * (b * star c) by
-      intros; rw [star_mul]; ring, htw, one_mul]
+  have hψ' : (fun x a => (P *ᵥ ψ) (x,a)) =
+      encodeBellPairs v n (Equiv.refl _) (fun _ => ⟨0,0⟩) (fun _ => ⟨0,0⟩) η :=
+    funext fun x => funext (hψ x)
+  have hχ' : (fun x a => (P *ᵥ χ) (x,a)) =
+      encodeBellPairs v n (Equiv.refl _) (fun _ => ⟨0,0⟩) (fun _ => ⟨0,0⟩) ξ :=
+    funext fun x => funext (hχ x)
+  have h := physicalBellRead_decodedPauli_packets v n π P p q e f raw R ψ χ
+  dsimp only at h ⊢
+  have hRead (u : (Fin n → BellLabel) → A → ℂ) :
+      attackedPhysicalBellPackets v n e f (encodeBellPairs v n π p q u) raw =
+        attackedBellPairs v n π p q e f u raw :=
+    funext fun a => attackedPhysicalBellPackets_encoded v n π p q e f u raw a
+  simpa only [hψ', hχ', encryptBellPackets_encode, hRead] using h
 
 end QSampVerif.CCZInjection
