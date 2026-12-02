@@ -143,16 +143,27 @@ end RealTeleportSite
 noncomputable def rowTensor {I A B : Type*} [Fintype I] (M : I → Matrix B A ℂ) :
     Matrix (I → B) (I → A) ℂ := Matrix.of fun x y => ∏ i, M i (x i) (y i)
 
-private theorem rowTensor_mul {I A B C : Type*} [Fintype I] [DecidableEq I] [Fintype B]
+theorem rowTensor_mul {I A B C : Type*} [Fintype I] [DecidableEq I] [Fintype B]
     (M : I → Matrix C B ℂ) (N : I → Matrix B A ℂ) :
     rowTensor M * rowTensor N = rowTensor fun i => M i * N i := by
   ext x y
   simp only [rowTensor, Matrix.mul_apply, Matrix.of_apply, ← Finset.prod_mul_distrib, Fintype.prod_sum]
 
-private theorem rowTensor_smul {I A B : Type*} [Fintype I] (c : I → ℂ) (M : I → Matrix B A ℂ) :
+theorem rowTensor_smul {I A B : Type*} [Fintype I] (c : I → ℂ) (M : I → Matrix B A ℂ) :
     rowTensor (fun i => c i • M i) = (∏ i, c i) • rowTensor M := by
   ext x y
   simp only [rowTensor, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul, Finset.prod_mul_distrib]
+
+theorem rowTensor_one {I A : Type*} [Fintype I] [DecidableEq A] :
+    rowTensor (fun _ : I => (1 : Matrix A A ℂ)) = 1 := by
+  classical
+  ext x y
+  by_cases h : x = y
+  · subst y
+    simp [rowTensor]
+  · obtain ⟨i, hi⟩ := Function.ne_iff.mp h
+    rw [Matrix.one_apply_ne h]
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (Matrix.one_apply_ne hi)
 
 /-- A whole horizontal column, with arbitrary entanglement in the input row register.
 Rowwise preparation, the physical gates and the raw report are all explicit. -/
@@ -220,14 +231,7 @@ theorem realCopyColumn_reportMass {I : Type*} [Fintype I] [DecidableEq I] (site 
     simp only [realCopyColumn_logical, rowTensor, Matrix.of_apply, Matrix.conjTranspose_apply, star_prod]
   have hUnit : (realCopyColumn_logical site)ᴴ * realCopyColumn_logical site = 1 := by
     rw [hAdj, realCopyColumn_logical, rowTensor_mul]
-    simp only [RealTeleportSite.paddedLogical_unitary]
-    ext x y
-    by_cases h : x = y
-    · subst y
-      simp [rowTensor]
-    · obtain ⟨i, hi⟩ := Function.ne_iff.mp h
-      rw [Matrix.one_apply_ne h]
-      exact Finset.prod_eq_zero (Finset.mem_univ i) (Matrix.one_apply_ne hi)
+    simp only [RealTeleportSite.paddedLogical_unitary, rowTensor_one]
   rw [realCopyColumn_refMass, refMass, Matrix.trace_mul_comm (realCopyColumn_logical site * ρ),
     ← Matrix.mul_assoc, hUnit, Matrix.one_mul]
 
