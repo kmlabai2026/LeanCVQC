@@ -1,5 +1,6 @@
 import Definitions.Def_QSampVerif_tup
 import Definitions.Def_QAlgorithms_Defs_Complexity
+import Theorems.Lem_QSampVerif_QFHEEncodingBounds
 
 set_option autoImplicit false
 
@@ -54,6 +55,10 @@ def Question.answerBits {n : ℕ} : Question n → ℕ
   | .joint qs => qs.length
   | .bell shifted => 2 * bellCount n shifted
 
+def Question.jointSize {n : ℕ} : Question n → ℕ
+  | .joint qs => qs.length
+  | _ => 0
+
 private def basisCode {n : ℕ} : Basis n → Str
   | .pure w => tup [[false], unary w.val]
   | .mixed w => tup [[true], tup (List.ofFn fun i => unary (w i).val)]
@@ -79,12 +84,146 @@ def Question.code {n : ℕ} : Question n → Str
   | .joint qs => tup [unary 2, tup (qs.map observableCode)]
   | .bell shifted => tup [unary 3, [shifted]]
 
+private theorem tuple_length (fields : List Str) :
+    (tup fields).length = 2 * (fields.map List.length).sum + fields.length := by
+  induction fields with
+  | nil => rfl
+  | cons h t ih =>
+    change (selfDelim h ++ tup t).length = _
+    simp only [List.length_append, selfDelim_length, ih, List.map_cons, List.sum_cons, List.length_cons]
+    omega
+
+private theorem tuple_length_le (fields : List Str) (size : ℕ)
+    (h : ∀ field ∈ fields, List.length field ≤ size) :
+    (tup fields).length ≤ (2 * size + 1) * fields.length := by
+  induction fields with
+  | nil => simp [tup]
+  | cons a fields ih =>
+    have ha := h a (by simp)
+    have ht := ih fun f hm => h f (List.mem_cons_of_mem a hm)
+    change (selfDelim a ++ tup fields).length ≤ _
+    simp only [List.length_append, selfDelim_length, List.length_cons, Nat.mul_succ]
+    omega
+
+private theorem basisCode_length_le {n : ℕ} (q : Basis n) :
+    (basisCode q).length ≤ 18 * n + 12 := by
+  cases q with
+  | pure w =>
+    have hw := w.isLt
+    simp only [basisCode, tuple_length, List.length_cons, List.length_nil, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, unary, List.length_replicate]
+    omega
+  | mixed w =>
+    let axes := List.ofFn fun i => unary (w i).val
+    have hAxes : (tup axes).length ≤ 9 * n := by
+      have h := tuple_length_le axes 4 (by
+        intro a ha
+        obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ha
+        simpa [unary] using Nat.le_of_lt_succ (w i).isLt)
+      simpa [axes] using h
+    change (tup [[true], tup axes]).length ≤ _
+    simp only [tuple_length, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      List.length_cons, List.length_nil] at *
+    omega
+
+private theorem parityCode_length_le {n : ℕ} (q : ParityLabel n) :
+    (parityCode q).length ≤ 38 * n + 26 := by
+  have h := basisCode_length_le q.1
+  simp only [parityCode, tuple_length, List.length_cons, List.length_nil, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil, List.length_ofFn]
+  omega
+
+private def smallCodeBound (n : ℕ) : ℕ := 4 * (38 * n + 26) + 11
+
+private theorem smallCode_length_le {n : ℕ} (q : Small n) :
+    (smallCode q).length ≤ smallCodeBound n := by
+  cases q <;>
+    simp only [smallCode, smallCodeBound, tuple_length, List.length_cons, List.length_nil,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, unary, List.length_replicate]
+  all_goals try omega
+  case parity p =>
+    have h := parityCode_length_le p
+    omega
+  case conjugate a b =>
+    have ha := parityCode_length_le a
+    have hb := parityCode_length_le b
+    omega
+  case productX r =>
+    have h := parityCode_length_le r
+    omega
+
+private def observableCodeBound (n : ℕ) : ℕ := 4 * smallCodeBound n + 15
+
+private theorem observableCode_length_le {n : ℕ} (q : Observable n) :
+    (observableCode q).length ≤ observableCodeBound n := by
+  cases q <;>
+    simp only [observableCode, observableCodeBound, tuple_length, List.length_cons, List.length_nil,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, unary, List.length_replicate]
+  case small q =>
+    have h := smallCode_length_le q
+    omega
+  case magic a b r c =>
+    have ha := smallCode_length_le a
+    have hb := smallCode_length_le b
+    have hr := r.isLt
+    have hc := c.isLt
+    omega
+
+/-- One framing width for all questions in the public test. An outer
+self-delimiting header makes the serialization independent of zero padding. -/
+def Question.frameWidth (n : ℕ) : ℕ := 2 * (12 * observableCodeBound n + 12) + 1
+
+theorem Question.code_fits {n : ℕ} (q : Question n)
+    (h : ∀ qs, q = .joint qs → qs.length ≤ 3) :
+    2 * q.code.length + 1 ≤ Question.frameWidth n := by
+  cases q with
+  | basis q =>
+    have hq := basisCode_length_le q
+    simp only [Question.code, Question.frameWidth, observableCodeBound, smallCodeBound, tuple_length,
+      List.length_cons, List.length_nil, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      unary, List.length_replicate]
+    omega
+
+  | small q =>
+    have hq := observableCode_length_le q
+    simp only [Question.code, Question.frameWidth, tuple_length, List.length_cons, List.length_nil,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, unary, List.length_replicate]
+    omega
+  | joint qs =>
+    have hCount := h qs rfl
+    have hIn := tuple_length_le (qs.map observableCode) (observableCodeBound n) (by
+      intro s hs
+      obtain ⟨q, _, rfl⟩ := List.mem_map.mp hs
+      exact observableCode_length_le q)
+    rw [List.length_map] at hIn
+    have hInner := hIn.trans (Nat.mul_le_mul_left _ hCount)
+    change 2 * (tup [unary 2, tup (qs.map observableCode)]).length + 1 ≤ _
+    rw [tuple_length]
+    simp only [Question.frameWidth, List.length_cons, List.length_nil, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, unary, List.length_replicate]
+    omega
+  | bell shifted =>
+    simp only [Question.code, Question.frameWidth, observableCodeBound, smallCodeBound, tuple_length,
+      List.length_cons, List.length_nil, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      unary, List.length_replicate]
+    omega
+
+theorem Question.code_fits_of_jointSize {n : ℕ} (q : Question n) (h : q.jointSize ≤ 3) :
+    2 * q.code.length + 1 ≤ Question.frameWidth n :=
+  q.code_fits (by
+    intro qs he
+    subst q
+    exact h)
+
 /-- A sampled game instance retains its predicate privately. The response
 circuits each receive only their own encoded measurement question. -/
 structure Trial (n : ℕ) where
   first : Question n
   second : Question n
   check : Str → Str → Bool
+
+def Trial.WithinFrame {n : ℕ} (t : Trial n) : Prop :=
+  t.first.jointSize ≤ 3 ∧ t.second.jointSize ≤ 3
 
 def Trial.accepts {n : ℕ} (t : Trial n) (a b : Str) : Bool :=
   decide (a.length = t.first.answerBits ∧ b.length = t.second.answerBits) && t.check a b
@@ -105,6 +244,14 @@ theorem wrapConsistency_check {n : ℕ} (t : Trial n) (takeSecond : Bool) (a b :
     (wrapConsistency t true takeSecond).accepts a b =
       (decide (a.length = (if takeSecond then t.second else t.first).answerBits ∧
         b.length = (if takeSecond then t.second else t.first).answerBits) && (a == b)) := rfl
+
+theorem wrapConsistency_withinFrame {n : ℕ} (t : Trial n) (c b : Bool) (h : t.WithinFrame) :
+    (wrapConsistency t c b).WithinFrame := by
+  cases c
+  · exact h
+  · cases b
+    · exact ⟨h.1, h.1⟩
+    · exact ⟨h.2, h.2⟩
 
 /-- Protocol 2. The common pair is asked on the first side, and the second
 measurement checks the selected one of its two report bits. -/

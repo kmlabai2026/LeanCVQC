@@ -18,7 +18,7 @@ structure CommutationCoins where
   useColumn : Bool
   consistent : Bool
   secondMarginal : Bool
-  deriving Fintype
+  deriving DecidableEq, Fintype
 
 private def CommutationCoins.wrap {n : ℕ} (c : CommutationCoins) (t : Trial n) : Trial n :=
   wrapConsistency t c.consistent c.secondMarginal
@@ -40,11 +40,12 @@ structure ConjugationCoins where
   productQuestion : Fin 3
   consistent : Bool
   secondMarginal : Bool
+  deriving DecidableEq
 
-private abbrev ConjugationShape :=
+abbrev ConjugationShape :=
   (Fin 3 × Fin 5 × CommutationCoins × Fin 4) × (Bool × Fin 3 × Bool × Bool)
 
-private def conjugationProduct : ConjugationCoins ≃ ConjugationShape where
+def conjugationProduct : ConjugationCoins ≃ ConjugationShape where
   toFun c := ((c.part, c.relation, c.commutation, c.conjugateQuestion),
     (c.takeB, c.productQuestion, c.consistent, c.secondMarginal))
   invFun
@@ -120,14 +121,15 @@ structure CliffordCoins (n : ℕ) where
   mixedXY : Qubits (n + 1)
   commutation : CommutationCoins
   conjugation : ConjugationCoins
+  deriving DecidableEq
 
-private abbrev CliffordShape (n : ℕ) :=
+abbrev CliffordShape (n : ℕ) :=
   (Fin 6 × Fin 5 × Fin 3 × Fin 3 × Fin 3 × Fin 2 × Fin 5) ×
   (Bool × Bool × Bool × Bool × Bool × Bool) ×
   (Qubits (n + 1) × Qubits (n + 1) × Qubits n × (Fin (n + 1) → Axis) × Qubits (n + 1)) ×
   (CommutationCoins × ConjugationCoins)
 
-private def cliffordProduct (n : ℕ) : CliffordCoins n ≃ CliffordShape n where
+def cliffordProduct (n : ℕ) : CliffordCoins n ≃ CliffordShape n where
   toFun c := ((c.item, c.groupItem, c.conjugationItem, c.conjugationRelation, c.ax₁, c.ax₂, c.pureAxis),
     (c.relationBit, c.selectBit, c.pairing, c.component, c.consistent, c.secondMarginal),
     (c.mask, c.otherMask, c.evenSeed, c.mixed, c.mixedXY), (c.commutation, c.conjugation))
@@ -199,5 +201,68 @@ theorem sourceTrial_preparation_question (c : SourceTestCoins) (w : Fin 9 → Ax
     (sourceTrial { c with item := 5, consistent := true, secondMarginal := true, mixed := w }).first =
       preparationQuestion 9 w := by
   simp [sourceTrial, cliffordTrial, CliffordCoins.wrap, wrapConsistency, mixedBasis, preparationQuestion]
+
+private theorem comm_withinFrame {n : ℕ} (c : CommutationCoins) (a b : Small n) :
+    (c.comm a b).WithinFrame :=
+  wrapConsistency_withinFrame _ _ _ (by simp [commutation, Trial.WithinFrame, Question.jointSize])
+
+private theorem anti_withinFrame {n : ℕ} (c : CommutationCoins) (a b : Small n) :
+    (c.anti a b).WithinFrame :=
+  wrapConsistency_withinFrame _ _ _ (by simp [anticommutation, Trial.WithinFrame, Question.jointSize])
+
+private theorem conjugation_withinFrame {n : ℕ} (a b r : ParityLabel n) (c : ConjugationCoins) :
+    (conjugation a b r c).WithinFrame := by
+  apply wrapConsistency_withinFrame
+  dsimp only
+  split_ifs <;> first
+    | exact comm_withinFrame _ _ _
+    | exact anti_withinFrame _ _ _
+    | simp [conjugateCharacterization, productXCharacterization, Trial.WithinFrame, Question.jointSize]
+
+private theorem mixedBasis_withinFrame {n : ℕ} (w : Axis) (ww : Fin n → Axis) :
+    (mixedBasis w ww).WithinFrame := by simp [mixedBasis, Trial.WithinFrame, Question.jointSize]
+
+private theorem smallLarge_withinFrame {n : ℕ} (w : Basis n) (m : Qubits n) :
+    (smallLarge w m).WithinFrame := by simp [smallLarge, Trial.WithinFrame, Question.jointSize]
+
+private theorem productRelation_withinFrame {n : ℕ} (z x y : Axis) (m : Qubits n) (c b : Bool) :
+    (productRelation z x y m c b).WithinFrame := by
+  cases c <;> simp [productRelation, Trial.WithinFrame, Question.jointSize]
+
+private theorem commutationRelation_withinFrame {n : ℕ} (axes : Fin 3 → Axis) (c : CliffordCoins n) :
+    (commutationRelation axes c).WithinFrame := by
+  unfold commutationRelation
+  split_ifs
+  · exact anti_withinFrame _ _ _
+  · exact comm_withinFrame _ _ _
+  · exact wrapConsistency_withinFrame _ _ _ (smallLarge_withinFrame _ _)
+
+private theorem cliffordConjugation_withinFrame {n : ℕ} (c : CliffordCoins n) :
+    (cliffordConjugation c).WithinFrame := by
+  unfold cliffordConjugation
+  split_ifs <;> first
+    | exact conjugation_withinFrame _ _ _ _
+    | exact wrapConsistency_withinFrame _ _ _ (smallLarge_withinFrame _ _)
+    | exact wrapConsistency_withinFrame _ _ _ (mixedBasis_withinFrame _ _)
+
+private theorem cliffordGroup_withinFrame {n : ℕ} (c : CliffordCoins n) :
+    (cliffordGroup c).WithinFrame := by
+  unfold cliffordGroup
+  split_ifs
+  · exact commutationRelation_withinFrame _ _
+  · exact commutationRelation_withinFrame _ _
+  · exact wrapConsistency_withinFrame _ _ _ (productRelation_withinFrame _ _ _ _ _ _)
+  · exact wrapConsistency_withinFrame _ _ _ (productRelation_withinFrame _ _ _ _ _ _)
+  · exact cliffordConjugation_withinFrame _
+
+/-- One shared frame contains every first and second question of the test,
+including all named wrappers. -/
+theorem cliffordTrial_withinFrame {n : ℕ} (c : CliffordCoins n) :
+    (cliffordTrial c).WithinFrame := by
+  unfold cliffordTrial
+  split_ifs <;> first
+    | exact cliffordGroup_withinFrame _
+    | exact wrapConsistency_withinFrame _ _ _ (mixedBasis_withinFrame _ _)
+    | simp [bellBasis, signConsistency, chsh, Trial.WithinFrame, Question.jointSize]
 
 end QSampVerif.HNTest
