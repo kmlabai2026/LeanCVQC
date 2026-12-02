@@ -70,14 +70,14 @@ private theorem record_injective (n : ℕ) : Function.Injective (@record n) := b
       exact Prod.ext (Option.some.inj (address_injective _ hOp))
         (Prod.ext (Option.some.inj (address_injective _ hFirst)) (address_injective _ hSecond))
 
-private def cnotCandidate {n : ℕ} (i j : Fin n) : Option (Instr n) :=
+def cnotCandidate {n : ℕ} (i j : Fin n) : Option (Instr n) :=
   if h : i ≠ j then some (.cnot i j h) else none
 
-private def localCandidates {n : ℕ} (i : Fin n) : List (Instr n) :=
+def localCandidates {n : ℕ} (i : Fin n) : List (Instr n) :=
   [.h i, .s i, .t i, .x i] ++ (List.finRange n).filterMap (cnotCandidate i)
 
 /-- Enumerate the gate choices in wire order, with fixed opcode order on each wire. -/
-private def candidates (n : ℕ) : List (Instr n) :=
+def candidates (n : ℕ) : List (Instr n) :=
   (List.finRange n).flatMap localCandidates
 
 private theorem cnot_key {n : ℕ} {i j : Fin n} {g : Instr n} (h : cnotCandidate i j = some g) :
@@ -143,11 +143,11 @@ private theorem candidate_count (n : ℕ) : (candidates n).length ≤ 5 * n * (n
 def slotCode {n : ℕ} (word : List (Instr n)) (slots : ℕ) (s : Fin slots) : Fin (recordWidth n) → Bool :=
   record word[s.val]?
 
-private def row {n slots : ℕ} (s : Fin slots) (g : Instr n) :
+def row {n slots : ℕ} (s : Fin slots) (g : Instr n) :
     NativeProgramInterpreter.Row n slots (recordWidth n) :=
   ⟨s, record (some g), g⟩
 
-private def table (n slots : ℕ) : List (NativeProgramInterpreter.Row n slots (recordWidth n)) :=
+def table (n slots : ℕ) : List (NativeProgramInterpreter.Row n slots (recordWidth n)) :=
   (List.finRange slots).flatMap (fun s => (candidates n).map (row s))
 
 abbrev width (n slots : ℕ) := NativeProgramInterpreter.width n slots (recordWidth n)
