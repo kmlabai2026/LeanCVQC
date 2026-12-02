@@ -98,7 +98,7 @@ theorem basisRotate_sq {w a b : ℕ} (e : Word w ≃+ Word a × Word b) :
   rw [← Matrix.mul_kronecker_mul,
     Matrix.one_mul, wordHadamard_sq, Matrix.one_kronecker_one, Matrix.submatrix_one_equiv]
 
-private theorem productSplit_word {w a b : ℕ} (e : Word w ≃+ Word a × Word b)
+theorem productSplit_word {w a b : ℕ} (e : Word w ≃+ Word a × Word b)
     (ψ : Word w → ℂ) (x : Word w) :
     (basisRotate e *ᵥ ψ) x = mixedSingleWalsh e ψ x := by
   change (∑ y, ((1 : WMat a) ⊗ₖ wordHadamard b) (e x) (e y) * ψ y) = _
@@ -205,7 +205,7 @@ private def splitCopies {w a b : ℕ} (e : Word w ≃+ Word a × Word b) :
     · funext j
       exact congrArg Prod.snd (e.apply_symm_apply (x.1 j, x.2 j))
 
-private theorem measurementBank_basisRotate {w a b : ℕ} (e : Word w ≃+ Word a × Word b)
+theorem measurementBank_basisRotate {w a b : ℕ} (e : Word w ≃+ Word a × Word b)
     (ψ : Copies w → ℂ) :
     measurementBank (fun _ => basisRotate e) *ᵥ ψ = mixedFourWalsh e ψ := by
   classical

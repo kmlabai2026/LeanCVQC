@@ -26,7 +26,7 @@ private theorem sign_square (x : ZMod 2) : PauliBinary.sign x * PauliBinary.sign
 def wordPadMatrix {n : ℕ} (p : Key n) : Matrix (Word n) (Word n) ℂ :=
   (Equiv.addRight p.1).permMatrix ℂ * Matrix.diagonal (fun x => PauliBinary.sign (p.2 ⬝ᵥ x))
 
-private theorem wordPadMatrix_entry {n : ℕ} (p : Key n) (u x : Word n) :
+theorem wordPadMatrix_entry {n : ℕ} (p : Key n) (u x : Word n) :
     wordPadMatrix p u x = if x = u + p.1 then PauliBinary.sign (p.2 ⬝ᵥ x) else 0 := by
   unfold wordPadMatrix Equiv.Perm.permMatrix
   rw [PEquiv.toMatrix_toPEquiv_mul]
