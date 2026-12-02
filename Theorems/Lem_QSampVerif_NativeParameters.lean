@@ -146,4 +146,70 @@ theorem native_error_le (μ h distance J M : ℕ) (hh : μ ^ 3 ≤ h)
   exact add_le_add (mul_le_mul_of_nonneg_left hPrep (by positivity))
     (mul_le_mul_of_nonneg_left hAuth (Nat.cast_nonneg _))
 
+private theorem pow_le_exp_mul {x a : ℝ} (hx : 0 ≤ x) (hxa : x ≤ Real.exp a) (n : ℕ) :
+    x ^ n ≤ Real.exp ((n : ℝ) * a) := by
+  rw [Real.exp_nat_mul]
+  exact pow_le_pow_left₀ hx hxa n
+
+/-- An explicit version of the weighted native error estimate in Section 14. If the counts
+`K` and `2J + M` are at most `e^(B μ)`, the coefficient budget contributes a quadratic
+exponent while preparation and authentication contribute a negative cubic exponent. -/
+theorem weighted_native_error_le (μ K h distance J M : ℕ) (B : ℝ)
+    (hμ : 1 ≤ μ) (hK : 1 ≤ K) (hB : 0 ≤ B)
+    (hCountK : (K : ℝ) ≤ Real.exp (B * μ))
+    (hCounts : (2 * J + M : ℝ) ≤ Real.exp (B * μ))
+    (hh : μ ^ 3 ≤ h) (hDistance : μ ^ 3 ≤ distance) :
+    let d := 8 * μ
+    let t := 256 * d
+    let W : ℕ := 2 ^ (t + 1) * (∑ j ∈ Finset.range d, K.choose j * (2 ^ 60) ^ j)
+    (16 : ℝ) ^ d * W *
+      (2 * (J : ℝ) * Real.exp (-(h : ℝ) / 16) + M * (2 / 3 : ℝ) ^ distance) ≤
+      Real.exp ((2569 + 9 * B) * (μ : ℝ) ^ 2 - (μ : ℝ) ^ 3 / 16) := by
+  dsimp only
+  set d := 8 * μ
+  set t := 256 * d
+  set W : ℕ := 2 ^ (t + 1) * (∑ j ∈ Finset.range d, K.choose j * (2 ^ 60) ^ j)
+  have hMu : (1 : ℝ) ≤ μ := by exact_mod_cast hμ
+  have hd : (d : ℝ) = 8 * μ := by norm_num [d]
+  have ht : (t : ℝ) = 256 * d := by norm_num [t]
+  have hTwo : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+  have hSixteen : (16 : ℝ) ^ d ≤ Real.exp ((d : ℝ) * 4) := by
+    apply pow_le_exp_mul (by norm_num)
+    simpa only [show (2 : ℝ) ^ 4 = 16 by norm_num, Nat.cast_ofNat, mul_one] using
+      pow_le_exp_mul (by norm_num : 0 ≤ (2 : ℝ)) hTwo 4
+  have hSixty : (2 : ℝ) ^ 60 * K ≤ Real.exp (60 + B * μ) := by
+    rw [Real.exp_add]
+    apply mul_le_mul (pow_le_exp_mul (by norm_num) hTwo 60 |>.trans_eq (by norm_num)) hCountK
+    · positivity
+    · positivity
+  have hW : (W : ℝ) ≤ (2 : ℝ) ^ (t + 1) * d * ((2 : ℝ) ^ 60 * K) ^ d := by
+    exact_mod_cast source_weight_le K d t hK
+  have hT : (2 : ℝ) ^ (t + 1) ≤ Real.exp (t + 1) := by
+    simpa using pow_le_exp_mul (by norm_num) hTwo (t + 1)
+  have hD : (d : ℝ) ≤ Real.exp d := by linarith [Real.add_one_le_exp (d : ℝ)]
+  have hWExp : (W : ℝ) ≤ Real.exp ((t + 1 : ℝ) + d + d * (60 + B * μ)) := by
+    calc
+      _ ≤ (2 : ℝ) ^ (t + 1) * d * ((2 : ℝ) ^ 60 * K) ^ d := hW
+      _ ≤ Real.exp (t + 1) * Real.exp d * Real.exp (d * (60 + B * μ)) := by
+        gcongr with _
+        exact pow_le_exp_mul (by positivity) hSixty d
+      _ = _ := by simp only [← Real.exp_add]
+  have hNative : 2 * (J : ℝ) * Real.exp (-(h : ℝ) / 16) + M * (2 / 3 : ℝ) ^ distance ≤
+      Real.exp (B * μ - (μ : ℝ) ^ 3 / 16) := by
+    refine (native_error_le μ h distance J M hh hDistance).trans ?_
+    rw [sub_eq_add_neg, Real.exp_add]
+    rw [show -(μ : ℝ) ^ 3 / 16 = -((μ : ℝ) ^ 3 / 16) by ring]
+    exact mul_le_mul_of_nonneg_right hCounts (Real.exp_pos _).le
+  calc
+    _ ≤ Real.exp ((d : ℝ) * 4) * Real.exp ((t + 1 : ℝ) + d + d * (60 + B * μ)) *
+        Real.exp (B * μ - (μ : ℝ) ^ 3 / 16) := by gcongr
+    _ = Real.exp ((d : ℝ) * 4 + ((t + 1 : ℝ) + d + d * (60 + B * μ)) +
+        (B * μ - (μ : ℝ) ^ 3 / 16)) := by rw [← Real.exp_add, ← Real.exp_add]
+    _ ≤ _ := by
+      apply Real.exp_le_exp.mpr
+      rw [ht, hd]
+      have hMuSq : (μ : ℝ) ≤ (μ : ℝ) ^ 2 := by nlinarith
+      have hBMu := mul_le_mul_of_nonneg_left hMuSq hB
+      nlinarith
+
 end QSampVerif

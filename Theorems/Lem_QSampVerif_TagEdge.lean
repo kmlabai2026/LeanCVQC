@@ -1,0 +1,160 @@
+import Definitions.Def_QAlgorithms_Defs_Gates
+
+set_option autoImplicit false
+
+namespace QSampVerif
+
+open QAlgorithms
+open scoped Matrix Kronecker ComplexOrder MatrixOrder
+
+private abbrev Tag₂ := Bool × Bool
+
+private def sign (b : Bool) : ℂ := if b then -1 else 1
+
+/-- Columns, in order, are the unnormalized sum and difference of `00,11`, then of `01,10`.
+The two column bits specify the signs of `Z⊗Z` and `X⊗X`, respectively. -/
+private def bellBasis : Matrix Tag₂ Tag₂ ℂ :=
+  Matrix.of fun p q => if xor p.1 p.2 = q.1 then sign (p.1 && q.2) else 0
+
+private noncomputable def bellDiagonal (a x y z : ℂ) (p : Tag₂) : ℂ :=
+  (a + x * sign p.2 - y * sign p.1 * sign p.2 + z * sign p.1) / 2
+
+private theorem from_bell_diagonal (a x y z : ℂ) :
+    bellBasis * Matrix.diagonal (bellDiagonal a x y z) * bellBasisᴴ =
+      a • (1 : Matrix Tag₂ Tag₂ ℂ) + x • (pauliX ⊗ₖ pauliX) +
+        y • (pauliY ⊗ₖ pauliY) + z • (pauliZ ⊗ₖ pauliZ) := by
+  ext ⟨i, j⟩ ⟨k, l⟩
+  rw [Matrix.mul_apply]
+  simp only [Matrix.mul_diagonal]
+  cases i <;> cases j <;> cases k <;> cases l <;>
+    simp [bellBasis, bellDiagonal, sign, pauliX, pauliY, pauliZ, Fintype.sum_prod_type,
+      Complex.I_mul_I] <;> ring
+
+/-- The edge payoff after averaging over the private one-qubit tags, using the three reported
+Bell parities and the two endpoint conjugation flags. A report's `Y` parity is the negative
+product of its `X` and `Z` parities. -/
+noncomputable def tagEdgePayoff (b c reportX reportZ : Bool) : Matrix Tag₂ Tag₂ ℂ :=
+  (47 / 200 : ℂ) • (1 : Matrix Tag₂ Tag₂ ℂ) +
+    (sign reportX / 200) • (pauliX ⊗ₖ pauliX) +
+    (-(sign reportX * sign reportZ * sign (b != c)) / 200) • (pauliY ⊗ₖ pauliY) +
+    (sign reportZ / 200) • (pauliZ ⊗ₖ pauliZ)
+
+private abbrev TagMatrix := Matrix Bool Bool ℂ
+
+private def tagAxis (b : Bool) (F G : TagMatrix) (j : Fin 5) : TagMatrix :=
+  ![pauliX, sign b • pauliY, pauliZ, F, G] j
+
+private def tagReport (reportX reportZ : Bool) (j : Fin 5) : Bool :=
+  ![reportX, !(xor reportX reportZ), reportZ, false, false] j
+
+private noncomputable def tagState (A : TagMatrix) (v : Bool) : TagMatrix :=
+  (1 / 2 : ℂ) • (1 + sign v • A)
+
+private theorem tagState_total (A : TagMatrix) : tagState A false + tagState A true = 1 := by
+  simp only [tagState, sign, if_true, if_false, Bool.false_eq_true, one_smul, neg_one_smul]
+  module
+
+private theorem tag_pair_total (A B : TagMatrix) :
+    (∑ u : Bool, ∑ v : Bool, tagState A u ⊗ₖ tagState B v) = 1 := by
+  simp only [Fintype.sum_bool, ← Matrix.kronecker_add, ← Matrix.add_kronecker,
+    show ∀ C : TagMatrix, tagState C true + tagState C false = 1 from
+      fun C => (add_comm _ _).trans (tagState_total C), Matrix.one_kronecker_one]
+
+private theorem neg_kronecker (A B : TagMatrix) : (-A) ⊗ₖ B = -(A ⊗ₖ B) := by
+  ext ⟨i, j⟩ ⟨k, l⟩
+  simp
+
+private theorem kronecker_neg (A B : TagMatrix) : A ⊗ₖ (-B) = -(A ⊗ₖ B) := by
+  ext ⟨i, j⟩ ⟨k, l⟩
+  simp
+
+private theorem tag_pair_parity (A B : TagMatrix) (p : Bool) :
+    (∑ u : Bool, ∑ v : Bool, if xor u v = p then tagState A u ⊗ₖ tagState B v else 0) =
+      (1 / 2 : ℂ) • (1 + sign p • (A ⊗ₖ B)) := by
+  cases p <;> simp [tagState, sign, Matrix.kronecker_add, Matrix.add_kronecker,
+    Matrix.smul_kronecker, Matrix.kronecker_smul, neg_kronecker, kronecker_neg] <;>
+    module
+
+/-- Two independent uniform labels have five choices of basis and two signs each. The first
+three axes are the Pauli bases tested by the edge. The other two are unrestricted here because
+neither triggers a parity check. -/
+noncomputable def tagEdgeAverage (b c reportX reportZ : Bool) (leftF leftG rightF rightG : TagMatrix) :
+    Matrix Tag₂ Tag₂ ℂ :=
+  (1 / 100 : ℂ) • ∑ i : Fin 5, ∑ j : Fin 5, ∑ u : Bool, ∑ v : Bool,
+    if i = j ∧ i.val < 3 → xor u v = tagReport reportX reportZ i then
+      tagState (tagAxis b leftF leftG i) u ⊗ₖ tagState (tagAxis c rightF rightG j) v else 0
+
+private theorem tagEdgeAverage_eq_payoff (b c reportX reportZ : Bool)
+    (leftF leftG rightF rightG : TagMatrix) :
+    tagEdgeAverage b c reportX reportZ leftF leftG rightF rightG = tagEdgePayoff b c reportX reportZ := by
+  unfold tagEdgeAverage
+  let A := tagAxis b leftF leftG
+  let B := tagAxis c rightF rightG
+  let missing (i : Fin 5) : Matrix Tag₂ Tag₂ ℂ :=
+    if i.val < 3 then 1 - (1 / 2 : ℂ) • (1 + sign (tagReport reportX reportZ i) • (A i ⊗ₖ B i))
+    else 0
+  have hPair (i j : Fin 5) :
+      (∑ u : Bool, ∑ v : Bool, if i = j ∧ i.val < 3 → xor u v = tagReport reportX reportZ i then
+        tagState (A i) u ⊗ₖ tagState (B j) v else 0) = 1 - (if j = i then missing i else 0) := by
+    by_cases h : j = i
+    · subst j
+      by_cases hi : i.val < 3
+      · simp only [hi, and_true, true_implies, if_true, tag_pair_parity, missing, sub_sub_cancel]
+      · simp only [hi, and_false, false_implies, if_true, if_false, missing, sub_zero, tag_pair_total]
+    · simp only [h, Ne.symm h, false_and, false_implies, if_true, if_false, sub_zero, tag_pair_total]
+  change (1 / 100 : ℂ) • (∑ i : Fin 5, ∑ j : Fin 5, ∑ u : Bool, ∑ v : Bool,
+    if i = j ∧ i.val < 3 → xor u v = tagReport reportX reportZ i then
+      tagState (A i) u ⊗ₖ tagState (B j) v else 0) = _
+  simp only [hPair, Finset.sum_sub_distrib, Fintype.sum_ite_eq', Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, nsmul_eq_mul]
+  simp only [Fin.sum_univ_five]
+  have hAxisA : A 0 = pauliX ∧ A 1 = sign b • pauliY ∧ A 2 = pauliZ := ⟨rfl, rfl, rfl⟩
+  have hAxisB : B 0 = pauliX ∧ B 1 = sign c • pauliY ∧ B 2 = pauliZ := ⟨rfl, rfl, rfl⟩
+  have hReport : tagReport reportX reportZ 0 = reportX ∧
+      tagReport reportX reportZ 1 = !(xor reportX reportZ) ∧
+      tagReport reportX reportZ 2 = reportZ := ⟨rfl, rfl, rfl⟩
+  norm_num [missing, Fin.val_natCast, hAxisA.1, hAxisA.2.1, hAxisA.2.2,
+    hAxisB.1, hAxisB.2.1, hAxisB.2.2, hReport.1, hReport.2.1, hReport.2.2]
+  rw [show (25 : Matrix Tag₂ Tag₂ ℂ) = (25 : ℂ) • 1 by
+    rw [Algebra.smul_def, mul_one, map_ofNat]]
+  cases b <;> cases c <;> cases reportX <;> cases reportZ <;>
+    simp [tagEdgePayoff, sign, neg_kronecker, kronecker_neg] <;> module
+
+/-- The operator inequality for the explicit payoff in the one-edge tag bound of Section 12.
+The payoff is at most `I/4`, and at most `(24/25)I/4` when the flags differ. -/
+theorem tagEdgePayoff_le (b c reportX reportZ : Bool) :
+    tagEdgePayoff b c reportX reportZ ≤
+      (if b = c then (1 / 4 : ℂ) else 24 / 25 / 4) • (1 : Matrix Tag₂ Tag₂ ℂ) := by
+  let bound : ℂ := if b = c then 1 / 4 else 24 / 25 / 4
+  let x := sign reportX / 200
+  let y := -(sign reportX * sign reportZ * sign (b != c)) / 200
+  let z := sign reportZ / 200
+  let d := bellDiagonal (bound - 47 / 200) (-x) (-y) (-z)
+  have hDiag : (Matrix.diagonal d).PosSemidef := by
+    apply Matrix.posSemidef_diagonal_iff.mpr
+    rintro ⟨r, s⟩
+    cases b <;> cases c <;> cases reportX <;> cases reportZ <;> cases r <;> cases s <;>
+      norm_num [d, bound, x, y, z, bellDiagonal, sign, Complex.nonneg_iff,
+        Complex.div_re, Complex.div_im, Complex.normSq_apply, Complex.mul_re, Complex.mul_im,
+        Complex.sub_re, Complex.sub_im, Complex.add_re, Complex.add_im]
+  apply Matrix.le_iff.mpr
+  have hEq : bound • (1 : Matrix Tag₂ Tag₂ ℂ) - tagEdgePayoff b c reportX reportZ =
+      bellBasis * Matrix.diagonal d * bellBasisᴴ := by
+    rw [show bellBasis * Matrix.diagonal d * bellBasisᴴ =
+      (bound - 47 / 200) • (1 : Matrix Tag₂ Tag₂ ℂ) + (-x) • (pauliX ⊗ₖ pauliX) +
+        (-y) • (pauliY ⊗ₖ pauliY) + (-z) • (pauliZ ⊗ₖ pauliZ) from from_bell_diagonal ..]
+    change bound • (1 : Matrix Tag₂ Tag₂ ℂ) -
+      ((47 / 200 : ℂ) • (1 : Matrix Tag₂ Tag₂ ℂ) + x • (pauliX ⊗ₖ pauliX) +
+        y • (pauliY ⊗ₖ pauliY) + z • (pauliZ ⊗ₖ pauliZ)) = _
+    module
+  rw [hEq]
+  exact hDiag.mul_mul_conjTranspose_same bellBasis
+
+/-- The one-edge tag bound of Section 12, for the accepted, unnormalized input average. -/
+theorem tagEdgeAverage_le (b c reportX reportZ : Bool) (leftF leftG rightF rightG : TagMatrix) :
+    tagEdgeAverage b c reportX reportZ leftF leftG rightF rightG ≤
+      (if b = c then (1 / 4 : ℂ) else 24 / 25 / 4) • (1 : Matrix Tag₂ Tag₂ ℂ) := by
+  rw [tagEdgeAverage_eq_payoff]
+  exact tagEdgePayoff_le b c reportX reportZ
+
+end QSampVerif

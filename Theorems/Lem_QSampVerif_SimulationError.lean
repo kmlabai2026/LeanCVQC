@@ -124,6 +124,74 @@ theorem finiteTvDist_adaptive_run_le {State : ℕ → Type*} [∀ i, Fintype (St
     exact (finiteTvDist_adaptive_round_le _ _ _ _ hνr hνrNorm (hK r) (hKNorm r)
       (ε r) (hError r)).trans (add_le_add ih le_rfl)
 
+/-- The per-state errors can be charged against the original path marginals. This lets the
+counter comparison in Section 12 charge rare events by their original probability. -/
+theorem finiteTvDist_adaptive_run_weighted_le {State : ℕ → Type*} [∀ i, Fintype (State i)]
+    (μ ν : State 0 → ℝ) (K L : (i : ℕ) → State i → State (i + 1) → ℝ)
+    (hμ : ∀ x, 0 ≤ μ x) (hμNorm : ∑ x, μ x = 1)
+    (hK : ∀ i x y, 0 ≤ K i x y) (hKNorm : ∀ i x, ∑ y, K i x y = 1)
+    (hL : ∀ i x y, 0 ≤ L i x y) (hLNorm : ∀ i x, ∑ y, L i x y = 1)
+    (r : ℕ) :
+    finiteTvDist (runFiniteKernels μ K r) (runFiniteKernels ν L r) ≤
+      finiteTvDist μ ν + ∑ i ∈ Finset.range r,
+        ∑ x, runFiniteKernels μ K i x * finiteTvDist (K i x) (L i x) := by
+  induction r with
+  | zero => simp [runFiniteKernels]
+  | succ r ih =>
+    let μr := runFiniteKernels μ K r
+    let νr := runFiniteKernels ν L r
+    have hμr : ∀ x, 0 ≤ μr x := (runFiniteKernels_distribution hμ hμNorm hK hKNorm r).1
+    rw [runFiniteKernels, runFiniteKernels, Finset.sum_range_succ, ← add_assoc]
+    apply (finiteTvDist_triangle _ (applyFiniteKernel μr (L r)) _).trans
+    rw [add_comm (finiteTvDist (applyFiniteKernel μr (K r)) _)]
+    exact add_le_add ((finiteTvDist_applyFiniteKernel_le μr νr (L r) (hL r) (hLNorm r)).trans ih)
+      (finiteTvDist_replaceKernel_le μr (K r) (L r) hμr)
+
+private theorem finiteTvDist_le_one {α : Type*} [Fintype α] (μ ν : α → ℝ)
+    (hμ : ∀ x, 0 ≤ μ x) (hμNorm : ∑ x, μ x = 1)
+    (hν : ∀ x, 0 ≤ ν x) (hνNorm : ∑ x, ν x = 1) : finiteTvDist μ ν ≤ 1 := by
+  unfold finiteTvDist
+  calc
+    _ ≤ (1 / 2 : ℝ) * ∑ x, (μ x + ν x) := by
+      apply mul_le_mul_of_nonneg_left _ (by norm_num)
+      exact Finset.sum_le_sum fun x _ => (abs_le.mpr ⟨by linarith [hμ x], by linarith [hν x]⟩)
+    _ = 1 := by rw [Finset.sum_add_distrib, hμNorm, hνNorm]; norm_num
+
+/-- For two processes with the same initial law, the terminal error is bounded by the sum of
+the common-state transition errors and the original probability mass of the rare states. -/
+theorem finiteTvDist_rare_transition_run_le {State : ℕ → Type*} [∀ i, Fintype (State i)]
+    (μ : State 0 → ℝ) (K L : (i : ℕ) → State i → State (i + 1) → ℝ)
+    (hμ : ∀ x, 0 ≤ μ x) (hμNorm : ∑ x, μ x = 1)
+    (hK : ∀ i x y, 0 ≤ K i x y) (hKNorm : ∀ i x, ∑ y, K i x y = 1)
+    (hL : ∀ i x y, 0 ≤ L i x y) (hLNorm : ∀ i x, ∑ y, L i x y = 1)
+    (rare : (i : ℕ) → Finset (State i)) (ε : ℕ → ℝ) (hε : ∀ i, 0 ≤ ε i)
+    (hRate : ∀ i x, x ∉ rare i → finiteTvDist (K i x) (L i x) ≤ ε i) (r : ℕ) :
+    finiteTvDist (runFiniteKernels μ K r) (runFiniteKernels μ L r) ≤
+      ∑ i ∈ Finset.range r, (ε i + ∑ x ∈ rare i, runFiniteKernels μ K i x) := by
+  classical
+  refine (finiteTvDist_adaptive_run_weighted_le μ μ K L hμ hμNorm hK hKNorm hL hLNorm r).trans ?_
+  have hInitial : finiteTvDist μ μ = 0 := by simp [finiteTvDist]
+  rw [hInitial, zero_add]
+  apply Finset.sum_le_sum
+  intro i _
+  let μi := runFiniteKernels μ K i
+  obtain ⟨hNonneg, hNorm⟩ := runFiniteKernels_distribution hμ hμNorm hK hKNorm i
+  calc
+    _ ≤ ∑ x, μi x * (ε i + if x ∈ rare i then 1 else 0) := by
+      apply Finset.sum_le_sum
+      intro x _
+      apply mul_le_mul_of_nonneg_left _ (hNonneg x)
+      by_cases hx : x ∈ rare i
+      · simp only [hx, if_true]
+        exact (finiteTvDist_le_one _ _ (hK i x) (hKNorm i x) (hL i x) (hLNorm i x)).trans
+          (le_add_of_nonneg_left (hε i))
+      · simpa [hx] using hRate i x hx
+    _ = ε i + ∑ x ∈ rare i, μi x := by
+      simp only [mul_add, mul_ite, mul_one, mul_zero, Finset.sum_add_distrib, ← Finset.sum_mul,
+        Finset.sum_ite_mem, Finset.univ_inter]
+      change (∑ x, runFiniteKernels μ K i x) * ε i + _ = _
+      rw [hNorm, one_mul]
+
 /-- Replacing a uniform draw with a fixed number of fair bits incurs only the ticket bound,
 even when each sampled outcome has its own subsequent stochastic transition. -/
 theorem finiteTvDist_after_residueTicket_le {β : Type*} [Fintype β] (k n : ℕ) [NeZero n]
