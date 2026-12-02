@@ -19,7 +19,7 @@ private theorem word_eq_add_iff {n : ℕ} (p q x : Word n) : p = q + x ↔ q = p
 private theorem sign_real (a : ZMod 2) : star (sign a) = sign a := by
   by_cases ha : a = 0 <;> simp [sign, ha]
 
-private theorem sum_sign_pairing {n : ℕ} (u : Word n) :
+theorem sum_sign_pairing {n : ℕ} (u : Word n) :
     (∑ z : Word n, sign (z ⬝ᵥ u)) = if u = 0 then (Fintype.card (Word n) : ℂ) else 0 := by
   by_cases h : u = 0
   · simp [h]
