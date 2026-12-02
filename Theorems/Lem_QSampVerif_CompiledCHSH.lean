@@ -1,4 +1,3 @@
-import Theorems.Lem_QSampVerif_PhysicalCrossTerms
 import Definitions.Def_QSampVerif_refMass
 
 set_option autoImplicit false
@@ -132,8 +131,7 @@ theorem compiledCHSH_win_le {A I : Type*} [Fintype A] [Fintype I] [DecidableEq A
   let corr := (∑ i, s i * chshExpect (G + F) (ρ i)) + (∑ i, t i * chshExpect (G - F) (σ i))
   have hSquare := compiledCHSH_sum_of_squares F G hF' hG' hF hG ρ σ s t hs ht hρ hσ
   have hNonneg (X : Matrix A A ℂ) (hX : X.PosSemidef) (K : Matrix A A ℂ) : 0 ≤ refMass X K := by
-    simpa only [refMass, Matrix.one_mul] using
-      physicalCrossTerm_self_nonneg 1 X Matrix.PosSemidef.one hX K
+    exact (Complex.nonneg_iff.mp (hX.mul_mul_conjTranspose_same K).trace_nonneg).1
   have hBound : 0 ≤ 4 + (chshExpect C (∑ i, ρ i) - chshExpect C (∑ i, σ i)) / 2 -
       Real.sqrt 2 * corr := by
     rw [← hSquare]
