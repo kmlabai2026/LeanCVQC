@@ -25,7 +25,8 @@ private theorem apply1_comp {n : ℕ} (A B : Matrix Bool Bool ℂ) (i : Fin n) (
     Finset.mul_sum, Finset.sum_mul, mul_assoc]
   exact Finset.sum_comm
 
-private theorem h_phase_h {n : ℕ} (target : Fin n) (enable : Qubits n → Bool)
+/-- Hadamards convert a conditional phase on the target bit to a conditional flip. -/
+theorem hadamard_conditionalPhase {n : ℕ} (target : Fin n) (enable : Qubits n → Bool)
     (hEnable : ∀ x b, enable (Function.update x target b) = enable x) (ψ : QState n) (x : Qubits n) :
     apply1 hMat target (fun y => if enable y && y target then -apply1 hMat target ψ y else apply1 hMat target ψ y) x =
       ψ (Function.update x target (xor (x target) (enable x))) := by
@@ -55,7 +56,7 @@ theorem run_toffoli {n : ℕ} (a b target : Fin n) (hab : a ≠ b) (hat : a ≠ 
       fun y => if y a && y b && y target then -apply1 hMat target ψ y else apply1 hMat target ψ y :=
     funext (run_nativeCCZWord a b target hab hat hbt (apply1 hMat target ψ))
   rw [hCCZ]
-  exact h_phase_h target (fun y => y a && y b) (by
+  exact hadamard_conditionalPhase target (fun y => y a && y b) (by
     intro y bit
     rw [Function.update_of_ne hat, Function.update_of_ne hbt]) ψ x
 
@@ -144,7 +145,7 @@ private theorem run_controlledZ {n : ℕ} (c t : Fin n) (hct : c ≠ t) (ψ : QS
   let z : QState n := fun y => if y c && y t then -ψ y else ψ y
   have hX : (Instr.cnot c t hct).apply (apply1 hMat t ψ) = apply1 hMat t z := by
     funext y
-    have h := h_phase_h t (fun q => q c) (fun q b => Function.update_of_ne hct b q)
+    have h := hadamard_conditionalPhase t (fun q => q c) (fun q b => Function.update_of_ne hct b q)
       (apply1 hMat t ψ) y
     rw [apply_h_twice] at h
     exact h.symm
@@ -266,7 +267,8 @@ theorem controlledInstr_length {n : ℕ} (flag ancilla : Fin n) (g : Instr n)
   cases g <;> simp [controlledInstr, controlledPhase_length, toffoli_length, controlledH, inverseWord,
     turnWord, controlledZ, inverseInstruction]
 
-private theorem gate_preserves_fiber {n : ℕ} (g : Instr n) (ψ ξ : QState n) (x : Qubits n)
+/-- A native gate reads only the amplitude fiber on its support. -/
+theorem gate_preserves_fiber {n : ℕ} (g : Instr n) (ψ ξ : QState n) (x : Qubits n)
     (h : ∀ y : Qubits n, (∀ j, j ∉ g.support → y j = x j) → ψ y = ξ y) :
     g.apply ψ x = g.apply ξ x := by
   have hSingle (M : Matrix Bool Bool ℂ) (i : Fin n)
