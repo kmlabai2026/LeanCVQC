@@ -84,7 +84,7 @@ private theorem binaryWalsh_mul_const {n : ℕ} (c : ℂ) (f : Word n → ℂ) (
       ring
     _ = _ := by rw [← Finset.mul_sum]; ring
 
-private theorem acceptedPhysicalCSS_mul_const {n : ℕ} (V : AddSubgroup (Word n)) (c : ℂ) (ψ : Copies n → ℂ)
+theorem acceptedPhysicalCSS_mul_const {n : ℕ} (V : AddSubgroup (Word n)) (c : ℂ) (ψ : Copies n → ℂ)
     (u : Word n) (v : Measured n) :
     acceptedPhysicalCSS V (fun y => c * ψ y) u v = c * acceptedPhysicalCSS V ψ u v := by
   unfold acceptedPhysicalCSS

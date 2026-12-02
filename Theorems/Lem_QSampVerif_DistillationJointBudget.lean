@@ -91,7 +91,8 @@ theorem physicalCSS_oneBad_fromJointKraus {n : ℕ} {J S R : Type*} [Fintype J] 
   physicalCSS_oneBad_spectators V s hs hNorm i (fun j => K j *ᵥ cssAmplitudes V s) C qx qz hx hz
     (jointKraus_partial_mass_bound (cssAmplitudes V s) hNorm K C hJoint)
 
-private theorem kraus_Born_contract {A B Y : Type*} [Fintype A] [Fintype B] [Fintype Y] [DecidableEq A]
+/-- A joint Kraus family bounded by the identity is contractive on squared norms. -/
+theorem kraus_Born_contract {A B Y : Type*} [Fintype A] [Fintype B] [Fintype Y] [DecidableEq A]
     (F : Y → Matrix B A ℂ) (hF : (∑ y, (F y)ᴴ * F y) ≤ 1) (φ : A → ℂ) :
     (∑ y, ∑ b, ‖(F y *ᵥ φ) b‖ ^ 2) ≤ ∑ a, ‖φ a‖ ^ 2 := by
   let c := vecColumn φ

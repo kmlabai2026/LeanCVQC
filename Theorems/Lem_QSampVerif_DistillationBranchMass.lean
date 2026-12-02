@@ -95,10 +95,21 @@ private theorem pauliCopies_weight {n : ℕ} (a z : Copies n) (ψ : Copies n →
   simp only [pauliCopies, norm_mul, norm_prod, norm_sign, Finset.prod_const_one, one_mul]
   exact Equiv.sum_comp (Equiv.addRight a) (fun x : Copies n => ‖ψ x‖ ^ 2)
 
-private theorem cssWithPauli_weight {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ) (a z : Word n) :
+theorem cssWithPauli_weight {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ) (a z : Word n) :
     (∑ x, ‖cssWithPauli V s a z x‖ ^ 2) = ∑ x, ‖cssAmplitudes V s x‖ ^ 2 := by
   simp only [cssWithPauli, norm_mul, norm_sign, one_mul]
   exact Equiv.sum_comp (Equiv.addRight a) (fun x : Word n => ‖cssAmplitudes V s x‖ ^ 2)
+
+/-- The physical accepted node is contractive on arbitrary joint four-copy amplitudes. -/
+theorem physicalCSS_node_weight_le {n : ℕ} (V : AddSubgroup (Word n)) (ψ : Copies n → ℂ)
+    (qx qz : Copies n) :
+    (∑ u : Word n, ∑ v : Measured n,
+      ‖acceptedPhysicalCSS V (pauliCopies qx qz (ψ ∘ transversalBackward)) u v‖ ^ 2) ≤
+        ∑ x : Copies n, ‖ψ x‖ ^ 2 := by
+  have h := acceptedPhysicalCSS_weight_le V (pauliCopies qx qz (ψ ∘ transversalBackward))
+  rw [pauliCopies_weight] at h
+  change _ ≤ ∑ x : Copies n, ‖ψ (transversalBackward x)‖ ^ 2 at h
+  rwa [sum_transversalBackward (fun x => ‖ψ x‖ ^ 2)] at h
 
 private theorem oneFaultInput_weight {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ) (i : Fin 4)
     (bad : Word n → ℂ) (h : (∑ x, ‖cssAmplitudes V s x‖ ^ 2) = 1) :
