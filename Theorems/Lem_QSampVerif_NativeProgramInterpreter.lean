@@ -80,7 +80,7 @@ private theorem beforeWorkspace {n slots bits : ℕ} (row : Row n slots bits) (t
     subst t
     exact le_rfl
 
-private def layout {n slots bits : ℕ} (row : Row n slots bits) : NativeLiteralMatch.Layout (width n slots bits) where
+def layout {n slots bits : ℕ} (row : Row n slots bits) : NativeLiteralMatch.Layout (width n slots bits) where
   pattern := pattern row
   target := selectionWire n slots bits
   zero := zeroWire n slots bits
@@ -159,7 +159,7 @@ private theorem outsideSupport {n slots bits : ℕ} (g : Instr n) (j : Fin (widt
     (hj : n ≤ j.val) : j ∉ (Steane.embedInstr (dataWire n slots bits) g).support :=
   fun h => (Nat.not_lt_of_ge hj) (embedSupport g j h)
 
-private def instantiate {n slots bits : ℕ} (row : Row n slots bits) :
+def instantiate {n slots bits : ℕ} (row : Row n slots bits) :
     NativeLiteralMatch.MatchedInstruction (width n slots bits) where
   layout := layout row
   gate := Steane.embedInstr (dataWire n slots bits) row.gate

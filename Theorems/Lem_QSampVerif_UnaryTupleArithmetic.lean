@@ -116,4 +116,29 @@ theorem tuple_polytime (fs : List (Str → Str)) (hf : ∀ f ∈ fs, PolyTimeCom
     have hTail := ih (fun q hq => hf q (List.mem_cons_of_mem _ hq))
     exact hHead.append hTail
 
+/-- Repack a fixed tuple by evaluating one certified unary program per field. -/
+theorem repack_polytime {k l : ℕ}
+    (fields : Fin k → (Fin l → ℕ) → ℕ) (hFields : ∀ i, HasProgram (fields i)) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ a, f (input a) = input (fun i => fields i a) := by
+  choose p hp hs using hFields
+  let emit := fun w => tup ((List.ofFn p).map (fun g => g w))
+  have hEmit : PolyTimeComputable emit := by
+    apply tuple_polytime
+    intro g hg
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hg
+    exact hp i
+  refine ⟨emit, hEmit, fun a => ?_⟩
+  change tup ((List.ofFn p).map (fun g => g (input a))) =
+    tup (List.ofFn (fun i => unary (fields i a)))
+  simp [List.map_ofFn, Function.comp_def, hs]
+
+theorem reindex {k l : ℕ} {f : (Fin k → ℕ) → ℕ} (hf : HasProgram f)
+    (fields : Fin k → (Fin l → ℕ) → ℕ) (hFields : ∀ i, HasProgram (fields i)) :
+    HasProgram (fun a => f (fun i => fields i a)) := by
+  obtain ⟨body, hBody, hSpec⟩ := hf
+  obtain ⟨emit, hEmit, he⟩ := repack_polytime fields hFields
+  refine ⟨body ∘ emit, hBody.comp hEmit, fun a => ?_⟩
+  change body (emit (input a)) = _
+  rw [he, hSpec]
+
 end QSampVerif.UnaryTupleArithmetic

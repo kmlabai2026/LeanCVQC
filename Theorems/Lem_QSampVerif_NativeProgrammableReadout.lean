@@ -46,14 +46,14 @@ private theorem disjoint_wires (data reports : ℕ) (i : Fin data) (j : Fin repo
   have hi := i.isLt
   omega
 
-private def cnot {data reports : ℕ} (s : Fin reports) (i : Fin data) : Instr (data + reports) :=
+def cnot {data reports : ℕ} (s : Fin reports) (i : Fin data) : Instr (data + reports) :=
   .cnot (dataWire data reports i) (reportWire data reports s) (disjoint_wires data reports i s)
 
-private def row {data reports : ℕ} (s : Fin reports) (i : Fin data) :
+def row {data reports : ℕ} (s : Fin reports) (i : Fin data) :
     NativeProgramInterpreter.Row (data + reports) reports data :=
   ⟨s, address (some i), cnot s i⟩
 
-private def table (data reports : ℕ) : List (NativeProgramInterpreter.Row (data + reports) reports data) :=
+def table (data reports : ℕ) : List (NativeProgramInterpreter.Row (data + reports) reports data) :=
   (List.finRange reports).flatMap (fun s => (List.finRange data).map (row s))
 
 /-- Readouts are controlled by the runtime wire-address records. -/

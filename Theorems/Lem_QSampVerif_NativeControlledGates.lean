@@ -248,6 +248,16 @@ def controlledInstr {n : ℕ} (flag ancilla : Fin n) (g : Instr n)
     have h : flag ≠ i ∧ flag ≠ j := by simpa [Instr.support] using hFlag
     exact toffoli flag i j h.1 h.2 hij
 
+/-- Each controlled native instruction is a fixed word under ordered wire
+relocation, including its clean ancillary wire and its phase gates. -/
+theorem controlledInstr_embed {n m : ℕ} (e : Fin n ↪ Fin m) (flag ancilla : Fin n) (g : Instr n)
+    (hf : flag ∉ g.support) (ha : ancilla ∉ g.support) (hfa : flag ≠ ancilla)
+    (hf' : e flag ∉ (Steane.embedInstr e g).support) (ha' : e ancilla ∉ (Steane.embedInstr e g).support)
+    (hfa' : e flag ≠ e ancilla) :
+    controlledInstr (e flag) (e ancilla) (Steane.embedInstr e g) hf' ha' hfa' =
+      (controlledInstr flag ancilla g hf ha hfa).map (Steane.embedInstr e) := by
+  cases g <;> rfl
+
 /-- The controlled native instruction is exact on the initialized ancillary slice. -/
 theorem run_controlledInstr {n : ℕ} (flag ancilla : Fin n) (g : Instr n)
     (hFlag : flag ∉ g.support) (hAnc : ancilla ∉ g.support) (hFA : flag ≠ ancilla)

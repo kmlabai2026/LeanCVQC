@@ -282,7 +282,7 @@ structure MatchedInstruction (n : ℕ) where
   flagsFree : ∀ j, layout.flags j ∉ gate.support
   patternFree : ∀ t ∈ layout.pattern, t.1 ∉ gate.support
 
-private def controlledPart {n : ℕ} (g : MatchedInstruction n) : List (Instr n) :=
+def controlledPart {n : ℕ} (g : MatchedInstruction n) : List (Instr n) :=
   NativeControlledGates.controlledInstr g.layout.target g.layout.zero g.gate
     g.targetFree g.zeroFree (target_ne_zero g.layout)
 
@@ -290,7 +290,34 @@ private def controlledPart {n : ℕ} (g : MatchedInstruction n) : List (Instr n)
 def matchedCircuit {n : ℕ} (g : MatchedInstruction n) : Layered n :=
   circuit g.layout ++ singletonLayers [controlledPart g] ++ circuit g.layout
 
-/-- A literal-controlled X is one fixed template under ordered wire placement. -/
+/-- A literal-controlled instruction is a fixed template under ordered wire placement. -/
+theorem matchedCircuit_embed {n m : ℕ} (e : Fin n ↪ Fin m)
+    (L : MatchedInstruction n) (R : MatchedInstruction m)
+    (hg : R.gate = Steane.embedInstr e L.gate)
+    (hp : R.layout.pattern = L.layout.pattern.map (fun t => (e t.1, t.2)))
+    (ht : R.layout.target = e L.layout.target) (hz : R.layout.zero = e L.layout.zero)
+    (ha : R.layout.borrow = e L.layout.borrow)
+    (hf : ∀ j k, j.val = k.val → R.layout.flags k = e (L.layout.flags j)) :
+    matchedCircuit R = Steane.embedCircuit e (matchedCircuit L) := by
+  have hControl (flag zero : Fin m) (gate : Instr m)
+      (hFlag : flag ∉ gate.support) (hZero : zero ∉ gate.support) (hne : flag ≠ zero)
+      (hFlagEq : flag = e L.layout.target) (hZeroEq : zero = e L.layout.zero)
+      (hGateEq : gate = Steane.embedInstr e L.gate) :
+      NativeControlledGates.controlledInstr flag zero gate hFlag hZero hne =
+        (controlledPart L).map (Steane.embedInstr e) := by
+    subst flag
+    subst zero
+    subst gate
+    exact NativeControlledGates.controlledInstr_embed e L.layout.target L.layout.zero L.gate
+      L.targetFree L.zeroFree (target_ne_zero _) hFlag hZero hne
+  have hPart : controlledPart R = (controlledPart L).map (Steane.embedInstr e) :=
+    hControl R.layout.target R.layout.zero R.gate R.targetFree R.zeroFree (target_ne_zero _) ht hz hg
+  have hC := circuit_embed e L.layout R.layout hp ht hz ha hf
+  have hOne (w : List (Instr n)) :
+      singletonLayers [w.map (Steane.embedInstr e)] = Steane.embedCircuit e (singletonLayers [w]) := by
+    simp [singletonLayers, Steane.embedCircuit, List.map_map, Function.comp_def]
+  rw [matchedCircuit, matchedCircuit, embedCircuit_append, embedCircuit_append, hC, hPart, hOne]
+
 theorem matchedCircuit_embed_x {n m : ℕ} (e : Fin n ↪ Fin m)
     (L : MatchedInstruction n) (R : MatchedInstruction m) (i : Fin n)
     (hl : L.gate = .x i) (hr : R.gate = .x (e i))
@@ -298,23 +325,8 @@ theorem matchedCircuit_embed_x {n m : ℕ} (e : Fin n ↪ Fin m)
     (ht : R.layout.target = e L.layout.target) (hz : R.layout.zero = e L.layout.zero)
     (ha : R.layout.borrow = e L.layout.borrow)
     (hf : ∀ j k, j.val = k.val → R.layout.flags k = e (L.layout.flags j)) :
-    matchedCircuit R = Steane.embedCircuit e (matchedCircuit L) := by
-  have hL : ∃ h : L.layout.target ≠ i, controlledPart L = [.cnot L.layout.target i h] := by
-    rcases L with ⟨layout, gate, hTarget, hZero, hFlags, hPattern⟩
-    cases hl
-    exact ⟨by simpa [Instr.support] using hTarget, rfl⟩
-  have hR : ∃ h : R.layout.target ≠ e i, controlledPart R = [.cnot R.layout.target (e i) h] := by
-    rcases R with ⟨layout, gate, hTarget, hZero, hFlags, hPattern⟩
-    cases hr
-    exact ⟨by simpa [Instr.support] using hTarget, rfl⟩
-  obtain ⟨hL, hPartL⟩ := hL
-  obtain ⟨hR, hPartR⟩ := hR
-  have hC := circuit_embed e L.layout R.layout hp ht hz ha hf
-  rw [matchedCircuit, matchedCircuit, embedCircuit_append, embedCircuit_append, hC, hPartL, hPartR]
-  congr 1
-  congr 1
-  simp only [singletonLayers, List.flatten_cons, List.flatten_nil, List.append_nil, ht, Steane.embedCircuit,
-    List.map_cons, List.map_nil, Steane.embedInstr]
+    matchedCircuit R = Steane.embedCircuit e (matchedCircuit L) :=
+  matchedCircuit_embed e L R (by rw [hl, hr]; rfl) hp ht hz ha hf
 
 private theorem zero_gate_on_fiber {n : ℕ} (g : Instr n) (ψ : QState n) (x : Qubits n)
     (h : ∀ y : Qubits n, (∀ j, j ∉ g.support → y j = x j) → ψ y = 0) : g.apply ψ x = 0 := by
