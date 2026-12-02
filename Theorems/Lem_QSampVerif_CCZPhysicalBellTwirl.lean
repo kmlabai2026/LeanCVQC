@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_CCZPhysicalBellPauliHistory
+import Theorems.Lem_QSampVerif_CCZPhysicalReadAggregation
 
 set_option autoImplicit false
 set_option synthInstance.maxSize 512
@@ -27,51 +28,6 @@ theorem physicalBellPadEquiv_apply (v n : ℕ) (p q : Fin n → Pad (Positions v
   simp only [Equiv.trans_apply, Equiv.arrowProdEquivProdArrow, Equiv.coe_fn_mk,
     Equiv.piCongrRight_apply, Pi.map_apply]
   rfl
-
-private theorem sum_guardedShiftPads {m : ℕ} {T : Type*} [AddCommMonoid T]
-    (raw : Fin m → ZMod 2) (S : Finset (Fin m → ZMod 2)) (F : (Fin m → ZMod 2) → T) :
-    (∑ k : (Fin m → ZMod 2) × (Fin m → ZMod 2),
-      if raw + k.1 ∈ S then F (raw + k.1) else 0) =
-      Fintype.card (Fin m → ZMod 2) • ∑ y ∈ S, F y := by
-  rw [Fintype.sum_prod_type]
-  simp only [Finset.sum_const, Finset.card_univ, ← Finset.smul_sum]
-  apply congrArg (Fintype.card (Fin m → ZMod 2) • ·)
-  let E := Equiv.addLeft raw
-  change (∑ k : Fin m → ZMod 2, (fun y => if y ∈ S then F y else 0) (E k)) = _
-  rw [Equiv.sum_comp E (fun y => if y ∈ S then F y else 0)]
-  rw [← Finset.sum_filter]
-  congr 1
-  ext y
-  simp
-
-private theorem retainedBellBranch_conjugate {m : ℕ} {A B C : Type*}
-    [Fintype A] [DecidableEq A] [Fintype C]
-    (pre : Matrix ((Fin m → ZMod 2) × A) C ℂ) (R : Matrix B A ℂ)
-    (y : Fin m → ZMod 2) (q : (Fin m → ZMod 2) × (Fin m → ZMod 2)) (ρ : Matrix C C ℂ) :
-    let K := retainedDecodedPauliBranch (fun _ => R) y q * pre
-    let J := measuredWordSlice (A := A) (y + q.1) * pre
-    K * ρ * Kᴴ = R * (J * ρ * Jᴴ) * Rᴴ := by
-  dsimp only
-  let z := y + q.1
-  let s := PauliBinary.sign (q.2 ⬝ᵥ z)
-  have h : retainedDecodedPauliBranch (fun _ => R) y q = s • (R * measuredWordSlice z) := by
-    ext b x
-    change (if x.1 = z then PauliBinary.sign (q.2 ⬝ᵥ x.1) * R b x.2 else 0) =
-      s * ∑ a : A, R b a * (if x.1 = z ∧ x.2 = a then 1 else 0)
-    by_cases hx : x.1 = z
-    · simp only [hx, s, if_true, true_and, mul_ite, mul_one, mul_zero,
-        Finset.sum_ite_eq, Finset.mem_univ, if_true]
-    · simp only [hx, if_false, false_and, mul_zero, Finset.sum_const_zero]
-  let J := measuredWordSlice (A := A) z * pre
-  have hK : retainedDecodedPauliBranch (fun _ => R) y q * pre = s • (R * J) := by
-    rw [h, Matrix.smul_mul]
-    exact congrArg (s • ·) (Matrix.mul_assoc R (measuredWordSlice z) pre)
-  change (retainedDecodedPauliBranch (fun _ => R) y q * pre) * ρ *
-    (retainedDecodedPauliBranch (fun _ => R) y q * pre)ᴴ = R * (J * ρ * Jᴴ) * Rᴴ
-  rw [hK]
-  simp only [Matrix.conjTranspose_smul, Matrix.mul_smul, Matrix.smul_mul, smul_smul,
-    Matrix.conjTranspose_mul, Matrix.mul_assoc]
-  rw [mul_comm (star s), (show s * star s = 1 from bellPhase_unit _), one_smul]
 
 /-- Exact expansion of a physically compiled Bell round at the original raw
 report. All post-CNOT Pauli histories are included, and the ciphertext residual
@@ -129,30 +85,8 @@ theorem physicalBellUseRound_twirl_attackedDyads {A B C : Type*}
       a.raw + (physicalBellPadEquiv v n (p,q)).1 ∈ S
     rw [physicalBellPadEquiv_apply]
     exact (physicalBellWordPad_accept v n π p q raw decoded).symm
-  change (∑ p : BellPadTable v n, if decodeBellPairs v n π p.1 p.2 raw = some decoded then ∑ f, G p f else 0) = _
-  have hSum (p : BellPadTable v n) :
-      (if decodeBellPairs v n π p.1 p.2 raw = some decoded then ∑ f, G p f else 0) =
-      if a.raw + (E p).1 ∈ S then ∑ q, F q (a.raw + (E p).1) else 0 := by
-    by_cases h : decodeBellPairs v n π p.1 p.2 raw = some decoded
-    · rw [if_pos h, if_pos ((hGuard p).1 h)]
-      simp only [hG]
-      exact Equiv.sum_comp Q (fun q => F q (a.raw + (E p).1))
-    · rw [if_neg h, if_neg (fun hs => h ((hGuard p).2 hs))]
-  simp only [hSum]
-  rw [Equiv.sum_comp E (fun p => if a.raw + p.1 ∈ S then ∑ q, F q (a.raw + p.1) else 0)]
-  rw [sum_guardedShiftPads a.raw S (fun y => ∑ q, F q y), ← Nat.cast_smul_eq_nsmul ℂ]
-  apply congrArg ((Fintype.card (BellWord v n) : ℂ) • ·)
-  change (∑ y ∈ S, ∑ q, F q y) = acceptingTwirlRound a.prepare a.attack a.accept a.raw ρ
-  rw [Finset.sum_comm, acceptingTwirlRound_sharedResidual]
-  apply Finset.sum_congr rfl
-  intro q _
-  change (∑ y ∈ S, F q y) = R q * (∑ y ∈ S,
-    let J := measuredWordSlice (A := A) (y + q.1) * a.prepare
-    J * ρ * Jᴴ) * (R q)ᴴ
-  rw [Matrix.mul_sum, Matrix.sum_mul]
-  apply Finset.sum_congr rfl
-  intro y _
-  exact retainedBellBranch_conjugate a.prepare (R q) y q ρ
+  exact acceptingTwirlRound_replayOriginalFaults E Q a a.raw
+    (fun p => decodeBellPairs v n π p.1 p.2 raw = some decoded) ρ G hGuard hG
 
 /-- For a fixed low-weight physical Bell history, averaging the original keys
 leaves either the exact decoded logical branch or zero. The outside residual
