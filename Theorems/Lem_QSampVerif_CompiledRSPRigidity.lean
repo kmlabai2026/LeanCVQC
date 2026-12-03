@@ -17,7 +17,14 @@ theorem bornWeight_add_le {A : Type*} [Fintype A] (x y : A → ℂ) :
     _ ≤ (‖x a‖ + ‖y a‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) (norm_add_le _ _) _
     _ ≤ _ := by nlinarith [sq_nonneg (‖x a‖ - ‖y a‖)]
 
-private theorem bornWeight_isometry {A B : Type*} [Fintype A] [Fintype B] [DecidableEq A]
+theorem bornWeight_add_three_le {A : Type*} [Fintype A] (u v w : A → ℂ) :
+    bornWeight (u + v + w) ≤ 4 * (bornWeight u + bornWeight v + bornWeight w) := by
+  have h₁ := bornWeight_add_le u v
+  have h₂ := bornWeight_add_le (u + v) w
+  have hW : 0 ≤ bornWeight w := Finset.sum_nonneg fun _ _ => sq_nonneg _
+  linarith
+
+theorem bornWeight_isometry {A B : Type*} [Fintype A] [Fintype B] [DecidableEq A]
     (E : Matrix B A ℂ) (hE : Eᴴ * E = 1) (ψ : A → ℂ) :
     bornWeight (E *ᵥ ψ) = bornWeight ψ := by
   let ρ := Matrix.vecMulVec ψ (star ψ)

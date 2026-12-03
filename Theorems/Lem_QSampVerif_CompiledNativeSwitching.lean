@@ -9,7 +9,7 @@ namespace QSampVerif
 open QAlgorithms QAlgorithms.Complexity NativePacket
 open scoped Matrix
 
-private theorem framedDifferenceMass_eq {n : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ) (first : RoundStep n)
+theorem framedDifferenceMass_eq {n : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ) (first : RoundStep n)
     (prep a b : Layered n) (q : Str) :
     let ψ := runLayered prep (zeroState n)
     encryptedDifferenceMass S κ L ℓ first prep a b q =
@@ -31,8 +31,9 @@ private theorem framedDifferenceMass_eq {n : ℕ} (S : QFHEScheme) (κ L ℓ : �
 
 private theorem summed_switching_reflection {n : ℕ} {R : Type*} [Fintype R]
     (B : RoundStep n) (msg : Str) (mask : List (Fin B.outW.length)) (a b : Layered n)
-    (φ : R → QState n) (label : R → Str) (ε : ℝ)
-    (hLabel : (∑ r, bornWeight ((1 - B.responseEffect msg (fun w => decide (w = label r))) *ᵥ φ r)) ≤ ε) :
+    (φ : R → QState n) (expected : R → Bool) (ε : ℝ)
+    (hLabel : (∑ r, bornWeight ((1 - B.responseEffect msg
+      (fun w => decide (parityReport (mask.map Fin.val) w = expected r))) *ᵥ φ r)) ≤ ε) :
     let lift := B.nativeParityReflection msg mask
     (∑ r, bornWeight (runLayered (lift ++ a) (φ r) - runLayered (lift ++ b) (φ r))) ≤
       2 * (∑ r, bornWeight (runLayered a (φ r) - runLayered b (φ r))) + 32 * ε := by
@@ -54,21 +55,21 @@ private theorem summed_switching_reflection {n : ℕ} {R : Type*} [Fintype R]
   have hLift (c : Layered n) (v : QState n) : runLayered (lift ++ c) v = runLayered c (U v) := by
     have h : runLayered (lift ++ c) v = runLayered c (runLayered lift v) := List.foldl_append
     rw [h, show runLayered lift v = U v from B.nativeParityReflection_run _ _ _]
-  have hs (r : R) := (switching_branch T U (φ r) (read (label r)) 4 hNorm).1
-  have hd (r : R) := B.responseSign_branch_defect msg (label r) read (φ r)
+  have hs (r : R) := (switching_branch T U (φ r) (expected r) 4 hNorm).1
+  have hd (r : R) := B.responseSign_bit_branch_defect msg (expected r) read (φ r)
   have hLocal (r : R) :
       bornWeight (runLayered (lift ++ a) (φ r) - runLayered (lift ++ b) (φ r)) ≤
         2 * bornWeight (runLayered a (φ r) - runLayered b (φ r)) +
-          32 * bornWeight ((1 - B.responseEffect msg (fun w => decide (w = label r))) *ᵥ φ r) := by
+          32 * bornWeight ((1 - B.responseEffect msg (fun w => decide (read w = expected r))) *ᵥ φ r) := by
     have hu := hs r
     have hd' := hd r
     rw [hT, hT] at hu
     rw [hLift, hLift]
-    change bornWeight (U (φ r) - answerSign (read (label r)) • φ r) ≤ _ at hd'
+    change bornWeight (U (φ r) - answerSign (expected r) • φ r) = _ at hd'
     linarith [hu, hd']
   calc
     _ ≤ ∑ r, (2 * bornWeight (runLayered a (φ r) - runLayered b (φ r)) +
-          32 * bornWeight ((1 - B.responseEffect msg (fun w => decide (w = label r))) *ᵥ φ r)) :=
+          32 * bornWeight ((1 - B.responseEffect msg (fun w => decide (read w = expected r))) *ᵥ φ r)) :=
       Finset.sum_le_sum fun r _ => hLocal r
     _ ≤ _ := by
       rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
@@ -76,11 +77,12 @@ private theorem summed_switching_reflection {n : ℕ} {R : Type*} [Fintype R]
 
 /-- Right insertion of a compiled parity reflection between different
 encrypted questions. Both changes of question use concrete native CPA tests. -/
-theorem native_compiled_switching {n : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ) (first B : RoundStep n)
+theorem native_compiled_switching_bit {n : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ) (first B : RoundStep n)
     (hIn : first.inW.Nodup) (prep a b : Layered n) (q : Bool → Str) (hLen : ∀ t, (q t).length = ℓ)
-    (msg : Str) (mask : List (Fin B.outW.length)) (label : CompiledCHSHRecord S κ L ℓ first.outW.length → Str)
+    (msg : Str) (mask : List (Fin B.outW.length)) (expected : CompiledCHSHRecord S κ L ℓ first.outW.length → Bool)
     (ε σ η : ℝ)
-    (hLabel : (∑ r, bornWeight ((1 - B.responseEffect msg (fun w => decide (w = label r))) *ᵥ
+    (hLabel : (∑ r, bornWeight ((1 - B.responseEffect msg
+      (fun w => decide (parityReport (mask.map Fin.val) w = expected r))) *ᵥ
       compiledCHSHFirstState S κ L ℓ first (q true) (runLayered prep (zeroState n)) r)) ≤ ε)
     (hCap : ∀ (x : Bool) (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ ℓ)),
       let keys := S.gen κ L (List.ofFn g)
@@ -104,8 +106,31 @@ theorem native_compiled_switching {n : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ
   have hMid : mass₁ (q true) ≤ 2 * mass₀ (q true) + 32 * ε := by
     unfold mass₀ mass₁
     rw [framedDifferenceMass_eq, framedDifferenceMass_eq]
-    exact summed_switching_reflection B msg mask a b _ label ε hLabel
+    exact summed_switching_reflection B msg mask a b _ expected ε hLabel
   change mass₁ (q false) ≤ 2 * mass₀ (q false) + 32 * ε + 12 * η
   linarith [(abs_le.mp h₀).1, (abs_le.mp h₁).2]
+
+/-- The same native switching comparison when the verifier checks the complete
+second report against the decrypted first report. -/
+theorem native_compiled_switching {n : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ) (first B : RoundStep n)
+    (hIn : first.inW.Nodup) (prep a b : Layered n) (q : Bool → Str) (hLen : ∀ t, (q t).length = ℓ)
+    (msg : Str) (mask : List (Fin B.outW.length)) (label : CompiledCHSHRecord S κ L ℓ first.outW.length → Str)
+    (ε σ η : ℝ)
+    (hLabel : (∑ r, bornWeight ((1 - B.responseEffect msg (fun w => decide (w = label r))) *ᵥ
+      compiledCHSHFirstState S κ L ℓ first (q true) (runLayered prep (zeroState n)) r)) ≤ ε)
+    (hCap : ∀ (x : Bool) (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ ℓ)),
+      let keys := S.gen κ L (List.ofFn g)
+      keys.2.length ≤ K ∧ (S.enc κ keys.1 (q x) (List.ofFn e)).length ≤ C)
+    (hSecure : ∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) :
+    let w := B.nativeParityReflection msg mask
+    let reply := true :: q false ++ q true
+    (↑((forgottenDifferencePacketTest first hIn prep a b).cpaProver K C reply).size : ℝ) ≤ σ →
+    (↑((forgottenDifferencePacketTest first hIn prep (w ++ a) (w ++ b)).cpaProver K C reply).size : ℝ) ≤ σ →
+    encryptedDifferenceMass S κ L ℓ first prep (w ++ a) (w ++ b) (q false) ≤
+      2 * encryptedDifferenceMass S κ L ℓ first prep a b (q false) + 32 * ε + 12 * η := by
+  apply native_compiled_switching_bit S κ L ℓ K C first B hIn prep a b q hLen msg mask
+    (fun r => parityReport (mask.map Fin.val) (label r)) ε σ η _ hCap hSecure
+  exact (Finset.sum_le_sum fun r _ => B.responseSign_label_consistency_le msg (label r)
+    (parityReport (mask.map Fin.val)) _).trans hLabel
 
 end QSampVerif

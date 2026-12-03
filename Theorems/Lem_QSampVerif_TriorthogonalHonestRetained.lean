@@ -311,4 +311,27 @@ theorem honestDecoderAcceptedWeight {v : ℕ} (π : Equiv.Perm (Positions v))
       norm_mul, mul_pow, ← Finset.mul_sum, encodeRegister_total_weight,
       decodedMagicPair_weight, mul_one, acceptedTraceWeight]
 
+/-- At the literal split of the decoded ciphertext, the first candidate
+and its coherent reference are tensor-separated from a normalized discarded
+register. -/
+theorem decodedCipher_selected_factor {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))
+    (k : RegisterKeys v 42) (η : Ref → ℂ) :
+    ∃ outside : (OutsideSelection firstCandidateAddress → Report v) → ℂ,
+      (∑ o, ‖outside o‖ ^ 2) = 1 ∧
+      ∀ (a : RegisterBasis v 3) (o : OutsideSelection firstCandidateAddress → Report v) (r : Ref),
+        encodeRegister v 42 π k (decodedColumns nativeMagicColumn nativeMagicColumn η)
+          ((selectedRegister firstCandidateAddress (Report v)).symm (a,o)) r =
+          (authenticatedMagicColumn π (k ∘ firstCandidateAddress) a * η r) * outside o := by
+  refine ⟨encodeOutsideSelection firstCandidateAddress π k outsideCandidate, ?_, ?_⟩
+  · exact (encodeOutsideSelection_weight firstCandidateAddress π k outsideCandidate).trans outsideCandidate_weight
+  · intro a o r
+    rw [decodedColumns_product, encodeRegister_selected_product firstCandidateAddress π k
+      (fun b t => nativeMagicColumn b * η t) outsideCandidate a o r]
+    congr 1
+    unfold authenticatedMagicColumn nativeMagicColumn encodeRegister
+    rw [Finset.sum_mul]
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+
 end QSampVerif.TriorthogonalCCZ

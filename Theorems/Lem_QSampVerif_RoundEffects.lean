@@ -164,6 +164,42 @@ noncomputable def RoundStep.responseSign {n : ℕ} (s : RoundStep n) (m : Str)
     (negative : Str → Bool) : Matrix (Qubits n) (Qubits n) ℂ :=
   1 - (2 : ℝ) • s.responseEffect m negative
 
+theorem RoundStep.responseSign_as_diagonal {n : ℕ} (s : RoundStep n) (m : Str) (negative : Str → Bool) :
+    let U := s.responseMatrix m
+    let r (x : Qubits n) := List.ofFn fun j => x (s.outW.get j)
+    s.responseSign m negative = Uᴴ * Matrix.diagonal (fun x => if negative (r x) then (-1 : ℂ) else 1) * U := by
+  let U := s.responseMatrix m
+  let r (x : Qubits n) := List.ofFn fun j => x (s.outW.get j)
+  let D : Matrix (Qubits n) (Qubits n) ℂ := Matrix.diagonal fun x => if negative (r x) then 1 else 0
+  have hD : (Matrix.diagonal fun x : Qubits n => if negative (r x) then (-1 : ℂ) else 1) = 1 - (2 : ℝ) • D := by
+    ext x y
+    by_cases h : x = y
+    · subst y
+      cases hBit : negative (r x) <;> norm_num [D, hBit, Complex.real_smul]
+    · simp [D, Matrix.one_apply_ne h, h]
+  change 1 - (2 : ℝ) • (Uᴴ * D * U) = Uᴴ * Matrix.diagonal _ * U
+  rw [hD, Matrix.mul_sub, Matrix.mul_one, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, s.responseMatrix_unitary]
+
+/-- Two response signs from the same physical measurement multiply exactly
+as the XOR of their Boolean predicates. -/
+theorem RoundStep.responseSign_mul_xor {n : ℕ} (s : RoundStep n) (m : Str) (p q : Str → Bool) :
+    s.responseSign m p * s.responseSign m q = s.responseSign m (fun r => xor (p r) (q r)) := by
+  let U := s.responseMatrix m
+  let r (x : Qubits n) := List.ofFn fun j => x (s.outW.get j)
+  let D (f : Str → Bool) := Matrix.diagonal (fun x => if f (r x) then (-1 : ℂ) else 1)
+  have hU : U * Uᴴ = 1 := mul_eq_one_comm.mp (s.responseMatrix_unitary m)
+  have hD : D p * D q = D (fun r => xor (p r) (q r)) := by
+    unfold D
+    rw [Matrix.diagonal_mul_diagonal]
+    congr 1
+    funext i
+    cases hp : p (r i) <;> cases hq : q (r i) <;> norm_num [hp, hq]
+  simp only [s.responseSign_as_diagonal]
+  change (Uᴴ * D p * U) * (Uᴴ * D q * U) = Uᴴ * D (fun r => xor (p r) (q r)) * U
+  calc
+    _ = Uᴴ * D p * (U * Uᴴ) * D q * U := by simp only [Matrix.mul_assoc]
+    _ = _ := by rw [hU, Matrix.mul_one, Matrix.mul_assoc Uᴴ, hD]
+
 theorem RoundStep.responseSign_hermitian {n : ℕ} (s : RoundStep n) (m : Str) (negative : Str → Bool) :
     (s.responseSign m negative)ᴴ = s.responseSign m negative := by
   simp only [RoundStep.responseSign, Matrix.conjTranspose_sub, Matrix.conjTranspose_one,

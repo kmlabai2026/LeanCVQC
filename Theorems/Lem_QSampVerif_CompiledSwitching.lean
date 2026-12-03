@@ -9,7 +9,10 @@ open scoped Matrix
 
 def answerSign (b : Bool) : ℂ := if b then -1 else 1
 
-private theorem bornWeight_answerSign {A : Type*} [Fintype A] (b : Bool) (ψ : A → ℂ) :
+theorem answerSign_xor (x y : Bool) : answerSign (xor x y) = answerSign x * answerSign y := by
+  cases x <;> cases y <;> norm_num [answerSign]
+
+theorem bornWeight_answerSign {A : Type*} [Fintype A] (b : Bool) (ψ : A → ℂ) :
     bornWeight (answerSign b • ψ) = bornWeight ψ := by
   cases b <;> simp [answerSign, bornWeight, Pi.smul_apply, smul_eq_mul]
 
@@ -71,18 +74,25 @@ theorem compiled_switching {A B R Q : Type*} [Fintype A] [Fintype B] [Fintype R]
   dsimp only [total] at hMove hStay
   constructor <;> linarith
 
+/-- The signed defect is exactly four times the measured disagreement mass. -/
+theorem RoundStep.responseSign_bit_branch_defect {n : ℕ} (B : RoundStep n) (msg : Str) (expected : Bool)
+    (read : Str → Bool) (φ : QState n) :
+    bornWeight (B.responseSign msg read *ᵥ φ - answerSign expected • φ) =
+      4 * bornWeight ((1 - B.responseEffect msg (fun s => decide (read s = expected))) *ᵥ φ) := by
+  have hs := B.responseSign_consistency msg read expected φ
+  dsimp only at hs
+  rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec] at hs
+  have hScale : ((if expected then (-1 : ℝ) else 1) • φ) = answerSign expected • φ := by
+    cases expected <;> simp [answerSign]
+  rwa [hScale] at hs
+
 /-- The exact measured label error bounds every derived parity eigenvector
 defect, with the same bound for every choice of parity mask. -/
 theorem RoundStep.responseSign_branch_defect {n : ℕ} (B : RoundStep n) (msg label : Str) (read : Str → Bool)
     (φ : QState n) :
     bornWeight (B.responseSign msg read *ᵥ φ - answerSign (read label) • φ) ≤
       4 * bornWeight ((1 - B.responseEffect msg (fun s => decide (s = label))) *ᵥ φ) := by
-  have hs := B.responseSign_consistency msg read (read label) φ
-  dsimp only at hs
-  rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec] at hs
-  have hScale : ((if read label then (-1 : ℝ) else 1) • φ) = answerSign (read label) • φ := by
-    cases h : read label <;> simp [h, answerSign, Complex.real_smul]
-  rw [← hScale, hs]
+  rw [B.responseSign_bit_branch_defect]
   exact mul_le_mul_of_nonneg_left (B.responseSign_label_consistency_le msg label read φ) (by norm_num)
 
 end QSampVerif

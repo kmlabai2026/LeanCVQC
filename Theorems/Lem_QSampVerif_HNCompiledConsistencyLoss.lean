@@ -7,11 +7,11 @@ namespace QSampVerif.HNTest
 open QAlgorithms QAlgorithms.Complexity
 open scoped Matrix
 
-private noncomputable abbrev fixedFirstState {n : ℕ} (T : Trial 9) (S : QFHEScheme) (κ L width : ℕ)
+noncomputable abbrev fixedFirstState {n : ℕ} (T : Trial 9) (S : QFHEScheme) (κ L width : ℕ)
     (first : RoundStep n) (ψ : QState n) :=
   compiledCHSHFirstState S κ L (T.first.fixedCode width).length first (T.first.fixedCode width) ψ
 
-private def decodedLabel {answers : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ)
+def decodedLabel {answers : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ)
     (r : CompiledCHSHRecord S κ L ℓ answers) : Str :=
   S.dec (S.gen κ L (List.ofFn r.1)).1 (List.ofFn r.2.2)
 
@@ -40,13 +40,14 @@ theorem fixedTrial_score_records {n : ℕ} (T : Trial 9) (S : QFHEScheme) (κ L 
   · simp
   · exact (secondReport_smulSqrt second T.second.code φ β c hc).symm
 
-/-- An accepting literal equality check forces agreement with the decrypted
-first report, including when malformed strings are rejected by the length checks. -/
-theorem fixedTrial_consistency_defect_le {n : ℕ} (T : Trial 9) (S : QFHEScheme) (κ L width : ℕ)
-    (first second : RoundStep n) (ψ : QState n) (hCheck : ∀ a b, T.accepts a b = true → b = a) :
+/-- Every coarsening of the literal accepting predicate has disagreement mass
+at most the loss of the original test. This includes malformed reports. -/
+theorem fixedTrial_mismatch_defect_le {n : ℕ} (T : Trial 9) (S : QFHEScheme) (κ L width : ℕ)
+    (first second : RoundStep n) (ψ : QState n) (agrees : Str → Str → Bool)
+    (hCheck : ∀ a b, T.accepts a b = true → agrees a b = true) :
     (∑ r : CompiledCHSHRecord S κ L (T.first.fixedCode width).length first.outW.length,
       let label := decodedLabel S κ L (T.first.fixedCode width).length r
-      bornWeight ((1 - second.responseEffect T.second.code (fun b => decide (b = label))) *ᵥ
+      bornWeight ((1 - second.responseEffect T.second.code (agrees label)) *ᵥ
         fixedFirstState T S κ L width first ψ r)) ≤
       bornWeight ψ - (T.questionSet width).testScore S κ L first second ψ := by
   rw [fixedTrial_score_records, le_sub_iff_add_le]
@@ -58,7 +59,7 @@ theorem fixedTrial_consistency_defect_le {n : ℕ} (T : Trial 9) (S : QFHEScheme
   rw [← hTotal, ← Finset.sum_add_distrib]
   apply Finset.sum_le_sum
   intro r _
-  change bornWeight ((1 - second.responseEffect T.second.code (fun b => decide (b = lab r))) *ᵥ f r) +
+  change bornWeight ((1 - second.responseEffect T.second.code (agrees (lab r))) *ᵥ f r) +
     selectedReportWeight second T.second.code (T.accepts (lab r)) (f r) ≤ bornWeight (f r)
   let φ := runLayered second.circ (loadX second.inW (padEnc T.second.code) (f r))
   have hBorn : bornWeight φ = bornWeight (f r) :=
@@ -68,13 +69,26 @@ theorem fixedTrial_consistency_defect_le {n : ℕ} (T : Trial 9) (S : QFHEScheme
   rw [← Finset.sum_add_distrib]
   apply Finset.sum_le_sum
   intro β _
-  by_cases he : List.ofFn β = lab r
-  · simp only [he, decide_true, Bool.not_true, Bool.false_eq_true, if_false, zero_add]
+  by_cases he : agrees (lab r) (List.ofFn β) = true
+  · simp only [he, Bool.not_true, Bool.false_eq_true, if_false, zero_add]
     split
     · exact le_rfl
     · exact Finset.sum_nonneg fun _ _ => sq_nonneg _
-  · have hn : T.accepts (lab r) (List.ofFn β) = false := Bool.eq_false_of_not_eq_true fun h => he (hCheck _ _ h)
-    simp [he, hn, φ]
+  · have he' := Bool.eq_false_of_not_eq_true he
+    have hn := Bool.eq_false_of_not_eq_true fun h => he (hCheck _ _ h)
+    simp [he', hn, φ]
+
+/-- An accepting literal equality check forces agreement with the decrypted
+first report, including when malformed strings are rejected by the length checks. -/
+theorem fixedTrial_consistency_defect_le {n : ℕ} (T : Trial 9) (S : QFHEScheme) (κ L width : ℕ)
+    (first second : RoundStep n) (ψ : QState n) (hCheck : ∀ a b, T.accepts a b = true → b = a) :
+    (∑ r : CompiledCHSHRecord S κ L (T.first.fixedCode width).length first.outW.length,
+      let label := decodedLabel S κ L (T.first.fixedCode width).length r
+      bornWeight ((1 - second.responseEffect T.second.code (fun b => decide (b = label))) *ᵥ
+        fixedFirstState T S κ L width first ψ r)) ≤
+      bornWeight ψ - (T.questionSet width).testScore S κ L first second ψ := by
+  exact fixedTrial_mismatch_defect_le T S κ L width first second ψ (fun a b => decide (b = a))
+    (fun a b h => decide_eq_true (hCheck a b h))
 
 /-- The literal Protocol 1 wrapper supplies the matching-answer defect used
 in the compiled parity switching bound. -/
