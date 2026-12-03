@@ -8,11 +8,15 @@ namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic HNTest
 
-private def protocolPermutationTape (lam : ℕ) (C : TargetCircuit) (first : ℕ) (raw : Str) :
+def protocolPermutationTape (lam : ℕ) (C : TargetCircuit) (first : ℕ) (raw : Str) :
     Qubits ((3*7^Nat.clog 3 ((protocolScale lam C.encode.length)^3))*
       (2*(3*7^Nat.clog 3 ((protocolScale lam C.encode.length)^3))+
         HNTest.NativeMeasurement.protocolCoinPrecision (protocolScale lam C.encode.length))) :=
   fun i => raw.getD (first+i.val) false
+
+/-- Tape interval after the shared permutation for each public roster entry. -/
+def protocolPreparationRunTapes (lam : ℕ) (C : TargetCircuit) (first : ℕ) (raw : Str) : List Str :=
+  (indexedTapeSegments first (protocolPreparationCoinWidths lam C) raw).tail
 
 /-- The roster reconstructed from the original common input and the
 verifier's full tape, after its source, pad, and measurement-mask prefix. -/
@@ -24,8 +28,7 @@ noncomputable def protocolRosterPlansFromTape (lam : ℕ) (C : TargetCircuit) (f
   let bits := HNTest.NativeMeasurement.protocolCoinPrecision μ
   let n := 3*7^v
   let π := priorityOrder (priorityTapeEquiv n (2*n+bits) (protocolPermutationTape lam C first raw))
-  let segments := indexedTapeSegments first (protocolPreparationCoinWidths lam C) raw
-  preparationRosterPlans v ell bits π (protocolPreparationJobs lam C) segments.tail
+  preparationRosterPlans v ell bits π (protocolPreparationJobs lam C) (protocolPreparationRunTapes lam C first raw)
 
 private theorem protocolPreparationTapeSegments (lam : ℕ) (C : TargetCircuit) (first : ℕ) (raw : Str) :
     let ss := indexedTapeSegments first (protocolPreparationCoinWidths lam C) raw
@@ -42,10 +45,10 @@ private theorem protocolPreparationTapeSegments (lam : ℕ) (C : TargetCircuit) 
   simp only [List.ofFn_succ,List.tail_cons]
   rfl
 
-private theorem protocolPreparationTapeSegments_tail_length (lam : ℕ) (C : TargetCircuit) (first : ℕ) (raw : Str) :
-    (indexedTapeSegments first (protocolPreparationCoinWidths lam C) raw).tail.length =
+theorem protocolPreparationRunTapes_length (lam : ℕ) (C : TargetCircuit) (first : ℕ) (raw : Str) :
+    (protocolPreparationRunTapes lam C first raw).length =
       (protocolPreparationJobs lam C).length := by
-  simp [indexedTapeSegments,protocolPreparationCoinWidths]
+  simp [protocolPreparationRunTapes,indexedTapeSegments,protocolPreparationCoinWidths]
 
 theorem protocolRosterPlansFromTape_valid (lam : ℕ) (C : TargetCircuit) (first : ℕ) (raw : Str) :
     ∀ p ∈ protocolRosterPlansFromTape lam C first raw,p.Valid := by
@@ -54,20 +57,26 @@ theorem protocolRosterPlansFromTape_valid (lam : ℕ) (C : TargetCircuit) (first
 
 theorem protocolRosterPlansFromTape_geometry (lam : ℕ) (C : TargetCircuit) (first : ℕ) (raw : Str) :
     (protocolRosterPlansFromTape lam C first raw).map MBQCCopyPlan.dimensions = protocolPreparationGeometry lam C := by
-  exact preparationRosterPlans_geometry _ _ _ _ _ _ (protocolPreparationTapeSegments_tail_length lam C first raw).symm
+  exact preparationRosterPlans_geometry _ _ _ _ _ _ (protocolPreparationRunTapes_length lam C first raw).symm
 
-private theorem protocolAuthLevel_positive (lam : ℕ) (C : TargetCircuit) :
+theorem protocolAuthLevel_positive (lam : ℕ) (C : TargetCircuit) :
     1 ≤ Nat.clog 3 ((protocolScale lam C.encode.length)^3) := by
   have hLog : 0 < Nat.clog 2 (C.encode.length+2) := Nat.clog_pos (by decide) (by omega)
   have hμ : 2 ≤ protocolScale lam C.encode.length := by unfold protocolScale; omega
   exact (authentication_code_parameter_bounds _ hμ).1
 
-/-- Generate the complete verifier-only plan table from the original
-common input, the tape boundary, and the original tape. -/
-theorem protocolRosterPlansFromTape_polytime :
+/-- Serialize the public job roster together with its disjoint private
+run intervals and the single shared permutation tape. -/
+theorem protocolRosterInputFromTape_polytime :
     ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ lam C first (raw : Str),
+      let μ := protocolScale lam C.encode.length
+      let v := Nat.clog 3 (μ^3)
+      let ell := Nat.clog 2 (μ^3+2*(8*μ)+1)
+      let bits := HNTest.NativeMeasurement.protocolCoinPrecision μ
+      let js := protocolPreparationJobs lam C
+      let header := tup [runPlanHeader v ell bits,List.ofFn (protocolPermutationTape lam C first raw)]
       f (tup [commonInput lam C,unary first,raw]) =
-        tup ((protocolRosterPlansFromTape lam C first raw).map MBQCCopyPlan.encode) := by
+        tup [header,preparationJobsCode js,tup (protocolPreparationRunTapes lam C first raw),unary js.length] := by
   obtain ⟨header,hHeader,hh⟩ := protocolPreparationTapeHeader_polytime
   obtain ⟨widths,hWidths,hw⟩ := protocolPreparationCoinWidths_polytime
   obtain ⟨jobs,hJobs,hj⟩ := protocolPreparationJobs_polytime
@@ -75,7 +84,6 @@ theorem protocolRosterPlansFromTape_polytime :
   obtain ⟨split,hSplit,hs⟩ := indexedTapeSegments_polytime
   obtain ⟨firstField,hFirst,hf⟩ := TupleFieldEmitter.extractField_polytime 0
   obtain ⟨tail,hTail,ht⟩ := framedListTail_polytime
-  obtain ⟨plans,hPlans,hp⟩ := preparationRosterPlans_polytime
   choose field hField hF using (fun j : Fin 3 => tupField_polytime j)
   let widthWord := widths ∘ field 0
   let jobWord := jobs ∘ field 0
@@ -100,9 +108,8 @@ theorem protocolRosterPlansFromTape_polytime :
   have hRuns : PolyTimeComputable runs := hTail.comp (hSegments.tup2 hJobCount)
   let planHeader (w : Str) := tup [header (field 0 w),πTape w]
   have hPlanHeader : PolyTimeComputable planHeader := (hHeader.comp (hField 0)).tup2 hπTape
-  refine ⟨fun w => plans (tup [planHeader w,jobWord w,runs w,jobCount w]),?_,?_⟩
-  · apply hPlans.comp
-    apply tuple_polytime [planHeader,jobWord,runs,jobCount]
+  refine ⟨fun w => tup [planHeader w,jobWord w,runs w,jobCount w],?_,?_⟩
+  · apply tuple_polytime [planHeader,jobWord,runs,jobCount]
     intro f hf
     simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
     rcases hf with rfl | rfl | rfl | rfl
@@ -110,14 +117,9 @@ theorem protocolRosterPlansFromTape_polytime :
     · exact hJobWord
     · exact hRuns
     · exact hJobCount
-  · intro lam C first raw
-    let μ := protocolScale lam C.encode.length
-    let v := Nat.clog 3 (μ^3)
-    let ell := Nat.clog 2 (μ^3+2*(8*μ)+1)
-    let bits := HNTest.NativeMeasurement.protocolCoinPrecision μ
+  · intro lam C first raw μ v ell bits js h
     let tape := protocolPermutationTape lam C first raw
     let ss := indexedTapeSegments first (protocolPreparationCoinWidths lam C) raw
-    let js := protocolPreparationJobs lam C
     let w := tup [commonInput lam C,unary first,raw]
     have h0 : field 0 w = commonInput lam C := hF 0 ![commonInput lam C,unary first,raw]
     have h1 : field 1 w = unary first := hF 1 ![commonInput lam C,unary first,raw]
@@ -142,7 +144,7 @@ theorem protocolRosterPlansFromTape_polytime :
       rw [hSegmentsEq,show tup (List.ofFn tape::ss.tail) = tup [] ++ selfDelim (List.ofFn tape) ++ tup ss.tail by
         simp only [tup,List.flatMap_cons,List.flatMap_nil,List.nil_append]]
       exact hf [] rfl (List.ofFn tape) (tup ss.tail)
-    have hTapes : ss.tail.length = js.length := protocolPreparationTapeSegments_tail_length lam C first raw
+    have hTapes : ss.tail.length = js.length := protocolPreparationRunTapes_length lam C first raw
     have hRunsEq : runs w = tup ss.tail := by
       change tail (tup [segments w,jobCount w]) = _
       rw [hSegmentsEq,hJobN,← hTapes,ht]
@@ -150,8 +152,23 @@ theorem protocolRosterPlansFromTape_polytime :
       change tup [header (field 0 w),πTape w] = _
       rw [h0,hh,hπEq]
       rfl
-    change plans (tup [planHeader w,jobWord w,runs w,jobCount w]) = _
+    change tup [planHeader w,jobWord w,runs w,jobCount w] = _
     rw [hHead,hJob,hRunsEq,hJobN]
-    exact hp v (protocolAuthLevel_positive lam C) ell bits tape js ss.tail hTapes.symm
+    rfl
+
+/-- Generate the complete verifier-only plan table from the original
+common input, the tape boundary, and the original tape. -/
+theorem protocolRosterPlansFromTape_polytime :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ lam C first (raw : Str),
+      f (tup [commonInput lam C,unary first,raw]) =
+        tup ((protocolRosterPlansFromTape lam C first raw).map MBQCCopyPlan.encode) := by
+  obtain ⟨input,hInput,hi⟩ := protocolRosterInputFromTape_polytime
+  obtain ⟨plans,hPlans,hp⟩ := preparationRosterPlans_polytime
+  refine ⟨plans ∘ input,hPlans.comp hInput,?_⟩
+  intro lam C first raw
+  change plans (input (tup [commonInput lam C,unary first,raw])) = _
+  rw [hi]
+  exact hp _ (protocolAuthLevel_positive lam C) _ _ (protocolPermutationTape lam C first raw) _ _
+    (protocolPreparationRunTapes_length lam C first raw).symm
 
 end QSampVerif
