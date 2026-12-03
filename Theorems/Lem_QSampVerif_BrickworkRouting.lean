@@ -203,7 +203,8 @@ theorem brickworkWireSwap_length_le {n : ℕ} (i j : Fin n) : (brickworkWireSwap
   · exact (brickworkSwapInterval_length_le _ _ _).trans (by have := j.isLt; omega)
   · exact (brickworkSwapInterval_length_le _ _ _).trans (by have := i.isLt; omega)
 
-private def nearControl {n : ℕ} (control target : Fin n) (_h : control ≠ target) : Fin n :=
+/-- The neighbor of the control on the same side as the target. -/
+def nearControl {n : ℕ} (control target : Fin n) (_h : control ≠ target) : Fin n :=
   if hh : control.val < target.val then ⟨control.val + 1, by have := target.isLt; omega⟩
   else ⟨control.val - 1, by have := control.isLt; omega⟩
 

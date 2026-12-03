@@ -54,7 +54,7 @@ theorem orderedBrickworkAngles_placed (leading pairs trailing : ℕ) (j : Fin pa
   · have h := hMiss (.inr u) (by intro b he; cases he)
     simp [h.1,h.2]
 
-private def angleCode (a : ZMod 8) : Str := List.ofFn (phaseBits a)
+def brickworkAngleCode (a : ZMod 8) : Str := List.ofFn (phaseBits a)
 
 private theorem delta_hasProgram : HasProgram
     (fun a : Fin 2 → ℕ => if a 1 = a 0 then 0 else if a 1 = a 0+1 then 1 else 2) := by
@@ -74,7 +74,7 @@ private theorem delta_hasProgram : HasProgram
 row coordinates and its two fixed-width angle codes. -/
 theorem paintedBrickworkColumn_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ rows upper (top bottom : ZMod 8),
-      f (tup [tup [unary upper,angleCode top,angleCode bottom],unary rows]) =
+      f (tup [tup [unary upper,brickworkAngleCode top,brickworkAngleCode bottom],unary rows]) =
         mbqcAnglesWord (paintedBrickworkColumn rows upper top bottom) := by
   obtain ⟨index,hIndex,hi⟩ := delta_hasProgram
   obtain ⟨lookup,hLookup,hl⟩ := unaryTupleLookup_polytime
@@ -84,7 +84,7 @@ theorem paintedBrickworkColumn_polytime : ∃ f : Str → Str, PolyTimeComputabl
   have hPart (i : Fin 3) : PolyTimeComputable (part i) := (hInfo i).comp (hField 0)
   let delta (w : Str) := index (tup [part 0 w,field 1 w])
   have hDelta : PolyTimeComputable delta := hIndex.comp ((hPart 0).tup2 (hField 1))
-  let idle := StringTransducers.rewriteBits (angleCode 0) [] (fun _ => [])
+  let idle := StringTransducers.rewriteBits (brickworkAngleCode 0) [] (fun _ => [])
   have hIdle : PolyTimeComputable idle := StringTransducers.rewriteBits_polytime ..
   let table (w : Str) := tup [part 1 w,part 2 w,idle w]
   have hTable : PolyTimeComputable table := by
@@ -100,31 +100,31 @@ theorem paintedBrickworkColumn_polytime : ∃ f : Str → Str, PolyTimeComputabl
   obtain ⟨f,hf,hs⟩ := NativeTemplateStream.indexedRows_polytime hEmit
   refine ⟨f,hf,?_⟩
   intro rows upper top bottom
-  let header := tup [unary upper,angleCode top,angleCode bottom]
+  let header := tup [unary upper,brickworkAngleCode top,brickworkAngleCode bottom]
   have hOne (i : Fin rows) :
       emit (tup [header,unary i.val]) =
-        selfDelim (angleCode (if i.val = upper then top else if i.val = upper+1 then bottom else 0)) := by
+        selfDelim (brickworkAngleCode (if i.val = upper then top else if i.val = upper+1 then bottom else 0)) := by
     let w := tup [header,unary i.val]
-    have hP (j : Fin 3) : part j w = (![unary upper,angleCode top,angleCode bottom] : Fin 3 → Str) j := by
+    have hP (j : Fin 3) : part j w = (![unary upper,brickworkAngleCode top,brickworkAngleCode bottom] : Fin 3 → Str) j := by
       change info j (field 0 w) = _
       rw [show field 0 w = header from hF 0 ![header,unary i.val]]
-      exact hI j ![unary upper,angleCode top,angleCode bottom]
+      exact hI j ![unary upper,brickworkAngleCode top,brickworkAngleCode bottom]
     have hD : delta w = unary (if i.val = upper then 0 else if i.val = upper+1 then 1 else 2) := by
       change index (tup [part 0 w,field 1 w]) = _
       rw [show part 0 w = unary upper from hP 0,show field 1 w = unary i.val from hF 1 ![header,unary i.val]]
       exact hi ![upper,i.val]
-    have hT : table w = tup [angleCode top,angleCode bottom,angleCode 0] := by
+    have hT : table w = tup [brickworkAngleCode top,brickworkAngleCode bottom,brickworkAngleCode 0] := by
       change tup [part 1 w,part 2 w,idle w] = _
-      rw [show part 1 w = angleCode top from hP 1,show part 2 w = angleCode bottom from hP 2,
-        show idle w = angleCode 0 by simp [idle,StringTransducers.rewriteBits]]
+      rw [show part 1 w = brickworkAngleCode top from hP 1,show part 2 w = brickworkAngleCode bottom from hP 2,
+        show idle w = brickworkAngleCode 0 by simp [idle,StringTransducers.rewriteBits]]
     change selfDelim (lookup (tup [delta w,table w])) = _
     rw [hD,hT]
     split_ifs
-    · rw [hl [angleCode top,angleCode bottom,angleCode 0] 0 (by simp)]
+    · rw [hl [brickworkAngleCode top,brickworkAngleCode bottom,brickworkAngleCode 0] 0 (by simp)]
       rfl
-    · rw [hl [angleCode top,angleCode bottom,angleCode 0] 1 (by simp)]
+    · rw [hl [brickworkAngleCode top,brickworkAngleCode bottom,brickworkAngleCode 0] 1 (by simp)]
       rfl
-    · rw [hl [angleCode top,angleCode bottom,angleCode 0] 2 (by simp)]
+    · rw [hl [brickworkAngleCode top,brickworkAngleCode bottom,brickworkAngleCode 0] 2 (by simp)]
       rfl
   change f (tup [header,unary rows]) = _
   rw [hs]
@@ -135,6 +135,6 @@ theorem paintedBrickworkColumn_polytime : ∃ f : Str → Str, PolyTimeComputabl
       simp only [List.getElem_map,List.getElem_range,List.getElem_finRange]
       rfl
   rw [hRange,List.flatMap_map,List.flatMap_congr (fun i _ => hOne i)]
-  simp only [mbqcAnglesWord,paintedBrickworkColumn,tup,List.ofFn_eq_map,List.flatMap_map,angleCode]
+  simp only [mbqcAnglesWord,paintedBrickworkColumn,tup,List.ofFn_eq_map,List.flatMap_map,brickworkAngleCode]
 
 end QSampVerif

@@ -44,7 +44,8 @@ noncomputable def BrickworkStripPair.operator {rows : ℕ} (hr : 2 ≤ rows)
     (s : BrickworkStripPair rows) : Matrix (Qubits rows) (Qubits rows) ℂ :=
   brickworkStripOn (by omega : 1 ≤ rows) s.odd * brickworkStripOn (Nat.zero_le rows) s.even
 
-private def activePair {rows : ℕ} (g : BrickworkPairGate rows) (leading : ℕ)
+/-- Locate a gate’s adjacent pair in its public parity matching. -/
+def activePair {rows : ℕ} (g : BrickworkPairGate rows) (leading : ℕ)
     (hLeading : g.upper.val % 2 = leading) : Fin (brickworkPairs rows leading) :=
   ⟨(g.upper.val - leading) / 2, by
     have hU := g.upper.isLt
@@ -52,13 +53,14 @@ private def activePair {rows : ℕ} (g : BrickworkPairGate rows) (leading : ℕ)
     unfold brickworkPairs
     omega⟩
 
-private theorem activePair_upper {rows : ℕ} (g : BrickworkPairGate rows) (leading : ℕ)
+theorem activePair_upper {rows : ℕ} (g : BrickworkPairGate rows) (leading : ℕ)
     (hLeading : g.upper.val % 2 = leading) :
     g.upper.val = leading + 2 * (activePair g leading hLeading).val := by
   change g.upper.val = leading + 2 * ((g.upper.val - leading) / 2)
   omega
 
-private def emitBrickworkTile {rows : ℕ} (g : BrickworkPairGate rows)
+/-- Place an active tile in the corresponding public strip of a pair. -/
+def emitBrickworkTile {rows : ℕ} (g : BrickworkPairGate rows)
     (t : BrickworkTileInstruction) : BrickworkStripPair rows :=
   if he : g.upper.val % 2 = 0 then
     ⟨brickworkPlacedInstruction (activePair g 0 he) t, fun _ => .identity⟩
