@@ -483,6 +483,215 @@ theorem cczUseReadRole_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4
     · exact (resolve_gadget member i 2 ((false,false,1),1)) ▸ hGadget _ _
     · exact (resolve_hadamard member i 3 0) ▸ hHadamard 3 0
 
+/-- A native H pair is opened exactly at its Bell group. -/
+def cczUseOpenHadamard (g : Fin 4) : Fin 10 := ![0,2,4,9] g
+
+/-- All operands are incoming packets or resources that are opened by this
+point in the original chronology. The same statement covers the CNOT
+preludes, so unopened auxiliary pairs remain coherent. -/
+inductive CCZUseOpened (i : Fin 14) (s : Fin 10) : CCZResolvedUsePacket → Prop where
+  | incoming (r : Fin 6) : CCZUseOpened i s (.inl r)
+  | hadamard (g : Fin 4) (e : Fin 2) (h : (cczUseOpenHadamard g).val ≤ s.val) :
+      CCZUseOpened i s (.inr (CCZNodeAuxPacket.useH i g e))
+  | gadget (g : Fin 3) (e : Distillation.GadgetEndpoint 2) (h : (cczUseControlCut g).val ≤ s.val) :
+      CCZUseOpened i s (.inr (CCZNodeAuxPacket.gadget i g e))
+  | lower (g : Fin 3) (r : Fin 2) (h : (cczUseControlCut g).val ≤ s.val) :
+      CCZUseOpened i s (.inr (CCZNodeAuxPacket.lower i g r))
+
+theorem cczUseReadRole_opened (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (s : Fin 10) (r : Fin (cczUseReadRoleCount s)) :
+    CCZUseOpened i s (resolveUsePacket m (cczUseReadRole split tracks i s r)) := by
+  have hControlled (g : Fin 3) (j : Fin (cczUseReadRoleCount (cczUseControlCut g))) :
+      CCZUseOpened i (cczUseControlCut g) (resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) j)) := by
+    have hLen : 16 = cczUseReadRoleCount (cczUseControlCut g) := by fin_cases g <;> rfl
+    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (cczUseControlCut g)) := finCongr hLen
+    obtain ⟨k,hk⟩ := e.surjective j
+    have hRead : cczUseReadRole split tracks i (cczUseControlCut g) (e k) = _ := readRole_controlled split tracks i g k
+    rw [← hk,hRead,resolve_controlled]
+    clear hRead hk j e hLen
+    rcases controlledEndpointEquiv split tracks (.inl (bellSlots k)) with x | (x | x)
+    · fin_cases g <;> fin_cases x
+      · exact .incoming _
+      · exact .hadamard 1 1 (by decide)
+      · exact .gadget 0 ((m i 0,false,false,0),1) (by decide)
+      · exact .incoming _
+      · exact .hadamard 2 1 (by decide)
+      · exact .gadget 1 ((m i 1,false,false,1),1) (by decide)
+    · exact .gadget g ((m i g,x.1),x.2) le_rfl
+    · exact .lower g x le_rfl
+  fin_cases s
+  · change Fin 6 at r
+    fin_cases r <;> first | exact .incoming _ | exact (resolve_hadamard m i 0 0) ▸ CCZUseOpened.hadamard 0 0 (by decide)
+  · change Fin 2 at r
+    fin_cases r <;> first | exact .incoming _ | exact (resolve_hadamard m i 0 1) ▸ CCZUseOpened.hadamard 0 1 (by decide)
+  · change Fin 2 at r
+    fin_cases r <;> first | exact .incoming _ | exact (resolve_hadamard m i 1 0) ▸ CCZUseOpened.hadamard 1 0 (by decide)
+  · exact hControlled 0 r
+  · change Fin 2 at r
+    fin_cases r
+    · exact (resolve_gadget m i 0 ((false,false,1),1)) ▸ CCZUseOpened.gadget 0 _ (by decide)
+    · exact (resolve_hadamard m i 2 0) ▸ CCZUseOpened.hadamard 2 0 (by decide)
+  · change Fin 1 at r
+    fin_cases r
+    exact .incoming _
+  · exact hControlled 1 r
+  · change Fin 1 at r
+    fin_cases r
+    exact .incoming _
+  · exact hControlled 2 r
+  · change Fin 2 at r
+    fin_cases r
+    · exact (resolve_gadget m i 2 ((false,false,1),1)) ▸ CCZUseOpened.gadget 2 _ (by decide)
+    · exact (resolve_hadamard m i 3 0) ▸ CCZUseOpened.hadamard 3 0 (by decide)
+
+private def firstHRecipientRead (g : Fin 4) : Option (Fin 10) := ![some 1,some 3,some 8,none] g
+
+private def controlledUpperRead (g : Fin 3) (r : Fin 2) : Option (Fin 10) :=
+  ![![some 6,some 4],![none,some 8],![none,some 9]] g r
+
+private def controlledPacketRead (g : Fin 3) (e : Distillation.GadgetEndpoint 2) : Option (Fin 10) :=
+  let (_,input,lower,r) := e.1
+  if e.2 = 0 ∨ input = true then some (cczUseControlCut g)
+  else if lower then none else controlledUpperRead g r
+
+/-- The original cut at which a physical packet can be reported. Recipient
+packets receive their later measurement time, and retained lower tracks
+and final output packets have no later report. -/
+def cczUsePacketReadTime : CCZResolvedUsePacket → Option (Fin 10)
+  | .inl r => some (![3,2,6,7,5,0] r)
+  | .inr (.inr (.inr (.inr (.inl (g,e))))) =>
+      match CCZNodeAuxPacket.hadamardRoster.symm g with
+      | .inl (_,h) => if e = 0 then some (cczUseOpenHadamard h) else firstHRecipientRead h
+      | .inr _ => none
+  | .inr (.inr (.inr (.inr (.inr (.inl (_,g,e)))))) => controlledPacketRead g e
+  | .inr (.inr (.inr (.inr (.inr (.inr (_,g,_)))))) => some (cczUseControlCut g)
+  | _ => none
+
+private theorem cczUsePacketReadTime_hadamard (i : Fin 14) (g : Fin 4) (e : Fin 2) :
+    cczUsePacketReadTime (.inr (CCZNodeAuxPacket.useH i g e)) =
+      if e = 0 then some (cczUseOpenHadamard g) else firstHRecipientRead g := by
+  change (match CCZNodeAuxPacket.hadamardRoster.symm (CCZNodeAuxPacket.hadamardRoster (.inl (i,g))) with
+    | .inl (_,h) => if e = 0 then some (cczUseOpenHadamard h) else firstHRecipientRead h
+    | .inr _ => none) = _
+  rw [Equiv.symm_apply_apply]
+
+/-- The number of measured operands in each original group. Prelude-only
+operands follow those coordinates in the original packet word. -/
+def cczUseMeasuredCount (s : Fin 10) : ℕ := ![2,1,2,16,2,1,16,1,16,2] s
+
+def cczUseMeasuredRole (s : Fin 10) : Fin (cczUseMeasuredCount s) ↪ Fin (cczUseReadRoleCount s) :=
+  Fin.castLEEmb (by fin_cases s <;> decide)
+
+/-- Every measured packet belongs to just this original report group.
+Reusing a resource output as a later working input therefore preserves
+all previous report coordinates. -/
+theorem cczUseMeasuredRole_time (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (s : Fin 10) (r : Fin (cczUseMeasuredCount s)) :
+    cczUsePacketReadTime (resolveUsePacket m (cczUseReadRole split tracks i s (cczUseMeasuredRole s r))) = some s := by
+  have hControlled (g : Fin 3) (p : Fin 8 × Bool) :
+      cczUsePacketReadTime (resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g)
+        (cczUseControlledRoleIndex g p))) = some (cczUseControlCut g) := by
+    change cczUsePacketReadTime (resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g)
+      (Fin.cast (by fin_cases g <;> rfl) (bellSlots.symm p)))) = _
+    rw [readRole_controlled,bellSlots.apply_symm_apply,resolve_controlled]
+    rcases he : controlledEndpointEquiv split tracks (.inl p) with z | (⟨⟨input,lower,r⟩,j⟩ | z)
+    · fin_cases g <;> fin_cases z <;> first | rfl | (
+        change cczUsePacketReadTime (.inr (CCZNodeAuxPacket.useH i _ 1)) = _
+        rw [cczUsePacketReadTime_hadamard]
+        rfl)
+    · by_cases h : j = 0 ∨ input = true
+      · change (if j = 0 ∨ input = true then some (cczUseControlCut g)
+          else if lower then none else controlledUpperRead g r) = _
+        rw [if_pos h]
+      · have hj : j = 1 := by fin_cases j <;> first | rfl | exact (h (Or.inl rfl)).elim
+        have hi : input = false := Bool.eq_false_of_not_eq_true fun hI => h (Or.inr hI)
+        subst input j
+        have he' : controlledEndpointEquiv split tracks (.inr (tracks.symm (lower,r))) =
+            .inr (.inl ((false,lower,r),1)) := by
+          rw [controlledEndpointEquiv_output,tracks.apply_symm_apply]
+        have hn := (controlledEndpointEquiv split tracks).injective (he.trans he'.symm)
+        cases hn
+    · rfl
+  have hControlled' (g : Fin 3) (j : Fin (cczUseReadRoleCount (cczUseControlCut g))) :
+      cczUsePacketReadTime (resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) j)) = some (cczUseControlCut g) := by
+    obtain ⟨p,rfl⟩ := (cczUseControlledRoleIndex g).surjective j
+    exact hControlled g p
+  fin_cases s
+  · change Fin 2 at r
+    fin_cases r
+    · rfl
+    · change cczUsePacketReadTime (resolveUsePacket m (useHadamard i 0 0)) = _
+      rw [resolve_hadamard,cczUsePacketReadTime_hadamard]
+      rfl
+  · change Fin 1 at r
+    have hr : r = 0 := Subsingleton.elim _ _
+    rw [hr]
+    change cczUsePacketReadTime (resolveUsePacket m (useHadamard i 0 1)) = _
+    rw [resolve_hadamard,cczUsePacketReadTime_hadamard]
+    rfl
+  · change Fin 2 at r
+    fin_cases r
+    · rfl
+    · change cczUsePacketReadTime (resolveUsePacket m (useHadamard i 1 0)) = _
+      rw [resolve_hadamard,cczUsePacketReadTime_hadamard]
+      rfl
+  · exact hControlled' 0 _
+  · change Fin 2 at r
+    fin_cases r
+    · change cczUsePacketReadTime (resolveUsePacket m (useGadget i 0 ((false,false,1),1))) = _
+      rw [resolve_gadget]
+      rfl
+    · change cczUsePacketReadTime (resolveUsePacket m (useHadamard i 2 0)) = _
+      rw [resolve_hadamard,cczUsePacketReadTime_hadamard]
+      rfl
+  · change Fin 1 at r
+    have hr : r = 0 := Subsingleton.elim _ _
+    rw [hr]
+    rfl
+  · exact hControlled' 1 _
+  · change Fin 1 at r
+    have hr : r = 0 := Subsingleton.elim _ _
+    rw [hr]
+    rfl
+  · exact hControlled' 2 _
+  · change Fin 2 at r
+    fin_cases r
+    · change cczUsePacketReadTime (resolveUsePacket m (useGadget i 2 ((false,false,1),1))) = _
+      rw [resolve_gadget]
+      rfl
+    · change cczUsePacketReadTime (resolveUsePacket m (useHadamard i 3 0)) = _
+      rw [resolve_hadamard,cczUsePacketReadTime_hadamard]
+      rfl
+
+/-- The later native command never touches packet coordinates already
+reported at a prior group, including its extra prelude CNOT target. -/
+theorem cczUseReadRole_preserves_prior (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (past now : Fin 10) (h : past.val < now.val)
+    (r : Fin (cczUseReadRoleCount now)) :
+    cczUsePacketReadTime (resolveUsePacket m (cczUseReadRole split tracks i now r)) ≠ some past := by
+  intro he
+  have hMeasured (j : Fin (cczUseMeasuredCount now)) (hj : cczUseMeasuredRole now j = r) : False := by
+    rw [← hj,cczUseMeasuredRole_time] at he
+    exact (Nat.ne_of_lt h) (congrArg Fin.val (Option.some.inj he)).symm
+  have hFull : ∀ s : Fin 10, 2 ≤ s.val → cczUseMeasuredCount s = cczUseReadRoleCount s := by
+    intro s hs
+    fin_cases s
+    · change 2 ≤ 0 at hs
+      omega
+    · change 2 ≤ 1 at hs
+      omega
+    all_goals rfl
+  by_cases hLarge : 2 ≤ now.val
+  · exact hMeasured (r.cast (hFull now hLarge).symm) (Fin.ext rfl)
+  · have hn : now = 1 := Fin.ext (by omega)
+    subst now
+    change Fin 2 at r
+    fin_cases r
+    · exact hMeasured (0 : Fin 1) rfl
+    · have ho : past = 0 := Fin.ext (by omega)
+      subst past
+      cases he
+
 /-- A grouped read consumes only the public member choices already
 announced for this invocation by its current controlled Bell cut. -/
 theorem cczUseReadRole_agrees (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
