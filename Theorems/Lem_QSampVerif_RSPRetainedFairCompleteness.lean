@@ -35,10 +35,9 @@ private theorem retainedTapeMass_nonneg {κ L bits : ℕ} (d : HonestRSPSchedule
   · exact le_rfl
 
 include M in
-/-- Counter concentration and the retained-source QFHE hybrid give the
-physical acceptance bound for any bounded retained effect that succeeds on
-the ideal preparations of the prescribed modes. -/
-theorem honestRetainedCompleteness_of_ideal (κ L bits C₀ depth : ℕ) (modes : List RSPComputationMode)
+/-- Counter concentration and the retained-source QFHE hybrid preserve a
+lower bound for any bounded retained output event. -/
+theorem honestRetainedEventCompleteness_of_ideal (κ L bits C₀ depth : ℕ) (modes : List RSPComputationMode)
     (packetSize data gates reports : ℕ) (hFit : 11 ≤ data) (tag : TagRoundBounds r)
     (hStride : scheduleWidth B.toTM2ComputableAux ((sourcePublic packetSize data gates reports hFit).bounds B)
       questionCap ≤ tag.stride)
@@ -50,21 +49,22 @@ theorem honestRetainedCompleteness_of_ideal (κ L bits C₀ depth : ℕ) (modes 
     (hDepth : QAlgorithms.Complexity.depth sourceCircuit.circ ≤ L) (hSize : (sourceCircuit.size : ℝ) ≤ σ)
     (effect : RSPAttemptLog → Matrix (Qubits (r*r*9)) (Qubits (r*r*9)) ℂ)
     (hEffect : ∀ log, IndependentEnsembleHybrid.IsEffect (effect log)) (hLabel : RSPRetainedEffectDependsOnLabels effect)
+    (ideal : ℝ) (hProbability : ideal ≤ 1)
     (hIdeal : ∀ axes : Fin (r*r) → Fin 9 → Axis,
       (∀ i : Fin (r*r), ∃ c : Fin 4, axes i 0 = (modes.getD i.val .computational).axis c) →
-      (Ensemble.sequence (r*r) (fun i => idealPreparationEnsemble (axes i))).evaluate (rspRetainedTest effect axes) = 1) :
+      ideal ≤ (Ensemble.sequence (r*r) (fun i => idealPreparationEnsemble (axes i))).evaluate (rspRetainedTest effect axes)) :
     let N := rspAttemptCount C₀ modes.length depth
     let B₀ := B.toTM2ComputableAux
     let src := (sourcePublic packetSize data gates reports hFit).bounds B
     let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap (by exact le_rfl) hStride hBase hData
-    1 - (Real.exp (-(depth : ℝ)/8) + Real.exp (-(9*(modes.length : ℝ)/8)) +
+    ideal - (Real.exp (-(depth : ℝ)/8) + Real.exp (-(9*(modes.length : ℝ)/8)) +
       N*(ε+2*((2 : ℝ)^bits)⁻¹) + (r*r : ℕ)*ε) ≤
       rspFairAverage (fun tape : Qubits (N*rspAttemptCoinWidth S κ L bits) =>
         d.retainedTapeMass (S := S) (κ := κ) (L := L) (bits := bits) C₀ depth modes hGrid effect (List.ofFn tape)) := by
   intro N B₀ src d
   let A := M.toTM2ComputableAux
   let ref : Fin 11 ↪ Fin d.attempt.n := attachedReference B₀ src questionCap
-  let γ := 1 - (r*r : ℕ)*ε
+  let γ := ideal - (r*r : ℕ)*ε
   let post (tape : Str) := d.retainedTapeMass (S := S) (κ := κ) (L := L) (bits := bits) C₀ depth modes hGrid effect tape
   have hCal := rspCalibrationNumerator_pos C₀ modes.length depth hC₀ hd hdK
   have hRef : d.reference = nineReference ref := by
@@ -88,19 +88,48 @@ theorem honestRetainedCompleteness_of_ideal (κ L bits C₀ depth : ℕ) (modes 
     have hBound := rspRetainedPreparationExperimentWith_lower B κ L packetSize data gates reports hFit hPackets hCompiler
       σ ε hCorrect hDepth hSize axes effect hEffect
     dsimp only at hBound
-    rw [hIdeal axes hMode] at hBound
-    exact hBound
+    exact (sub_le_sub_right (hIdeal axes hMode) _).trans hBound
   have hLower := d.fairTape_continuation_lower M C₀ depth modes post
     (retainedTapeMass_nonneg d C₀ depth modes hGrid effect hEffect) effect
     (d.retainedTapeMass_cipher_sum C₀ depth modes hGrid effect) rfl hGrid hCal γ hPrep hPass
   have hScores := honestSampledCliffordScore_ge B κ L bits packetSize data gates reports hFit hPackets hCompiler σ ε
     hCorrect hDepth hSize
   dsimp only at hScores
-  apply honestSourceCompleteness_of_lower A d S κ L bits C₀ depth modes rfl hC₀ hd hdK ε hε _ _ hLower
+  apply honestSourceEventCompleteness_of_lower A d S κ L bits C₀ depth modes rfl hC₀ hd hdK ε hε _ _ ideal hProbability hLower
   have hScore : (22+Real.sqrt 2)/24 - ε - ((2 : ℝ)^bits)⁻¹ ≤
       sampledCliffordScore S κ L (bits+120) (d.localStep 0) (d.localStep 1) (zeroState d.attempt.n)
         (sourceFirstDecoder sourceCircuit.code) := hScores
   linarith only [hScore]
+
+include M in
+/-- The full accepted event specializes the retained-source bound to an
+ideal probability of one. -/
+theorem honestRetainedCompleteness_of_ideal (κ L bits C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (packetSize data gates reports : ℕ) (hFit : 11 ≤ data) (tag : TagRoundBounds r)
+    (hStride : scheduleWidth B.toTM2ComputableAux ((sourcePublic packetSize data gates reports hFit).bounds B)
+      questionCap ≤ tag.stride)
+    (hBase : tag.base = ((sourcePublic packetSize data gates reports hFit).bounds B).pipeline.width B.toTM2ComputableAux)
+    (hData : rspAttemptCount C₀ modes.length depth * tag.stride ≤ tag.pipeline.data)
+    (hC₀ : 1 ≤ C₀) (hd : 0 < depth) (hdK : depth ≤ modes.length) (hGrid : r*r ≤ modes.length)
+    (hPackets : SourcePacketsFit S κ L packetSize data gates reports) (hCompiler : SourceCompilerCorrect S f)
+    (σ ε : ℝ) (hε : 0 ≤ ε) (hCorrect : S.CorrectWithin κ L σ ε)
+    (hDepth : QAlgorithms.Complexity.depth sourceCircuit.circ ≤ L) (hSize : (sourceCircuit.size : ℝ) ≤ σ)
+    (effect : RSPAttemptLog → Matrix (Qubits (r*r*9)) (Qubits (r*r*9)) ℂ)
+    (hEffect : ∀ log, IndependentEnsembleHybrid.IsEffect (effect log)) (hLabel : RSPRetainedEffectDependsOnLabels effect)
+    (hIdeal : ∀ axes : Fin (r*r) → Fin 9 → Axis,
+      (∀ i : Fin (r*r), ∃ c : Fin 4, axes i 0 = (modes.getD i.val .computational).axis c) →
+      (Ensemble.sequence (r*r) (fun i => idealPreparationEnsemble (axes i))).evaluate (rspRetainedTest effect axes) = 1) :
+    let N := rspAttemptCount C₀ modes.length depth
+    let B₀ := B.toTM2ComputableAux
+    let src := (sourcePublic packetSize data gates reports hFit).bounds B
+    let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap (by exact le_rfl) hStride hBase hData
+    1 - (Real.exp (-(depth : ℝ)/8) + Real.exp (-(9*(modes.length : ℝ)/8)) +
+      N*(ε+2*((2 : ℝ)^bits)⁻¹) + (r*r : ℕ)*ε) ≤
+      rspFairAverage (fun tape : Qubits (N*rspAttemptCoinWidth S κ L bits) =>
+        d.retainedTapeMass (S := S) (κ := κ) (L := L) (bits := bits) C₀ depth modes hGrid effect (List.ofFn tape)) :=
+  honestRetainedEventCompleteness_of_ideal B M κ L bits C₀ depth modes packetSize data gates reports hFit tag
+    hStride hBase hData hC₀ hd hdK hGrid hPackets hCompiler σ ε hε hCorrect hDepth hSize effect hEffect hLabel
+    1 le_rfl (fun axes hAxes => (hIdeal axes hAxes).ge)
 
 include M in
 /-- Specialize the retained QFHE hybrid to the actual graph-copy replay.

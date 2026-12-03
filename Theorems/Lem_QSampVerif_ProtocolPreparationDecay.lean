@@ -32,7 +32,9 @@ private theorem protocol_input_length_bound (lam : ℕ) (C : TargetCircuit) :
       apply Real.exp_le_exp.mpr
       nlinarith only [mul_nonneg (sub_nonneg.mpr hmR) (show (0 : ℝ) ≤ μ by positivity)]
 
-private theorem protocol_preparation_counts {S : QFHEScheme} {b : ℕ} {V : ClassicalVerifier}
+/-- The retained grid fits within the number of original source attempts,
+which is bounded by the actual preparation clock. -/
+theorem protocol_preparation_counts {S : QFHEScheme} {b : ℕ} {V : ClassicalVerifier}
     {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
     (hFront : ProtocolPreparationFrontSpec S b suffix V setup offset config encodeSource family)
     (lam : ℕ) (C : TargetCircuit) :
