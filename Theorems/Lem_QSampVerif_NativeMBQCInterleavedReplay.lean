@@ -122,18 +122,16 @@ private theorem horizontalKnownTransport (mode : MBQCHorizontalMode) (left right
   change _ = (c*d) • (P * (((hadamard * gateT ^ mode.angle.val) ⊗ₖ (1 : Matrix Bool Bool ℂ)) * controlled pauliZ))
   rw [← Matrix.mul_assoc P,← Matrix.mul_kronecker_mul,Matrix.mul_one]
 
-/-- A horizontal edge's actual pre-read ciphertext with X/T keys can be
-reindexed as a measured Pauli and one surviving X/T key for arbitrary
-faulty or entangled data and any next raw response operator. -/
-theorem nativeMBQCHorizontal_replay_cross {R B : Type*} [Fintype R] [DecidableEq R]
-    (M N : Matrix B ((Bool × Bool) × R) ℂ) (ρ : Matrix ((Bool × Bool) × R) ((Bool × Bool) × R) ℂ)
+/-- Transport the original horizontal pad through its published
+instruction with the same phase for every spectator coordinate. -/
+theorem nativeMBQCHorizontal_replay {R : Type*} [Fintype R] [DecidableEq R]
     (mode : MBQCHorizontalMode) (left right : MBQCPadWord.Key) (mask : Bool) (rest : Matrix R R ℂ) :
     let key := mbqcCZKeys left right
     let V := mbqcHorizontalKnownUndo (mbqcHorizontalInstruction mode left right mask) ⊗ₖ (1 : Matrix R R ℂ)
     let U := mbqcHorizontalKnownTransform mode.angle ⊗ₖ (1 : Matrix R R ℂ)
     let old := (padXT left.1 left.2 ⊗ₖ padXT right.1 right.2) ⊗ₖ rest
     let new := (measurementPauliPad (mask.toNat : ZMod 2) key.1.1 ⊗ₖ padXT key.2.1 key.2.2) ⊗ₖ rest
-    (M * old) * ρ * (N * old)ᴴ = (M * V * new * U) * ρ * (N * V * new * U)ᴴ := by
+    ∃ c : ℂ, ‖c‖ = 1 ∧ old = c • (V * new * U) := by
   intro key V U old new
   let T := mbqcHorizontalKnownTransform (mbqcHorizontalInstruction mode left right mask) ⊗ₖ (1 : Matrix R R ℂ)
   have hV : V*T = 1 := by
@@ -147,6 +145,22 @@ theorem nativeMBQCHorizontal_replay_cross {R B : Type*} [Fintype R] [DecidableEq
   have hOld : old = c • (V * new * U) := calc
     _ = V*(T*old) := by rw [← Matrix.mul_assoc,hV,Matrix.one_mul]
     _ = _ := by rw [hTrans,Matrix.mul_smul, Matrix.mul_assoc]
+  exact ⟨c,hc,hOld⟩
+
+/-- A horizontal edge's actual pre-read ciphertext with X/T keys can be
+reindexed as a measured Pauli and one surviving X/T key for arbitrary
+faulty or entangled data and any next raw response operator. -/
+theorem nativeMBQCHorizontal_replay_cross {R B : Type*} [Fintype R] [DecidableEq R]
+    (M N : Matrix B ((Bool × Bool) × R) ℂ) (ρ : Matrix ((Bool × Bool) × R) ((Bool × Bool) × R) ℂ)
+    (mode : MBQCHorizontalMode) (left right : MBQCPadWord.Key) (mask : Bool) (rest : Matrix R R ℂ) :
+    let key := mbqcCZKeys left right
+    let V := mbqcHorizontalKnownUndo (mbqcHorizontalInstruction mode left right mask) ⊗ₖ (1 : Matrix R R ℂ)
+    let U := mbqcHorizontalKnownTransform mode.angle ⊗ₖ (1 : Matrix R R ℂ)
+    let old := (padXT left.1 left.2 ⊗ₖ padXT right.1 right.2) ⊗ₖ rest
+    let new := (measurementPauliPad (mask.toNat : ZMod 2) key.1.1 ⊗ₖ padXT key.2.1 key.2.2) ⊗ₖ rest
+    (M * old) * ρ * (N * old)ᴴ = (M * V * new * U) * ρ * (N * V * new * U)ᴴ := by
+  intro key V U old new
+  obtain ⟨c,hc,hOld⟩ := nativeMBQCHorizontal_replay mode left right mask rest
   rw [cross_of_common_phase M N ρ old (V * new * U) c hc hOld]
   simp only [Matrix.mul_assoc]
 
