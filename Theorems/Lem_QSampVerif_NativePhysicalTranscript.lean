@@ -418,4 +418,38 @@ theorem coherentCircuit_effect (P : Prover) (message : ℕ → Str) (i k : ℕ) 
     intro p _
     by_cases h : event (pathTranscript P message i k p) <;> simp [value, branch, h]
 
+
+/-- The physical report wires in chronological order. Their order and lengths
+are exactly the original prover's report list, also for missing rounds. -/
+def coherentReportWires (P : Prover) : (i k : ℕ) → List (List (Fin (coherentWidth P i k)))
+  | _, 0 => []
+  | i, k + 1 =>
+    let m := coherentWidth P (i + 1) k
+    let r := (reportList P.steps[i]?).length
+    List.ofFn (packetWire m r : Fin r → Fin (m + r)) ::
+      (coherentReportWires P (i + 1) k).map (fun row => row.map (coreWire m r))
+
+private theorem replyEquiv_raw {n : ℕ} (s : Option (RoundStep n)) (a : Qubits (reportList s).length) :
+    reply s (replyEquiv s a) = List.ofFn a := by cases s <;> rfl
+
+theorem coherentReportWires_read (P : Prover) (message : ℕ → Str) (i k : ℕ) (x : Qubits (coherentWidth P i k)) :
+    (coherentReportWires P i k).map (fun row => row.map x) =
+      (pathTranscript P message i k (coherentPath P i k x)).map Prod.snd := by
+  induction k generalizing i with
+  | zero => rfl
+  | succ k ih =>
+    let m := coherentWidth P (i + 1) k
+    let r := (reportList P.steps[i]?).length
+    let core := coreWire m r
+    let report := packetWire m r
+    let tail := coherentReportWires P (i + 1) k
+    let z : Qubits (m + r) := x
+    let rhs := pathTranscript P message (i + 1) k (coherentPath P (i + 1) k (z ∘ core))
+    change (List.ofFn (report : Fin r → Fin (m + r))).map z ::
+      (tail.map (fun row => row.map core)).map (fun row => row.map z) =
+      reply P.steps[i]? (replyEquiv P.steps[i]? (z ∘ report)) :: rhs.map Prod.snd
+    rw [replyEquiv_raw, List.map_ofFn]
+    congr 1
+    simpa only [List.map_map, Function.comp_def, tail, rhs] using ih (i + 1) (z ∘ core)
+
 end QSampVerif.NativeFixedTranscript

@@ -193,4 +193,67 @@ theorem runtimeCircuit_event (P : Prover) {tape : ℕ}
   have hs := coherentCircuit_event R (fun _ => []) 0 rounds (withPacket ψ a) detect
   exact he.trans hs.symm
 
+
+private theorem runtimeRound_withPacket (P : Prover) {tape : ℕ}
+    (bank : (i : Fin P.steps.length) → MessageBank (P.steps[i.val]).inW.length tape)
+    (a : Qubits tape) (message : ℕ → Str) (cutoff : ℕ) (ready : RuntimeReady P bank a message cutoff)
+    (i : ℕ) (hi : i < cutoff) (ψ : QState P.n) :
+    ∀ result : Outcome (runtimeProver P tape bank).steps[i]?,
+      ∃ φ : QState P.n, response (runtimeProver P tape bank).steps[i]? [] (withPacket ψ a) result =
+        withPacket φ a := by
+  have hStep : (runtimeProver P tape bank).steps[i]? =
+      if h : i < P.steps.length then some (tapeStep P.steps[i] (bank ⟨i, h⟩)) else none :=
+    List.getElem?_ofFn
+  rw [hStep]
+  by_cases hP : i < P.steps.length
+  · rw [dif_pos hP]
+    intro result
+    let s := P.steps[i]
+    let b := bank ⟨i, hP⟩
+    have h := ready ⟨i, hP⟩ hi
+    exact ⟨_, tapeStep_project s b (message i) a ψ h.1 h.2 result⟩
+  · rw [dif_neg hP]
+    intro result
+    exact ⟨ψ, rfl⟩
+
+theorem runtimePath_withPacket (P : Prover) {tape : ℕ}
+    (bank : (i : Fin P.steps.length) → MessageBank (P.steps[i.val]).inW.length tape)
+    (a : Qubits tape) (message : ℕ → Str) (cutoff : ℕ) (ready : RuntimeReady P bank a message cutoff)
+    (i k : ℕ) (hCutoff : i + k ≤ cutoff) (ψ : QState P.n) (path : Path (runtimeProver P tape bank) i k) :
+    ∃ φ : QState P.n, pathState (runtimeProver P tape bank) (fun _ => []) i k path (withPacket ψ a) = withPacket φ a := by
+  induction k generalizing i ψ with
+  | zero => exact ⟨ψ, rfl⟩
+  | succ k ih =>
+    let R := runtimeProver P tape bank
+    change Outcome R.steps[i]? × Path R (i + 1) k at path
+    obtain ⟨o, rest⟩ := path
+    obtain ⟨χ, hχ⟩ := runtimeRound_withPacket P bank a message cutoff ready i (by omega) ψ o
+    change ∃ φ : QState P.n, pathState R (fun _ => []) (i + 1) k rest (response R.steps[i]? [] (withPacket ψ a) o) =
+      withPacket φ a
+    rw [hχ]
+    exact ih (i + 1) (by omega) χ rest
+
+/-- All nonzero fibers of the runtime recorder retain the original prepared
+tape assignment. This holds for arbitrary prover states and transcripts. -/
+theorem runtimeCircuit_tape_support (P : Prover) {tape : ℕ}
+    (bank : (i : Fin P.steps.length) → MessageBank (P.steps[i.val]).inW.length tape)
+    (a : Qubits tape) (message : ℕ → Str) (rounds : ℕ)
+    (ready : RuntimeReady P bank a message rounds) (ψ : QState P.n) :
+    let R := runtimeProver P tape bank
+    let data := coherentDataWire R 0 rounds
+    let out := runLayered (coherentCircuit R (fun _ => []) 0 rounds) (Steane.onRegister data (withPacket ψ a))
+    ∀ x : Qubits (coherentWidth R 0 rounds), out x ≠ 0 → x ∘ (packetWire P.n tape).trans data = a := by
+  let R := runtimeProver P tape bank
+  let data := coherentDataWire R 0 rounds
+  dsimp only
+  intro x hx
+  have hFiber := coherentCircuit_fiber R (fun _ => []) 0 rounds (withPacket ψ a) x
+  obtain ⟨φ, hφ⟩ := runtimePath_withPacket P bank a message rounds ready 0 rounds
+    (by omega) ψ (coherentPath R 0 rounds x)
+  rw [hφ] at hFiber
+  change runLayered (coherentCircuit R (fun _ => []) 0 rounds) (Steane.onRegister data (withPacket ψ a)) x ≠ 0 at hx
+  rw [hFiber] at hx
+  by_contra h
+  exact hx (if_neg h)
+
 end QSampVerif.NativeFixedTranscript
