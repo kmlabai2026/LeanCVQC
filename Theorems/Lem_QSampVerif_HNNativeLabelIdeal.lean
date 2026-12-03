@@ -72,6 +72,30 @@ theorem retainedAnswerBlock_posSemidef {n : ℕ} (v : Qubits 9)
   rw [hMask] at h
   exact h
 
+/-- The measured answer is held in its external record and the original
+answer workspace has been reversibly cleared. -/
+noncomputable def retainedRecordedKet {n : ℕ} (v : Qubits 9) (ψ : QState (regularTagWidth n)) :
+    Qubits 9 × (Bool × RetainedMemory n) → ℂ :=
+  fun p => if ∀ i, ((retainedLayoutBasis n).symm p) ((retainedLabelLayout n).report i) = false then
+    ψ (Steane.replaceBits (retainedLabelLayout n).report ((retainedLayoutBasis n).symm p) v) else 0
+
+set_option maxHeartbeats 1100000 in
+/-- Reading and clearing the reconstructed answer on a pair of physical
+kets produces the exact conditional matrix, including all references. -/
+theorem retainedAnswerBlock_vecMulVec {n : ℕ} (v : Qubits 9) (ψ φ : QState (regularTagWidth n)) :
+    retainedAnswerBlock v (Matrix.vecMulVec ψ (star φ)) =
+      Matrix.vecMulVec (retainedRecordedKet v ψ) (star (retainedRecordedKet v φ)) := by
+  classical
+  ext p q
+  unfold retainedAnswerBlock retainedReportDensity retainedRecordedKet
+  rw [reportMask_diagonal, Matrix.mul_diagonal, Matrix.diagonal_mul]
+  simp only [Matrix.submatrix_apply,Matrix.vecMulVec_apply,Pi.star_apply]
+  have hb (u : Qubits 9 × (Bool × RetainedMemory n)) (i : Fin 9) :
+      (retainedLayoutBasis n).symm u ((retainedLabelLayout n).report i) = u.2.2 (reportMemoryWire n i) := by
+    exact retainedLayoutBasis_symm_memory u (reportMemoryWire n i)
+  simp only [hb]
+  split <;> split <;> simp_all
+
 /-- The native retained source has no mass outside the clean auxiliary
 registers that are reused by the reconstructed answer. -/
 def RetainedCleanDensity {n : ℕ}
