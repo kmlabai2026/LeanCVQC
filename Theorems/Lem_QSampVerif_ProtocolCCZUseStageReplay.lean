@@ -49,6 +49,37 @@ noncomputable def nativeCCZUseAdvance {v ambient : ℕ} {roster : List Str} (spl
   | ⟨8,_⟩,P => useCNOTAdvance P split tracks 2 π s raw decoded
   | ⟨9,_⟩,P => useHAdvance P (0 : Fin 2) (1 : Fin 2) π s raw
 
+/-- The only control-cell writes occur on the three direct readouts.
+All other cells retain their recorded original bits on a passing step. -/
+theorem nativeCCZUseAdvance_control_at {v ambient : ℕ} {roster : List Str}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (stage : Fin 10) (P : NativeCCZPlacedUse v (cczUseReadRoleCount stage) (cczUseWriteRoleCount stage) ambient roster)
+    (s q : NativeCCZKeyState v) (raw : Str) (decoded order : Bool) (cell j : ℕ)
+    (hMiss : stage.val = 1 ∨ stage.val = 5 ∨ stage.val = 7 → cell ≠ j)
+    (h : nativeCCZUseAdvance split tracks π s raw decoded order cell stage P = some q) :
+    q.controls[j]? = s.controls[j]? := by
+  have hPatch {reads writes : ℕ} (placed : NativeCCZPlacedUse v reads writes ambient roster)
+      (above : NativeCCZKeyState v) (data : Option (RegisterKeys v writes))
+      (he : placed.applyPatch above data = some q) : q.controls[j]? = above.controls[j]? := by
+    obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp he
+    rfl
+  have hControl {reads : ℕ} (placed : NativeCCZPlacedUse v reads 0 ambient roster) (basis : MeasurementBasis)
+      (r : Fin reads) (above : NativeCCZKeyState v) (hNe : cell ≠ j)
+      (he : useControlAdvance placed basis r π above raw order cell = some q) : q.controls[j]? = above.controls[j]? := by
+    obtain ⟨b,_,rfl⟩ := Option.map_eq_some_iff.mp he
+    exact List.getElem?_set_ne hNe
+  fin_cases stage
+  · exact hPatch P (P.prelude 0 s) _ h
+  · exact hControl P .x (0 : Fin 2) (P.prelude 1 s) (hMiss (Or.inl rfl)) h
+  · exact hPatch P _ _ h
+  · exact hPatch P _ _ h
+  · exact hPatch P _ _ h
+  · exact hControl P .z (0 : Fin 1) s (hMiss (Or.inr (Or.inl rfl))) h
+  · exact hPatch P _ _ h
+  · exact hControl P .z (0 : Fin 1) s (hMiss (Or.inr (Or.inr rfl))) h
+  · exact hPatch P _ _ h
+  · exact hPatch P _ _ h
+
 /-- Exact runtime for a CCZ injection stage. Both the distillation tree and
 each compiled target use can pass the same physical packet context. -/
 theorem nativeCCZUseStageReplay_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
