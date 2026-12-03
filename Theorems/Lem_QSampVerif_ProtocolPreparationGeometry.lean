@@ -11,10 +11,10 @@ open QAlgorithms QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic
 
 /-- Decode the three-bit tree kind into its logical wire count, seed gate
 count, and arity-fourteen indicator. -/
-private def preparationKindData (k : PreparationTreeKind) : Fin 3 → ℕ :=
+def preparationKindData (k : PreparationTreeKind) : Fin 3 → ℕ :=
   ![k.logicalWires,k.logicalWordSize,if k = .ccz then 1 else 0]
 
-private theorem preparationKindData_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+theorem preparationKindData_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ k : PreparationTreeKind, f k.code = input (preparationKindData k) := by
   let advance (q : Fin 8) (b : Bool) : Fin 8 := ⟨(2*q.val+b.toNat)%8,Nat.mod_lt _ (by decide)⟩
   let kinds : Fin 8 → PreparationTreeKind := ![.zero,.plus,.hadamard,.cnotPair,.ccz,.zero,.zero,.zero]
@@ -66,7 +66,8 @@ private theorem geometryData_program (i : Fin 3) : HasProgram (fun a => geometry
 def preparationGeometry (v ell : ℕ) (jobs : List PreparationTreeKind) : List MBQCDimensions :=
   jobs.flatMap fun k => List.replicate (k.copies ell) (k.dimensions v)
 
-private theorem oneRunGeometry_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+/-- Emit the equal public dimensions of all copies in one resource run. -/
+theorem oneRunGeometry_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ v ell (k : PreparationTreeKind),
       f (tup [tup [unary (7^v),unary (4^ell),unary (14^ell)],k.code]) =
         tup ((List.replicate (k.copies ell) (k.dimensions v)).map MBQCDimensions.code) := by
