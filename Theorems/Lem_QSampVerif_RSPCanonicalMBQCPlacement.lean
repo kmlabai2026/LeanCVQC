@@ -1,6 +1,8 @@
 import Theorems.Lem_QSampVerif_RSPRetainedRoutePlacement
 import Theorems.Lem_QSampVerif_RSPHonestRetainedContinuationMass
 import Theorems.Lem_QSampVerif_RSPHonestMBQCProver
+import Theorems.Lem_QSampVerif_RSPPlacedTerminalEffect
+import Theorems.Lem_QSampVerif_RSPRetainedPostEffect
 
 set_option autoImplicit false
 
@@ -8,7 +10,7 @@ namespace QSampVerif.HNTest.NativeMeasurement.CanonicalMBQC
 
 open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript IndependentEnsembleHybrid NativeRoundSerializer NativeEvalProgram
 open BoundedStackExecution Turing
-open scoped Classical
+open scoped Classical Matrix
 
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
@@ -186,6 +188,22 @@ def honestPlacement (copies : List MBQCDimensions) (hFull : d.attempts*d.tag.str
   physicalPlacement copies (rspTagReferenceBank r (d.attemptReferences A) keep) (honestDestination A d hFull)
     (honestReferences_disjoint A d hFull keep)
 
+/-- The compact canonical active coordinates agree with their literal
+placement in the original routed data bank and appended workspace. -/
+theorem honestPlacement_compact (copies : List MBQCDimensions) (hM : mbqcVertexCount copies ≤ r*r)
+    (hFull : d.attempts*d.tag.stride+r*r ≤ d.tag.pipeline.data)
+    (keep : RSPTagVertex r ↪ Fin d.attempts) :
+    let m := mbqcVertexCount copies
+    let small := mbqcSplitPlacement (n := width r copies) m (r*r*9) (r*r*9+r*r)
+      (Nat.add_le_add_left hM _) (by unfold width work; omega)
+    let fit := routedComputationBase_fits A d copies ((Nat.add_le_add_left hM _).trans hFull)
+    small.trans (honestPlacement A d copies hFull keep) =
+      mbqcSplitPlacement m (routedComputationBase A d) (d.tag.width A) fit le_rfl := by
+  intro m small fit
+  exact physicalPlacement_active copies hM (rspTagReferenceBank r (d.attemptReferences A) keep)
+    (honestDestination A d hFull) (honestReferences_disjoint A d hFull keep)
+    (routedComputationBase A d) fit (fun _ => rfl)
+
 private theorem honestTag_disjoint (hFull : d.attempts*d.tag.stride+r*r ≤ d.tag.pipeline.data)
     (p : Fin d.attempts × Fin 9) (v : RSPTagVertex r) :
     d.attemptReferences A p ≠ honestDestination A d hFull (rspTagVertexOrder r v) := by
@@ -303,6 +321,23 @@ theorem honestPlacement_steps (copies : List MBQCDimensions) (hM : mbqcVertexCou
   rw [hTail]
   exact congrArg (· :: (placed.1 ++ placed.2)) (honestPlacement_tag A d copies hFull keep)
 
+private theorem honestPlacement_sourceSplit (copies : List MBQCDimensions)
+    (hFull : d.attempts*d.tag.stride+r*r ≤ d.tag.pipeline.data)
+    (keep : RSPTagVertex r ↪ Fin d.attempts) :
+    let E := honestPlacement A d copies hFull keep
+    let lift := Fin.castLEEmb (Nat.le_add_right (d.tag.width A) (mbqcVertexCount copies*7))
+    (Fin.castLEEmb (Nat.le_add_right (r*r*9) (work r copies))).trans E =
+      (rspTagReferenceBank r (d.attemptReferences A) keep).trans lift ∧
+    ∀ j : Fin (work r copies), E (Fin.natAdd (r*r*9) j) ∉ Set.range ((d.allAttemptWires A).trans lift) := by
+  intro E lift
+  refine ⟨?_,physicalPlacement_unoccupiedWork copies (rspTagReferenceBank r (d.attemptReferences A) keep)
+    (honestDestination A d hFull) (honestReferences_disjoint A d hFull keep)
+    (d.allAttemptWires A) (honestDestination_unoccupied A d hFull)⟩
+  apply Function.Embedding.ext
+  intro i
+  exact physicalPlacement_reference copies (rspTagReferenceBank r (d.attemptReferences A) keep)
+    (honestDestination A d hFull) (honestReferences_disjoint A d hFull keep) i
+
 /-- On the real honest attempt state, the concrete canonical placement
 has exactly the selected source effect and the unselected Born factors. -/
 theorem honestPlacement_mass (copies : List MBQCDimensions) (hFull : d.attempts*d.tag.stride+r*r ≤ d.tag.pipeline.data)
@@ -318,16 +353,42 @@ theorem honestPlacement_mass (copies : List MBQCDimensions) (hFull : d.attempts*
           (quad (T.effect log) (d.retainedProduct keep states s)).re := by
   intro axes labels P
   let E := honestPlacement A d copies hFull keep
-  have hRef : (Fin.castLEEmb (Nat.le_add_right (r*r*9) (work r copies))).trans E =
-      (rspTagReferenceBank r (d.attemptReferences A) keep).trans (Fin.castLEEmb (Nat.le_add_right _ _)) := by
-    apply Function.Embedding.ext
-    intro i
-    exact physicalPlacement_reference copies (rspTagReferenceBank r (d.attemptReferences A) keep)
-      (honestDestination A d hFull) (honestReferences_disjoint A d hFull keep) i
-  have hWork := physicalPlacement_unoccupiedWork copies (rspTagReferenceBank r (d.attemptReferences A) keep)
-    (honestDestination A d hFull) (honestReferences_disjoint A d hFull keep)
-    (d.allAttemptWires A) (honestDestination_unoccupied A d hFull)
+  obtain ⟨hRef,hWork⟩ := honestPlacement_sourceSplit A d copies hFull keep
   exact d.bankState_retainedContinuationMass_append A T log hKeep keep states E hRef hWork
+
+/-- A terminal output effect after the placed Bell and copy circuit
+evaluates on the same retained source fibers as the finite analytic
+effect, with one Born factor per unselected attempt. -/
+theorem honestPlacement_outputEffect {m : ℕ} (copies : List MBQCDimensions)
+    (hFull : d.attempts*d.tag.stride+r*r ≤ d.tag.pipeline.data)
+    (T : RetainedContinuation r (work r copies)) (log : RSPAttemptLog) (hKeep : r*r ≤ log.retained.length)
+    (keep : RSPTagVertex r ↪ Fin d.attempts) (states : Fin d.attempts → QState d.attempt.n)
+    (active : Fin m ↪ Fin (width r copies))
+    (finish : (Fin (r*r) → Fin 9 → Axis) → (Fin (r*r) → Qubits 9) → Transcript → Matrix (Qubits m) (Qubits m) ℂ) :
+    let axes := RetainedContinuation.axes log hKeep
+    let labels := RetainedContinuation.labels log hKeep
+    let P : Prover := ⟨width r copies,T.steps⟩
+    let E := honestPlacement A d copies hFull keep
+    let final (tr : Transcript) := if T.accept axes labels tr then liftReferenceEffect active (finish axes labels tr) else 0
+    (quad (adaptiveTerminalEffect (remapProver P E) (T.next axes labels)
+      (fun tr => liftReferenceEffect E (final tr)) 0 T.steps.length T.startTranscript)
+      (appendZeroState (d.bankState A states) (mbqcVertexCount copies*7))).re =
+      (∏ i : Outside keep, bornWeight (states i.val)) *
+        ∑ s : RSPTagVertex r → d.AttemptSpectator,
+          (quad (T.effectWithFinal active finish log) (d.retainedProduct keep states s)).re := by
+  intro axes labels P E final
+  let ψ := appendZeroState (d.bankState A states) (mbqcVertexCount copies*7)
+  let M := adaptiveTerminalEffect P (T.next axes labels) final 0 T.steps.length T.startTranscript
+  obtain ⟨hRef,hWork⟩ := honestPlacement_sourceSplit A d copies hFull keep
+  have hPlaced := adaptiveTerminalEffect_placedTail_marginal P E [] (T.next axes labels) final 0
+    T.steps.length T.startTranscript ψ
+  have hMass := d.bankState_retainedTrace_append A keep states E hRef hWork M
+  have hEffect : T.effectWithFinal active finish log =
+      (zeroAppendMatrix (r*r*9) (work r copies))ᴴ * M * zeroAppendMatrix (r*r*9) (work r copies) := by
+    unfold RetainedContinuation.effectWithFinal
+    rw [dif_pos hKeep]
+  rw [hEffect]
+  exact hPlaced.trans hMass
 
 end Honest
 

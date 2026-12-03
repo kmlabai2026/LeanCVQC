@@ -57,6 +57,32 @@ theorem adaptiveTerminalEffect_quad (P : Prover) (next : Transcript → Str)
   rw [hTranscript,← adaptivePathKraus_apply]
   simp only [Matrix.star_mulVec,Matrix.dotProduct_mulVec,Matrix.vecMul_vecMul]
 
+/-- Open the first measured round of a terminal effect with the literal
+raw report and the state conditioned on that report. -/
+theorem adaptiveTerminalEffect_first (P : Prover) (next : Transcript → Str)
+    (finish : Transcript → Matrix (Qubits P.n) (Qubits P.n) ℂ)
+    (i k : ℕ) (past : Transcript) (ψ : QState P.n) (s : RoundStep P.n) (hStep : P.steps[i]? = some s) :
+    (quad (adaptiveTerminalEffect P next finish i (k+1) past) ψ).re =
+      ∑ a : Qubits s.outW.length,
+        (quad (adaptiveTerminalEffect P next finish (i+1) k (past ++ [(next past,List.ofFn a)]))
+          (rawResponse (some s) (next past) (List.ofFn a) ψ)).re := by
+  rw [adaptiveTerminalEffect_quad,Complex.re_sum]
+  change (∑ a : Outcome P.steps[i]? × Path P (i+1) k, _) = _
+  rw [Fintype.sum_prod_type]
+  let term (step : Option (RoundStep P.n)) (a : Outcome step) (b : Path P (i+1) k) :=
+    let leaf := adaptivePath P next (i+1) k b (past ++ [(next past,reply step a)])
+      (response step (next past) ψ a)
+    (quad (finish leaf.1) leaf.2).re
+  have hSplit (step : Option (RoundStep P.n)) (a : Outcome step) :
+      (∑ b : Path P (i+1) k, term step a b) =
+      (quad (adaptiveTerminalEffect P next finish (i+1) k (past ++ [(next past,reply step a)]))
+        (rawResponse step (next past) (reply step a) ψ)).re := by
+    rw [adaptiveTerminalEffect_quad,Complex.re_sum,rawResponse_reply]
+  change (∑ a : Outcome P.steps[i]?, ∑ b : Path P (i+1) k, term P.steps[i]? a b) = _
+  simp_rw [hSplit]
+  rw [hStep]
+  rfl
+
 /-- Two earlier prefixes induce the same adaptive continuation
 operator when their subsequent outgoing commands and final effects
 agree on the same chronological raw reports. -/

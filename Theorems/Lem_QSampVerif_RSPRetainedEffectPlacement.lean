@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_RSPAdaptiveContinuationEffect
+import Theorems.Lem_QSampVerif_RSPRetainedHandoff
 
 set_option autoImplicit false
 
@@ -9,18 +10,17 @@ open scoped Matrix Classical
 
 noncomputable section
 
-/-- Any placement with an explicitly zero workspace realizes the same
-effect on the retained input fibers, even if the rest of the incoming
-source state is entangled with those retained coordinates. -/
-theorem adaptiveZeroEffect_placed_fibers {m q n : ℕ} (E : Fin (m+q) ↪ Fin n)
-    (steps : List (RoundStep (m+q))) (next : Transcript → Str) (accept : Transcript → Bool)
-    (tr : Transcript) (ψ : QState n)
+/-- A placed effect on an explicitly zero workspace pulls back to the
+same effect on the retained input fibers. -/
+theorem trace_placedZero_fibers {m q n : ℕ} (E : Fin (m+q) ↪ Fin n)
+    (M : Matrix (Qubits (m+q)) (Qubits (m+q)) ℂ) (ψ : QState n)
     (hZero : ∀ x : Qubits n, (x ∘ E ∘ Fin.natAdd m) ≠ (fun _ : Fin q => false) → ψ x = 0) :
     let old := (Fin.castLEEmb (Nat.le_add_right m q)).trans E
-    runFrom (party next accept) (remapProver ⟨m+q,steps⟩ E) (some [true]) 0 steps.length tr ψ =
-      ∑ s : Outside old → Bool, (quad (adaptiveZeroEffect steps next accept tr) (fun u =>
+    let insert := zeroAppendMatrix m q
+    (M * referenceMarginal E (Matrix.vecMulVec ψ (star ψ))).trace.re =
+      ∑ s : Outside old → Bool, (quad (insertᴴ*M*insert) (fun u =>
         ψ ((wireSubsetBasisEquiv old).symm (u,s)))).re := by
-  intro old
+  intro old insert
   let A := wireSubsetBasisEquiv E
   let Z : Qubits q := fun _ => false
   let R := Outside E → Bool
@@ -44,7 +44,7 @@ theorem adaptiveZeroEffect_placed_fibers {m q n : ℕ} (E : Fin (m+q) ↪ Fin n)
       rintro ⟨j,hj⟩
       exact i.property ⟨Fin.castAdd q j,hj⟩
   let F (s : R) (u : Qubits m) := ψ (B.symm (u,(Z,s)))
-  let effect := adaptiveZeroEffect steps next accept tr
+  let effect := insertᴴ * M * insert
   have hState (s : R) : (fun y => ψ (A.symm (y,s))) = appendZeroState (F s) q := by
     funext y
     let x := A.symm (y,s)
@@ -60,13 +60,14 @@ theorem adaptiveZeroEffect_placed_fibers {m q n : ℕ} (E : Fin (m+q) ↪ Fin n)
         (congrArg Prod.fst (hSecond x)).symm.trans (congrArg (fun z => z.2.1) hx)
       change ψ x = appendZeroState (F s) q y
       rw [hZero x (fun hz => he (hWork.symm.trans hz)),appendZeroState,zeroState,if_neg he,mul_zero]
-  have hL : runFrom (party next accept) (remapProver ⟨m+q,steps⟩ E) (some [true]) 0 steps.length tr ψ =
+  have hL : (M * referenceMarginal E (Matrix.vecMulVec ψ (star ψ))).trace.re =
       ∑ s : R, (quad effect (F s)).re := by
-    rw [runFrom_remapProver]
+    rw [← referenceMarginal_quad_trace,Complex.re_sum]
     apply Finset.sum_congr rfl
     intro s _
-    rw [show (fun u => ψ ((wireSubsetBasisEquiv E).symm (u,s))) = _ from hState s]
-    exact (adaptiveZeroEffect_run steps next accept tr (F s)).symm
+    rw [hState s,← zeroAppendMatrix_mulVec]
+    unfold effect quad
+    simp only [insert,Matrix.star_mulVec,Matrix.dotProduct_mulVec,Matrix.vecMul_vecMul]
   rw [hL]
   let π := wireSubsetSpectatorEquiv old B hFirst
   symm
@@ -90,6 +91,20 @@ theorem adaptiveZeroEffect_placed_fibers {m q n : ℕ} (E : Fin (m+q) ↪ Fin n)
         exact (congrArg Prod.fst (hSecond _)).trans he
       rw [hVec]
       simp [quad]
+
+/-- The effect for the native continuation with zero workspace depends
+only on the retained input fibers of the original state. -/
+theorem adaptiveZeroEffect_placed_fibers {m q n : ℕ} (E : Fin (m+q) ↪ Fin n)
+    (steps : List (RoundStep (m+q))) (next : Transcript → Str) (accept : Transcript → Bool)
+    (tr : Transcript) (ψ : QState n)
+    (hZero : ∀ x : Qubits n, (x ∘ E ∘ Fin.natAdd m) ≠ (fun _ : Fin q => false) → ψ x = 0) :
+    let old := (Fin.castLEEmb (Nat.le_add_right m q)).trans E
+    runFrom (party next accept) (remapProver ⟨m+q,steps⟩ E) (some [true]) 0 steps.length tr ψ =
+      ∑ s : Outside old → Bool, (quad (adaptiveZeroEffect steps next accept tr) (fun u =>
+        ψ ((wireSubsetBasisEquiv old).symm (u,s)))).re := by
+  intro old
+  rw [runFrom_placed_marginal]
+  exact trace_placedZero_fibers E (adaptiveEffect ⟨m+q,steps⟩ next accept 0 steps.length tr) ψ hZero
 
 /-- Adding fresh spectator wires leaves every retained-reference effect
 unchanged, including the off-diagonal terms of its reference fibers. -/

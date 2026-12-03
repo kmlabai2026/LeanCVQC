@@ -18,6 +18,51 @@ def liftReferenceEffect {n m : ℕ} (e : Fin n ↪ Fin m) (F : Matrix (Qubits n)
   let chart := wireSubsetBasisEquiv e
   (F ⊗ₖ (1 : Matrix (Spectator e) (Spectator e) ℂ)).submatrix chart chart
 
+@[simp] theorem liftReferenceEffect_zero {n m : ℕ} (e : Fin n ↪ Fin m) :
+    liftReferenceEffect e (0 : Matrix (Qubits n) (Qubits n) ℂ) = 0 := by
+  ext x y
+  simp only [liftReferenceEffect,Matrix.submatrix_apply,Matrix.kroneckerMap_apply,Matrix.zero_apply,zero_mul]
+
+/-- Lifting an effect through nested physical placements is the same as
+lifting it directly to the composed set of wires. -/
+theorem liftReferenceEffect_trans {n m k : ℕ} (e : Fin n ↪ Fin m) (f : Fin m ↪ Fin k)
+    (F : Matrix (Qubits n) (Qubits n) ℂ) :
+    liftReferenceEffect f (liftReferenceEffect e F) = liftReferenceEffect (e.trans f) F := by
+  ext x y
+  let outside {a b : ℕ} (g : Fin a ↪ Fin b) (u v : Qubits b) :=
+    (wireSubsetBasisEquiv g u).2 = (wireSubsetBasisEquiv g v).2
+  have hOutside : outside (e.trans f) x y ↔ outside f x y ∧ outside e (x ∘ f) (y ∘ f) := by
+    constructor
+    · intro h
+      refine ⟨?_,?_⟩
+      · funext j
+        exact congrFun h ⟨j.val,fun ⟨i,hi⟩ => j.property ⟨e i,hi⟩⟩
+      · funext j
+        exact congrFun h ⟨f j.val,fun ⟨i,hi⟩ => j.property ⟨i,f.injective hi⟩⟩
+    · rintro ⟨hOuter,hInner⟩
+      funext j
+      by_cases h : j.val ∈ Set.range f
+      · obtain ⟨i,hi⟩ := h
+        have hI : i ∉ Set.range e := by
+          rintro ⟨a,ha⟩
+          exact j.property ⟨a,(congrArg f ha).trans hi⟩
+        have hEqual : x (f i) = y (f i) := congrFun hInner ⟨i,hI⟩
+        change x j.val = y j.val
+        rwa [hi] at hEqual
+      · exact congrFun hOuter ⟨j.val,h⟩
+  change (F ((x ∘ f) ∘ e) ((y ∘ f) ∘ e) * (if outside e (x ∘ f) (y ∘ f) then 1 else 0)) *
+      (if outside f x y then 1 else 0) = F (x ∘ (e.trans f)) (y ∘ (e.trans f)) *
+      (if outside (e.trans f) x y then 1 else 0)
+  by_cases hOuter : outside f x y
+  · by_cases hInner : outside e (x ∘ f) (y ∘ f)
+    · have hBoth := hOutside.mpr ⟨hOuter,hInner⟩
+      simp only [if_pos hInner,if_pos hOuter,if_pos hBoth,mul_one]
+      rfl
+    · have hBoth : ¬ outside (e.trans f) x y := fun h => hInner (hOutside.mp h).2
+      simp only [if_neg hInner,if_pos hOuter,if_neg hBoth,mul_zero,zero_mul]
+  · have hBoth : ¬ outside (e.trans f) x y := fun h => hOuter (hOutside.mp h).1
+    simp only [if_neg hOuter,if_neg hBoth,mul_zero]
+
 private theorem liftReferenceEffect_complement {n m : ℕ} (e : Fin n ↪ Fin m) (F : Matrix (Qubits n) (Qubits n) ℂ) :
     letI : DecidableEq (Qubits n) := Classical.decEq _
     letI : DecidableEq (Qubits m) := Classical.decEq _

@@ -58,7 +58,7 @@ private theorem bankState_tagReady {r : ℕ} (A : TM2ComputableAux Bool Bool) [�
   rintro ⟨i,k,rfl⟩
   exact hj (d.attemptWire_in_data A i k)
 
-private theorem routedSourceMBQC_tag_lookup {r : ℕ} (A : TM2ComputableAux Bool Bool) [∀ k, Fintype (A.tm.Γ k)]
+theorem routedSourceMBQC_tag_lookup {r : ℕ} (A : TM2ComputableAux Bool Bool) [∀ k, Fintype (A.tm.Γ k)]
     (d : HonestRSPSchedule r) (copies : List MBQCDimensions)
     (hData : d.attempts*d.tag.stride+mbqcVertexCount copies ≤ d.tag.pipeline.data) :
     let scratch := mbqcVertexCount copies*7
