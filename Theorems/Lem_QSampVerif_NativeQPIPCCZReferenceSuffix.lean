@@ -90,7 +90,7 @@ theorem nativeUseLayerAcceptedSuffix_reference_firstHigh_le {J : ℕ} {H Ref O :
 
 private abbrev LayerWord (v k : ℕ) := Fin (nativeUseLayerGroupWidth v k) → ZMod 2
 
-private noncomputable def placedNativeAcceptedOutput {A O : Type*} [Fintype A] [DecidableEq O]
+noncomputable def placedNativeAcceptedOutput {A O : Type*} [Fintype A] [DecidableEq O]
     (P : Prover) (next : Transcript → Str) (output : Transcript → Option O) (start rounds : ℕ)
     (history : Transcript) (place : Matrix (Qubits P.n) A ℂ) (o : O) : Matrix A A ℂ →ₗ[ℂ] ℂ where
   toFun ρ := nativeAcceptedOutput P next output start rounds history (place * ρ * placeᴴ) o
