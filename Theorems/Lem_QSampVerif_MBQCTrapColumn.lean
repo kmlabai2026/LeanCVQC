@@ -40,7 +40,7 @@ theorem pairs_nodup (rows column : ℕ) : (pairs rows column).Nodup := by
   rw [pairs_values]
   exact (List.nodup_range).filter _
 
-private theorem unmatched_none (B : MBQCCopyReplay) (hRows : B.rows = rows)
+theorem unmatched_none (B : MBQCCopyReplay) (hRows : B.rows = rows)
     (column : Fin cols) (j : Fin rows)
     (h : ∀ p ∈ pairs rows column.val, j ≠ VerticalSweep.upper p ∧ j ≠ VerticalSweep.lower p) :
     verticalMate B.rows j.val column.val = none := by

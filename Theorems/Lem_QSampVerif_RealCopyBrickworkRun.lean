@@ -51,6 +51,30 @@ def realCopyVerticalOnKey {rows : ℕ} (hr : 2 ≤ rows) (shifted : Bool) (key :
   let width := brickworkRowLayout_width rows leading (by cases shifted <;> simp [leading] <;> omega)
   transferVerticalKey width key
 
+/-- The shifted matching changes only paired keys, using their original
+ordered row addresses before the arithmetic width is transported. -/
+theorem realCopyVerticalOnKey_apply {rows : ℕ} (hr : 2 ≤ rows) (shifted : Bool)
+    (key : Fin rows → RealCopyWireKey) (r : Fin rows) :
+    let leading := shifted.toNat
+    let width := brickworkRowLayout_width rows leading (by cases shifted <;> simp [leading] <;> omega)
+    let a := brickworkRowAddresses leading (brickworkPairs rows leading) (brickworkTrailing rows leading)
+    realCopyVerticalOnKey hr shifted key r =
+      match a.symm (Fin.cast width.symm r) with
+      | .inl (i,b) =>
+        let left := key (Fin.cast width (a (.inl (i,false))))
+        let right := key (Fin.cast width (a (.inl (i,true))))
+        let k := updateCZ left.1 left.2 right.1 right.2
+        if b then (k.2.2.1,k.2.2.2) else (k.1,k.2.1)
+      | .inr _ => key r := by
+  simp only [realCopyVerticalOnKey, transferVerticalKey, realCopyVerticalMatchingKey, Function.comp_apply]
+  split
+  · rename_i j side he
+    rw [he]
+    rfl
+  · rename_i p he
+    rw [he]
+    simp
+
 private theorem transferVertical_transport {leading pairs trailing rows : ℕ}
     (h : leading + (pairs * 2 + trailing) = rows) (key : Fin rows → RealCopyWireKey) :
     let e := onRows h
