@@ -100,7 +100,7 @@ theorem rspCompletedReplies_length (raw : List Str) : (rspCompletedReplies raw).
     simp only [rspCompletedReplies, List.length_cons, rspCompletedReplies_length rest]
     omega
 
-private def rspPrefixRows (S : QFHEScheme) (κ L bits : ℕ) (coins : Str) (raw : List Str) :
+def rspPrefixRows (S : QFHEScheme) (κ L bits : ℕ) (coins : Str) (raw : List Str) :
     List (RSPAttemptCoins S κ L bits × (Str × Str)) :=
   (rspCompletedReplies raw).zipIdx.map fun p => (rspAttemptCoinsAt S κ L bits p.2 coins, p.1)
 

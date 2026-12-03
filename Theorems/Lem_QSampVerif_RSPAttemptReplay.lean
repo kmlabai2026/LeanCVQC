@@ -75,13 +75,17 @@ structure RSPAttemptLog where
 
 def RSPAttemptLog.empty : RSPAttemptLog := ⟨0, 0, 0, []⟩
 
-def rspAttemptRequest {S : QFHEScheme} {κ L bits : ℕ} (C₀ d : ℕ) (modes : List RSPComputationMode)
-    (log : RSPAttemptLog) (r : RSPAttemptCoins S κ L bits) : RSPAttemptRequest :=
+def rspAttemptRequestAtCount {S : QFHEScheme} {κ L bits : ℕ} (C₀ d : ℕ) (modes : List RSPComputationMode)
+    (retained : ℕ) (r : RSPAttemptCoins S κ L bits) : RSPAttemptRequest :=
   if rspChoosePreparation C₀ modes.length d r.keep then
-    let mode := modes.getD log.retained.length .computational
+    let mode := modes.getD retained .computational
     .prepare (rspPreparationAxes mode (bitsEquivFin 2 r.equatorial) (sampleRSPTagAxes bits r.tags))
   else
     .test (sourceTrial (sampleSourceCoins (bits + 120) r.test))
+
+def rspAttemptRequest {S : QFHEScheme} {κ L bits : ℕ} (C₀ d : ℕ) (modes : List RSPComputationMode)
+    (log : RSPAttemptLog) (r : RSPAttemptCoins S κ L bits) : RSPAttemptRequest :=
+  rspAttemptRequestAtCount C₀ d modes log.retained.length r
 
 /-- The original two-field (evaluation key, ciphertext question) packet. -/
 def rspAttemptFirstPacket {S : QFHEScheme} {κ L bits : ℕ} (A : RSPAttemptRequest)
