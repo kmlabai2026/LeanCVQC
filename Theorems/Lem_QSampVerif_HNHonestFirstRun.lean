@@ -164,6 +164,42 @@ theorem aliceIdeal_run (cap frame : ℕ) (hFrame : frame ≤ questionWires cap)
   rw [singletonLayers_run, Steane.runEmbedded_apply, loadX_embedded, hNative, loadX_prefix select hFrame msg hLen]
   exact congrFun (aliceNative_run cap frame q hAnswer hCode body) (x ∘ e)
 
+/-- The idle ambient wires outside the placed Alice dispatcher remain zero. -/
+theorem aliceIdeal_off_placement (cap frame : ℕ) (hFrame : frame ≤ questionWires cap)
+    (q : Question 9) {r : ℕ} (ψ : JVec 11 r) (x : Qubits (aliceWidth cap)) (ref : Qubits r)
+    (j : Fin (aliceWidth cap)) (hj : ¬∃ i, alicePlacement cap i = j) (hx : x j = true) :
+    let C := aliceCircuit cap frame hFrame
+    liftRun C.circ (initIdeal C (q.fixedCode frame) ψ) (x, ref) = 0 := by
+  let C := aliceCircuit cap frame hFrame
+  let e := alicePlacement cap
+  let msg := q.fixedCode frame
+  let first := (Fin.castLEEmb hFrame).trans (selectorWire secondBodyWidth (questionWires cap))
+  let seed := auxiliarySeed (Nat.le_add_right 11 (secondCoreWidth cap)) (fun y => ψ (y, ref))
+  have hIn : C.inW = (List.ofFn first).map e := by
+    rw [List.map_ofFn]
+    rfl
+  have hLoad : (fun w => initIdeal C msg ψ (w, ref)) = loadX C.inW msg seed :=
+    initIdeal_eq_loadX C (aliceCircuit_valid cap frame hFrame) msg ψ ref
+  have hJ : 11 ≤ j.val := by
+    by_contra h
+    let d : Fin 11 := ⟨j.val, by omega⟩
+    exact hj ⟨bodyWire secondBodyWidth (questionWires cap) (Fin.castLEEmb (by decide) d),
+      (alice_aux_wire cap d).trans (Fin.ext rfl)⟩
+  have hZero : (fun y => seed (Steane.replaceBits e x y)) = 0 := by
+    funext y
+    apply if_neg
+    intro h
+    have he := h j hJ
+    rw [Steane.replaceBits_outside _ _ _ _ hj, hx] at he
+    exact Bool.noConfusion he
+  change runLayered C.circ (fun w => initIdeal C msg ψ (w, ref)) x = _
+  rw [hLoad, hIn]
+  change runLayered (singletonLayers (Steane.embedCircuit e (conjugateNativeCircuit (honestSecondStep cap).circ)))
+    (loadX ((List.ofFn first).map e) msg seed) x = _
+  rw [singletonLayers_run, Steane.runEmbedded_apply, loadX_embedded, hZero]
+  change runLayered _ (fun _ => 0) _ = 0
+  rw [Steane.runLayered_zero]
+
 end
 
 end QSampVerif.HNTest.NativeMeasurement
