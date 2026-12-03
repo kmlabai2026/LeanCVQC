@@ -38,7 +38,7 @@ theorem nativeAcceptedOnTensor_apply {O A B : Type*} [DecidableEq O] [Fintype A]
     nativeAcceptedOnTensor P next output start rounds history fuse copy cipher =
       nativeAcceptedOutput P next output start rounds history (nativeTensorDensity fuse copy cipher) := rfl
 
-private theorem copywiseOuterProduct_self_positive {I : Type*} [Fintype I] {R : I → Type*} [∀ i, Fintype (R i)]
+theorem copywiseOuterProduct_self_positive {I : Type*} [Fintype I] {R : I → Type*} [∀ i, Fintype (R i)]
     (u : ∀ i, EuclideanSpace ℂ (R i)) : (copywiseOuterProduct u u).PosSemidef := by
   let v (x : ∀ i, R i) : ℂ := ∏ i, (u i).ofLp (x i)
   convert Matrix.posSemidef_vecMulVec_self_star v using 1
