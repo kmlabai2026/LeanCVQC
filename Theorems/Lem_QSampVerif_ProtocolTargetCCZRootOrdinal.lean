@@ -47,7 +47,7 @@ private theorem ccZGateJob_filter (nodes : ℕ) (tag : Bool) :
     rw [hAux]
     rfl
 
-private theorem prepRootJobs_count (logical nodes : ℕ) (tags : Str) :
+theorem preparationJobs_cczRootIndices_length (logical nodes : ℕ) (tags : Str) :
     (cczRootJobIndices (preparationJobs logical nodes tags)).length = (tags.filter id).length := by
   rw [cczRootJobIndices_length]
   unfold preparationJobs
@@ -106,7 +106,7 @@ theorem targetCCZRootOrdinal_at (lam : ℕ) (C : TargetCircuit) (i : Fin (compil
       unfold before preparationJobs
       rw [List.flatMap_map]
       rfl
-    rw [he,prepRootJobs_count,List.filter_map,List.length_map]
+    rw [he,preparationJobs_cczRootIndices_length,List.filter_map,List.length_map]
     rfl
   have hLen : before.length = targetInstructionRosterBase lam C i.val := by
     simp only [before,List.length_append,List.length_replicate,targetInstructionRosterBase,word,logical,realJobs,tag,nodes,depth,μ]
