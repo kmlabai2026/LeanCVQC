@@ -40,7 +40,9 @@ theorem targetCCZCommand_onAcceptedCut {f : Str → Str}
     ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
       f (tup [V.view x tape (tr.take cut),unary i.val,unary stage.val,unary ambient,unary gates,unary reports,
         unary (3*7^v),rows,context,unary prefixStart]) =
-        evalProgram ambient gates reports cmd.circuit cmd.dataFits := by
+        evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧
+      ∃ member : Fin 3 → Bool, cmd.circuit = packetCliffordEval (cczUseReadGateWord stage) (cczUseReadWord stage)
+        (targetCCZReadPlacement split tracks member stage G.place) := by
   intro x first cut cap seed advance raw hFit hSuccess rows header context
   let past := tr.take cut
   let rawPast (r : ℕ) := ((((past[first+r]?).map Prod.snd).getD []).take cap)
@@ -54,7 +56,7 @@ theorem targetCCZCommand_onAcceptedCut {f : Str → Str}
     rw [sharedTargetCCZEval_circuit]
     exact (packetCliffordEval_sizes (cczUseReadGateWord stage) (cczUseReadWord stage) place).2.le.trans
       ((Nat.mul_le_mul_right _ (cczUseReadWord_bound stage)).trans hReports)
-  refine ⟨cmd,hRead,?_⟩
+  refine ⟨cmd,hRead,?_,⟨st.verifierState.member 0 0,rfl⟩⟩
   have hAt := hCommand R incoming G fallback π order keys hIncoming V lam C tape past prefixStart gates reports i stage hGates hReports
   let count := min (past.length-first) stage.val
   have hCount : count = stage.val := by
@@ -104,15 +106,17 @@ theorem targetCCZSend_onAcceptedCut {context prepare command bounds send : Str �
     bounds x = tup [unary ambient,unary gates,unary reports] →
     ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
       send (tup [TargetReadRound.callbackInput (.ccz i.val stage) (tup [view,live]),retained]) =
-        evalProgram ambient gates reports cmd.circuit cmd.dataFits := by
+        evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧
+      ∃ member : Fin 3 → Bool, cmd.circuit = packetCliffordEval (cczUseReadGateWord stage) (cczUseReadWord stage)
+        (targetCCZReadPlacement split tracks member stage G.place) := by
   intro x first cut cap seed advance raw hFit hAccept rows header replay view hPrep hBounds
-  obtain ⟨cmd,hRead,hNative⟩ :=
+  obtain ⟨cmd,hRead,hNative,hShape⟩ :=
     targetCCZCommand_onAcceptedCut split tracks hCommand R incoming G fallback π order keys hIncoming
       V lam C tape tr prefixStart gates reports i stage hGates hReports hFit hAccept
   let log := tup ((tr.take cut).flatMap fun r => [r.1.take (V.msgBound x),r.2.take (V.msgBound x)])
   have hSent := hSend.1 view retained i.val stage.val live (3*7^v) prefixStart ambient gates reports rows replay complete x tape log
     hPrep rfl hBounds
-  exact ⟨cmd,hRead,hSent.trans hNative⟩
+  exact ⟨cmd,hRead,hSent.trans hNative,hShape⟩
 
 /-- The logical CCZ callback applies the completed typed native
 trajectory and atomically installs its three surviving packets. -/

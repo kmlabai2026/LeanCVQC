@@ -30,9 +30,8 @@ private abbrev fullProver := appendSharedPipeline M.toTM2ComputableAux P (shared
 /-- Evaluate an actual honest output event on the reduced input density
 of the private tape's active computation wires. Every local branch uses
 the literal chronological padded reports and the original acceptance. -/
-theorem outDist_event_eq_sharedEvalReducedPaths (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit)
-    (event : Finset Str) (width : Str → ℕ) (e : ∀ tape, Fin (width tape) ↪ Fin P.n)
-    (hEvent : SharedEvalEventPathLawWith M P gates reports rounds V lam C event (fun tape _ _ cmd => cmd.PlacedOn (e tape))) :
+def SharedEvalReducedEventPathLaw (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit)
+    (event : Finset Str) (width : Str → ℕ) (e : ∀ tape, Fin (width tape) ↪ Fin P.n) : Prop :=
     let x := commonInput lam C
     let next (tape : Qubits (V.coinLen x)) tr := (V.next (V.view x (List.ofFn tape) tr)).take (V.msgBound x)
     let accept (tape : Qubits (V.coinLen x)) tr := acceptedEvent (V.output (V.view x (List.ofFn tape) tr)) event
@@ -54,7 +53,13 @@ theorem outDist_event_eq_sharedEvalReducedPaths (V : ClassicalVerifier) (lam : �
           if accept tape (terminal tape a raw) then
             let input := (init tape a).2
             ((sharedEvalPathEffect (small tape a raw)) *
-              referenceMarginal (e (List.ofFn tape)) (Matrix.vecMulVec input (star input))).trace.re else 0 := by
+              referenceMarginal (e (List.ofFn tape)) (Matrix.vecMulVec input (star input))).trace.re else 0
+
+theorem outDist_event_eq_sharedEvalReducedPaths (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit)
+    (event : Finset Str) (width : Str → ℕ) (e : ∀ tape, Fin (width tape) ↪ Fin P.n)
+    (hEvent : SharedEvalEventPathLawWith M P gates reports rounds V lam C event (fun tape _ _ cmd => cmd.PlacedOn (e tape))) :
+    SharedEvalReducedEventPathLaw M P gates reports rounds V lam C event width e := by
+  unfold SharedEvalReducedEventPathLaw
   intro x next accept init path rows terminal
   obtain ⟨large,hLarge,hMass⟩ := hEvent
   have hSmall (tape : Qubits (V.coinLen x)) (a : Path P 0 P.steps.length) (raw : Fin rounds → Qubits reports) :

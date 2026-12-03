@@ -45,7 +45,7 @@ namespace HNTest.NativeMeasurement
 
 /-- The accepted preparation reports recover the concrete global layout
 used by the fixed typed run, including when the CCZ root list is empty. -/
-theorem targetAcceptedLayout_fromFront {S : QFHEScheme} {b : ℕ}
+theorem targetAcceptedLayout_fromFront_active {S : QFHEScheme} {b : ℕ}
     {suffix setup offset config encodeSource geometry physicalBase bank : Str → Str}
     {family : ℕ → TargetCircuit → PublicSource} {front V : ClassicalVerifier}
     {Pprep : ℕ → TargetCircuit → Prover}
@@ -63,7 +63,9 @@ theorem targetAcceptedLayout_fromFront {S : QFHEScheme} {b : ℕ}
       (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true →
       bank (V.view x tape tr) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] →
       ∃ B : TargetAcceptedLayout v depth ambient lam C,
-        B.perm = flatTrapPermutation R.π ∧ B.roster = R.roster ∧ offset x = unary (offset x).length := by
+        B.perm = flatTrapPermutation R.π ∧ B.roster = R.roster ∧ offset x = unary (offset x).length ∧
+        B.base = (physicalBase x).length ∧ preparationRosterPlans v depth B.bits B.perm (protocolPreparationJobs lam C) B.tapes =
+          protocolRosterPlansFromTape lam C (offset x).length tape := by
   intro x μ v depth ambient R hLen hPass hBank
   obtain ⟨hGeometry,hBase,hFit⟩ := hLayout lam C
   let boundary := (offset x).length
@@ -104,7 +106,32 @@ theorem targetAcceptedLayout_fromFront {S : QFHEScheme} {b : ℕ}
   have hPerm : wireList (List.ofFn B.perm) = wireList (List.ofFn (flatTrapPermutation R.π)) :=
     congrArg (fun l : List Str => l.headD []) hEq
   have hRoster : tup B.roster = tup R.roster := congrArg (fun l : List Str => l.getD 1 []) hEq
-  exact ⟨B,preparationPermutation_eq_of_code hPerm,tup_inj hRoster,hOffset⟩
+  exact ⟨B,preparationPermutation_eq_of_code hPerm,tup_inj hRoster,hOffset,rfl,hPlans⟩
+
+/-- The accepted roster and private permutation are the ones used by the
+literal Section 10 state. -/
+theorem targetAcceptedLayout_fromFront {S : QFHEScheme} {b : ℕ}
+    {suffix setup offset config encodeSource geometry physicalBase bank : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {front V : ClassicalVerifier}
+    {Pprep : ℕ → TargetCircuit → Prover}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
+    (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
+    (hMsg : V.msgBound = front.msgBound) (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : List (Str × Str)) :
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let ambient := (Pprep lam C).n
+    ∀ (R : NativeCCZRun v depth ambient),
+      front.rounds x ≤ tr.length →
+      (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true →
+      bank (V.view x tape tr) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] →
+      ∃ B : TargetAcceptedLayout v depth ambient lam C,
+        B.perm = flatTrapPermutation R.π ∧ B.roster = R.roster ∧ offset x = unary (offset x).length := by
+  intro x μ v depth ambient R hLen hPass hBank
+  obtain ⟨B,hPerm,hRoster,hOffset,_,_⟩ := targetAcceptedLayout_fromFront_active hFront hAuth hLayout hMsg lam C tape tr R hLen hPass hBank
+  exact ⟨B,hPerm,hRoster,hOffset⟩
 
 end HNTest.NativeMeasurement
 end QSampVerif

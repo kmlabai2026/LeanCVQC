@@ -1,4 +1,4 @@
-import Theorems.Lem_QSampVerif_ProtocolTargetAcceptedLayout
+import Theorems.Lem_QSampVerif_ProtocolTargetCompactRecords
 import Theorems.Lem_QSampVerif_ProtocolTargetHadamardFromRoster
 import Theorems.Lem_QSampVerif_ProtocolTargetBoundaryCertification
 import Theorems.Lem_QSampVerif_ProtocolTargetPhysicalCommands
@@ -35,7 +35,7 @@ theorem targetHadamardCommand_fromLayout {context bank bounds send : Str → Str
       let live := chart.rows B.place pads
       ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
         send (TargetReadRound.callbackInput (.hadamard i.val) (tup [view,tup live])) =
-          evalProgram ambient gates reports cmd.circuit cmd.dataFits := by
+          evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧ SharedEvalCommand.PlacedOn B.activeWires cmd := by
   intro x μ v depth logical view B chart pads hBank hBounds hGates hReports live
   obtain ⟨L,hLeaf,hFit,hWidths,hRoster,hWire⟩ := targetHadamardFromAcceptedRoster v depth B.bits B.base ambient B.sourceRounds
     lam C B.perm B.tapes B.keys B.tapesLength B.dataFits B.keysFit i q hGate
@@ -46,12 +46,17 @@ theorem targetHadamardCommand_fromLayout {context bank bounds send : Str → Str
     hWire ⟨0,by decide⟩ j
   have hCtx := hContext V lam C tape tr _ _ hBank
   let cmd := sharedTargetHadamardEval place hGates
-  refine ⟨cmd,?_,?_⟩
+  refine ⟨cmd,?_,?_,?_⟩
   · change (packetCliffordEval (nativeBellReadGateWord 1) (List.finRange 2) place).outW.length ≤ reports
     rw [(packetCliffordEval_sizes _ _ _).2,List.length_finRange]
     exact hReports
   · exact hSend V lam C tape tr i q place (pads q) L B.keys B.roster live depth (clock x) gates reports
       (wireList (List.ofFn B.perm)) hLeaf hLive hGate hData hResource hFit hWidths B.keyDigits hRoster hGates hReports hCtx hBounds
+  · apply targetPacketCommand_on (nativeBellReadGateWord 1) (List.finRange 2)
+      ((targetHadamardLiveAddress i q hGate chart).trans B.compact.place) B.activeWires cmd
+    change nativeBellReadEval (pairs := 1) ((targetHadamardLiveAddress i q hGate chart).trans B.place) = _
+    rw [B.place_compact]
+    rfl
 
 /-- The terminal callback measures the designated surviving logical wire
 using its ordered physical packet on the same retained core. -/
@@ -72,18 +77,22 @@ theorem targetTerminalCommand_fromLayout {context bank bounds send : Str → Str
       let live := chart.rows B.place pads
       ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
         send (TargetReadRound.callbackInput (.terminalZ i.val) (tup [view,tup live])) =
-          evalProgram ambient gates reports cmd.circuit cmd.dataFits := by
+          evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧ SharedEvalCommand.PlacedOn B.activeWires cmd := by
   intro x μ v depth logical view B chart pads hBank hBounds hReports live
   let q := (targetTerminalWires lam C)[i]
   let place := targetTerminalLivePlacement i chart B.place
   have hLive : q.val < live.length := by simpa only [live,LivePreparedRoster.rows,targetLiveRecords_length] using q.isLt
   have hRow := targetTerminalLivePlacement_row i chart B.place pads
   let cmd := sharedTargetTerminalEval (g := gates) place
-  refine ⟨cmd,?_,?_⟩
+  refine ⟨cmd,?_,?_,?_⟩
   · change (packetCliffordEval (nativeReadPacketGateWord .z) [0] place).outW.length ≤ reports
     rw [(packetCliffordEval_sizes _ _ _).2,List.length_singleton,Nat.one_mul]
     exact hReports
   · exact hSend V lam C tape tr i place (pads q) live B.roster depth (clock x) gates reports
       (wireList (List.ofFn B.perm)) hLive hRow hReports (hContext V lam C tape tr _ _ hBank) hBounds
+  · apply targetPacketCommand_on [] [0] (targetTerminalLivePlacement i chart B.compact.place) B.activeWires cmd
+    change nativePacketReadEval .z (targetTerminalLivePlacement i chart B.place) = _
+    rw [B.place_compact]
+    rfl
 
 end QSampVerif

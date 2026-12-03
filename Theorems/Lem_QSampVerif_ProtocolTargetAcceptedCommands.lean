@@ -15,7 +15,7 @@ attribute [local irreducible] protocolScale
 /-- On a complete accepted target path the literal verifier callback for
 any physical cut agrees with the native program selected by the original
 preparation records and authenticated live replay. -/
-theorem targetCommand_onAcceptedCut
+theorem targetCommand_onAcceptedCut_placed
     {context bank seed retained roots offset prepare feedback bounds hStep cStep hFeedback : Str → Str}
     {hadamard ccz terminal command send sendContext : Str → Str} {clock : Str → ℕ}
     (hContext : TargetFrontContextSpec clock bank context) (hSeed : TargetInitialFromViewSpec context seed)
@@ -60,7 +60,7 @@ theorem targetCommand_onAcceptedCut
         V.next view = ((current view earlier).map fun state =>
           TargetReadRound.dispatch hadamard ccz terminal (targetReadRounds lam C)[r] (tup [view,state])).getD []) →
       ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
-        V.next view = evalProgram ambient gates reports cmd.circuit cmd.dataFits := by
+        V.next view = evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧ SharedEvalCommand.PlacedOn B.activeWires cmd := by
   intro x μ v depth full history view total earlier advance instructions current fit B R s hPerm hRoster hJobs hDepth hAt
     hOffset hBounds hGates hReports hLen hClock hCut hAccepted hNext
   let rel := cut-clock x
@@ -115,10 +115,10 @@ theorem targetCommand_onAcceptedCut
     have hTypedState : state = tup (typed.rows B.place pads) := hChart.trans (congrArg tup hRows).symm
     have h2Gates : 2*(3*7^v) ≤ gates := (Nat.mul_le_mul_right _ (by decide : 2 ≤ 16)).trans hGates
     have h2Reports : 2*(3*7^v) ≤ reports := (Nat.mul_le_mul_right _ (by decide : 2 ≤ 16)).trans hReports
-    obtain ⟨cmd,hRead,hCmdAt⟩ := targetHadamardCommand_fromLayout hContext hHadamardSend V lam C tape history ambient gates reports
+    obtain ⟨cmd,hRead,hCmdAt,hPlace⟩ := targetHadamardCommand_fromLayout hContext hHadamardSend V lam C tape history ambient gates reports
       i q hGate B typed pads hHistoryBank' hBounds h2Gates h2Reports
     rw [hd,hTypedState] at hDispatch
-    exact ⟨cmd,hRead,hDispatch.trans hCmdAt⟩
+    exact ⟨cmd,hRead,hDispatch.trans hCmdAt,hPlace⟩
   · have hCount : earlier = i.val := by
       change targetCompletedLogicalGates lam C rel = i.val
       unfold targetCompletedLogicalGates
@@ -146,7 +146,7 @@ theorem targetCommand_onAcceptedCut
       change targetVerifierOption (cStep (tup [tup [tup [context full,retained full],unary i.val],tup (typed.rows B.place pads)])) = _ at hStepAt
       rw [hRetained] at hStepAt
       exact hStepAt
-    obtain ⟨cmd,hRead,hSendAt⟩ := targetCCZCommand_fromLayout hContext hSendCtx hRoots hPrepare split tracks hCCZ hCStep hCmd hCCZSend
+    obtain ⟨cmd,hRead,hSendAt,hPlace⟩ := targetCCZCommand_fromLayout hContext hSendCtx hRoots hPrepare split tracks hCCZ hCStep hCmd hCCZSend
       V lam C tape tr ambient first offsetBits gates reports i embedding hGate' stage B R s typed pads hRoster hJobs hDepth
       (by
         rw [hNativeCut]
@@ -158,11 +158,65 @@ theorem targetCommand_onAcceptedCut
     have hCall := hWrap i.val stage.val view (tup (typed.rows B.place pads))
     dsimp only at hCall
     rw [hHistoryRetained] at hCall
-    exact ⟨cmd,hRead,hDispatch.trans (hCall.trans hSendAt)⟩
+    exact ⟨cmd,hRead,hDispatch.trans (hCall.trans hSendAt),hPlace⟩
   · have hReports' : 3*7^v ≤ reports := (Nat.le_mul_of_pos_left _ (by decide : 0 < 16)).trans hReports
-    obtain ⟨cmd,hRead,hCmdAt⟩ := targetTerminalCommand_fromLayout hContext hTerminalSend V lam C tape history ambient gates reports
+    obtain ⟨cmd,hRead,hCmdAt,hPlace⟩ := targetTerminalCommand_fromLayout hContext hTerminalSend V lam C tape history ambient gates reports
       (targetInstructionRosterBase lam C earlier) i B chart pads hHistoryBank' hBounds hReports'
     rw [hd,hChart] at hDispatch
-    exact ⟨cmd,hRead,hDispatch.trans hCmdAt⟩
+    exact ⟨cmd,hRead,hDispatch.trans hCmdAt,hPlace⟩
+
+/-- The full-width view of the same certified physical target command. -/
+theorem targetCommand_onAcceptedCut
+    {context bank seed retained roots offset prepare feedback bounds hStep cStep hFeedback : Str → Str}
+    {hadamard ccz terminal command send sendContext : Str → Str} {clock : Str → ℕ}
+    (hContext : TargetFrontContextSpec clock bank context) (hSeed : TargetInitialFromViewSpec context seed)
+    (hHadamard : TargetHadamardTranscriptAdvanceSpec hFeedback)
+    (hHStep : ∀ ctx state i live, hStep (tup [tup [tup [ctx,state],unary i],live]) = hFeedback (tup [tup [ctx,unary i],live]))
+    (hRoots : TargetCCZRootFromViewSpec roots) (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (hCCZ : TargetCCZTranscriptAdvanceSpec split tracks feedback) (hCStep : TargetCCZAdvanceFromViewSpec prepare feedback bounds cStep)
+    (hHadamardSend : TargetHadamardSendSpec context bounds hadamard) (hTerminalSend : TargetTerminalSendSpec context bounds terminal)
+    (hSendCtx : TargetFrontContextSpec clock bank sendContext) (hCmd : TargetCCZTranscriptCommandSpec split tracks command)
+    (hCCZSend : TargetCCZSendFromViewSpec sendContext prepare command bounds send)
+    (hWrap : ∀ i stage view live, let args := tup [unary i,unary stage,tup [view,live]]
+      ccz args = send (tup [args,retained view]))
+    (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : List (Str × Str)) (cut : ℕ)
+    (ambient first offsetBits gates reports : ℕ) :
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let full := V.view x tape tr
+    let history := tr.take cut
+    let view := V.view x tape history
+    let total := targetCompletedLogicalGates lam C (tr.length-clock x)
+    let earlier := targetCompletedLogicalGates lam C (cut-clock x)
+    let advance (tag : Bool) (payload table : Str) := targetVerifierOption ((if tag then cStep else hStep) (tup [payload,table]))
+    let instructions (view : Str) (n : ℕ) := targetLiveCompiledInstructions lam C n (tup [context view,retained view])
+    let current (view : Str) (n : ℕ) := (instructions view n).foldl (targetLiveAdvance advance) (some (seed view))
+    let fit (view : Str) (n : ℕ) := ∀ pre : List (Bool × Str), pre <+: instructions view n →
+      (encOpt (pre.foldl (targetLiveAdvance advance) (some (seed view)))).length ≤
+        targetLiveTableCapacity (ambientWidth C.n (targetTicketBits lam C)) (3*7^v) ambient
+    ∀ (B : TargetAcceptedLayout v depth ambient lam C) (R : NativeCCZRun v depth ambient) (s : NativeCCZKeyState v),
+      B.perm = flatTrapPermutation R.π → R.roster = B.roster → R.jobs = protocolPreparationJobs lam C → 0 < depth →
+      (∀ records ∈ [tr,history],
+        R.stateAt split tracks first (V.msgBound x) records = some s ∧
+        retained (V.view x tape records) = encOpt (some s.verifierState.code) ∧
+        bank (V.view x tape records) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster]) →
+      offset x = unary offsetBits → bounds x = tup [unary ambient,unary gates,unary reports] →
+      16*(3*7^v) ≤ gates → 16*(3*7^v) ≤ reports →
+      tr.length = clock x+(targetReadRounds lam C).length → clock x ≤ cut → cut < tr.length →
+      (fit full total → (current full total).isSome = true) →
+      (fit view earlier → ∀ (r : Fin (targetReadRounds lam C).length), clock x+r.val = cut →
+        V.next view = ((current view earlier).map fun state =>
+          TargetReadRound.dispatch hadamard ccz terminal (targetReadRounds lam C)[r] (tup [view,state])).getD []) →
+      ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
+        V.next view = evalProgram ambient gates reports cmd.circuit cmd.dataFits := by
+  intro x μ v depth full history view total earlier advance instructions current fit B R s hPerm hRoster hJobs hDepth hAt
+    hOffset hBounds hGates hReports hLen hClock hCut hAccepted hNext
+  obtain ⟨cmd,hRead,hExact,_⟩ := targetCommand_onAcceptedCut_placed hContext hSeed hHadamard hHStep hRoots hPrepare split tracks
+    hCCZ hCStep hHadamardSend hTerminalSend hSendCtx hCmd hCCZSend hWrap V lam C tape tr cut ambient first offsetBits gates reports
+    B R s hPerm hRoster hJobs hDepth hAt hOffset hBounds hGates hReports hLen hClock hCut hAccepted hNext
+  exact ⟨cmd,hRead,hExact⟩
 
 end QSampVerif

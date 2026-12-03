@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_CCZNativeContextCommands
 import Theorems.Lem_QSampVerif_NativeSharedCorePlacement
+import Theorems.Lem_QSampVerif_ProtocolTargetRosterWire
 
 set_option autoImplicit false
 set_option maxHeartbeats 3000000
@@ -89,6 +90,45 @@ theorem place_compact : P.place = P.compact.place.trans P.activeWires := by
     (cczGlobalJobs depth before after) P.tapes P.keys P.tapes_length P.dataFits P.keysFit
   rw [h]
   rfl
+
+/-- Different realizations of the same serialized roster place each
+packet on exactly the same physical wires. -/
+theorem place_eq_of_roster (Q : CCZGlobalPreparationLayout v depth ambient before after)
+    (h : P.roster = Q.roster) : P.place = Q.place := by
+  unfold CCZGlobalPreparationLayout.place
+  rw [preparationRosterWirePlacement_eq_of_roster v depth ambient (cczGlobalJobs depth before after)
+    P.bits P.base P.sourceRounds Q.bits Q.base Q.sourceRounds P.π Q.π P.tapes P.keys Q.tapes Q.keys
+    P.tapes_length Q.tapes_length P.dataFits Q.dataFits P.keysFit Q.keysFit h]
+
+/-- Once the common packet addresses are known, the chronological
+physical command only depends on the public member selections. -/
+theorem roundEval_eq_of_place (Q : CCZGlobalPreparationLayout v depth ambient before after)
+    (h : P.place = Q.place) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (node : CCZTreeNode depth) (member : CCZPublicMembers depth) (k : Fin cczDistillationNodeRounds) :
+    P.roundEval split tracks node member k = Q.roundEval split tracks node member k := by
+  unfold CCZGlobalPreparationLayout.roundEval
+  cases cczDistillationRoundAt k with
+  | outerEncoder =>
+    change nativeOuterEncoderEval (CCZTreeNode.placePackets (cczEncoderPacket node) P.place) =
+      nativeOuterEncoderEval (CCZTreeNode.placePackets (cczEncoderPacket node) Q.place)
+    rw [h]
+  | use i stage =>
+    change packetCliffordEval (cczUseReadGateWord stage) (cczUseReadWord stage) (P.useReadPlace node member split tracks i stage) =
+      packetCliffordEval (cczUseReadGateWord stage) (cczUseReadWord stage) (Q.useReadPlace node member split tracks i stage)
+    unfold CCZGlobalPreparationLayout.useReadPlace
+    rw [h]
+  | syndrome =>
+    change nativeSyndromeEval (CCZTreeNode.placePackets (node.syndromePacket member) P.place) =
+      nativeSyndromeEval (CCZTreeNode.placePackets (node.syndromePacket member) Q.place)
+    rw [h]
+  | outerDecoder =>
+    change nativeOuterDecoderEval (CCZTreeNode.placePackets (node.decoderInputPacket member) P.place) =
+      nativeOuterDecoderEval (CCZTreeNode.placePackets (node.decoderInputPacket member) Q.place)
+    rw [h]
+  | decoderH g =>
+    change nativeBellReadEval (pairs := 1) (CCZTreeNode.placePackets (cczDecoderBellPacket node member g) P.place) =
+      nativeBellReadEval (pairs := 1) (CCZTreeNode.placePackets (cczDecoderBellPacket node member g) Q.place)
+    rw [h]
 
 private def EvalPlaced {core ambient : ℕ} (e : Fin core ↪ Fin ambient) (small large : EvalCircuit) : Prop :=
   ∃ h : small.N = core, large = NativeEvalProgram.fullEval

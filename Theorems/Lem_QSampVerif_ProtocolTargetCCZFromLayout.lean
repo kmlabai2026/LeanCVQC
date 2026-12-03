@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolTargetRootedChart
+import Theorems.Lem_QSampVerif_ProtocolTargetCompactRecords
 
 set_option autoImplicit false
 set_option maxHeartbeats 450000
@@ -46,12 +47,12 @@ theorem targetCCZCommand_fromLayout {context sendContext bank roots offset prepa
         targetVerifierOption (step (tup [tup [tup [context (V.view x tape tr),retained],unary i.val],tup live])) = some state →
         ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
           send (tup [TargetReadRound.callbackInput (.ccz i.val stage) (tup [view,tup live]),retained]) =
-            evalProgram ambient gates reports cmd.circuit cmd.dataFits := by
+            evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧ SharedEvalCommand.PlacedOn B.activeWires cmd := by
   intro x μ v depth logical cut view B R s chart pads hRoster hJobs hDepth hAt hOffset hBounds hGates hReports hFit live retained state hState
   obtain ⟨hFull,hFullBank⟩ := hAt tr (List.mem_cons_self ..)
   obtain ⟨hPast,hPastBank⟩ := hAt (tr.take cut) (List.mem_cons_of_mem _ (List.mem_singleton_self _))
   obtain ⟨rooted,hRows⟩ := targetRootedLiveChart i operand hGate B R hJobs hRoster chart pads
-  obtain ⟨A,incoming,G,fallback,keys,hIncoming,hRight,hFresh,hRequest,_⟩ := targetCCZRootedRequest_geometry hContext hRoots hPrepare
+  obtain ⟨A,incoming,G,fallback,keys,hIncoming,hRight,hFresh,hRequest,hRange⟩ := targetCCZRootedRequest_geometry hContext hRoots hPrepare
     V lam C tape first offsetBits split tracks i operand hGate R hJobs hDepth s rooted pads hOffset
   let hRequest := hRequest tape rfl
   dsimp only [TargetCCZFixedRequest] at hRequest
@@ -85,9 +86,18 @@ theorem targetCCZCommand_fromLayout {context sendContext bank roots offset prepa
     have hL := hSendContext V lam C tape (tr.take cut) _ _ hPastBank
     have hR := hContext V lam C tape (tr.take cut) _ _ hPastBank
     exact hL.trans hR.symm
-  obtain ⟨cmd,hReports',hSendAt⟩ := targetCCZSend_onAcceptedCut split tracks hCommand hSend A incoming G fallback R.π order keys
+  obtain ⟨cmd,hReports',hSendAt,member,hCircuit⟩ := targetCCZSend_onAcceptedCut split tracks hCommand hSend A incoming G fallback R.π order keys
     hIncoming V lam C tape tr (clock x) gates reports i stage (tup live) retained _ hGates hReports hFit hSuccess
     (by rw [he]; exact hRequestPast) hBounds
-  exact ⟨cmd,hReports',hSendAt⟩
+  let k := targetCCZRootOrdinal lam C i.val
+  have hk : k < (cczRootJobIndices R.jobs).length := (List.getElem?_eq_some_iff.mp
+    (hJobs.symm ▸ targetCCZRootOrdinal_at lam C i operand hGate)).choose
+  let root := R.rootAt ⟨k,hk⟩
+  obtain ⟨small,hs⟩ := targetCCZBank_compact B root.layout (hJobs.symm.trans root.jobsEq)
+    (hRoster.symm.trans root.rosterEq.symm) G.place hRange
+  refine ⟨cmd,hReports',hSendAt,targetPacketCommand_on (cczUseReadGateWord stage) (cczUseReadWord stage)
+    (targetCCZReadPlacement split tracks member stage small) B.activeWires cmd ?_⟩
+  rw [hCircuit,← hs]
+  rfl
 
 end QSampVerif

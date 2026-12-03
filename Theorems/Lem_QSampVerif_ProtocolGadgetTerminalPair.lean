@@ -1,6 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolFourDistillationBase
 import Theorems.Lem_QSampVerif_ProtocolGadgetTerminalCallbacks
-import Theorems.Lem_QSampVerif_ProtocolFourGadgetPhysicalCommands
+import Theorems.Lem_QSampVerif_ProtocolFourGadgetCompact
 import Theorems.Lem_QSampVerif_ProtocolCCZFrontAcceptedLayout
 import Theorems.Lem_QSampVerif_ProtocolGroupedSourceCCZBank
 
@@ -11,7 +11,7 @@ set_option maxRecDepth 12000
 namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeEvalProgram UnaryTupleArithmetic
-open Distillation TriorthogonalCCZ
+open Distillation TriorthogonalCCZ NativeRoundSerializer
 
 attribute [local irreducible] protocolScale protocolPreparationJobs protocolPreparationRunTapes
 
@@ -27,6 +27,35 @@ def ProtocolFourGadgetPathSpec (front V : ClassicalVerifier) (Pprep : ℕ → Ta
     ∃ cmd : SharedEvalCommand (Pprep lam C).n gates, cmd.circuit.outW.length ≤ reports ∧
       (V.next (V.view x tape (tr.take k))).take (V.msgBound x) =
         NativeProgramEncoding.evalProgram (Pprep lam C).n gates reports cmd.circuit cmd.dataFits
+
+/-- Placement of an original physical command in the preparation interval
+allocated from the actual input and private tape. -/
+def ProtocolPreparationPlaced {core gates : ℕ} (offset physicalBase : Str → Str) (lam : ℕ) (C : TargetCircuit)
+    (tape : Str) (cmd : SharedEvalCommand core gates) : Prop :=
+  let x := commonInput lam C
+  let base := (physicalBase x).length
+  let width := mbqcPlanVertices (protocolRosterPlansFromTape lam C (offset x).length tape)
+  ∃ hFit : base+width ≤ core, cmd.PlacedOn (wireOffset base hFit)
+
+def ProtocolFourGadgetActivePathSpec (front V : ClassicalVerifier) (Pprep : ℕ → TargetCircuit → Prover)
+    (offset physicalBase : Str → Str) : Prop :=
+  ∀ lam C tape (tr : List (Str × Str)) k,
+    let x := commonInput lam C
+    let gates := protocolFourGateSlots lam C
+    let reports := protocolFourReportSlots lam C
+    front.rounds x+1 ≤ k → k < V.rounds x → k ≤ tr.length →
+    (V.output (V.view x tape tr)).isSome = true →
+    ∃ cmd : SharedEvalCommand (Pprep lam C).n gates, cmd.circuit.outW.length ≤ reports ∧
+      (V.next (V.view x tape (tr.take k))).take (V.msgBound x) =
+        NativeProgramEncoding.evalProgram (Pprep lam C).n gates reports cmd.circuit cmd.dataFits ∧
+      ProtocolPreparationPlaced offset physicalBase lam C tape cmd
+
+theorem ProtocolFourGadgetActivePathSpec.toPath {front V : ClassicalVerifier} {Pprep : ℕ → TargetCircuit → Prover}
+    {offset physicalBase : Str → Str} (h : ProtocolFourGadgetActivePathSpec front V Pprep offset physicalBase) :
+    ProtocolFourGadgetPathSpec front V Pprep := by
+  intro lam C tape tr k _ _ _ hStart hEnd hLen hPass
+  obtain ⟨cmd,hRead,hSend,_⟩ := h lam C tape tr k hStart hEnd hLen hPass
+  exact ⟨cmd,hRead,hSend⟩
 
 /-- Once preparation completes, the disclosure, four-ary distillation,
 and gadget decoration callbacks use only the accepted bank, the later
@@ -134,7 +163,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
         ProtocolPreparationCompleteBound front Pprep lam C ε) ∧ ProtocolSharedEvalFits V Pprep ∧
       (∀ x tape (tr : List (Str × Str)),
         front.output (front.view x tape (tr.take (front.rounds x))) = none → V.output (V.view x tape tr) = none) ∧
-      ProtocolFourGadgetPathSpec front V Pprep ∧ ProtocolHonestPreparationImplementation S family Pprep physicalBase ∧
+      ProtocolFourGadgetActivePathSpec front V Pprep offset physicalBase ∧ ProtocolHonestPreparationImplementation S family Pprep physicalBase ∧
       ProtocolFourGadgetSuffixQuotient front V offset bank := by
   obtain ⟨⟨front,prep,setup,offset,config,source,suffix,geo,base,sizes,reveal,bank,context,bounds,family,
     hFront,hPrep,hFrontSpec,hPrepComplete,hFits,hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,hPublicPrep,hRevealAt,hCtx,hImpl⟩⟩ :=
@@ -145,7 +174,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
   have hSizesAt (lam : ℕ) (C : TargetCircuit) : sizes (commonInput lam C) =
       input (![core lam C,protocolFourGateSlots lam C,protocolFourReportSlots lam C,
         protocolFourDistillationRounds lam C] : Fin 4 → ℕ) := (hPublicPrep lam C).2.1
-  obtain ⟨command,hCommand,hCommandAt⟩ := fourDistillationRosterCircuit_polytime
+  obtain ⟨command,hCommand,hCommandAt⟩ := fourDistillationRosterCircuit_compact_polytime
   obtain ⟨verdict,hVerdict,_⟩ := fourDistillationVerdict_polytime
   obtain ⟨verify,hVerify,_⟩ := fourDistillationReply_polytime hVerdict
   choose dim hDim hD using (fun j : Fin 4 => tupField_polytime j)
@@ -341,15 +370,16 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
     have hFit (kind : PreparationTreeKind) : 6*kind.resourceRows v ≤ gates ∧ 3*kind.resourceRows v ≤ reports :=
       protocolFourSlots_fit lam C kind
     have hCert : ∃ cmd : SharedEvalCommand (core lam C) gates, cmd.circuit.outW.length ≤ reports ∧
-        V.next (V.view x tape q) = NativeProgramEncoding.evalProgram (core lam C) gates reports cmd.circuit cmd.dataFits := by
+        V.next (V.view x tape q) = NativeProgramEncoding.evalProgram (core lam C) gates reports cmd.circuit cmd.dataFits ∧
+        cmd.PlacedOn (wireOffset location hWires) := by
       by_cases hIn : pos < fourRounds
       · rw [if_pos hIn,hFourSendAt V x tape q pos depth v (core lam C) gates reports jobs roster perm order hCtxQ hLimits] at hSend
         have hRange : pos < (fourPreparationJobIndices jobs).length*distillationRounds depth := by
           rw [fourPreparationJobIndices_length]
           exact hIn
-        obtain ⟨cmd,hRead,hActual⟩ := hCommandAt v depth bits location (core lam C) sourceRounds gates reports pos π jobs tapes keys
+        obtain ⟨cmd,hRead,hActual,hPlaced⟩ := hCommandAt v depth bits location (core lam C) sourceRounds gates reports pos π jobs tapes keys
           hLen hWires hKeyFit hRange (fun kind _ => hFit kind)
-        exact ⟨cmd,hRead,hSend.trans hActual⟩
+        exact ⟨cmd,hRead,hSend.trans hActual,hPlaced⟩
       · rw [if_neg hIn] at hSend
         have hTerminal : pos-fourRounds < (gadgetTerminalJobIndices jobs).length := by
           have h : allRounds = fourRounds+(gadgetTerminalJobIndices jobs).length := rfl
@@ -369,10 +399,15 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
         have hGate : 2*(3*7^v) ≤ gates := Nat.mul_le_mul_right _ (by decide : 2 ≤ 195)
         change V.next (V.view x tape q) = terminalSend (tup [V.view x tape q,unary i.val]) at hSend
         rw [hTerminalAt V x tape q depth v (core lam C) gates reports jobs roster perm order i hSlot hCtxQ hLimits,hRecordAt] at hSend
-        obtain ⟨cmd,hRead,hActual⟩ := gadgetTerminalProgram_hasNativeCircuit v (gadgetTerminalFirstLeaf L hSelected) gates reports hGate
-        exact ⟨cmd,hRead.trans_le (Nat.zero_le _),hSend.trans ((hTerm L keys hSelected gates reports hGate).trans hActual)⟩
-    obtain ⟨cmd,hRead,hActual⟩ := hCert
-    exact ⟨cmd,hRead,by rw [hActual]; exact hFitsV.takeProgram lam C cmd.circuit cmd.dataFits⟩
+        let E := gadgetTerminalEval v (gadgetTerminalFirstLeaf L hSelected)
+        let cmd : SharedEvalCommand (core lam C) gates :=
+          ⟨E,le_rfl,(gadgetTerminalCircuit_gateCount v _).trans_le hGate⟩
+        obtain ⟨small,hSmall⟩ := gadgetTerminalEval_compact L hWires hSelected
+        have hCompact : cmd.PlacedOn (wireOffset location hWires) :=
+          ⟨⟨gadgetTerminalEval v small,le_rfl,(gadgetTerminalCircuit_gateCount v _).trans_le hGate⟩,hSmall⟩
+        exact ⟨cmd,Nat.zero_le _,hSend.trans (hTerm L keys hSelected gates reports hGate),hCompact⟩
+    obtain ⟨cmd,hRead,hActual,hPlaced⟩ := hCert
+    exact ⟨cmd,hRead,by rw [hActual]; exact hFitsV.takeProgram lam C cmd.circuit cmd.dataFits, hWires,hPlaced⟩
 
   · intro lam C leftTape rightTape left right x cut boundary acceptL acceptR hCut hLen hTape hAccepted hBanks hRaw
     let viewL := V.view x leftTape left
