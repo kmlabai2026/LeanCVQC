@@ -9,7 +9,8 @@ namespace QSampVerif
 open QAlgorithms.Complexity
 open HonestSourceEval UnaryTupleArithmetic
 
-private theorem tuplePrefix_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+/-- Keep the first requested fields of a framed tuple. -/
+theorem tuplePrefix_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ (items : List Str) (n : ℕ), n ≤ items.length →
       f (tup [tup items,unary n]) = tup (items.take n) := by
   obtain ⟨lookup,hLookup,hl⟩ := unaryTupleLookup_polytime
