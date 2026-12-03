@@ -67,7 +67,7 @@ theorem liveKeys_code {roles ambient : ℕ} {roster : List Str} (s : NativeCCZKe
 
 def writePads {roles : ℕ} (s : NativeCCZKeyState v) (indices : Fin roles → ℕ) (keys : RegisterKeys v roles) :
     NativeCCZKeyState v :=
-  {s with pads := (List.finRange roles).foldl (fun pads r => pads.set (indices r) (some (keys r))) s.pads}
+  {s with pads := nativePadSlotsWrite indices (fun r => some (keys r)) s.pads}
 
 theorem writePads_length {roles : ℕ} (s : NativeCCZKeyState v) (indices : Fin roles → ℕ) (keys : RegisterKeys v roles) :
     (s.writePads indices keys).pads.length = s.pads.length := by
@@ -77,6 +77,44 @@ theorem writePads_length {roles : ℕ} (s : NativeCCZKeyState v) (indices : Fin 
     | nil => rfl
     | cons r rest ih => rw [List.foldl_cons,ih,List.length_set]
   exact hFold (List.finRange roles) s.pads
+
+/-- Reading a patched actual physical row gives its new typed pad, even
+when the accepted preparation record still contains the original pad. -/
+theorem writePads_live {roles ambient : ℕ} {roster : List Str} (s : NativeCCZKeyState v)
+    (place : Fin roles × Fin (3*7^v) ↪ Fin ambient) (origin : Fin roles → NativeRosterKeyOrigin v roster)
+    (keys : RegisterKeys v roles) (hLen : s.pads.length = ambient) (r : Fin roles) :
+    (s.writePads (packetKeyAddress place (by positivity)) keys).live place origin r = keys r := by
+  let positive : 0 < 3*7^v := by positivity
+  let addr := packetKeyAddress place positive
+  let updated := s.writePads addr keys
+  have hFit : addr r < s.pads.length := by rw [hLen]; exact (place (r,⟨0,positive⟩)).isLt
+  have hNext : addr r < updated.pads.length := by rw [writePads_length]; exact hFit
+  have hAt : updated.pads[addr r]? = some (some (keys r)) := by
+    rw [List.getElem?_eq_getElem hNext]
+    exact congrArg some (nativePadSlotsWrite_read addr (packetKeyAddress_injective place positive) _ _ r hFit)
+  change (updated.pads[addr r]?.getD none).getD _ = _
+  rw [hAt]
+  rfl
+
+/-- The patch preserves every other live packet and its original fallback
+record. This also applies to packets in a different native invocation. -/
+theorem writePads_live_away {reads writes ambient : ℕ} {roster : List Str} (s : NativeCCZKeyState v)
+    (read : Fin reads × Fin (3*7^v) ↪ Fin ambient) (origin : Fin reads → NativeRosterKeyOrigin v roster)
+    (write : Fin writes × Fin (3*7^v) ↪ Fin ambient) (keys : RegisterKeys v writes)
+    (hLen : s.pads.length = ambient) (r : Fin reads)
+    (hAway : ∀ w, packetKeyAddress write (by positivity) w ≠ packetKeyAddress read (by positivity) r) :
+    (s.writePads (packetKeyAddress write (by positivity)) keys).live read origin r = s.live read origin r := by
+  let positive : 0 < 3*7^v := by positivity
+  let addr := packetKeyAddress read positive r
+  let slots := packetKeyAddress write positive
+  let updated := s.writePads slots keys
+  have hFit : addr < s.pads.length := by rw [hLen]; exact (read (r,⟨0,positive⟩)).isLt
+  have hNext : addr < updated.pads.length := by rw [writePads_length]; exact hFit
+  have hAt : updated.pads[addr]? = s.pads[addr]? := by
+    rw [List.getElem?_eq_getElem hNext,List.getElem?_eq_getElem hFit]
+    exact congrArg some (nativePadSlotsWrite_retains slots _ _ addr hFit hAway)
+  change (updated.pads[addr]?.getD none).getD _ = (s.pads[addr]?.getD none).getD _
+  rw [hAt]
 
 theorem writePads_verifierState {roles : ℕ} (s : NativeCCZKeyState v) (indices : Fin roles → ℕ) (keys : RegisterKeys v roles) :
     (s.writePads indices keys).verifierState =

@@ -167,6 +167,43 @@ theorem nativeVerifierStateBind_polytime {advance : Str → Str} (hAdvance : Pol
     rw [h0,h1]
     rfl
 
+/-- An inactive verifier state emits the ordinary empty command. An
+active state passes the same context and state bytes to its callback. -/
+theorem nativeVerifierStateOutput_polytime {send : Str → Str} (hSend : PolyTimeComputable send) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ payload (state : Option Str),
+      f (tup [payload,encOpt state]) = (state.map fun s => send (tup [payload,s])).getD [] := by
+  have hTagged : PolyTimeComputable (fun w => true :: send w) := (StringTransducers.prepend_polytime [true]).comp hSend
+  obtain ⟨bind,hBind,hb⟩ := nativeVerifierStateBind_polytime hTagged
+  refine ⟨(List.drop 1) ∘ bind,nativeDropFlag_polytime.comp hBind,?_⟩
+  intro payload state
+  change (bind (tup [payload,encOpt state])).drop 1 = _
+  rw [hb]
+  cases state <;> rfl
+
+def nativeVerifierStateVerdict (w : Str) : Option Str := if w.head?.getD false then some [] else none
+
+theorem nativeVerifierStateVerdict_polytime : PolyTimeComputable (fun w => encOpt (nativeVerifierStateVerdict w)) := by
+  obtain ⟨lookup,hLookup,hl⟩ := unaryTupleLookup_polytime
+  let words := StringTransducers.rewriteBits (tup [[false],[true]]) [] (fun _ => [])
+  have hWords : PolyTimeComputable words := StringTransducers.rewriteBits_polytime ..
+  have hEq : (fun w => lookup (tup [unary (w.head?.getD false).toNat,words w])) =
+      fun w => encOpt (nativeVerifierStateVerdict w) := by
+    funext w
+    have hW : words w = tup [[false],[true]] := by simp [words,StringTransducers.rewriteBits]
+    rw [hW]
+    cases h : w.head?.getD false
+    · change lookup (tup [unary 0,tup [[false],[true]]]) = _
+      rw [hl _ 0 (by simp)]
+      simp [nativeVerifierStateVerdict,h,encOpt]
+    · change lookup (tup [unary 1,tup [[false],[true]]]) = _
+      rw [hl _ 1 (by simp)]
+      simp [nativeVerifierStateVerdict,h,encOpt]
+  exact hEq ▸ hLookup.comp (nativeOptionFlag_polytime.tup2 hWords)
+
+theorem nativeVerifierStateVerdict_at (state : Option Str) :
+    nativeVerifierStateVerdict (encOpt state) = state.map (fun _ => []) := by
+  cases state <;> rfl
+
 /-- Preserve the chronological controls when a physical pad patch accepts. -/
 theorem nativeCCZCommitPads_polytime (roles : ℕ) : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ (indices : Fin roles → ℕ) (patch : Option (Fin roles → Str)) (state : NativeCCZVerifierState),

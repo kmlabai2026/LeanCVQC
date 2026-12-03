@@ -12,19 +12,19 @@ open QAlgorithms QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic
 
 /-- Store a private key at the original first physical wire of its packet.
 The rest of the address chart stays in the public placement record. -/
-def nativePadStoreWrite {roles : ℕ} (indices : Fin roles → ℕ) (keys : Fin roles → Str)
-    (table : List Str) : List Str :=
+def nativePadSlotsWrite {K : Type*} {roles : ℕ} (indices : Fin roles → ℕ) (keys : Fin roles → K)
+    (table : List K) : List K :=
   (List.finRange roles).foldl (fun state r => state.set (indices r) (keys r)) table
 
-private theorem nativePadStoreFold_length {roles : ℕ} (rs : List (Fin roles)) (indices : Fin roles → ℕ)
-    (keys : Fin roles → Str) (table : List Str) :
+private theorem nativePadStoreFold_length {K : Type*} {roles : ℕ} (rs : List (Fin roles)) (indices : Fin roles → ℕ)
+    (keys : Fin roles → K) (table : List K) :
     (rs.foldl (fun state r => state.set (indices r) (keys r)) table).length = table.length := by
   induction rs generalizing table with
   | nil => rfl
   | cons r rs ih => rw [List.foldl_cons,ih,List.length_set]
 
-private theorem nativePadStoreWrite_apply {roles : ℕ} (rs : List (Fin roles)) (indices : Fin roles → ℕ)
-    (keys : Fin roles → Str) (table : List Str) (i : ℕ) (hi : i < table.length)
+private theorem nativePadStoreWrite_apply {K : Type*} {roles : ℕ} (rs : List (Fin roles)) (indices : Fin roles → ℕ)
+    (keys : Fin roles → K) (table : List K) (i : ℕ) (hi : i < table.length)
     (hMiss : ∀ r ∈ rs, indices r ≠ i) :
     (rs.foldl (fun state r => state.set (indices r) (keys r)) table)[i]'(by rwa [nativePadStoreFold_length]) = table[i] := by
   induction rs generalizing table with
@@ -38,14 +38,14 @@ private theorem nativePadStoreWrite_apply {roles : ℕ} (rs : List (Fin roles)) 
     rw [ht]
     exact List.getElem_set_ne (hMiss r List.mem_cons_self) hI
 
-theorem nativePadStoreWrite_retains {roles : ℕ} (indices : Fin roles → ℕ) (keys : Fin roles → Str)
-    (table : List Str) (i : ℕ) (hi : i < table.length) (hMiss : ∀ r, indices r ≠ i) :
-    (nativePadStoreWrite indices keys table)[i]'(by rwa [nativePadStoreWrite,nativePadStoreFold_length]) = table[i] :=
+theorem nativePadSlotsWrite_retains {K : Type*} {roles : ℕ} (indices : Fin roles → ℕ) (keys : Fin roles → K)
+    (table : List K) (i : ℕ) (hi : i < table.length) (hMiss : ∀ r, indices r ≠ i) :
+    (nativePadSlotsWrite indices keys table)[i]'(by rwa [nativePadSlotsWrite,nativePadStoreFold_length]) = table[i] :=
   nativePadStoreWrite_apply _ indices keys table i hi (fun r _ => hMiss r)
 
-private theorem nativePadStoreFold_target {roles : ℕ} (rs : List (Fin roles)) (hN : rs.Nodup)
-    (indices : Fin roles → ℕ) (hDistinct : Function.Injective indices) (keys : Fin roles → Str)
-    (table : List Str) (r : Fin roles) (hMem : r ∈ rs) (hi : indices r < table.length) :
+private theorem nativePadStoreFold_target {K : Type*} {roles : ℕ} (rs : List (Fin roles)) (hN : rs.Nodup)
+    (indices : Fin roles → ℕ) (hDistinct : Function.Injective indices) (keys : Fin roles → K)
+    (table : List K) (r : Fin roles) (hMem : r ∈ rs) (hi : indices r < table.length) :
     (rs.foldl (fun state r => state.set (indices r) (keys r)) table)[indices r]'(by
       rwa [nativePadStoreFold_length]) = keys r := by
   induction rs generalizing table with
@@ -61,10 +61,24 @@ private theorem nativePadStoreFold_target {roles : ℕ} (rs : List (Fin roles)) 
       exact (nativePadStoreWrite_apply rs indices keys updated _ hI hMiss).trans (List.getElem_set_self hI)
     · exact ih (List.nodup_cons.mp hN).2 updated hRest hI
 
+theorem nativePadSlotsWrite_read {K : Type*} {roles : ℕ} (indices : Fin roles → ℕ) (hDistinct : Function.Injective indices)
+    (keys : Fin roles → K) (table : List K) (r : Fin roles) (hi : indices r < table.length) :
+    (nativePadSlotsWrite indices keys table)[indices r]'(by rwa [nativePadSlotsWrite,nativePadStoreFold_length]) = keys r :=
+  nativePadStoreFold_target _ (List.nodup_finRange roles) indices hDistinct keys table r (List.mem_finRange r) hi
+
+def nativePadStoreWrite {roles : ℕ} (indices : Fin roles → ℕ) (keys : Fin roles → Str)
+    (table : List Str) : List Str := nativePadSlotsWrite indices keys table
+
+theorem nativePadStoreWrite_retains {roles : ℕ} (indices : Fin roles → ℕ) (keys : Fin roles → Str)
+    (table : List Str) (i : ℕ) (hi : i < table.length) (hMiss : ∀ r, indices r ≠ i) :
+    (nativePadStoreWrite indices keys table)[i]'(by rwa [nativePadStoreWrite,nativePadSlotsWrite,nativePadStoreFold_length]) = table[i] :=
+  nativePadSlotsWrite_retains indices keys table i hi hMiss
+
 theorem nativePadStoreWrite_read {roles : ℕ} (indices : Fin roles → ℕ) (hDistinct : Function.Injective indices)
     (keys : Fin roles → Str) (table : List Str) (r : Fin roles) (hi : indices r < table.length) :
-    (nativePadStoreWrite indices keys table)[indices r]'(by rwa [nativePadStoreWrite,nativePadStoreFold_length]) = keys r :=
-  nativePadStoreFold_target _ (List.nodup_finRange roles) indices hDistinct keys table r (List.mem_finRange r) hi
+    (nativePadStoreWrite indices keys table)[indices r]'(by
+      rwa [nativePadStoreWrite,nativePadSlotsWrite,nativePadStoreFold_length]) = keys r :=
+  nativePadSlotsWrite_read indices hDistinct keys table r hi
 
 /-- Write a fixed physical packet group into the private key table. This
 updates the same framed table used by later actual replies. -/
