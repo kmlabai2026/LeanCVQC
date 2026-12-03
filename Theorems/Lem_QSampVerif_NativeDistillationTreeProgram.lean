@@ -69,7 +69,7 @@ least one parent. The increasing order puts the leaf layer first. -/
 def basicTreeWidths (n : ℕ) : List ℕ :=
   ((List.range n).map (·+1)).filter (fun w => decide (4^Nat.clog 4 w = w ∧ 4*w ≤ n))
 
-private theorem basicTreeWidths_eq (depth : ℕ) :
+theorem basicTreeWidths_eq (depth : ℕ) :
     basicTreeWidths (4^depth) = (List.finRange depth).map (fun i => 4^i.val) := by
   have hLeft : (basicTreeWidths (4^depth)).Pairwise (· < ·) := by
     unfold basicTreeWidths
