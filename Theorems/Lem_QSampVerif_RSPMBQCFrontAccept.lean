@@ -8,7 +8,7 @@ namespace QSampVerif.HNTest
 
 open QAlgorithms.Complexity HonestSourceEval
 
-private theorem conjunctionWord_polytime : PolyTimeComputable (fun w : Str => [w.all id]) := by
+theorem conjunctionWord_polytime : PolyTimeComputable (fun w : Str => [w.all id]) := by
   have hFold (s : Str) (first : Bool) : s.foldl (fun a b => a && b) first = (first && s.all id) := by
     induction s generalizing first with
     | nil => simp

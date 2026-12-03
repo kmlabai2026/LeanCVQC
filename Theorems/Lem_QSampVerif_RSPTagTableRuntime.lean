@@ -8,7 +8,8 @@ namespace QSampVerif.HNTest
 open QAlgorithms.Complexity
 open HonestSourceEval NativeMeasurement
 
-private def tagBankRecord (record : RSPRetainedPreparation) : Str :=
+/-- Serialize the eight private tag labels for a single retained bank. -/
+def tagBankRecord (record : RSPRetainedPreparation) : Str :=
   tup ([] :: List.ofFn (fun port : Fin 8 => rspTagLabelCode (record.axes port.succ, record.label port.succ)))
 
 private theorem chronologicalTagTable (r : ℕ) [NeZero r] (log : RSPAttemptLog)
