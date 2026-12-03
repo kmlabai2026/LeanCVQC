@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeSourceSuffix
 import Theorems.Lem_QSampVerif_NativeSharedProtocolOutput
 import Theorems.Lem_QSampVerif_NativeSharedHonestEvents
+import Theorems.Lem_QSampVerif_NativeReportOnlyTail
 
 set_option autoImplicit false
 set_option maxHeartbeats 2800000
@@ -8,14 +9,14 @@ set_option maxRecDepth 10000
 
 namespace QSampVerif.HNTest.NativeMeasurement
 
-open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeFixedTranscript TriorthogonalCCZ NativeEvalProgram
+open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeFixedTranscript TriorthogonalCCZ NativeEvalProgram NativeFixedTranscript
 attribute [local irreducible] protocolScale
 
 /-- After successful preparation, the original authenticated evaluation
 uses the retained axes and labels, later private coins, and measured
 replies from Bell continuation and later stages. -/
-def ProtocolPreparedLabelSuffixCallbacks (S : QFHEScheme) (b : ℕ) (front V : ClassicalVerifier)
-    (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) : Prop :=
+def ProtocolPreparedLabelSuffixCallbacksWith (S : QFHEScheme) (b : ℕ) (front V : ClassicalVerifier)
+    (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) (omitOutgoing : Bool) : Prop :=
   ∀ (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right : Transcript),
     let x := commonInput lam C
     let cut := front.rounds x+1
@@ -35,12 +36,17 @@ def ProtocolPreparedLabelSuffixCallbacks (S : QFHEScheme) (b : ℕ) (front V : C
     (log leftTape left).retainedLabels = (log rightTape right).retainedLabels →
     (∀ j ≥ start, (left.getD j ([],[])).2.take (V.msgBound x) = (right.getD j ([],[])).2.take (V.msgBound x)) →
     (∀ tail : Transcript, tail.length = after →
-      V.output (V.view x leftTape (left++tail)) = V.output (V.view x rightTape (right++tail))) ∧
+      V.output (V.view x leftTape (left++tail)) = V.output (V.view x rightTape (right++replayTail omitOutgoing tail))) ∧
     (∀ tail : Transcript, tail.length < after →
       (∃ extra : Transcript, (tail++extra).length = after ∧ (V.output (V.view x leftTape (left++tail++extra))).isSome = true) →
-      V.next (V.view x leftTape (left++tail)) = V.next (V.view x rightTape (right++tail)))
+      V.next (V.view x leftTape (left++tail)) = V.next (V.view x rightTape (right++replayTail omitOutgoing tail)))
 
-theorem protocolPreparedLabelSuffixCallbacks_of_pair
+/-- Paired preparation suffixes carry the full later transcript. -/
+def ProtocolPreparedLabelSuffixCallbacks (S : QFHEScheme) (b : ℕ) (front V : ClassicalVerifier)
+    (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) : Prop :=
+  ProtocolPreparedLabelSuffixCallbacksWith S b front V suffix offset family false
+
+theorem protocolPreparedLabelSuffixCallbacksWith_of_pair
     {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}
     {Pprep : ℕ → TargetCircuit → Prover}
     {suffix setup offset config encodeSource geometry physicalBase bank retained : Str → Str}
@@ -60,8 +66,9 @@ theorem protocolPreparedLabelSuffixCallbacks_of_pair
       tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr))
     (hAcceptPrior : ∀ lam C tape tr, let x := commonInput lam C
       (V.output (V.view x tape tr)).isSome = true →
-      (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true) :
-    ProtocolPreparedLabelSuffixCallbacks S b front V suffix offset family := by
+      (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true)
+    (omitOutgoing : Bool) :
+    ProtocolPreparedLabelSuffixCallbacksWith S b front V suffix offset family omitOutgoing := by
   intro lam C leftTape rightTape left right x cut boundary plans p N sourceBits start log after
     hLeft hRight hPassL hPassR hTape hLog hPrefixRaw
   let prep := front.rounds x
@@ -82,33 +89,38 @@ theorem protocolPreparedLabelSuffixCallbacks_of_pair
   have hLater : leftTape.drop boundary = rightTape.drop boundary := by
     have he := congrArg (List.drop (boundary-sourceBits)) hTape
     simpa only [List.drop_drop,show sourceBits+(boundary-sourceBits) = boundary by omega] using he
-  have hEqualLen (tail : Transcript) : (left++tail).length = (right++tail).length := by
-    simp only [List.length_append,hLeft,hRight]
+  have hEqualLen (tail : Transcript) : (left++tail).length = (right++replayTail omitOutgoing tail).length := by
+    simp only [List.length_append,hLeft,hRight,replayTail_length]
   have hAtLen (tail : Transcript) : (left++tail).length = cut+tail.length := by simp [hLeft]
   have hRaw (W : ClassicalVerifier) (eq : W.msgBound = V.msgBound) (tail : Transcript) (j : ℕ) (hj : start ≤ j) :
-      ((left++tail).getD j ([],[])).2.take (W.msgBound x) = ((right++tail).getD j ([],[])).2.take (W.msgBound x) := by
+      ((left++tail).getD j ([],[])).2.take (W.msgBound x) = ((right++replayTail omitOutgoing tail).getD j ([],[])).2.take (W.msgBound x) := by
     rw [eq]
     by_cases h : j < cut
     · simpa only [List.getD_eq_getElem?_getD,List.getElem?_append_left (hLeft.symm ▸ h),
         List.getElem?_append_left (hRight.symm ▸ h)] using hPrefixRaw j hj
-    · simp only [List.getD_eq_getElem?_getD,List.getElem?_append_right (show left.length ≤ j by omega),
-        List.getElem?_append_right (show right.length ≤ j by omega),hLeft,hRight]
+    · have hl : left.length ≤ j := by omega
+      have hr : right.length ≤ j := by omega
+      rw [show ((left++tail).getD j ([],[])).2 = (tail.getD (j-cut) ([],[])).2 by
+        simp only [List.getD_eq_getElem?_getD,List.getElem?_append_right hl,hLeft],
+        show ((right++replayTail omitOutgoing tail).getD j ([],[])).2 =
+          ((replayTail omitOutgoing tail).getD (j-cut) ([],[])).2 by
+          simp only [List.getD_eq_getElem?_getD,List.getElem?_append_right hr,hRight],replayTail_snd_getD]
   have hTrims (tail : Transcript) (j : ℕ) (hj : cut ≤ j) :
-      (left++tail).take j = left++tail.take (j-cut) ∧ (right++tail).take j = right++tail.take (j-cut) := by
+      (left++tail).take j = left++tail.take (j-cut) ∧ (right++replayTail omitOutgoing tail).take j = right++replayTail omitOutgoing (tail.take (j-cut)) := by
     constructor
     · rw [List.take_append,List.take_of_length_le (hLeft.symm ▸ hj),hLeft]
-    · rw [List.take_append,List.take_of_length_le (hRight.symm ▸ hj),hRight]
+    · rw [List.take_append,List.take_of_length_le (hRight.symm ▸ hj),hRight,replayTail_take]
   have hPrepL (tail : Transcript) : (front.output (front.view x leftTape ((left++tail).take prep))).isSome = true := by
     rw [List.take_append,show prep-left.length = 0 by change left.length = prep+1 at hLeft; omega,List.take_zero,List.append_nil]
     exact hPassL
-  have hPrepR (tail : Transcript) : (front.output (front.view x rightTape ((right++tail).take prep))).isSome = true := by
+  have hPrepR (tail : Transcript) : (front.output (front.view x rightTape ((right++replayTail omitOutgoing tail).take prep))).isSome = true := by
     rw [List.take_append,show prep-right.length = 0 by change right.length = prep+1 at hRight; omega,List.take_zero,List.append_nil]
     exact hPassR
   have hBank (W : ClassicalVerifier) (hEq : W.msgBound = V.msgBound) (tail : Transcript) :
       ∃ perm roster, roster.length = (protocolPreparationJobs lam C).length ∧
         bank (W.view x leftTape (left++tail)) = tup [perm,tup roster] ∧
-        bank (W.view x rightTape (right++tail)) = tup [perm,tup roster] := by
-    have hHead (past : Transcript) (hp : past.length = cut) : (past++tail).take start = past.take start := by
+        bank (W.view x rightTape (right++replayTail omitOutgoing tail)) = tup [perm,tup roster] := by
+    have hHead (past extra : Transcript) (hp : past.length = cut) : (past++extra).take start = past.take start := by
       rw [List.take_append,show start-past.length=0 by change past.length = prep+1 at hp; omega,
         List.take_zero,List.append_nil]
     have hCap := hEq.trans hFrontMsg
@@ -116,53 +128,53 @@ theorem protocolPreparedLabelSuffixCallbacks_of_pair
     let base := (physicalBase x).length
     let ambient := (Pprep lam C).n
     have hLen : prep ≤ (left++tail).length := by rw [hAtLen]; change prep ≤ prep+1+tail.length; omega
-    have hLenR : prep ≤ (right++tail).length := (hEqualLen tail) ▸ hLen
+    have hLenR : prep ≤ (right++replayTail omitOutgoing tail).length := (hEqualLen tail) ▸ hLen
     obtain ⟨_,hCode⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C leftTape (left++tail) base ambient
       hGeo hBase (hFit leftTape) hLen (hPrepL tail)
     have hKeysEq := protocolCCZBank_eq_of_retainedLabels hFront hAuth hCap lam C leftTape rightTape
-      (left++tail) (right++tail) base ambient hGeo hBase (hFit leftTape) hLen hLenR (hPrepL tail) (hPrepR tail)
+      (left++tail) (right++replayTail omitOutgoing tail) base ambient hGeo hBase (hFit leftTape) hLen hLenR (hPrepL tail) (hPrepR tail)
       hBoundary hTape (by
         change (rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
           (sourceFirstDecoder p.evalCode) leftTape (((left++tail).take start).map fun row => row.2.take (W.msgBound x))).retainedLabels =
           (rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
-          (sourceFirstDecoder p.evalCode) rightTape (((right++tail).take start).map fun row => row.2.take (W.msgBound x))).retainedLabels
-        rw [hHead left hLeft,hHead right hRight,hEq]
+          (sourceFirstDecoder p.evalCode) rightTape (((right++replayTail omitOutgoing tail).take start).map fun row => row.2.take (W.msgBound x))).retainedLabels
+        rw [hHead left tail hLeft,hHead right (replayTail omitOutgoing tail) hRight,hEq]
         exact hLog) (fun j hj => congrArg (fun w : Str => w.getD 0 false) (hRaw W hEq tail j hj))
     refine ⟨_,_,?_,hCode,hKeysEq.symm.trans hCode⟩
     simp only [preparationSelectedRosterBank,List.length_map,List.length_range]
   have hBeforeCap : beforeCCZ.msgBound = V.msgBound := hRun.2.2.2.2.2.symm.trans hMsg.symm
   have hFourAt (tail : Transcript) :
-      beforeCCZ.next (beforeCCZ.view x leftTape (left++tail)) = beforeCCZ.next (beforeCCZ.view x rightTape (right++tail)) ∧
-      beforeCCZ.output (beforeCCZ.view x leftTape (left++tail)) = beforeCCZ.output (beforeCCZ.view x rightTape (right++tail)) := by
+      beforeCCZ.next (beforeCCZ.view x leftTape (left++tail)) = beforeCCZ.next (beforeCCZ.view x rightTape (right++replayTail omitOutgoing tail)) ∧
+      beforeCCZ.output (beforeCCZ.view x leftTape (left++tail)) = beforeCCZ.output (beforeCCZ.view x rightTape (right++replayTail omitOutgoing tail)) := by
     have hLen : prep ≤ (left++tail).length := by
       rw [hAtLen]
       exact (Nat.le_add_right prep 1).trans (Nat.le_add_right ..)
-    exact hFour lam C leftTape rightTape (left++tail) (right++tail) hLen (hEqualLen tail) hLater
+    exact hFour lam C leftTape rightTape (left++tail) (right++replayTail omitOutgoing tail) hLen (hEqualLen tail) hLater
       ((hPrepL tail).trans (hPrepR tail).symm) (fun _ => hBank beforeCCZ hBeforeCap tail)
       (fun j hj => hRaw beforeCCZ hBeforeCap tail j (by change prep+1 ≤ j at hj; omega))
   have hCCZAt (tail : Transcript) (hLen : middle ≤ (left++tail).length) :
       ((left++tail).length < target → prior.next (prior.view x leftTape (left++tail)) =
-        prior.next (prior.view x rightTape (right++tail))) ∧
-      prior.output (prior.view x leftTape (left++tail)) = prior.output (prior.view x rightTape (right++tail)) ∧
-      retained (prior.view x leftTape (left++tail)) = retained (prior.view x rightTape (right++tail)) := by
+        prior.next (prior.view x rightTape (right++replayTail omitOutgoing tail))) ∧
+      prior.output (prior.view x leftTape (left++tail)) = prior.output (prior.view x rightTape (right++replayTail omitOutgoing tail)) ∧
+      retained (prior.view x leftTape (left++tail)) = retained (prior.view x rightTape (right++replayTail omitOutgoing tail)) := by
     have hPair := hTrims tail middle hMiddle
     have hAccepted := (hFourAt (tail.take (middle-cut))).2
     rw [← hPair.1,← hPair.2] at hAccepted
-    obtain ⟨hNext,hOut,hRetained⟩ := hCCZ lam C leftTape rightTape (left++tail) (right++tail) hLen (hEqualLen tail)
+    obtain ⟨hNext,hOut,hRetained⟩ := hCCZ lam C leftTape rightTape (left++tail) (right++replayTail omitOutgoing tail) hLen (hEqualLen tail)
       hLater ((hPrepL tail).trans (hPrepR tail).symm) hAccepted
       (fun _ => by obtain ⟨perm,roster,_,hL,hR⟩ := hBank prior hMsg.symm tail; exact hL.trans hR.symm)
       (fun j hj => hRaw prior hMsg.symm tail j (by change middle ≤ j at hj; omega))
     exact ⟨hNext,hOut,hRetained (hPrepL tail)⟩
   have hTargetAt (tail : Transcript) (hLen : target ≤ (left++tail).length) :
-      (finish ≤ (left++tail).length → V.output (V.view x leftTape (left++tail)) = V.output (V.view x rightTape (right++tail))) ∧
+      (finish ≤ (left++tail).length → V.output (V.view x leftTape (left++tail)) = V.output (V.view x rightTape (right++replayTail omitOutgoing tail))) ∧
       ((prior.output (prior.view x leftTape ((left++tail).take target))).isSome = true →
-        (left++tail).length < finish → V.next (V.view x leftTape (left++tail)) = V.next (V.view x rightTape (right++tail))) := by
+        (left++tail).length < finish → V.next (V.view x leftTape (left++tail)) = V.next (V.view x rightTape (right++replayTail omitOutgoing tail))) := by
     have hPair := hTrims tail target (hMiddle.trans hMidPrior)
     have hAccepted := (hCCZAt (tail.take (target-cut)) (by
       rw [← hPair.1,List.length_take,Nat.min_eq_left hLen]
       exact hMidPrior)).2.1
     rw [← hPair.1,← hPair.2] at hAccepted
-    apply hTarget lam C leftTape rightTape (left++tail) (right++tail) hLen (hEqualLen tail)
+    apply hTarget lam C leftTape rightTape (left++tail) (right++replayTail omitOutgoing tail) hLen (hEqualLen tail)
       (congrArg Option.isSome hAccepted) hLater
     · intro _
       obtain ⟨perm,roster,_,hL,hR⟩ := hBank V rfl tail
@@ -193,6 +205,31 @@ theorem protocolPreparedLabelSuffixCallbacks_of_pair
       change (prior.output (prior.view x leftTape (((left++tail)++extra).take target))).isSome = true at hp
       rw [hTake] at hp
       exact (hTargetAt tail hLen).2 hp hFin
+
+theorem protocolPreparedLabelSuffixCallbacks_of_pair
+    {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}
+    {Pprep : ℕ → TargetCircuit → Prover}
+    {suffix setup offset config encodeSource geometry physicalBase bank retained : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
+    (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
+    (hRun : ProtocolCCZContinuationSpec front beforeCCZ prior Pprep bank retained split tracks)
+    (hFour : ProtocolFourGadgetSuffixQuotient front beforeCCZ offset bank)
+    (hCCZ : ProtocolCCZSuffixQuotient front beforeCCZ prior offset bank retained)
+    (hTarget : ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained)
+    (hMsg : V.msgBound = prior.msgBound) (hFrontMsg : V.msgBound = front.msgBound)
+    (hClocks : ∀ lam C, let x := commonInput lam C
+      prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C ∧
+      V.rounds x = front.rounds x+1+protocolThroughTargetRounds lam C)
+    (hNextPrior : ∀ lam C tape tr, let x := commonInput lam C
+      tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr))
+    (hAcceptPrior : ∀ lam C tape tr, let x := commonInput lam C
+      (V.output (V.view x tape tr)).isSome = true →
+      (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true) :
+    ProtocolPreparedLabelSuffixCallbacks S b front V suffix offset family :=
+  protocolPreparedLabelSuffixCallbacksWith_of_pair hFront hAuth hLayout hRun hFour hCCZ hTarget hMsg hFrontMsg
+    hClocks hNextPrior hAcceptPrior false
 
 /-- The same two prepared label histories induce equal accepted effects
 on every quantum payload through the literal remaining circuits. -/

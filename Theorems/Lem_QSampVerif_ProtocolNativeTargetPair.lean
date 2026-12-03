@@ -157,7 +157,8 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
         (fun tape _ _ cmd => ProtocolPreparationPlaced offset physicalBase lam C tape cmd)) ∧
       ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained ∧
       ProtocolNativeSourceSuffixCallbacks S b V suffix offset family ∧
-      ProtocolPostBellSuffixCallbacks S b V suffix offset family := by
+      ProtocolPostBellSuffixCallbacks S b V suffix offset family ∧
+      ProtocolPostBellSuffixCallbacksWith S b V suffix offset family true := by
   obtain ⟨front,beforeCCZ,prior,Pprep,Pbefore,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,bounds,
     state,decode,check,family,M,alphabet,hFront,hBeforeCCZ,hPrior,hPrep,hPBefore,hState,hBounds,hBank,hGeo,hBase,
     hFrontSpec,hAuth,hMsg,hCoin,hDecode,hSize,hFirst,hBefore,hAccept,hComplete,hRun,hFits,hContinuations,hPreparationLayout,hImpl,hFourQuotient,hCCZQuotient,hFourActive,hCCZActive⟩ := protocolNativeCCZPair hS b split tracks
@@ -295,13 +296,13 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     protocolNativeSource_suffix_callbacks_paired hFrontSpec hAuth hPreparationLayout hContinuations
       hFourQuotient hCCZQuotient hTargetQuotient hVMsg (hVMsg.trans hMsg) (fun lam C => ⟨hPriorClock lam C,hFinalClock lam C⟩)
       (fun lam C tape tr h => (hRuntime lam C tape tr).1 h) hNextFront hPriorAccepted
-  have hPrepared : ProtocolPreparedLabelSuffixCallbacks S b front V suffix offset family :=
-    protocolPreparedLabelSuffixCallbacks_of_pair hFrontSpec hAuth hPreparationLayout hContinuations
+  have hPrepared (omitOutgoing : Bool) : ProtocolPreparedLabelSuffixCallbacksWith S b front V suffix offset family omitOutgoing :=
+    protocolPreparedLabelSuffixCallbacksWith_of_pair hFrontSpec hAuth hPreparationLayout hContinuations
       hFourQuotient hCCZQuotient hTargetQuotient hVMsg (hVMsg.trans hMsg) (fun lam C => ⟨hPriorClock lam C,hFinalClock lam C⟩)
-      (fun lam C tape tr h => (hRuntime lam C tape tr).1 h) hPriorAccepted
-  have hPostBell : ProtocolPostBellSuffixCallbacks S b V suffix offset family :=
-    protocolPostBellSuffixCallbacks_of_pair hFrontSpec hAuth hPreparationLayout hContinuations hFourQuotient
-      hPrepared hVMsg (hVMsg.trans hMsg) (fun lam C => ⟨hPriorClock lam C,hFinalClock lam C⟩)
+      (fun lam C tape tr h => (hRuntime lam C tape tr).1 h) hPriorAccepted omitOutgoing
+  have hPostBell (omitOutgoing : Bool) : ProtocolPostBellSuffixCallbacksWith S b V suffix offset family omitOutgoing :=
+    protocolPostBellSuffixCallbacksWith_of_pair hFrontSpec hAuth hPreparationLayout hContinuations hFourQuotient
+      (hPrepared omitOutgoing) hVMsg (hVMsg.trans hMsg) (fun lam C => ⟨hPriorClock lam C,hFinalClock lam C⟩)
       (fun lam C tape tr h => (hRuntime lam C tape tr).1 h) hNextFront hPriorAccepted
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,state,family,
     readContext,seed,hStepModel,step,capacity,decode,M,alphabet,hFront,hPrior,hV,hPrep,hP,hVMsg.trans hMsg,hVCoin.trans hCoin,hFitsV,
@@ -322,7 +323,7 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     refine ⟨(hRuntime lam C tape tr).2.1,?_⟩
     intro hFit
     exact ((hRuntime lam C tape tr).2.2 hFit).2
-  refine ⟨hadamard,ccz,terminal,bounds,hBoundsAt,hHadamardAt,hTerminalAt,?_,hHStepAt,?_,hVMsg,hPreparationLayout,hPriorAccepted,hImpl,?_,hFourQuotient,hCCZQuotient,hFourActive,hCCZActive,hTargetCompact,hCompactAll,hTargetQuotient,hNativeSourceQuotient,hPostBell⟩
+  refine ⟨hadamard,ccz,terminal,bounds,hBoundsAt,hHadamardAt,hTerminalAt,?_,hHStepAt,?_,hVMsg,hPreparationLayout,hPriorAccepted,hImpl,?_,hFourQuotient,hCCZQuotient,hFourActive,hCCZActive,hTargetCompact,hCompactAll,hTargetQuotient,hNativeSourceQuotient,hPostBell false,hPostBell true⟩
   · exact ⟨roots,offsetOf,prepare,feedback,command,send,context,hContextAt,hOffsetAt,hRootsAt,hPrepareAt,
       hFeedbackAt,hCommandAt,hStepAt,hSendAt,hCCZAt⟩
   · intro lam C tape tr x view start accepted advance instructions current hFit

@@ -25,9 +25,10 @@ private theorem tag_of_accepted_source (S : QFHEScheme) (κ L bits C₀ d r : �
 commands and output are computable from the copied retained labels,
 independent source advice, and the genuine later private tape and replies.
 The hypothesis on the original prefix retains its actual score decision. -/
-theorem ProtocolPostBellSuffixCallbacks.synthetic_view_eq {S : QFHEScheme} {b : ℕ} {V : ClassicalVerifier}
+theorem ProtocolPostBellSuffixCallbacksWith.synthetic_view_eq {S : QFHEScheme} {b : ℕ} {V : ClassicalVerifier}
     {suffix offset : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
-    (hSuffix : ProtocolPostBellSuffixCallbacks S b V suffix offset family) (lam : ℕ) (C : TargetCircuit)
+    {omitOutgoing : Bool}
+    (hSuffix : ProtocolPostBellSuffixCallbacksWith S b V suffix offset family omitOutgoing) (lam : ℕ) (C : TargetCircuit)
     (originalTape : Str) (original : Transcript) :
     let x := commonInput lam C
     let plans := protocolRosterPlansFromTape lam C (offset x).length originalTape
@@ -52,7 +53,7 @@ theorem ProtocolPostBellSuffixCallbacks.synthetic_view_eq {S : QFHEScheme} {b : 
       let later := originalTape.drop sourceBits
       let rows := A.attemptRows (N := N) seed p.modes axes labels
       let view (tail : Transcript) := rspSyntheticView x later rows bell
-        (tup (tail.flatMap fun row => [row.1.take cap,row.2.take cap]))
+        (tup ((replayTail omitOutgoing tail).flatMap fun row => [row.1.take cap,row.2.take cap]))
       (∀ tail : Transcript, tail.length = after → V.output (V.view x originalTape (original++tail)) = V.output (view tail)) ∧
       (∀ tail : Transcript, tail.length < after →
         (∃ extra : Transcript, (tail++extra).length = after ∧ (V.output (V.view x originalTape (original++tail++extra))).isSome = true) →
@@ -94,9 +95,44 @@ theorem ProtocolPostBellSuffixCallbacks.synthetic_view_eq {S : QFHEScheme} {b : 
     exact hEquiv.trans hTagNew
   have hReplay := hSuffix lam C originalTape tape original hist hOriginal hHist hTape.symm hCong
     (fun side => ⟨hSource side,hNewPass side⟩)
-  have hView (tail : Transcript) : view tail = V.view x tape (hist++tail) :=
-    rspSyntheticView_eq_view V x later rows bell tail hRows hBell
+  have hView (tail : Transcript) : view tail = V.view x tape (hist++replayTail omitOutgoing tail) :=
+    rspSyntheticView_eq_view V x later rows bell (replayTail omitOutgoing tail) hRows hBell
   exact ⟨fun tail h => (hReplay.1 tail h).trans (congrArg V.output (hView tail)).symm,
     fun tail h live => (hReplay.2 tail h live).trans (congrArg V.next (hView tail)).symm⟩
+
+/-- The same synthetic replay on complete later transcript records. -/
+theorem ProtocolPostBellSuffixCallbacks.synthetic_view_eq {S : QFHEScheme} {b : ℕ} {V : ClassicalVerifier}
+    {suffix offset : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    (hSuffix : ProtocolPostBellSuffixCallbacks S b V suffix offset family) (lam : ℕ) (C : TargetCircuit)
+    (originalTape : Str) (original : Transcript) :
+    let x := commonInput lam C
+    let plans := protocolRosterPlansFromTape lam C (offset x).length originalTape
+    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let sourceBits := N*rspAttemptCoinWidth S p.security p.depth p.bits
+    let start := 2*N+1
+    let cap := V.msgBound x
+    let raw := original.map (fun row => row.2.take cap)
+    let log := rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+      (sourceFirstDecoder p.evalCode) originalTape raw
+    let bell := raw.getD (2*N) []
+    let after := V.rounds x-start
+    ∀ (A : RSPPreparedSourceAdvice S p.security p.depth cap) (seed : Qubits p.bits)
+      (axes : Fin p.modes.length → Fin 9 → Axis) (labels : Fin p.modes.length → Qubits 9),
+      p.evalCode = sourceCircuit.code → original.length = start → p.modes.length ≤ N →
+      rspChoosePreparation p.calibration p.modes.length p.defect seed = true →
+      (∀ i : Fin p.modes.length, ∃ θ : Fin 4, p.modes[i].axis θ = axes i 0) →
+      log.retainedLabels = List.ofFn (fun i => (axes i,labels i)) →
+      (∀ _ : NeZero p.side, rspVerifierAccepted S p.security p.depth p.bits p.calibration p.defect p.side p.modes
+        (sourceFirstDecoder p.evalCode) originalTape raw = true) →
+      let later := originalTape.drop sourceBits
+      let rows := A.attemptRows (N := N) seed p.modes axes labels
+      let view (tail : Transcript) := rspSyntheticView x later rows bell
+        (tup (tail.flatMap fun row => [row.1.take cap,row.2.take cap]))
+      (∀ tail : Transcript, tail.length = after → V.output (V.view x originalTape (original++tail)) = V.output (view tail)) ∧
+      (∀ tail : Transcript, tail.length < after →
+        (∃ extra : Transcript, (tail++extra).length = after ∧ (V.output (V.view x originalTape (original++tail++extra))).isSome = true) →
+        V.next (V.view x originalTape (original++tail)) = V.next (view tail)) :=
+  ProtocolPostBellSuffixCallbacksWith.synthetic_view_eq (omitOutgoing := false) hSuffix lam C originalTape original
 
 end QSampVerif.HNTest.NativeMeasurement

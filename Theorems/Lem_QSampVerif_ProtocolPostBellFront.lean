@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolSourceGroupedFront
+import Theorems.Lem_QSampVerif_NativeReportOnlyTail
 
 set_option autoImplicit false
 set_option maxRecDepth 6400
@@ -41,7 +42,8 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
     {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
     {front : ClassicalVerifier}
     (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
-    (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right tail : Transcript) :
+    (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right tail : Transcript)
+    (omitOutgoing : Bool := false) :
     let x := commonInput lam C
     let boundary := (offset x).length
     let plans := protocolRosterPlansFromTape lam C boundary leftTape
@@ -61,10 +63,10 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
       rspVerifierAccepted S p.security p.depth p.bits p.calibration p.defect p.side p.modes
         (sourceFirstDecoder p.evalCode) rightTape (raw right) = true) →
     (p.modes.length ≤ (log leftTape left).retained.length → (left++tail).length < front.rounds x →
-      front.next (front.view x leftTape (left++tail)) = front.next (front.view x rightTape (right++tail))) ∧
+      front.next (front.view x leftTape (left++tail)) = front.next (front.view x rightTape (right++replayTail omitOutgoing tail))) ∧
     (front.rounds x ≤ (left++tail).length →
       (front.output (front.view x leftTape ((left++tail).take (front.rounds x))) =
-      front.output (front.view x rightTape ((right++tail).take (front.rounds x)))) ∧
+      front.output (front.view x rightTape ((right++replayTail omitOutgoing tail).take (front.rounds x)))) ∧
       ((front.output (front.view x leftTape ((left++tail).take (front.rounds x)))).isSome = true →
         p.modes.length ≤ (log leftTape left).retained.length)) := by
   intro x boundary plans p N sourceBits start raw log hLeft hRight hBoundary hTape hLog hAccept
@@ -74,8 +76,8 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
   let keyTape := mbqcKeyTape leftTape sourceBits m
   let maskTape := mbqcMaskTape leftTape sourceBits m
   let L := left++tail
-  let R := right++tail
-  have hLengths : L.length = R.length := by simp [L,R,hLeft,hRight]
+  let R := right++replayTail omitOutgoing tail
+  have hLengths : L.length = R.length := by simp only [L,R,List.length_append,hLeft,hRight,replayTail_length]
   have hPlan : protocolRosterPlansFromTape lam C boundary rightTape = plans :=
     (protocolRosterPlansFromTape_eq_of_drop lam C sourceBits boundary leftTape rightTape hBoundary hTape).symm
   have hCoin (j : ℕ) (hj : sourceBits ≤ j) : leftTape.getD j false = rightTape.getD j false := by
@@ -116,6 +118,15 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
   let side : NeZero p.side := ⟨hValid.2.2.2.1.ne'⟩
   have hReplayL := hReplayL side
   have hReplayR := hReplayR side
+  have hRawAt (i : ℕ) (hi : start ≤ i) :
+      (((L.getD i ([],[])).2.take (front.msgBound x)).getD 0 false) =
+      (((R.getD i ([],[])).2.take (front.msgBound x)).getD 0 false) := by
+    have hl : left.length ≤ i := hLeft.symm ▸ hi
+    have hr : right.length ≤ i := hRight.symm ▸ hi
+    rw [show (L.getD i ([],[])).2 = (tail.getD (i-start) ([],[])).2 by
+      simp only [L,List.getD_eq_getElem?_getD,List.getElem?_append_right hl,hLeft],
+      show (R.getD i ([],[])).2 = ((replayTail omitOutgoing tail).getD (i-start) ([],[])).2 by
+      simp only [R,List.getD_eq_getElem?_getD,List.getElem?_append_right hr,hRight],replayTail_snd_getD]
   constructor
   · intro hKeep hBefore
     have hLeftSetup (tr : Transcript) : setup (front.view x leftTape tr) = p.encode := hReplayL tr |>.1
@@ -128,20 +139,13 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
       exact hReplayR R |>.2.1
     have hPast : start ≤ L.length := by simp only [L,List.length_append,hLeft]; omega
     have hLength : L.length = R.length := hLengths
-    have hRawAt (i : ℕ) (hi : start ≤ i) :
-        (((L.getD i ([],[])).2.take (front.msgBound x)).getD 0 false) =
-        (((R.getD i ([],[])).2.take (front.msgBound x)).getD 0 false) := by
-      have hl : left.length ≤ i := hLeft.symm ▸ hi
-      have hr : right.length ≤ i := hRight.symm ▸ hi
-      simp only [L,R,List.getD_eq_getElem?_getD,List.getElem?_append_right hl,
-        List.getElem?_append_right hr,hLeft,hRight]
     apply RSPMBQCFrontNextSpec.message_eq_of_retainedLabels hNextL hNextR hValid (hLeftSetup _) (hRightSetup _)
       hModes hPlans hLength hPast (by rw [← hClock]; exact hBefore) hRawAt
     · change p.modes.length ≤ (log leftTape (L.take start)).retained.length
       exact (congrArg (fun t => p.modes.length ≤ (log leftTape t).retained.length) (hRead left tail hLeft)).mpr hKeep
     · change (log leftTape (L.take start)).retainedLabels = (log rightTape (R.take start)).retainedLabels
       exact (congrArg (fun t => (log leftTape t).retainedLabels) (hRead left tail hLeft)).trans
-        (hLog.trans (congrArg (fun t => (log rightTape t).retainedLabels) (hRead right tail hRight)).symm)
+        (hLog.trans (congrArg (fun t => (log rightTape t).retainedLabels) (hRead right (replayTail omitOutgoing tail) hRight)).symm)
   · intro hFull
     let cut := front.rounds x
     let cutL := L.take cut
@@ -163,16 +167,18 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
       rw [List.take_take,Nat.min_eq_left hSource,hRead left tail hLeft]
     have hSrcR : cutR.take start = right := by
       change (R.take cut).take start = right
-      rw [List.take_take,Nat.min_eq_left hSource,hRead right tail hRight]
+      rw [List.take_take,Nat.min_eq_left hSource,hRead right (replayTail omitOutgoing tail) hRight]
     let keys := rspMBQCKeyList (log leftTape left) m keyTape
     have hSuffix (j : ℕ) (hj : start ≤ j) :
         ((cutL.getD j ([],[])).2.take (front.msgBound x)).getD 0 false =
         ((cutR.getD j ([],[])).2.take (front.msgBound x)).getD 0 false := by
-      have hJL : left.length ≤ j := hLeft.symm ▸ hj
-      have hJR : right.length ≤ j := hRight.symm ▸ hj
       by_cases h : j < cut
-      · simp only [cutL,cutR,L,R,List.getD_eq_getElem?_getD,List.getElem?_take,h,if_true,
-          List.getElem?_append_right hJL,List.getElem?_append_right hJR,hLeft,hRight]
+      · have hA : (cutL.getD j ([],[])).2 = (L.getD j ([],[])).2 := by
+          simp only [cutL,List.getD_eq_getElem?_getD,List.getElem?_take,h,if_true]
+        have hB : (cutR.getD j ([],[])).2 = (R.getD j ([],[])).2 := by
+          simp only [cutR,List.getD_eq_getElem?_getD,List.getElem?_take,h,if_true]
+        rw [hA,hB]
+        exact hRawAt j hj
       · simp [cutL,cutR,List.getD_eq_getElem?_getD,h]
     have hChecks := mbqcPreparationChecks_eq_of_sourceLog start plans keys maskTape front x cutL cutR hSuffix
     have hFinishL : start+mbqcPlanEdgeRounds plans ≤ cutL.length := hPreps.trans_eq hCutL.symm
