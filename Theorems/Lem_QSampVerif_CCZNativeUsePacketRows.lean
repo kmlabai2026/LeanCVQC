@@ -437,13 +437,14 @@ theorem cczUseReadRole_ne_outer (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fi
       have hRole := (resolve_hadamard m i 3 0).symm.trans h
       cases hRole
 
-/-- Each resolved read role uses an incoming packet or one of the exact
-fresh injection auxiliaries at the current use coordinate. -/
-theorem cczUseReadRole_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+/-- Every controlled-gadget operand belongs to its actually selected
+member. A command never changes the alternative member bank. -/
+theorem cczUseReadRole_selected_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (member : Fin 14 → Fin 3 → Bool) (i : Fin 14) (P : CCZResolvedUsePacket → Prop)
     (hIncoming : ∀ r, P (.inl r))
     (hHadamard : ∀ g e, P (.inr (CCZNodeAuxPacket.useH i g e)))
-    (hGadget : ∀ g e, P (.inr (CCZNodeAuxPacket.gadget i g e)))
+    (hGadget : ∀ (g : Fin 3) (e : Distillation.GadgetMemberEndpoint 2),
+      P (.inr (CCZNodeAuxPacket.gadget i g ((member i g,e.1),e.2))))
     (hLower : ∀ g r, P (.inr (CCZNodeAuxPacket.lower i g r)))
     (s : Fin 10) (r : Fin (cczUseReadRoleCount s)) :
     P (resolveUsePacket member (cczUseReadRole split tracks i s r)) := by
@@ -455,7 +456,13 @@ theorem cczUseReadRole_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4
     change P (resolveUsePacket member (cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast hLen k)))
     rw [readRole_controlled,resolve_controlled]
     rcases controlledEndpointEquiv split tracks (.inl (bellSlots k)) with x | (x | x)
-    · fin_cases g <;> fin_cases x <;> first | exact hIncoming _ | exact hHadamard _ _ | exact hGadget _ _
+    · fin_cases g <;> fin_cases x
+      · exact hIncoming 0
+      · exact hHadamard 1 1
+      · exact hGadget 0 ((false,false,0),1)
+      · exact hIncoming 2
+      · exact hHadamard 2 1
+      · exact hGadget 1 ((false,false,1),1)
     · exact hGadget _ _
     · exact hLower _ _
   fin_cases s
@@ -482,6 +489,19 @@ theorem cczUseReadRole_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4
     fin_cases r
     · exact (resolve_gadget member i 2 ((false,false,1),1)) ▸ hGadget _ _
     · exact (resolve_hadamard member i 3 0) ▸ hHadamard 3 0
+
+/-- Each resolved read role uses an incoming packet or one of the exact
+fresh injection auxiliaries at the current use coordinate. -/
+theorem cczUseReadRole_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (member : Fin 14 → Fin 3 → Bool) (i : Fin 14) (P : CCZResolvedUsePacket → Prop)
+    (hIncoming : ∀ r, P (.inl r))
+    (hHadamard : ∀ g e, P (.inr (CCZNodeAuxPacket.useH i g e)))
+    (hGadget : ∀ g e, P (.inr (CCZNodeAuxPacket.gadget i g e)))
+    (hLower : ∀ g r, P (.inr (CCZNodeAuxPacket.lower i g r)))
+    (s : Fin 10) (r : Fin (cczUseReadRoleCount s)) :
+    P (resolveUsePacket member (cczUseReadRole split tracks i s r)) :=
+  cczUseReadRole_selected_cases split tracks member i P hIncoming hHadamard
+    (fun g e => hGadget g ((member i g,e.1),e.2)) hLower s r
 
 /-- A native H pair is opened exactly at its Bell group. -/
 def cczUseOpenHadamard (g : Fin 4) : Fin 10 := ![0,2,4,9] g
