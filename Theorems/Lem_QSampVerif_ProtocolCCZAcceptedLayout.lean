@@ -117,6 +117,26 @@ noncomputable def protocolCCZRecordedKeys (S : QFHEScheme) (V : ClassicalVerifie
   let first := sourceRounds+mbqcPlanEdgeRounds plans
   (List.range (copies.map MBQCVerifierCopy.terminalRounds).sum).map (mbqcTerminalKeyAt first copies keys masks V x tr)
 
+/-- Terminal pads depend only on the completed preparation transcript. -/
+theorem protocolCCZRecordedKeys_take (S : QFHEScheme) (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit)
+    (boundary : ℕ) (tape : Str) (tr : List (Str × Str)) (p : RSPPublicSetup) (stop : ℕ) :
+    let plans := protocolRosterPlansFromTape lam C boundary tape
+    let sourceRounds := 2*rspAttemptCount p.calibration p.modes.length p.defect+1
+    let copies := mbqcVerifierCopies 0 0 sourceRounds plans
+    sourceRounds+mbqcPlanEdgeRounds plans+(copies.map MBQCVerifierCopy.terminalRounds).sum ≤ stop →
+    protocolCCZRecordedKeys S V lam C boundary tape (tr.take stop) p = protocolCCZRecordedKeys S V lam C boundary tape tr p := by
+  intro plans sourceRounds copies hStop
+  have hSource : 2*rspAttemptCount p.calibration p.modes.length p.defect+1 ≤ stop := by
+    change sourceRounds ≤ stop
+    omega
+  simp only [protocolCCZRecordedKeys,List.take_take,Nat.min_eq_left hSource]
+  apply List.map_congr_left
+  intro i hi
+  have hi' : i < (copies.map MBQCVerifierCopy.terminalRounds).sum := List.mem_range.mp hi
+  have hBefore : sourceRounds+mbqcPlanEdgeRounds plans+i ≤ stop := by omega
+  unfold mbqcTerminalKeyAt
+  rw [List.take_take,show min (sourceRounds+mbqcPlanEdgeRounds plans+i) stop = _ from Nat.min_eq_left hBefore]
+
 theorem protocolCCZRecordedKeys_length (S : QFHEScheme) (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit)
     (boundary : ℕ) (tape : Str) (tr : List (Str × Str)) (p : RSPPublicSetup) :
     let sourceRounds := 2*rspAttemptCount p.calibration p.modes.length p.defect+1

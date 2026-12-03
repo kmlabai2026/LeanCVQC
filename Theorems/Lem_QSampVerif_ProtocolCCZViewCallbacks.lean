@@ -6,7 +6,7 @@ set_option maxHeartbeats 1900000
 
 namespace QSampVerif.TriorthogonalCCZ
 
-open QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic
+open QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic NativeEvalProgram
 
 namespace NativeCCZRun
 
@@ -34,6 +34,72 @@ theorem stateAt_valid (R : NativeCCZRun v depth ambient) (split : Fin 8 ≃ Fin 
       | none => cases hp
       | some t => exact R.advance_valid split tracks r (raw r) (hS t rfl) hp
   exact hFold _ _ (fun p hp => by cases hp; exact NativeCCZKeyState.initial_valid _ _) q h
+
+/-- A later accepting trace cannot have passed through a rejected
+prefix. The shorter replay reads exactly the same original report cells. -/
+theorem stateAt_prefix_isSome (R : NativeCCZRun v depth ambient) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (first cap k : ℕ) (tr : List (Str × Str))
+    (hFull : (R.stateAt split tracks first cap tr).isSome = true) :
+    (R.stateAt split tracks first cap (tr.take k)).isSome = true := by
+  let raw (xs : List (Str × Str)) (r : ℕ) := ((((xs[first+r]?).map Prod.snd).getD []).take cap)
+  let step (xs : List (Str × Str)) (s : Option (NativeCCZKeyState v)) (r : ℕ) := s.bind (R.advance split tracks r (raw xs r))
+  let finish := min (tr.length-first) R.horizon
+  let done := min ((tr.take k).length-first) R.horizon
+  let seed : Option (NativeCCZKeyState v) := some (NativeCCZKeyState.initial ambient R.nodes)
+  have hLen : (tr.take k).length = min k tr.length := List.length_take
+  have hDone : done ≤ finish := by
+    dsimp only [done,finish]
+    rw [hLen]
+    omega
+  have hSplit : List.range finish = List.range done ++ (List.range finish).drop done := by
+    have h := List.take_append_drop done (List.range finish)
+    rw [List.take_range,Nat.min_eq_left hDone] at h
+    exact h.symm
+  have hRaw (i : ℕ) (hi : i < done) : raw (tr.take k) i = raw tr i := by
+    have hn : done ≤ (tr.take k).length-first := Nat.min_le_left ..
+    have hk : first+i < k := by omega
+    change ((((tr.take k)[first+i]?).map Prod.snd).getD []).take cap = _
+    rw [List.getElem?_take_of_lt hk]
+  have hFold (rs : List ℕ) (h : ∀ r ∈ rs,r < done) (s : Option (NativeCCZKeyState v)) :
+      rs.foldl (step (tr.take k)) s = rs.foldl (step tr) s := by
+    induction rs generalizing s with
+    | nil => rfl
+    | cons i rest ih =>
+      simp only [List.foldl_cons]
+      have he : step (tr.take k) s i = step tr s i := by
+        unfold step
+        rw [hRaw i (h i List.mem_cons_self)]
+      rw [he]
+      exact ih (fun j hj => h j (List.mem_cons_of_mem _ hj)) _
+  have hReject (rs : List ℕ) : rs.foldl (step tr) none = none := by
+    induction rs with
+    | nil => rfl
+    | cons i rest ih => exact ih
+  change ((List.range done).foldl (step (tr.take k)) seed).isSome = true
+  change ((List.range finish).foldl (step tr) seed).isSome = true at hFull
+  rw [hFold _ (fun _ hi => List.mem_range.mp hi)]
+  rw [hSplit,List.foldl_append] at hFull
+  cases h : (List.range done).foldl (step tr) seed with
+  | none => simp [h,hReject] at hFull
+  | some q => rfl
+
+/-- On an accepting CCZ trajectory each earlier literal send names a
+valid Eval circuit, read from the same typed state and report cells. -/
+theorem acceptedPrefix_hasNativeCircuit (R : NativeCCZRun v depth ambient) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (first cap k gates reports : ℕ) (tr : List (Str × Str))
+    (hFull : (R.stateAt split tracks first cap tr).isSome = true)
+    (hRound : (tr.take k).length-first < R.horizon)
+    (hGates : 195*(3*7^v) ≤ gates) (hReports : 36*(3*7^v) ≤ reports) :
+    ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
+      ((R.stateAt split tracks first cap (tr.take k)).map
+        (R.command split tracks ((tr.take k).length-first) gates reports hRound)).getD [] =
+      NativeProgramEncoding.evalProgram ambient gates reports cmd.circuit cmd.dataFits := by
+  have h := R.stateAt_prefix_isSome split tracks first cap k tr hFull
+  cases he : R.stateAt split tracks first cap (tr.take k) with
+  | none => simp [he] at h
+  | some q =>
+    rw [Option.map_some,Option.getD_some]
+    exact R.command_hasNativeCircuit split tracks _ gates reports hRound q hGates hReports
 
 end NativeCCZRun
 

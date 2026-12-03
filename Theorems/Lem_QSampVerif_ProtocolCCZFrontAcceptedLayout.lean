@@ -124,6 +124,44 @@ theorem protocolCCZBank_fromAcceptedFront {S : QFHEScheme} {b : ℕ}
   have hModes : p.modes = rspPaddedModes p.defect (rspCopyModes (plans.map MBQCCopyPlan.shape)) := rfl
   exact ⟨hOffset,hAuth V lam C tape tr p base ambient hConfig hGeo hOffset hBase hWires hValid hModes hSrc hTr⟩
 
+/-- Once the preparation verdict passes, extending its transcript does
+not alter the recovered bank of selected addresses and private pads. -/
+theorem protocolCCZBank_takeFront {S : QFHEScheme} {b : ℕ}
+    {suffix setup offset config encodeSource geometry physicalBase bank : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {front V : ClassicalVerifier}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
+    (hCap : V.msgBound = front.msgBound)
+    (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : List (Str × Str)) (base ambient : ℕ) :
+    let x := commonInput lam C
+    let plans := protocolRosterPlansFromTape lam C (offset x).length tape
+    let cut := front.rounds x
+    let past := tr.take cut
+    geometry x = tup ((protocolPreparationGeometry lam C).map MBQCDimensions.code) →
+    physicalBase x = unary base → base+mbqcPlanVertices plans ≤ ambient →
+    cut ≤ tr.length → (front.output (front.view x tape past)).isSome = true →
+    bank (V.view x tape past) = bank (V.view x tape tr) := by
+  intro x plans cut past hGeo hBase hWires hLen hPass
+  let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+  let sourceRounds := 2*rspAttemptCount p.calibration p.modes.length p.defect+1
+  let copies := mbqcVerifierCopies 0 0 sourceRounds plans
+  have hPast : past.length = cut := by
+    change (tr.take cut).length = cut
+    rw [List.length_take,Nat.min_eq_left hLen]
+  have hPass' : (front.output (front.view x tape (past.take cut))).isSome = true := by
+    rw [List.take_of_length_le hPast.le]
+    exact hPass
+  have hFit : sourceRounds+mbqcPlanEdgeRounds plans+(copies.map MBQCVerifierCopy.terminalRounds).sum ≤ cut := by
+    obtain ⟨_,_,_,_,h⟩ := acceptedPreparationHandoffFacts hFront hCap lam C tape past (show cut ≤ past.length from hPast.ge) hPass'
+    exact h.trans_eq hPast
+  have hKeys : protocolCCZRecordedKeys S V lam C (offset x).length tape past p =
+      protocolCCZRecordedKeys S V lam C (offset x).length tape tr p :=
+    protocolCCZRecordedKeys_take S V lam C (offset x).length tape tr p cut hFit
+  obtain ⟨_,hSmall⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C tape past base ambient
+    hGeo hBase hWires hPast.ge hPass'
+  obtain ⟨_,hFull⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C tape tr base ambient hGeo hBase hWires hLen hPass
+  rw [hSmall,hFull,hKeys]
+
 /-- A passing original `front` verdict gives the same globally placed
 CCZ preparation on every longer transcript of the shared verifier.
 All private keys come from the terminal rows of that same transcript. -/

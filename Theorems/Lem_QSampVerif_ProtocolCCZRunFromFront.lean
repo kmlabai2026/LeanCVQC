@@ -74,4 +74,46 @@ theorem nativeCCZRun_fromAcceptedFront {S : QFHEScheme} {b : ℕ}
   · exact protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C tape tr base ambient
       hGeo hBase hWires hRounds hAccepted
 
+/-- Fix the typed run once at the preparation boundary. Its chart,
+orders and initial pads apply throughout each continuation of that view. -/
+theorem nativeCCZRun_forAcceptedContinuations {S : QFHEScheme} {b : ℕ}
+    {suffix setup offset config encodeSource geometry physicalBase bank : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {front V : ClassicalVerifier}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
+    (hCap : V.msgBound = front.msgBound)
+    (lam : ℕ) (C : TargetCircuit) (tape : Str) (past : List (Str × Str)) (base ambient : ℕ) :
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let boundary := (offset x).length
+    let plans := protocolRosterPlansFromTape lam C boundary tape
+    let cut := front.rounds x
+    geometry x = tup ((protocolPreparationGeometry lam C).map MBQCDimensions.code) →
+    physicalBase x = unary base → base+mbqcPlanVertices plans ≤ ambient →
+    past.length = cut → (front.output (front.view x tape past)).isSome = true →
+    ∃ R : NativeCCZRun v depth ambient,
+      R.jobs = protocolPreparationJobs lam C ∧ R.horizon = protocolCCZDistillationRounds lam C ∧
+      R.orders = protocolDistillationOrderTable lam C boundary tape ∧ offset x = unary boundary ∧
+      ∀ tr : List (Str × Str), tr.take cut = past →
+        bank (V.view x tape tr) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] := by
+  intro x μ v depth boundary plans cut hGeo hBase hWires hLen hPass
+  have hPass' : (front.output (front.view x tape (past.take cut))).isSome = true := by
+    rw [List.take_of_length_le hLen.le]
+    exact hPass
+  obtain ⟨R,hJobs,hRoster,hPi,hOrder,hHorizon,hOff,hAt⟩ :=
+    nativeCCZRun_fromAcceptedFront hFront hAuth hCap lam C tape past base ambient hGeo hBase hWires hLen.ge hPass'
+  refine ⟨R,hJobs,hHorizon,hOrder,hOff,?_⟩
+  intro tr ht
+  have hFull : cut ≤ tr.length := by
+    have h := congrArg List.length ht
+    rw [List.length_take,hLen] at h
+    exact h.ge.trans (Nat.min_le_right ..)
+  have hPassFull : (front.output (front.view x tape (tr.take cut))).isSome = true := by rwa [ht]
+  have hBank := protocolCCZBank_takeFront hFront hAuth hCap lam C tape tr base ambient hGeo hBase hWires hFull hPassFull
+  change bank (V.view x tape (tr.take cut)) = bank (V.view x tape tr) at hBank
+  rw [ht] at hBank
+  rw [← hBank,hAt,hPi,hRoster]
+
 end QSampVerif.HNTest
