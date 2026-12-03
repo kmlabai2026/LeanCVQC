@@ -23,7 +23,8 @@ private theorem local_identity_frame {A : Type*} [Fintype A] [DecidableEq A] (M 
 absorb them into the original physical pads up to one scalar sign.
 All unopened resources and arbitrary workspace retain their operators. -/
 theorem packetBanks_absorbLogicalFrames {A B I J : Type*}
-    [Fintype A] [Fintype B] [Fintype I] [Fintype J] [DecidableEq A] [DecidableEq B]
+    [Fintype A] [Fintype B] [Fintype I] [Fintype J]
+    [DecidableEq A] [DecidableEq B] [DecidableEq I] [DecidableEq J]
     {v : ℕ} (π : Equiv.Perm (Positions v)) (p : I → Pad (Positions v)) (q : J → Pad (Positions v))
     (f : I → Bool × Bool) (g : J → Bool × Bool) (X : Matrix A A ℂ) (Y : Matrix B B ℂ) :
     let P := packetBankPadMatrix π p

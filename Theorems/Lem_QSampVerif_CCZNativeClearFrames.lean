@@ -20,7 +20,7 @@ noncomputable def packetBankPadMatrix {I : Type*} [Fintype I] {v : ℕ}
       ∏ i, PauliBinary.sign ((p i).z ⬝ᵥ (a i + (p i).x))
     else 0
 
-theorem packetBankPadMatrix_mulVec {I : Type*} [Fintype I] {v : ℕ}
+theorem packetBankPadMatrix_mulVec {I : Type*} [Fintype I] [DecidableEq I] {v : ℕ}
     (π : Equiv.Perm (Positions v)) (p : I → Pad (Positions v))
     (φ : (I → Report v) → ℂ) (a : I → Report v) :
     (packetBankPadMatrix π p *ᵥ φ) a = applyPacketPads π p (fun x (_ : Unit) => φ x) a () := by
@@ -29,7 +29,7 @@ theorem packetBankPadMatrix_mulVec {I : Type*} [Fintype I] {v : ℕ}
   rfl
 
 /-- The arbitrary joint pad is a signed permutation, with an exact right inverse. -/
-theorem packetBankPadMatrix_mul_conjTranspose {I : Type*} [Fintype I] {v : ℕ}
+theorem packetBankPadMatrix_mul_conjTranspose {I : Type*} [Fintype I] [DecidableEq I] {v : ℕ}
     (π : Equiv.Perm (Positions v)) (p : I → Pad (Positions v)) :
     packetBankPadMatrix π p * (packetBankPadMatrix π p)ᴴ = 1 := by
   let f (a : I → Report v) := fun i => rawZIndex π (p i) (a i)
@@ -61,7 +61,7 @@ theorem packetBankPadMatrix_mul_conjTranspose {I : Type*} [Fintype I] {v : ℕ}
 
 /-- A decoded frame changes the independent pad and factors out a single
 phase from the joint operator. -/
-theorem packetBankPadMatrix_absorbLogicalFrame {I : Type*} [Fintype I] {v : ℕ}
+theorem packetBankPadMatrix_absorbLogicalFrame {I : Type*} [Fintype I] [DecidableEq I] {v : ℕ}
     (π : Equiv.Perm (Positions v)) (p : I → Pad (Positions v)) (f : I → Bool × Bool) :
     packetBankPadMatrix π p =
       PauliBinary.sign (∑ i, (p i).z ⬝ᵥ logicalPhysicalMask π (f i).1) •
