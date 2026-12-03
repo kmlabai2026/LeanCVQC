@@ -97,6 +97,52 @@ theorem wordPad_plainResourceColumn_hadamard (v : ℕ) (order : Bool) (π : Equi
   exact (congrArg (fun f : QState 2 => indexedCipherColumn (reportPerm v π) pads f a)
     (funext (logicalSeed_hadamard order))).trans (indexedCipherColumn_pair (reportPerm v π) pads a Distillation.hadamardPair)
 
+private theorem encodeRegister_single_seed (v : ℕ) (π : Equiv.Perm (Positions v)) (pads : RegisterKeys v 1)
+    (a : RegisterBasis v 1) (f : Bool → ℂ) :
+    encodeRegister v 1 π pads (fun b (_ : Unit) => f (b 0)) a () =
+      encrypt π (pads 0) (encodeWithTraps v (fun b (_ : Unit) => f b)) (a 0) () := by
+  unfold encodeRegister
+  rw [← Equiv.sum_comp (Equiv.funUnique (Fin 1) Bool).symm]
+  simpa only [Equiv.funUnique,Equiv.piUnique_symm_apply,Fin.prod_univ_one,uniqueElim_const] using
+    (cipherBasis_sum v π (pads 0) (a 0) f)
+
+theorem wordPad_plainResourceColumn_zero (v : ℕ) (order : Bool) (π : Equiv.Perm (Fin (3*7^v)))
+    (p : Word (PreparationTreeKind.zero.resourceRows v) × Word (PreparationTreeKind.zero.resourceRows v))
+    (x : Word (PreparationTreeKind.zero.resourceRows v)) :
+    let pads : RegisterKeys v 1 := PreparationTreeKind.zero.binaryResourcePads v p
+    let a : RegisterBasis v 1 := PreparationTreeKind.zero.resourceReportEquiv v (bitsEquiv _ x)
+    (wordPadMatrix p *ᵥ PreparationTreeKind.zero.plainResourceColumn v order π) x =
+      cipherBasis v (reportPerm v π) (pads 0) false (a 0) := by
+  intro pads a
+  rw [wordPad_plainResourceColumn]
+  let f : Bool → ℂ := Pi.single false 1
+  change encodeRegister v 1 (reportPerm v π) pads
+    (fun b (_ : Unit) => runLayer (PreparationTreeKind.zero.logicalWord order) (zeroState 1) b) a () = _
+  have h : (fun (b : Qubits 1) (_ : Unit) => runLayer (PreparationTreeKind.zero.logicalWord order) (zeroState 1) b) =
+      fun b _ => f (b 0) := funext fun b => funext fun _ => logicalSeed_zero order b
+  rw [h,encodeRegister_single_seed]
+  unfold cipherBasis
+  congr 1
+
+theorem wordPad_plainResourceColumn_plus (v : ℕ) (order : Bool) (π : Equiv.Perm (Fin (3*7^v)))
+    (p : Word (PreparationTreeKind.plus.resourceRows v) × Word (PreparationTreeKind.plus.resourceRows v))
+    (x : Word (PreparationTreeKind.plus.resourceRows v)) :
+    let pads : RegisterKeys v 1 := PreparationTreeKind.plus.binaryResourcePads v p
+    let a : RegisterBasis v 1 := PreparationTreeKind.plus.resourceReportEquiv v (bitsEquiv _ x)
+    (wordPadMatrix p *ᵥ PreparationTreeKind.plus.plainResourceColumn v order π) x =
+      encrypt (reportPerm v π) (pads 0) (encodeWithTraps v (fun b (_ : Unit) => QAlgorithms.hadamard b false)) (a 0) () := by
+  intro pads a
+  rw [wordPad_plainResourceColumn]
+  change encodeRegister v 1 (reportPerm v π) pads
+    (fun b (_ : Unit) => runLayer (PreparationTreeKind.plus.logicalWord order) (zeroState 1) b) a () = _
+  have h : (fun (b : Qubits 1) (_ : Unit) => runLayer (PreparationTreeKind.plus.logicalWord order) (zeroState 1) b) =
+      fun b _ => QAlgorithms.hadamard (b 0) false := by
+    funext b u
+    rw [logicalSeed_plus]
+    cases b 0 <;> simp [equatorialState,QAlgorithms.hadamard]
+  rw [h]
+  exact encodeRegister_single_seed v (reportPerm v π) pads a (fun b => QAlgorithms.hadamard b false)
+
 end
 
 end QSampVerif.PreparationTreeKind
