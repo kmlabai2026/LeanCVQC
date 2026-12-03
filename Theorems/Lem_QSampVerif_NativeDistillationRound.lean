@@ -56,6 +56,42 @@ theorem nativeDistillationRound_valid {n ambient : ℕ} (pattern : Fin n → Boo
     obtain ⟨g,_,rfl⟩ := List.mem_map.mp hl
     simp [LayerOk]
 
+private theorem templateList_gate_bound {ambient : ℕ} (jobs : List (CircuitTemplate ambient)) (k : ℕ)
+    (h : ∀ j ∈ jobs, j.instantiated.flatten.length ≤ k) :
+    ((jobs.map CircuitTemplate.instantiated).flatten).flatten.length ≤ jobs.length*k := by
+  induction jobs with
+  | nil => simp
+  | cons j js ih =>
+    simp only [List.map_cons,List.flatten_cons,List.flatten_append,List.length_append,List.length_cons,Nat.succ_mul]
+    have hj := h j List.mem_cons_self
+    have ht := ih (fun a ha => h a (List.mem_cons_of_mem _ ha))
+    omega
+
+/-- One node uses exactly three transversal CNOTs per coordinate,
+with at most one basis rotation per measured wire. -/
+theorem nativeDistillationRound_bounds {n ambient : ℕ} (pattern : Fin n → Bool) (place : Fin 4 × Fin n ↪ Fin ambient) :
+    (nativeDistillationRound pattern place).circ.flatten.length ≤ 6*n ∧
+      (nativeDistillationRound pattern place).outW.length = 3*n := by
+  let gates := List.ofFn fun i => (⟨4,fourCopyColumn place i,distillationCNOTTemplate (pattern i)⟩ : CircuitTemplate ambient)
+  let reads := List.ofFn fun i => (⟨1,oneWire (fourCopyReadout place i),distillationReadTemplate (measuredPattern pattern i)⟩ :
+    CircuitTemplate ambient)
+  have hg (j : CircuitTemplate ambient) (hj : j ∈ gates) : j.instantiated.flatten.length ≤ 3 := by
+    obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hj
+    cases h : pattern i <;> simp [CircuitTemplate.instantiated,Steane.embedCircuit,distillationCNOTTemplate,word,reverseControlsWord]
+  have hr (j : CircuitTemplate ambient) (hj : j ∈ reads) : j.instantiated.flatten.length ≤ 1 := by
+    obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hj
+    cases h : measuredPattern pattern i <;> simp [CircuitTemplate.instantiated,Steane.embedCircuit,distillationReadTemplate]
+  refine ⟨?_,List.length_ofFn⟩
+  have hGate : ((gates.map CircuitTemplate.instantiated).flatten).flatten.length ≤ n*3 := by
+    simpa only [gates,List.length_ofFn] using templateList_gate_bound gates 3 hg
+  have hRead : ((reads.map CircuitTemplate.instantiated).flatten).flatten.length ≤ 3*n*1 := by
+    simpa only [reads,List.length_ofFn] using templateList_gate_bound reads 1 hr
+  change (singletonLayers ((((gates++reads).map CircuitTemplate.instantiated).flatten))).flatten.length ≤ _
+  rw [show ∀ c : Layered ambient, (singletonLayers c).flatten = c.flatten from fun c => by
+    simpa only [singletonLayers,List.flatMap] using List.flatMap_singleton' c.flatten]
+  rw [List.map_append,List.flatten_append,List.flatten_append,List.length_append]
+  omega
+
 /-- Public operands for the three transversal CNOTs at each coordinate. -/
 def distillationGateColumnWord {n ambient : ℕ} (pattern : Fin n → Bool) (place : Fin 4 × Fin n ↪ Fin ambient) : Str :=
   tup (List.ofFn fun i => tup [wireList (List.ofFn (fourCopyColumn place i)),[pattern i]])
