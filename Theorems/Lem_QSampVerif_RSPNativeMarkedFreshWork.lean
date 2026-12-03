@@ -19,7 +19,8 @@ private theorem blank_embed {m k : ℕ} (e : Fin k ↪ Fin m) (C : Layered k) (j
     rw [Steane.replaceBits_outside _ _ _ _ hj, hx]
   rw [funext hPoint, Steane.runLayered_zero]
 
-private theorem blank_targets {m : ℕ} (C : Layered m) (j : Fin m)
+/-- A native stage preserves a blank basis coordinate outside all mixing targets. -/
+theorem runLayered_blank_targets {m : ℕ} (C : Layered m) (j : Fin m)
     (hOff : ∀ l ∈ C, ∀ g ∈ l, historyMixingWire g ≠ some j) (ψ : QState m)
     (hBlank : ∀ x, x j = true → ψ x = 0) : ∀ x, x j = true → runLayered C ψ x = 0 := by
   have hKeep (l : List (Instr m)) (hl : l ∈ C) (g : Instr m) (hg : g ∈ l) (u : Fin m)
@@ -56,6 +57,16 @@ private theorem laterAux_off_reply {n N extra : ℕ} {s : RoundStep n} (B : Mark
   rw [h] at hPlace
   exact hPlace.elim (laterAux_off_core future w hw) (laterAux_off_tail future w)
 
+private theorem laterAux_off_earlier {n N extra : ℕ} {i future : Fin N} (h : i ≠ future)
+    (w : Fin (width n)) (hw : w ∉ Set.range (proverCore n)) :
+    attemptPlacement n N extra future w ∉ Set.range (attemptPlacement n N extra i) := by
+  rintro ⟨v, hv⟩
+  have hV : v ∉ Set.range (proverCore n) := by
+    rintro ⟨u, rfl⟩
+    rw [attemptPlacement_core] at hv
+    exact laterAux_off_core future w hw ⟨u,hv⟩
+  exact attemptPlacement_disjoint_ancillas n N extra i future h v w hV hw hv
+
 /-- The original reply operations and all preceding marked extraction
 circuits preserve every unused chart coordinate of the next attempt. The
 independent formatting stage only needs to avoid that attempt's fresh bank. -/
@@ -84,19 +95,41 @@ theorem MarkedRuntimeAttempt.prefixState_blank_aux {n N extra : ℕ} (A : Fin N 
     have hFirst : ∀ x, x Q = true → runLayered first (prefixState A prepass i) x = 0 := by
       unfold first MarkedReplyPorts.circuit
       exact blank_embed ((A j).firstPorts.placement N) _ Q (laterAux_off_reply (A j).firstPorts future w hw) _ hOld
-    have hFormat' := blank_targets format Q (hFormat j hi') _ hFirst
-    have hMarkedOff : Q ∉ Set.range (attemptPlacement n N extra j) := by
-      rintro ⟨v, hv⟩
-      have hv' : v ∉ Set.range (proverCore n) := by
-        rintro ⟨u, rfl⟩
-        rw [attemptPlacement_core] at hv
-        exact laterAux_off_core future w hw ⟨u, hv⟩
-      have hNe : j ≠ future := fun h => hi'.ne (congrArg Fin.val h)
-      exact attemptPlacement_disjoint_ancillas n N extra j future hNe v w hv' hw hv
+    have hFormat' := runLayered_blank_targets format Q (hFormat j hi') _ hFirst
+    have hMarkedOff : Q ∉ Set.range (attemptPlacement n N extra j) :=
+      laterAux_off_earlier (fun h => hi'.ne (congrArg Fin.val h)) w hw
     have hMarked : ∀ x, x Q = true → runLayered marked (runLayered format (runLayered first (prefixState A prepass i))) x = 0 := by
       unfold marked placedCircuit
       exact blank_embed (attemptPlacement n N extra j) _ Q hMarkedOff _ hFormat'
     unfold second MarkedReplyPorts.circuit
     exact blank_embed ((A j).secondPorts.placement N) _ Q (laterAux_off_reply (A j).secondPorts future w hw) _ hMarked
+
+/-- Any formatter confined to its private tail and current chart
+preserves all unused coordinates of every later chart. -/
+theorem MarkedRuntimeAttempt.prefixState_blank_aux_of_formatPlacement {n N extra : ℕ}
+    (A : Fin N → MarkedRuntimeAttempt n N extra) (prepass : Layered (arenaWidth n N extra))
+    (future : Fin N) (w : Fin (width n)) (hw : w ∉ Set.range (proverCore n))
+    (hPrepass : ∀ x, x (attemptPlacement n N extra future w) = true →
+      runLayered prepass (zeroState (arenaWidth n N extra)) x = 0)
+    (hFormat : ∀ i : Fin N, ∀ l ∈ (A i).formatRecord, ∀ g ∈ l, ∀ u,
+      historyMixingWire g = some u →
+        u ∈ Set.range (arenaTail n N extra) ∨ u ∈ Set.range (attemptPlacement n N extra i))
+    (i : ℕ) (hi : i ≤ future.val) :
+    ∀ x, x (attemptPlacement n N extra future w) = true → prefixState A prepass i x = 0 := by
+  apply MarkedRuntimeAttempt.prefixState_blank_aux A prepass future w hw hPrepass _ i hi
+  intro j hj l hl g hg hMix
+  rcases hFormat j l hl g hg _ hMix with hTail | hCurrent
+  · exact laterAux_off_tail future w hTail
+  · exact laterAux_off_earlier (fun h => hj.ne (congrArg Fin.val h)) w hw hCurrent
+
+/-- The first literal prover reply leaves every local formatter and
+extraction coordinate clean whenever it was clean at entry. -/
+theorem MarkedRuntimeAttempt.firstReply_blank_aux {n N extra : ℕ}
+    (A : MarkedRuntimeAttempt n N extra) (i : Fin N) (w : Fin (width n))
+    (hw : w ∉ Set.range (proverCore n)) (ψ : QState (arenaWidth n N extra))
+    (hBlank : ∀ x, x (attemptPlacement n N extra i w) = true → ψ x = 0) :
+    ∀ x, x (attemptPlacement n N extra i w) = true → runLayered (A.firstPorts.circuit N) ψ x = 0 := by
+  unfold MarkedReplyPorts.circuit
+  exact blank_embed (A.firstPorts.placement N) _ _ (laterAux_off_reply A.firstPorts i w hw) _ hBlank
 
 end QSampVerif.HNTest.NativeLabel
