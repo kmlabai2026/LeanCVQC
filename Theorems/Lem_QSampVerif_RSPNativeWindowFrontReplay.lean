@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_RSPMBQCFrontNext
 import Theorems.Lem_QSampVerif_MBQCVerifierPlanFacts
 import Theorems.Lem_QSampVerif_MBQCTerminalKeyBank
 import Theorems.Lem_QSampVerif_NativeSourceWindowLog
+import Theorems.Lem_QSampVerif_RSPLoggedLabelCongruence
 
 set_option autoImplicit false
 set_option maxRecDepth 4500
@@ -42,7 +43,7 @@ theorem mbqcVerifierCopies_replay_eq_of_suffix (start : ℕ) (plans : List MBQCC
 /-- After the tag round, the original preparation verifier issues the
 same graph or terminal command when the grouped source log, later
 replies, and private MBQC tape agree. -/
-theorem RSPMBQCFrontNextSpec.message_eq_of_sourceLog {S : QFHEScheme} {setup : Str → Str}
+theorem RSPMBQCFrontNextSpec.message_eq_of_retainedLabels {S : QFHEScheme} {setup : Str → Str}
     {V : ClassicalVerifier} {x leftTape rightTape keyTape maskTape : Str}
     {left right : Transcript} {sourceRounds : ℕ} {p : RSPPublicSetup}
     {plans : List MBQCCopyPlan} {leftMsg rightMsg : Str}
@@ -61,20 +62,23 @@ theorem RSPMBQCFrontNextSpec.message_eq_of_sourceLog {S : QFHEScheme} {setup : S
       rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
         (sourceFirstDecoder p.evalCode) tape ((tr.take sourceRounds).map fun row => row.2.take (V.msgBound x))
     p.modes.length ≤ (log leftTape left).retained.length →
-    log leftTape left = log rightTape right →
+    (log leftTape left).retainedLabels = (log rightTape right).retainedLabels →
     leftMsg = rightMsg := by
   intro log hKeep hLog
   let copies := mbqcVerifierCopies 0 0 sourceRounds plans
   let m := mbqcPlanVertices plans
   let first := sourceRounds+mbqcPlanEdgeRounds plans
-  have hKeepRight : p.modes.length ≤ (log rightTape right).retained.length := hLog ▸ hKeep
+  have hKeepRight : p.modes.length ≤ (log rightTape right).retained.length := by
+    have he := congrArg List.length hLog
+    simp only [RSPAttemptLog.retainedLabels,List.length_map,List.length_reverse] at he
+    exact he ▸ hKeep
   obtain ⟨hEdgeL,hTerminalL⟩ := (hLeft hValid).2 hLeftSetup hKeep hModes hPlans
   obtain ⟨hEdgeR,hTerminalR⟩ := (hRight hValid).2 hRightSetup hKeepRight hModes hPlans
   have hReplay (i : Fin copies.length) :
       let q := copies[i]
       q.layout.replay q.choice (rspMBQCKeyList (log leftTape left) m keyTape) maskTape V x left =
         q.layout.replay q.choice (rspMBQCKeyList (log rightTape right) m keyTape) maskTape V x right := by
-    rw [← hLog]
+    rw [← rspMBQCKeyList_eq_of_retainedLabels (log leftTape left) (log rightTape right) m keyTape hLog]
     exact mbqcVerifierCopies_replay_eq_of_suffix sourceRounds plans _ maskTape V x left right hRaw i
   by_cases hEdge : left.length < first
   · obtain ⟨i,e,hIL,hEL,hML⟩ := hEdgeL hSource hEdge
@@ -98,6 +102,34 @@ theorem RSPMBQCFrontNextSpec.message_eq_of_sourceLog {S : QFHEScheme} {setup : S
     obtain rfl := hPair.2
     dsimp only at hML hMR
     rw [hML,hMR,hReplay i]
+
+/-- After the tag round, the original preparation verifier issues the
+same graph or terminal command when the grouped source log, later
+replies, and private MBQC tape agree. -/
+theorem RSPMBQCFrontNextSpec.message_eq_of_sourceLog {S : QFHEScheme} {setup : Str → Str}
+    {V : ClassicalVerifier} {x leftTape rightTape keyTape maskTape : Str}
+    {left right : Transcript} {sourceRounds : ℕ} {p : RSPPublicSetup}
+    {plans : List MBQCCopyPlan} {leftMsg rightMsg : Str}
+    (hLeft : RSPMBQCFrontNextSpec S setup V x leftTape keyTape maskTape left sourceRounds p plans leftMsg)
+    (hRight : RSPMBQCFrontNextSpec S setup V x rightTape keyTape maskTape right sourceRounds p plans rightMsg)
+    (hValid : p.Valid) (hLeftSetup : setup (V.view x leftTape (left.take sourceRounds)) = p.encode)
+    (hRightSetup : setup (V.view x rightTape (right.take sourceRounds)) = p.encode)
+    (hModes : p.modes = rspPaddedModes p.defect (rspCopyModes (plans.map MBQCCopyPlan.shape)))
+    (hPlans : ∀ q ∈ plans, q.Valid) (hLen : left.length = right.length)
+    (hSource : sourceRounds ≤ left.length)
+    (hDone : left.length < sourceRounds+mbqcPlanEdgeRounds plans+
+      ((mbqcVerifierCopies 0 0 sourceRounds plans).map MBQCVerifierCopy.terminalRounds).sum)
+    (hRaw : ∀ j, sourceRounds ≤ j → ((left.getD j ([],[])).2.take (V.msgBound x)).getD 0 false =
+      ((right.getD j ([],[])).2.take (V.msgBound x)).getD 0 false) :
+    let log (tape : Str) (tr : Transcript) :=
+      rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+        (sourceFirstDecoder p.evalCode) tape ((tr.take sourceRounds).map fun row => row.2.take (V.msgBound x))
+    p.modes.length ≤ (log leftTape left).retained.length →
+    log leftTape left = log rightTape right →
+    leftMsg = rightMsg := by
+  intro log hKeep hLog
+  exact hLeft.message_eq_of_retainedLabels hRight hValid hLeftSetup hRightSetup hModes hPlans hLen hSource hDone hRaw
+    hKeep (congrArg RSPAttemptLog.retainedLabels hLog)
 
 /-- Source ciphertext history cannot affect the terminal pad record
 once the grouped source keys, masks and following raw reports agree. -/
