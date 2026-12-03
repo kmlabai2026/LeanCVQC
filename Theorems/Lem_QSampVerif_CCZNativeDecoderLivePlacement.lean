@@ -90,16 +90,21 @@ theorem decoderPacketAfter_next (member : Fin 14 → Fin 3 → Bool) (g : Fin 11
 
 /-- No fresh decoder right or left endpoint has been installed in a live
 slot before its own cut. -/
-theorem decoderPacketAfter_ne_fresh (member : Fin 14 → Fin 3 → Bool) (g : Fin 11) (p : Fin 3 × Fin 14) (s : Fin 2) :
-    decoderPacketAfter member (g.castAdd 1) p ≠ decoderH g s := by
+theorem decoderPacketAfter_ne_fresh_before (member : Fin 14 → Fin 3 → Bool) (g : Fin 11) (completed : Fin 12)
+    (hCompleted : completed.val ≤ g.val) (p : Fin 3 × Fin 14) (s : Fin 2) :
+    decoderPacketAfter member completed p ≠ decoderH g s := by
   unfold decoderPacketAfter
   split
   · rename_i h
     intro he
     have hh := congrArg Fin.val (decoderH_address_inj he).1
     change decoderHadamards.idxOf p = g.val at hh
-    exact Nat.lt_irrefl g.val (hh ▸ h)
+    exact Nat.not_lt_of_ge hCompleted (hh ▸ h)
   · exact decoderH_new (member p.2) p.2 p.1 g s
+
+theorem decoderPacketAfter_ne_fresh (member : Fin 14 → Fin 3 → Bool) (g : Fin 11) (p : Fin 3 × Fin 14) (s : Fin 2) :
+    decoderPacketAfter member (g.castAdd 1) p ≠ decoderH g s :=
+  decoderPacketAfter_ne_fresh_before member g (g.castAdd 1) le_rfl p s
 
 end CCZNodeAuxPacket
 

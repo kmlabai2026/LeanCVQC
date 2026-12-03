@@ -276,6 +276,24 @@ theorem decoderHSchedule_factor {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positi
   rw [HonestAuthenticatedSchedule.runPhysical_factor, decoderHWord_logical]
 
 
+/-- The inverse CNOT decoder leaves exactly the phased pair expected by
+the eleven literal H commands, on every jointly entangled reference. -/
+theorem decodeThreeBlockPhaseCipher_decodedPhaseInput {Ref : Type*} {v : ℕ}
+    (π : Equiv.Perm (Positions v)) (k : RegisterKeys v 42) (η : Ref → ℂ) :
+    runThreeBlockCnot outerDecoderGates (encodeRegister v 42 π k (fun a r =>
+      let p := transversalBasis a
+      PauliBinary.sign (parity p.1 p.2.1 p.2.2) *
+        encodeThree (fun _ t => (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ 6 * η t) p r)) =
+      encodeRegister v 42 π (runThreeBlockCnotKeys outerDecoderGates k) (decodedPhaseInput η) := by
+  rw [decodeThreeBlockPhaseCipher]
+  apply congrArg (encodeRegister v 42 π (runThreeBlockCnotKeys outerDecoderGates k))
+  funext a r
+  dsimp only
+  rw [decoded_column_address, decoded_column_address]
+  unfold decodedPhaseInput phaseRest decoderZZeros
+  by_cases hz : (decoderZeros (transversalBasis a).1, decoderZeros (transversalBasis a).2.1,
+      decoderZeros (transversalBasis a).2.2) = 0 <;> simp [hz]
+
 /-- The literal inverse CNOT synthesis and eleven verified Hadamards, in
 order, produce the complete authenticated pair of injection states. -/
 theorem decoderCnotThenH_factor {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))
@@ -293,22 +311,7 @@ theorem decoderCnotThenH_factor {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positi
           (decodedColumns (fun b => (magicState (b 0,b 1,b 2) : ℂ))
             (fun b => (magicState (b 0,b 1,b 2) : ℂ)) η))) := by
   dsimp only
-  rw [decodeThreeBlockPhaseCipher]
-  have h : (fun (a : Qubits 42) (r : Ref) =>
-      let p := transversalBasis a
-      let l := (decoderLogicals p.1,decoderLogicals p.2.1,decoderLogicals p.2.2)
-      if (decoderZeros p.1,decoderZeros p.2.1,decoderZeros p.2.2) = 0 then
-        ((((Real.sqrt 8)⁻¹ : ℝ) : ℂ) ^ 3) *
-          ((phaseResourceColumn (logicalColumn l 0) : ℂ) *
-            (phaseResourceColumn (logicalColumn l 1) : ℂ) * η r)
-      else 0) = decodedPhaseInput η := by
-    funext a r
-    dsimp only
-    rw [decoded_column_address, decoded_column_address]
-    unfold decodedPhaseInput phaseRest decoderZZeros
-    by_cases hz : (decoderZeros (transversalBasis a).1, decoderZeros (transversalBasis a).2.1,
-        decoderZeros (transversalBasis a).2.2) = 0 <;> simp [hz]
-  rw [h]
+  rw [decodeThreeBlockPhaseCipher_decodedPhaseInput]
   exact decoderHSchedule_factor π keys _ η raw c
 
 end QSampVerif.TriorthogonalCCZ
