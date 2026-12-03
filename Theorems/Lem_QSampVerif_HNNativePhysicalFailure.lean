@@ -33,7 +33,7 @@ noncomputable def physicalBadAmplitude {n : ℕ} (axes : Fin 9 → Axis) (lab : 
   let φ := runLayered (defectCircuit L axes) (retainedSignedDataChart n ψ)
   fun x => if x (retainedDefectWire n) then 0 else φ x
 
-private theorem physicalBadAmplitude_bornWeight {n : ℕ} (axes : Fin 9 → Axis) (lab : Str)
+theorem physicalBadAmplitude_bornWeight {n : ℕ} (axes : Fin 9 → Axis) (lab : Str)
     (ψ : MinusBasis 9 (Qubits n) → ℂ) :
     bornWeight (physicalBadAmplitude axes lab ψ) =
       bornWeight ((1 - canonicalPreparationProjector (Qubits n) axes lab) *ᵥ ψ) := by

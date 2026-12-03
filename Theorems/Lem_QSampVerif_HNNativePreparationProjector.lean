@@ -61,7 +61,7 @@ private theorem liftAxis_diagonalAxis (M : Type*) [DecidableEq M] (i : Fin 9) (p
   simp only [liftAxis]
   rw [h, sourceFlaggedOperator_smul, sourceFlaggedOperator_add, sourceFlaggedOperator_smul]
 
-private theorem canonicalParity_diagonalAxis {A : Type*} [Fintype A] [DecidableEq A] (i : Fin 9) (plus : Bool) :
+theorem canonicalParity_diagonalAxis {A : Type*} [Fintype A] [DecidableEq A] (i : Fin 9) (plus : Bool) :
     canonicalAxisParity (A := A) (if plus then G else F) (coordinateMask i) =
       equatorialScale • (canonicalAxisParity Y (coordinateMask i) +
         (if plus then 1 else (-1 : ℂ)) • canonicalAxisParity X (coordinateMask i)) := by
