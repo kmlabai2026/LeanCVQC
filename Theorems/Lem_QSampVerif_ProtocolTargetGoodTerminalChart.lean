@@ -199,6 +199,24 @@ theorem targetGoodTerminalOriginalPlacedDensity_eq {v ambient gates reports : �
     ext r s
     rfl
 
+/-- Any fixed terminal Pauli whose support hits a checked trap has zero
+accepted density on the actual original physical readout path. -/
+theorem targetGoodTerminalOriginalPlaced_trapZero {v ambient gates reports : ℕ}
+    (lam : ℕ) (C : TargetCircuit) (h : C.outW.Nodup) (π : Equiv.Perm (Positions v))
+    (place : Fin (FullWidth lam C) × Fin (3*7^v) ↪ Fin ambient)
+    (errors : RegisterKeys v C.outW.length) (pad : Fin (FullWidth lam C) → Report v × Report v)
+    (ξ : AmbientPacketReference place → ℂ) (raw : RegisterBasis v C.outW.length) (b : Qubits C.outW.length)
+    (hWidth : 3*7^v ≤ reports) (j : Fin C.outW.length)
+    (hTrap : ¬ (MeasurementBasis.z.flipSupport (errors j)).map π.symm.toEmbedding ⊆ MeasurementBasis.z.unchecked) :
+    targetGoodTerminalOriginalPlacedDensity (gates := gates) (reports := reports)
+      lam C h π place errors pad ξ raw b = 0 := by
+  rw [targetGoodTerminalOriginalPlacedDensity_eq _ _ _ _ _ _ _ _ _ _ hWidth]
+  have hZero : targetGoodTerminalOriginalDensity v lam C h π errors pad ξ raw b = 0 :=
+    terminalAttackedDecodedDensity_trapZero π errors _ _ raw b j hTrap
+  rw [hZero]
+  ext a c
+  rfl
+
 /-- A terminal ciphertext continuation may inspect the complete raw label
 and act on every unmeasured physical wire. Basis numbering alone moves it
 to the work/reference coordinates used in the compiled good law. -/

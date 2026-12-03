@@ -222,6 +222,54 @@ theorem terminalAttackedDecodedDensity_map {R S : Type*} [Fintype R] {v n : ℕ}
   · rw [if_pos hd,if_pos hd,hh,Matrix.mul_vecMulVec,Matrix.vecMulVec_mul,← Matrix.star_mulVec]
   · simp only [if_neg hd,Matrix.mul_zero,Matrix.zero_mul]
 
+/-- If a fixed terminal Pauli hits a checked trap, the original strict
+decoder has zero accepted amplitude on the entire encoded input. The
+flip can have arbitrary weight and the report and reference remain fixed. -/
+theorem terminalAttackedDecodedDensity_trapZero {R : Type*} {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (errors keys : RegisterKeys v n)
+    (ψ : Qubits n → R → ℂ) (raw : RegisterBasis v n) (b : Qubits n)
+    (j : Fin n)
+    (hTrap : ¬ (MeasurementBasis.z.flipSupport (errors j)).map π.symm.toEmbedding ⊆ MeasurementBasis.z.unchecked) :
+    terminalAttackedDecodedDensity π errors keys ψ raw b = 0 := by
+  classical
+  unfold terminalAttackedDecodedDensity
+  by_cases h : decodeRegisterZ v n π keys raw = some b
+  · rw [if_pos h]
+    have hj := (decodeRegisterZ_eq_some v n π keys raw b).1 h j
+    let shifted := MeasurementBasis.z.translateKey (errors j) (keys j)
+    have hBack : MeasurementBasis.z.translateKey (errors j) shifted = keys j := by
+      have hX : (keys j).x + (errors j).x + (errors j).x = (keys j).x := by
+        funext w
+        simp only [Pi.add_apply,add_assoc]
+        have hz : ∀ t : ZMod 2, t + t = 0 := by decide
+        rw [hz,add_zero]
+      change Pad.mk ((keys j).x + (errors j).x + (errors j).x) (keys j).z = keys j
+      rw [hX]
+    have hRejected : MeasurementBasis.z.decode v π shifted (raw j) = none := by
+      cases he : MeasurementBasis.z.decode v π shifted (raw j) with
+      | none => rfl
+      | some c =>
+        have hz := MeasurementBasis.z.decode_translate_trap_zero π (errors j) shifted (raw j) c he hTrap
+        rw [hBack] at hz
+        change MeasurementBasis.z.decode v π (keys j) (raw j) = some (b j) at hj
+        rw [hj] at hz
+        contradiction
+    have hZero (c : Bool) : terminalAttackedCipherBasis v π (errors j) (keys j) c (raw j) = 0 := by
+      rw [terminalAttackedCipherBasis_eq,terminalCipherBasis_decode]
+      change MeasurementBasis.z.reportPhase (errors j) (keys j) (raw j) * (if
+        MeasurementBasis.z.decode v π shifted (raw j) = some c then zBranchScale v shifted (raw j) else 0) = 0
+      simp [hRejected]
+    have hReg : terminalAttackedRegister π errors keys ψ raw = 0 := by
+      funext r
+      unfold terminalAttackedRegister
+      apply Finset.sum_eq_zero
+      intro y _
+      rw [Finset.prod_eq_zero (Finset.mem_univ j) (hZero (y j)),zero_mul]
+    rw [hReg]
+    ext r s
+    simp only [Matrix.vecMulVec_apply,Pi.zero_apply,zero_mul,Matrix.zero_apply]
+  · rw [if_neg h]
+
 /-- Average the actual output pad variables with every original terminal
 report fixed. A passing low-weight history leaves the ideal reference dyad
 times the uniform raw-report probability. No reference dimension or
