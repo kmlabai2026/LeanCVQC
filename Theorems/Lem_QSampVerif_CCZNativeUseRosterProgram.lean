@@ -18,26 +18,22 @@ def cczUsePacketWire {width ambient base : ℕ} {roster : List Str}
   | .inl i => incoming (i,j)
   | .inr a => R.wire (a.selected member) j
 
-private def auxOrDefault (i : Fin 14) : CCZUsePacketChoice → CCZPacketChoice
-  | .inl _ => CCZPacketChoice.fixed (CCZNodeAuxPacket.useH i 0 0)
+private def auxOrDefault : CCZUsePacketChoice → CCZPacketChoice
+  | .inl _ => CCZPacketChoice.fixed (CCZNodeAuxPacket.useH 0 0 0)
   | .inr p => p
 
-/-- Compile the exact read and prelude rows of one original injection
-group. The six incoming rows are already active on their physical
-addresses. Every auxiliary operand is extracted from the same accepted
-preparation roster, with the appropriate actual public member bit. -/
-theorem cczUseReadRosterRows_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
-    (i : Fin 14) (s : Fin 10) : ∃ f : Str → Str, PolyTimeComputable f ∧
+/-- Compile any fixed list of input, fresh, and member-selected packet
+addresses from the same original accepted injection roster. -/
+theorem cczUsePacketChoicesRows_polytime {roles : ℕ} (plan : Fin roles → CCZUsePacketChoice) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
       ∀ {width ambient base : ℕ} {roster : List Str}
       (R : CCZAcceptedNodeRoster width ambient roster base) (member : Fin 14 → Fin 3 → Bool)
       (incoming : Fin 6 × Fin width → Fin ambient),
       f (tup [tup [unary base,unary width,cczPublicMemberWord member,tup roster],
         tup (List.ofFn fun r : Fin 6 => wireList (List.ofFn fun j => incoming (r,j)))]) =
-        tup (List.ofFn fun r : Fin (cczUseReadRoleCount s) => wireList (List.ofFn fun j =>
-          cczUsePacketWire R member incoming (cczUseReadRole split tracks i s r) j)) := by
-  let roles := cczUseReadRoleCount s
-  let plan := cczUseReadRole split tracks i s
-  obtain ⟨aux,hAux,ha⟩ := cczRosterPacketRows_polytime (auxOrDefault i ∘ plan)
+        tup (List.ofFn fun r : Fin roles => wireList (List.ofFn fun j =>
+          cczUsePacketWire R member incoming (plan r) j)) := by
+  obtain ⟨aux,hAux,ha⟩ := cczRosterPacketRows_polytime (auxOrDefault ∘ plan)
   choose field hField hF using (fun j : Fin 2 => tupField_polytime j)
   choose src hSrc hS using (fun j : Fin 6 => tupField_polytime j)
   choose res hRes hR using (fun j : Fin roles => tupField_polytime j)
@@ -59,7 +55,7 @@ theorem cczUseReadRosterRows_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (track
   let a := tup [unary base,unary width,cczPublicMemberWord member,tup roster]
   let b (r : Fin 6) := wireList (List.ofFn (fun j => incoming (r,j)))
   let w := tup [a,tup (List.ofFn b)]
-  let c (r : Fin roles) := wireList (List.ofFn (R.wire ((auxOrDefault i (plan r)).selected member)))
+  let c (r : Fin roles) := wireList (List.ofFn (R.wire ((auxOrDefault (plan r)).selected member)))
   have hAuxAt : aux (field 0 w) = tup (List.ofFn c) := by
     rw [show field 0 w = a from hF 0 ![a,tup (List.ofFn b)]]
     exact ha R member
@@ -84,6 +80,18 @@ theorem cczUseReadRosterRows_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (track
   apply congrArg tup
   apply congrArg List.ofFn
   exact funext hAt
+
+/-- Compile the read and prelude rows of one original injection group. -/
+theorem cczUseReadRosterRows_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (s : Fin 10) : ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ {width ambient base : ℕ} {roster : List Str}
+      (R : CCZAcceptedNodeRoster width ambient roster base) (member : Fin 14 → Fin 3 → Bool)
+      (incoming : Fin 6 × Fin width → Fin ambient),
+      f (tup [tup [unary base,unary width,cczPublicMemberWord member,tup roster],
+        tup (List.ofFn fun r : Fin 6 => wireList (List.ofFn fun j => incoming (r,j)))]) =
+        tup (List.ofFn fun r : Fin (cczUseReadRoleCount s) => wireList (List.ofFn fun j =>
+          cczUsePacketWire R member incoming (cczUseReadRole split tracks i s r) j)) :=
+  cczUsePacketChoicesRows_polytime (cczUseReadRole split tracks i s)
 
 private def usePhaseCases {P : Fin 10 → Type} (z₀ : P 0) (z₁ : P 1) (z₂ : P 2) (z₃ : P 3) (z₄ : P 4)
     (z₅ : P 5) (z₆ : P 6) (z₇ : P 7) (z₈ : P 8) (z₉ : P 9) (i : Fin 10) : P i := by
