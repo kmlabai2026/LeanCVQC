@@ -37,8 +37,9 @@ terminal preparation stages on the original common input `(λ,C)`.
 Its private tape supplies the shared permutation and all per-run coins. -/
 theorem protocolPreparationFrontVerifier {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     {suffix : Str → Str} (hSuffix : PolyTimeComputable suffix) :
-    ∃ (V : ClassicalVerifier) (setup offset config : Str → Str) (family : ℕ → TargetCircuit → PublicSource),
+    ∃ (V : ClassicalVerifier) (setup offset config encodeSource : Str → Str) (family : ℕ → TargetCircuit → PublicSource),
       V.IsPPT ∧ PolyTimeComputable setup ∧ PolyTimeComputable offset ∧ PolyTimeComputable config ∧
+      PolyTimeComputable encodeSource ∧
       ∀ lam C (tape : Str),
         let x := commonInput lam C
         let μ := protocolScale lam C.encode.length
@@ -55,6 +56,7 @@ theorem protocolPreparationFrontVerifier {S : QFHEScheme} (hS : S.Efficient) (b 
         let maskTape := mbqcMaskTape tape sourceBits m
         src.circuit = sourceCircuit ∧
         SourcePacketsFit S (μ^b) protocolSourceDepth src.packetSize src.data src.gates src.reports ∧
+        encodeSource x = src.serialInput ∧
         p.Valid ∧ offset x = unary (rspFrontPreparationOffset S p plans) ∧
         config (tup [x,tape]) = tup [p.encode,tup (plans.map MBQCCopyPlan.encode)] ∧
         V.rounds x = sourceRounds+mbqcPlanEdgeRounds plans+(ds.map MBQCDimensions.terminalRounds).sum ∧
@@ -73,15 +75,15 @@ theorem protocolPreparationFrontVerifier {S : QFHEScheme} (hS : S.Efficient) (b 
             let checks := (mbqcVerifierCopies 0 0 sourceRounds plans).map
               (fun q => (q.layout.replay q.choice keys maskTape V x tr).accepts q.layout.columns)
             V.output (V.view x tape tr) = if srcAccept && checks.all id then some [] else none) := by
-  obtain ⟨family,parameters,hParameters,hParams⟩ := protocolFrontParameters_polytime hS b hSuffix
+  obtain ⟨family,parameters,encodeSource,hParameters,hEncodeSource,hParams⟩ := protocolFrontParametersWithSource_polytime hS b hSuffix
   obtain ⟨offset,config,hOffset,hConfig,hPrivate⟩ := protocolFrontPrivateConfig_polytime hS hParameters
   obtain ⟨extra,hExtra,hLen⟩ := protocolPreparationCoinLen_polytime
   obtain ⟨V,setup,hV,hSetup,hFront⟩ := uniformSourceMBQCVerifier hS hParameters hConfig hExtra
-  refine ⟨V,setup,offset,config,family,hV,hSetup,hOffset,hConfig,?_⟩
+  refine ⟨V,setup,offset,config,encodeSource,family,hV,hSetup,hOffset,hConfig,hEncodeSource,?_⟩
   intro lam C tape x μ src plans ds p N sourceRounds sourceBits m keyTape maskTape
   let cap := protocolPreparationFrontCap src b lam C (suffix x).length
   let bits := protocolCoinPrecision μ
-  obtain ⟨hParamsEq,hSource,hFit⟩ := hParams lam C
+  obtain ⟨hParamsEq,hSource,hFit,hSourceEq⟩ := hParams lam C
   have hPub : parameters x = tup [unary μ,unary (8*μ),unary (μ^b),unary protocolSourceDepth,unary bits,unary cap,
       tup (ds.map MBQCDimensions.code),src.circuit.code] := hParamsEq
   have hGeo : plans.map MBQCCopyPlan.dimensions = ds := protocolRosterPlansFromTape_geometry lam C (offset x).length tape
@@ -96,7 +98,7 @@ theorem protocolPreparationFrontVerifier {S : QFHEScheme} (hS : S.Efficient) (b 
   obtain ⟨hRounds,hCoins,hCap,hReplay⟩ := @hFront μ (8*μ) (μ^b) protocolSourceDepth bits cap plans
     src.circuit.code x tape hSide hPubActual hConfigEq hμ hDefect hValid
   rw [hGeo] at hRounds
-  refine ⟨hSource,hFit,hSetupValid,hOffsetEq,hConfigEq,hRounds,?_,hCap,hReplay⟩
+  refine ⟨hSource,hFit,hSourceEq,hSetupValid,hOffsetEq,hConfigEq,hRounds,?_,hCap,hReplay⟩
   rw [hLen lam C] at hCoins
   exact hCoins.trans (congrArg (fun k => rspFrontPreparationOffset S p plans+k) List.length_replicate)
 
