@@ -122,7 +122,7 @@ noncomputable def nativeSourceRealWindowPaths (P : Prover) (S : QFHEScheme) (κ 
       (fun i => (nativeRetainedKetStep i.val S κ L (first i.val) (next i.val) (axes i.val) decode).comp
         (nativeAttemptWindow (fixed i.val) (windows.before.get i).1)))
 
-private theorem dependentChronologicalApply_map {V W : ℕ → Type*}
+theorem dependentChronologicalApply_map {V W : ℕ → Type*}
     [∀ i, AddCommGroup (V i)] [∀ i, Module ℝ (V i)]
     [∀ i, AddCommGroup (W i)] [∀ i, Module ℝ (W i)]
     (F : ∀ i, V i →ₗ[ℝ] W i) (initial : V 0) (k : ℕ)
