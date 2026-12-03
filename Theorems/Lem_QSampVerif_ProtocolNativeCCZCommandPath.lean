@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolCCZNativePair
+import Theorems.Lem_QSampVerif_NativeSharedProtocolOutput
 
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
@@ -120,5 +121,54 @@ theorem ProtocolCCZContinuationSpec.command_beforeTarget
     have hRound : k-start < protocolCCZDistillationRounds lam C := by omega
     exact ProtocolCCZContinuationSpec.command_onAcceptedPrefix ⟨hReject,hRuns,hFour,hClock,hNext,hMessage⟩
       hCap lam C tape tr k hEarlier hStartK hLen hRound hAccepted
+
+/-- Any accepted target continuation with certified post-CCZ commands
+inherits certified earlier commands from the literal Section 10 prefix. -/
+theorem ProtocolCCZContinuationSpec.appendTargetCommands
+    {front beforeCCZ prior V : ClassicalVerifier} {Pprep : ℕ → TargetCircuit → Prover} {bank state : Str → Str}
+    {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
+    (hRun : ProtocolCCZContinuationSpec front beforeCCZ prior Pprep bank state split tracks)
+    (hCap : ProtocolSharedEvalFits V Pprep) (lam : ℕ) (C : TargetCircuit) :
+    let x := commonInput lam C
+    let core := (Pprep lam C).n
+    let gates := protocolFourGateSlots lam C
+    let reports := protocolFourReportSlots lam C
+    let cut := prior.rounds x
+    cut = front.rounds x+1+protocolThroughCCZRounds lam C → cut ≤ V.rounds x →
+    V.msgBound = prior.msgBound →
+    (∀ tape tr, tr.length < cut → V.next (V.view x tape tr) = prior.next (prior.view x tape tr)) →
+    (∀ tape tr, (V.output (V.view x tape tr)).isSome = true →
+      (prior.output (prior.view x tape (tr.take cut))).isSome = true) →
+    (∀ tape (tr : List (Str × Str)) k, tr.length = V.rounds x → cut ≤ k → k < tr.length →
+      (V.output (V.view x tape tr)).isSome = true →
+      ∃ cmd : SharedEvalCommand core gates, cmd.circuit.outW.length ≤ reports ∧
+        (V.next (V.view x tape (tr.take k))).take (V.msgBound x) =
+          NativeProgramEncoding.evalProgram core gates reports cmd.circuit cmd.dataFits) →
+    ProtocolEvalCommandSpec V lam C (front.rounds x+1) core gates reports := by
+  intro x core gates reports cut hCut hHorizon hMsg hNext hPass hTarget tape tr k common hLen hFirst hK hAccepted
+  change tr.length = V.rounds x at hLen
+  by_cases h : k < cut
+  · let past := tr.take cut
+    have hPast : past.length = cut := by
+      change (tr.take cut).length = cut
+      rw [List.length_take,Nat.min_eq_left (hHorizon.trans_eq hLen.symm)]
+    have hClock : beforeCCZ.rounds x+protocolCCZDistillationRounds lam C = cut := by
+      have hBefore : beforeCCZ.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C := hRun.2.2.2.1 lam C
+      rw [hBefore,hCut,protocolThroughCCZRounds]
+      omega
+    have hFull : beforeCCZ.rounds x ≤ past.length := by rw [hPast,← hClock]; exact Nat.le_add_right ..
+    have hPastK : k ≤ past.length := by rw [hPast]; exact h.le
+    have hRound : k < beforeCCZ.rounds x+protocolCCZDistillationRounds lam C := by rwa [hClock]
+    have hCapPrior : ProtocolSharedEvalFits prior Pprep := by
+      unfold ProtocolSharedEvalFits at hCap ⊢
+      rwa [hMsg] at hCap
+    obtain ⟨cmd,hRead,hAt⟩ := hRun.command_beforeTarget hCapPrior lam C tape past k hFirst hRound hFull hPastK (hPass tape tr hAccepted)
+    have hBeforeK : (tr.take k).length < cut := by rw [List.length_take,Nat.min_eq_left hK.le]; exact h
+    have hTake : past.take k = tr.take k := by
+      change (tr.take cut).take k = _
+      rw [List.take_take,Nat.min_eq_left h.le]
+    rw [hTake] at hAt
+    exact ⟨cmd,hRead,by rw [hNext tape (tr.take k) hBeforeK,hMsg]; exact hAt⟩
+  · exact hTarget tape tr k hLen (Nat.le_of_not_gt h) hK hAccepted
 
 end QSampVerif.HNTest.NativeMeasurement
