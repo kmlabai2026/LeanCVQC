@@ -35,6 +35,34 @@ private theorem parityReport_filter {k : ℕ} (xs : List (Fin k)) (pick : Fin k 
   funext i p
   cases pick i <;> simp
 
+private theorem parityFold_eq_sum {A : Type*} (xs : List A) (pick read : A → Bool) :
+    parityFold xs pick read = (xs.map fun i => pick i && read i).sum := by
+  induction xs with
+  | nil => rfl
+  | cons i xs ih =>
+    change xor (pick i && read i) (parityFold xs pick read) = (pick i && read i) + _
+    rw [ih]
+    rfl
+
+theorem reportMask_parity_eq_dot {k w : ℕ} (a : Qubits k) (r : Str) (h : k ≤ w) :
+    parityReport ((reportMask (w := w) a).map Fin.val) r = dotBits (fun i => r.getD i.val false) a := by
+  rw [reportMask, parityReport_filter, parityFold_eq_sum, List.finRange, List.map_ofFn, List.sum_ofFn]
+  let e := Fin.castLEEmb h
+  let f (i : Fin w) := (if hi : i.val < k then a ⟨i.val, hi⟩ else false) && r.getD i.val false
+  have hs : ∑ i ∈ (Finset.univ : Finset (Fin k)).map e, f i = ∑ i : Fin w, f i := by
+    apply Finset.sum_subset (Finset.subset_univ _)
+    intro i _ hi
+    have hlt : ¬ i.val < k := by
+      intro hlt
+      exact hi (Finset.mem_map.mpr ⟨⟨i.val, hlt⟩, Finset.mem_univ _, Fin.ext rfl⟩)
+    change f i = false
+    simp [f, hlt]
+  rw [Finset.sum_map] at hs
+  change (∑ i : Fin w, f i) = ∑ j : Fin k, (r.getD j.val false && a j)
+  refine hs.symm.trans (Finset.sum_congr rfl fun j _ => ?_)
+  change ((if hj : j.val < k then a ⟨j.val, hj⟩ else false) && r.getD j.val false) = _
+  simp [j.isLt, Bool.and_comm]
+
 theorem reportMask_parity_xor {k w : ℕ} (a b : Qubits k) (r : Str) :
     parityReport ((reportMask (w := w) (fun i => xor (a i) (b i))).map Fin.val) r =
       xor (parityReport ((reportMask (w := w) a).map Fin.val) r) (parityReport ((reportMask (w := w) b).map Fin.val) r) := by
@@ -78,6 +106,15 @@ private theorem run_append {n : ℕ} (u v : Layered n) (ψ : QState n) :
 theorem pauliBasisWord_run {n k : ℕ} (B : RoundStep n) (W : Axis) (a : Qubits k) (ψ : QState n) :
     runLayered (pauliBasisWord B W a) ψ = pauliBasisMatrix B W a *ᵥ ψ :=
   B.nativeParityReflection_run _ _ _
+
+theorem pauliBasisWord_numInstr_le {n k : ℕ} (B : RoundStep n) (W : Axis) (a : Qubits k) :
+    numInstr (pauliBasisWord B W a) ≤ 8 * (n + numInstr B.circ) + 2 * B.outW.length := by
+  have h := B.nativeParityReflection_numInstr_le (pureBasisCode k W) (reportMask a)
+  have hMask : (reportMask (w := B.outW.length) a).length ≤ B.outW.length := by
+    unfold reportMask
+    simpa only [List.length_finRange] using List.length_filter_le _ (List.finRange B.outW.length)
+  change numInstr (pauliBasisWord B W a) ≤ _ at h
+  omega
 
 theorem pauliNormalWord_run {n k : ℕ} (B : RoundStep n) (w : Fin k → ExtendedPauliLetter) (ψ : QState n) :
     runLayered (pauliNormalWord B w) ψ = pauliNormalMatrix B w *ᵥ ψ := by
