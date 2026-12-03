@@ -53,18 +53,24 @@ theorem rspTestQuestionCodes_polytime : ∃ f : Str → Str, PolyTimeComputable 
   obtain ⟨f, hf, hSpec⟩ := finiteResidueReadout_polytime sourceCoinCount_pos code
   exact ⟨f, hf, fun k coin => hSpec k coin⟩
 
-/-- A fixed postprocessing of the sampled preparation axes is emitted
-by the same exact residue scan. -/
+/-- A fixed readout of the sampled preparation axes is emitted by the same
+exact residue scan as the original packet. -/
+theorem rspPreparationReadout_polytime (mode : RSPComputationMode) (choice : Fin 4)
+    (readout : (Fin 9 → Axis) → Str) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ (bits : ℕ) (coin : Qubits (tagSampleBits bits)),
+      f (List.ofFn coin) = readout (rspPreparationAxes mode choice (sampleRSPTagAxes bits coin)) := by
+  let code (j : Fin (5^8)) : Str := readout (rspPreparationAxes mode choice (finFunctionFinEquiv.symm j))
+  obtain ⟨f, hf, hSpec⟩ := finiteResidueReadout_polytime (m := 5^8) (by decide) code
+  exact ⟨f, hf, fun bits coin => hSpec (tagSampleBits bits) coin⟩
+
+/-- A fixed rerouting of the plaintext can be compiled without changing
+the original preparation-axis sampler. -/
 theorem rspPreparationQuestionCode_map_polytime (mode : RSPComputationMode) (choice : Fin 4)
     (request : (Fin 9 → Axis) → Question 9) :
     ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ (bits : ℕ) (coin : Qubits (tagSampleBits bits)),
       let q := request (rspPreparationAxes mode choice (sampleRSPTagAxes bits coin))
-      f (List.ofFn coin) = q.fixedCode (Question.frameWidth 9) := by
-  let code (j : Fin (5^8)) : Str :=
-    let q := request (rspPreparationAxes mode choice (finFunctionFinEquiv.symm j))
-    q.fixedCode (Question.frameWidth 9)
-  obtain ⟨f, hf, hSpec⟩ := finiteResidueReadout_polytime (m := 5^8) (by decide) code
-  exact ⟨f, hf, fun bits coin => hSpec (tagSampleBits bits) coin⟩
+      f (List.ofFn coin) = q.fixedCode (Question.frameWidth 9) :=
+  rspPreparationReadout_polytime mode choice (fun axes => (request axes).fixedCode (Question.frameWidth 9))
 
 /-- Original preparation questions are emitted with the exact tag-axis
 sampler, for each of the two computation modes and four equatorial choices. -/
