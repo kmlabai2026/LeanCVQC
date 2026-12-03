@@ -29,7 +29,7 @@ theorem mbqcSplitPlacement_appendScratch (m k base : ℕ) (hd : base + k ≤ m) 
     change m + j.val = m + (k + j.val - k)
     omega
 
-private theorem referenceMarginal_appendZero_rankOne {m k : ℕ}
+theorem referenceMarginal_appendZero_rankOne {m k : ℕ}
     (e : Fin k ↪ Fin m) (q : ℕ) (ψ : QState m) (base : QState k) (weight : ℝ)
     (hMarginal : referenceMarginal e (Matrix.vecMulVec ψ (star ψ)) =
       (weight : ℂ) • Matrix.vecMulVec base (star base)) :
