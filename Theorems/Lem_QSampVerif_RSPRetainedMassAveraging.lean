@@ -1,4 +1,3 @@
-import Theorems.Lem_QSampVerif_RSPPhysicalFrontTape
 import Theorems.Lem_QSampVerif_RSPHonestTagAveraged
 
 set_option autoImplicit false

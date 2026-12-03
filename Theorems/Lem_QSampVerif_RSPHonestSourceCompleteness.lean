@@ -17,6 +17,62 @@ variable {f tagFn : Str → Str}
 variable (B : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ k, Fintype (B.tm.Γ k)]
 variable (M : TM2ComputableInPolyTime (id : Str → Str) id tagFn) [∀ k, Fintype (M.tm.Γ k)]
 
+omit [NeZero r] in
+/-- Convert the counter concentration and the conditional retained success
+bound into a single failure bound on the fair physical experiment. -/
+theorem honestSourceCompleteness_of_lower (A : TM2ComputableAux Bool Bool) [∀ k, Fintype (A.tm.Γ k)]
+    (d : HonestRSPSchedule r) (S : QFHEScheme) (κ L bits C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (hN : d.attempts = rspAttemptCount C₀ modes.length depth) (hC₀ : 1 ≤ C₀) (hd : 0 < depth) (hdK : depth ≤ modes.length)
+    (ε : ℝ) (hε : 0 ≤ ε)
+    (hWin : (22 + Real.sqrt 2) / 24 - sampledCliffordScore S κ L (bits+120) (d.localStep 0) (d.localStep 1)
+      (zeroState d.attempt.n) (sourceFirstDecoder sourceCircuit.code) ≤ ε + ((2 : ℝ)^bits)⁻¹)
+    (T : Qubits (d.attempts*rspAttemptCoinWidth S κ L bits) → ℝ)
+    (hLower : (1 - (r*r : ℕ)*ε) * rspFairAverage (fun tape : Qubits (d.attempts*rspAttemptCoinWidth S κ L bits) =>
+      runParty (rspPrefixTapeParty S κ L bits C₀ depth r modes (sourceFirstDecoder sourceCircuit.code) (List.ofFn tape)
+        (rspAttemptChecks C₀ depth modes.length)) (d.prover A) (2*d.attempts) (some [true])) ≤ rspFairAverage T) :
+    1 - (Real.exp (-(depth : ℝ)/8) + Real.exp (-(9*(modes.length : ℝ)/8)) +
+      d.attempts*(ε+2*((2 : ℝ)^bits)⁻¹) + (r*r : ℕ)*ε) ≤ rspFairAverage T := by
+  let N := d.attempts
+  let W := rspAttemptCoinWidth S κ L bits
+  let P := d.prover A
+  let check := rspAttemptChecks C₀ depth modes.length
+  let decode := sourceFirstDecoder sourceCircuit.code
+  let F (tape : Qubits (N*W)) := runParty (rspPrefixTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape) check)
+    P (2*N) (some [true])
+  let G (tape : Qubits (N*W)) := runParty (rspPrefixTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape) (fun log => !(check log)))
+    P (2*N) (some [true])
+  let γ := 1 - (r*r : ℕ)*ε
+  let error := ε + ((2 : ℝ)^bits)⁻¹
+  have hError : 0 ≤ error := add_nonneg hε (by positivity)
+  have hTagLower : γ * rspFairAverage F ≤ rspFairAverage T := hLower
+  have hFail := d.fairTape_counter_rejection_le A S κ L bits C₀ depth modes decode hN hC₀ hd hdK error hError hWin
+  have hComplement (tape : Qubits (N * W)) : F tape + G tape = 1 :=
+    rspPrefixTapeParty_complement S κ L bits C₀ depth r modes decode (List.ofFn tape) P (2 * N) (by rw [show N = _ from hN]) check
+  have hTotal := congrArg rspFairAverage (funext hComplement)
+  rw [rspFairAverage_add F G, rspFairAverage_const] at hTotal
+  have hGF : 0 ≤ rspFairAverage G := by
+    exact mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => runFrom_nonneg _ _ _ _ _ _ _)
+  have hCross : 0 ≤ (r * r : ℕ) * ε * rspFairAverage G :=
+    mul_nonneg (mul_nonneg (by positivity) hε) hGF
+  have hDirect : rspFairAverage F - (r * r : ℕ) * ε ≤ rspFairAverage T := by
+    have hF : rspFairAverage F = 1 - rspFairAverage G := by linarith only [hTotal]
+    have hScaled : γ * rspFairAverage F =
+        rspFairAverage F - (r * r : ℕ) * ε + (r * r : ℕ) * ε * rspFairAverage G := by
+      rw [hF]
+      unfold γ
+      ring
+    rw [hScaled] at hTagLower
+    linarith only [hTagLower, hCross]
+  change _ ≤ rspFairAverage T
+  have hTail : rspFairAverage G ≤
+      Real.exp (-(depth : ℝ) / 8) + Real.exp (-(9 * (modes.length : ℝ) / 8)) +
+        N * (((2 : ℝ) ^ bits)⁻¹ + error) := hFail
+  have hErrors : ((2 : ℝ) ^ bits)⁻¹ + error = ε + 2 * ((2 : ℝ) ^ bits)⁻¹ := by
+    unfold error
+    ring
+  rw [hErrors] at hTail
+  linarith only [hTail, hDirect, hTotal]
+
 theorem honestSourceTagCompleteness_of_effect (κ L bits C₀ depth : ℕ) (modes : List RSPComputationMode)
     (packetSize data gates reports : ℕ) (hFit : 11 ≤ data) (tag : TagRoundBounds r)
     (hStride : scheduleWidth B.toTM2ComputableAux ((sourcePublic packetSize data gates reports hFit).bounds B)
@@ -52,8 +108,6 @@ theorem honestSourceTagCompleteness_of_effect (κ L bits C₀ depth : ℕ) (mode
   let decode := sourceFirstDecoder sourceCircuit.code
   let F (tape : Qubits (N * W)) := runParty
     (rspPrefixTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape) check) P (2 * N) (some [true])
-  let G (tape : Qubits (N * W)) := runParty
-    (rspPrefixTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape) (fun log => !(check log))) P (2 * N) (some [true])
   let T (tape : Qubits (N * W)) := runParty
     (rspTagTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)) P (2 * N + 1) (some [true])
   let γ := 1 - (r * r : ℕ) * ε
@@ -77,7 +131,6 @@ theorem honestSourceTagCompleteness_of_effect (κ L bits C₀ depth : ℕ) (mode
   have hScores := honestSampledCliffordScore_ge B κ L bits packetSize data gates reports hFit hPackets hCompiler σ ε
     hCorrect hDepth hSize
   let error := ε + ((2 : ℝ) ^ bits)⁻¹
-  have hError : 0 ≤ error := add_nonneg hε (by positivity)
   have hWin : (22 + Real.sqrt 2) / 24 -
       sampledCliffordScore S κ L (bits + 120) (d.localStep 0) (d.localStep 1) (zeroState d.attempt.n) decode ≤ error := by
     have h := hScores
@@ -86,33 +139,7 @@ theorem honestSourceTagCompleteness_of_effect (κ L bits C₀ depth : ℕ) (mode
         sampledCliffordScore S κ L (bits + 120) (d.localStep 0) (d.localStep 1) (zeroState d.attempt.n) decode := h
     unfold error
     linarith only [hNew]
-  have hFail := d.fairTape_counter_rejection_le A S κ L bits C₀ depth modes decode rfl hC₀ hd hdK error hError hWin
-  have hComplement (tape : Qubits (N * W)) : F tape + G tape = 1 :=
-    rspPrefixTapeParty_complement S κ L bits C₀ depth r modes decode (List.ofFn tape) P (2 * N) (by rfl) check
-  have hTotal := congrArg rspFairAverage (funext hComplement)
-  rw [rspFairAverage_add F G, rspFairAverage_const] at hTotal
-  have hGF : 0 ≤ rspFairAverage G := by
-    exact mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => runFrom_nonneg _ _ _ _ _ _ _)
-  have hCross : 0 ≤ (r * r : ℕ) * ε * rspFairAverage G :=
-    mul_nonneg (mul_nonneg (by positivity) hε) hGF
-  have hDirect : rspFairAverage F - (r * r : ℕ) * ε ≤ rspFairAverage T := by
-    have hF : rspFairAverage F = 1 - rspFairAverage G := by linarith only [hTotal]
-    have hScaled : γ * rspFairAverage F =
-        rspFairAverage F - (r * r : ℕ) * ε + (r * r : ℕ) * ε * rspFairAverage G := by
-      rw [hF]
-      unfold γ
-      ring
-    rw [hScaled] at hTagLower
-    linarith only [hTagLower, hCross]
-  change _ ≤ rspFairAverage T
-  have hTail : rspFairAverage G ≤
-      Real.exp (-(depth : ℝ) / 8) + Real.exp (-(9 * (modes.length : ℝ) / 8)) +
-        N * (((2 : ℝ) ^ bits)⁻¹ + error) := hFail
-  have hErrors : ((2 : ℝ) ^ bits)⁻¹ + error = ε + 2 * ((2 : ℝ) ^ bits)⁻¹ := by
-    unfold error
-    ring
-  rw [hErrors] at hTail
-  linarith only [hTail, hDirect, hTotal]
+  exact honestSourceCompleteness_of_lower A d S κ L bits C₀ depth modes rfl hC₀ hd hdK ε hε hWin T hTagLower
 
 /-- The checked honest source pair and original adaptive tag step pass the
 literal finite-coin verifier, up to the source concentration, QFHE and
