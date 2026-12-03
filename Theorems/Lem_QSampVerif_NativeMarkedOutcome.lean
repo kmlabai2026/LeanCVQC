@@ -229,6 +229,43 @@ theorem resultBasis_off_record {n : ℕ} (L : Layout n) (x : Qubits n) (j : Fin 
   simp only [resultBasis, toggle, Function.update_of_ne hFailure, Function.update_of_ne hWrong,
     Function.update_of_ne hNow, Function.update_of_ne hNext]
 
+theorem resultBasis_agree {n : ℕ} (L : Layout n) (x y : Qubits n)
+    (h : ∀ w, x (L w) = y (L w)) : ∀ w, resultBasis L x (L w) = resultBasis L y (L w) := by
+  have preserve {u v : Qubits n} (huv : ∀ w, u (L w) = v (L w))
+      (w : Wire) (f : Qubits n → Bool) (hf : f u = f v) :
+      ∀ j, toggle (L w) f u (L j) = toggle (L w) f v (L j) := by
+    intro j
+    by_cases hej : L j = L w
+    · rw [hej]
+      simp only [toggle, Function.update_self, huv w, hf]
+    · simp only [toggle, Function.update_of_ne hej, huv j]
+  have hFailure := preserve h .failure (fun z => z (L .active) && !(z (L .good)))
+    (by rw [h .active, h .good])
+  have hWrong := preserve hFailure .wrong (fun z => z (L .active) && (z (L .good) == z (L .expectedBad)))
+    (by rw [hFailure .active, hFailure .good, hFailure .expectedBad])
+  have hNow := preserve hWrong .abortNow (fun z => z (L .wrong) || z (L .missing))
+    (by rw [hWrong .wrong, hWrong .missing])
+  exact preserve hNow .abortNext (fun z => z (L .priorAbort) || z (L .abortNow))
+    (by rw [hNow .priorAbort, hNow .abortNow])
+
+theorem resultBasis_surjective {n : ℕ} (L : Layout n) : Function.Surjective (resultBasis L) := by
+  have hRead (x : Qubits n) (a b : Wire) (h : a ≠ b) (z : Bool) :
+      Function.update x (L b) z (L a) = x (L a) :=
+    Function.update_of_ne (separate L h) z x
+  exact (toggle_inv (L .abortNext) (fun x => x (L .priorAbort) || x (L .abortNow)) (by
+    intro x z
+    rw [hRead x .priorAbort .abortNext (by decide), hRead x .abortNow .abortNext (by decide)])).surjective.comp
+    ((toggle_inv (L .abortNow) (fun x => x (L .wrong) || x (L .missing)) (by
+      intro x z
+      rw [hRead x .wrong .abortNow (by decide), hRead x .missing .abortNow (by decide)])).surjective.comp
+      ((toggle_inv (L .wrong) (fun x => x (L .active) && (x (L .good) == x (L .expectedBad))) (by
+        intro x z
+        rw [hRead x .active .wrong (by decide), hRead x .good .wrong (by decide),
+          hRead x .expectedBad .wrong (by decide)])).surjective.comp
+        (toggle_inv (L .failure) (fun x => x (L .active) && !(x (L .good))) (by
+          intro x z
+          rw [hRead x .active .failure (by decide), hRead x .good .failure (by decide)])).surjective))
+
 /-- The two relevant native output bits implement exactly the mathematical
 counter update on a kept report from the stopped source instrument. -/
 theorem resultBasis_counter {n K d m : ℕ} {F : Type*} (L : Layout m) (x : Qubits m)
