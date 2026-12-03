@@ -81,7 +81,8 @@ theorem forcedSource_sub_good {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
   simp only [map_sub, map_sum, forget_nativeLabelledSource, Bool.false_eq_true, if_false, if_true] at h
   exact h
 
-private noncomputable def defectOuterMap (n : ℕ) (axes : Fin 9 → Axis) (i : Fin 19) (b : Bool) :
+/-- Average the native twirl continuation and reconstruct the requested output label. -/
+noncomputable def defectOuterMap (n : ℕ) (axes : Fin 9 → Axis) (i : Fin 19) (b : Bool) :
     RetainedDensity n →ₗ[ℝ] RetainedLabelBlocks n :=
   (measureRetainedLabel n axes).comp (((1 / 2 : ℝ)^i.val) •
     ∑ coins : Qubits i.val, nativeWordChannel (nativeTwirlOuterWord n i b coins))
