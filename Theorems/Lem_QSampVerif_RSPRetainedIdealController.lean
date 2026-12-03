@@ -68,6 +68,53 @@ theorem retainedNext_dispatch (plans : List MBQCCopyPlan) (keys : List Key) (mas
           (copies.getD slot.1 _).layout.columns slot.2).2))) = _
     rw [hGet]
 
+/-- Every compact path of the retained controller executes the ordered
+edge and terminal commands reconstructed from its own raw reports. -/
+theorem retainedNext_compact_records (plans : List MBQCCopyPlan) (keys : List Key) (mask : Str)
+    (V : ClassicalVerifier) (x : Str) (hCap : 1 ≤ V.msgBound x)
+    (hCols : ∀ i : Fin (dimensions plans).length, 0 < (dimensions plans)[i].2) :
+    let copies := dimensions plans
+    let m := mbqcPlanVertices plans
+    let P := compactMBQCProver copies
+    let k := mbqcPlanEdgeRounds plans + (copies.map Prod.fst).sum
+    let next := retainedNext plans keys mask V x
+    let hData : 0+mbqcVertexCount copies ≤ m := Nat.zero_add _ ▸ le_rfl
+    let hWork : m+mbqcVertexCount copies*7 ≤ P.n := le_rfl
+    let bank := MBQCCopyBanks.bank 0 m copies hData hWork
+    ∀ a : Path P 0 k,
+      let actual := adaptiveRecords P next 0 k a []
+      actual = placedRecords bank (jobs copies (replay plans 0 keys mask V x (actual.map Prod.snd))) := by
+  intro copies m P k next hData hWork bank a
+  refine adaptiveRecords_eq_of_dispatch plans keys mask V x P (retainedNext plans keys mask V x) 0 [] 0 m hData hWork
+    hCols hCap (fun past _ => retainedNext_dispatch plans keys mask V x past) a ?_
+  intro placed j hj
+  let fields := replay plans 0 keys mask V x ((adaptiveRecords P (retainedNext plans keys mask V x) 0 k a []).map Prod.snd)
+  have hLen := congrArg List.length (steps_match 0 m copies hData hWork fields)
+  change ((placedRecords bank (jobs copies fields)).map Prod.fst).length = ((placed.1 ++ placed.2).map some).length at hLen
+  simp only [List.length_map,placedRecords_length copies bank fields hCols] at hLen
+  have hj' : j < (placed.1 ++ placed.2).length := hLen ▸ hj
+  let steps := placed.1 ++ placed.2
+  change (steps.map some)[j]? = some (steps[0+j]?)
+  rw [Nat.zero_add,List.getElem?_map,List.getElem?_eq_getElem hj']
+  rfl
+
+/-- The compact prover's step list ends exactly after the last terminal command. -/
+theorem retainedNext_compact_clock (plans : List MBQCCopyPlan) (V : ClassicalVerifier) (x : Str)
+    (hCols : ∀ i : Fin (dimensions plans).length, 0 < (dimensions plans)[i].2) :
+    (compactMBQCProver (dimensions plans)).steps.length =
+      mbqcPlanEdgeRounds plans + ((dimensions plans).map Prod.fst).sum := by
+  let copies := dimensions plans
+  let m := mbqcPlanVertices plans
+  let P := compactMBQCProver copies
+  let hData : 0+mbqcVertexCount copies ≤ m := Nat.zero_add _ ▸ le_rfl
+  let hWork : m+mbqcVertexCount copies*7 ≤ P.n := le_rfl
+  let bank := MBQCCopyBanks.bank (n := P.n) 0 m copies hData hWork
+  let B := replay plans 0 [] [] V x []
+  have hLen := congrArg List.length (steps_match 0 m copies hData hWork B)
+  change ((placedRecords bank (jobs copies B)).map Prod.fst).length = (P.steps.map some).length at hLen
+  change P.steps.length = (copies.map MBQCDimensions.edgeRounds).sum + (copies.map Prod.fst).sum
+  simpa only [List.length_map,placedRecords_length copies bank B hCols] using hLen.symm
+
 /-- The retained-key controller accepts an ideal product copy input with
 unit probability, independently of the source transcript that supplied
 its keys. -/
@@ -82,23 +129,8 @@ theorem retainedNext_compact_acceptMass (plans : List MBQCCopyPlan) (keys : List
     runFrom (party (retainedNext plans keys mask V x) (validateCopies plans 0 keys mask V x)) P (some [true]) 0 k [] initial =
       bornWeight initial := by
   intro copies m P k initial
-  apply compact_checks_acceptMass plans keys mask V x (retainedNext plans keys mask V x) [] k
-  intro a
-  have hData : 0 + mbqcVertexCount copies ≤ m := Nat.zero_add _ ▸ le_rfl
-  have hWork : m+mbqcVertexCount copies*7 ≤ P.n := le_rfl
-  refine adaptiveRecords_eq_of_dispatch plans keys mask V x P (retainedNext plans keys mask V x) 0 [] 0 m hData hWork
-    hCols hCap (fun past _ => retainedNext_dispatch plans keys mask V x past) a ?_
-  intro placed j hj
-  let fields := replay plans 0 keys mask V x ((adaptiveRecords P (retainedNext plans keys mask V x) 0 k a []).map Prod.snd)
-  let bank := MBQCCopyBanks.bank 0 m copies hData hWork
-  have hLen := congrArg List.length (steps_match 0 m copies hData hWork fields)
-  change ((placedRecords bank (jobs copies fields)).map Prod.fst).length = ((placed.1 ++ placed.2).map some).length at hLen
-  simp only [List.length_map,placedRecords_length copies bank fields hCols] at hLen
-  have hj' : j < (placed.1 ++ placed.2).length := hLen ▸ hj
-  let steps := placed.1 ++ placed.2
-  change (steps.map some)[j]? = some (steps[0+j]?)
-  rw [Nat.zero_add,List.getElem?_map,List.getElem?_eq_getElem hj']
-  rfl
+  exact compact_checks_acceptMass plans keys mask V x (retainedNext plans keys mask V x) [] k
+    (retainedNext_compact_records plans keys mask V x hCap hCols)
 
 end
 

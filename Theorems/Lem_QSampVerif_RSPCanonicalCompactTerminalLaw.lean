@@ -7,12 +7,57 @@ set_option maxHeartbeats 2400000
 namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript IndependentEnsembleHybrid
-open HNTest.RSPMBQCSharedReplay
+open HNTest.RSPMBQCSharedReplay MBQCSharedRecords
 open scoped Matrix Classical
 
 noncomputable section
 
 variable {r : ℕ} [NeZero r]
+
+/-- The keyed Bell output is the per-wire input of the original compact
+copy programs, including their fresh scratch. -/
+theorem retainedTagLog_compactInput (plans : List MBQCCopyPlan) (hM : mbqcPlanVertices plans ≤ r*r)
+    (keyTape : Str) (axes : Fin (r*r) → Fin 9 → Axis) (labels : Fin (r*r) → Str)
+    (hModes : ∀ i : Fin (mbqcPlanVertices plans), ∃ choice : Fin 4,
+      axes (Fin.castLE hM i) 0 = ((rspCopyModes (plans.map MBQCCopyPlan.shape)).getD i.val .computational).axis choice) :
+    let P := compactMBQCProver (dimensions plans)
+    let m := mbqcPlanVertices plans
+    let log := rspTagLabelLog r axes labels
+    let initial := appendZeroState (rspMBQCPaddedInput log m keyTape) (m*7)
+    initial = TrapCopy.wireProduct (inputKet (n := P.n) plans (rspMBQCKeyList log m keyTape)) ∧
+      bornWeight initial = 1 := by
+  intro P m log initial
+  let hKeep := tagLabelLog_keep axes labels
+  have hMode : ∀ i : Fin m, ∃ choice : Fin 4,
+      (keptAtTagVertex r log hKeep ((rspTagVertexOrder r).symm (Fin.castLE hM i))).axes 0 =
+        ((rspCopyModes (plans.map MBQCCopyPlan.shape)).getD i.val .computational).axis choice := by
+    intro i
+    rw [tagLabelLog_entry]
+    simpa only [Equiv.apply_symm_apply] using hModes i
+  exact ⟨appendZeroState_inputKet log plans hKeep hM keyTape (m*7) hMode,
+    (appendZeroState_bornWeight _ _).trans (rspMBQCPaddedInput_bornWeight log hKeep hM keyTape)⟩
+
+/-- The physical compact path has exactly the received records of the
+replayed copy jobs at the original terminal clock. -/
+theorem retainedNext_compact_fullRecords (plans : List MBQCCopyPlan) (keys : List MBQCPadWord.Key) (mask : Str)
+    (V : ClassicalVerifier) (x : Str) (hCap : 1 ≤ V.msgBound x)
+    (hCols : ∀ i : Fin (dimensions plans).length, 0 < (dimensions plans)[i].2) :
+    let copies := dimensions plans
+    let m := mbqcPlanVertices plans
+    let P := compactMBQCProver copies
+    let bank := MBQCCopyBanks.bank (n := P.n) 0 m copies (Nat.zero_add _ ▸ le_rfl) le_rfl
+    ∀ a : Path P 0 P.steps.length,
+      let actual := adaptiveRecords P (retainedNext plans keys mask V x) 0 P.steps.length a []
+      actual = placedRecords bank (jobs copies (replay plans 0 keys mask V x (actual.map Prod.snd))) := by
+  intro copies m P bank
+  let k := mbqcPlanEdgeRounds plans + (copies.map Prod.fst).sum
+  have hCount : P.steps.length = k := retainedNext_compact_clock plans V x hCols
+  have hReplay (rounds : ℕ) (hRound : rounds = k) (a : Path P 0 rounds) :
+      let actual := adaptiveRecords P (retainedNext plans keys mask V x) 0 rounds a []
+      actual = placedRecords bank (jobs copies (replay plans 0 keys mask V x (actual.map Prod.snd))) := by
+    subst rounds
+    exact retainedNext_compact_records plans keys mask V x hCap hCols a
+  exact hReplay P.steps.length hCount
 
 /-- The ideal retained computation can be checked wholly on the compact
 MBQC paths. They use the original raw copy reports and their original
