@@ -21,7 +21,7 @@ private theorem sourcePublic_eq (p : PublicSource) (hCircuit : p.circuit = sourc
     subst circuit
     rfl
 
-private theorem routedProver_congr {f g : Str → Str}
+theorem routedProver_congr {f g : Str → Str}
     (B : TM2ComputableInPolyTime (id : Str → Str) id g) [∀ k, Fintype (B.tm.Γ k)]
     (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ k, Fintype (M.tm.Γ k)]
     (src tgt : PublicSource) (hSrc : src = tgt) (r r' N N' : ℕ) (hr : r = r') (hN : N = N')
@@ -43,7 +43,7 @@ private theorem terminalSum_eq_rows (copies : List MBQCDimensions) (h : ∀ d �
 
 private theorem round_count_assoc (a b c : ℕ) : a+1+b+c = a+(b+c+1) := by omega
 
-private def frontReplay (S : QFHEScheme) (setup : Str → Str) (V : ClassicalVerifier) (x tape : Str)
+def frontReplay (S : QFHEScheme) (setup : Str → Str) (V : ClassicalVerifier) (x tape : Str)
     (p : RSPPublicSetup) [NeZero p.side] (plans : List MBQCCopyPlan) (key mask : Str) (cap : ℕ) (q : Transcript) : Prop :=
   let start := 2*rspAttemptCount p.calibration p.modes.length p.defect+1
   setup (V.view x tape q) = p.encode ∧
