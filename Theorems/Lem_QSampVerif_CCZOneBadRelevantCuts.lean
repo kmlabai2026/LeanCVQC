@@ -138,6 +138,50 @@ theorem firstOneBadHighRead_decoder_priorInjections (v : ℕ) (split : Fin 8 ≃
     exact t.isLt.trans_le (Nat.le_add_right _ _)
   exact (firstOneBadHighRead_some v split bad q syndrome decoder (.inr j) h).2 (.inl t') hRank
 
+/-- Charge a designated collection of first-high physical cut locations
+to their common per-cut reference budget. -/
+theorem oneBad_firstHigh_reference_mass_le_reindex {J H O : Type*} [Fintype J] [Fintype H] [Fintype O]
+    (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (bad : Fin 14)
+    (q : H → Tape v) (syndrome : H → SyndromeRegisters (Pad (Positions v)))
+    (decoder : H → Fin 11 → Pad (Positions v) × Pad (Positions v))
+    (loc : J → OneBadRelevantRead split bad) (μ : ℝ) (budget : J → H → ℝ)
+    (hNonneg : ∀ j r, 0 ≤ budget j r) (hBudget : ∀ j, ∑ r, budget j r ≤ μ)
+    (mass : H → Equiv.Perm (Positions v) → O → ℝ)
+    (hCut : ∀ j r π, firstOneBadHighRead v split bad (q r) (syndrome r) (decoder r) = some (loc j) →
+      (∑ o, mass r π o) ≤
+        if (oneBadReadSupport v split bad (q r) (syndrome r) (decoder r) (loc j)).map π.symm.toEmbedding ⊆
+          (oneBadReadBasis (loc j)).unchecked then budget j r else 0) :
+    let bucket r := firstOneBadHighRead v split bad (q r) (syndrome r) (decoder r)
+    (∑ j : J, ∑ r, (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
+      ∑ π : Equiv.Perm (Positions v), ∑ o, if bucket r = some (loc j) then mass r π o else 0) ≤
+        (Fintype.card J : ℝ) * (2 / 3 : ℝ) ^ (3 ^ v) * μ := by
+  dsimp only
+  let ε := (2 / 3 : ℝ) ^ (3 ^ v)
+  have hε : 0 ≤ ε := by unfold ε; positivity
+  let bucket r := firstOneBadHighRead v split bad (q r) (syndrome r) (decoder r)
+  have one (j : J) (r : H) :
+      (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
+        (∑ π : Equiv.Perm (Positions v), ∑ o, if bucket r = some (loc j) then mass r π o else 0) ≤ budget j r * ε := by
+    by_cases hb : bucket r = some (loc j)
+    · simp only [hb,if_true]
+      have hHigh := (firstOneBadHighRead_some v split bad (q r) (syndrome r) (decoder r) (loc j) hb).1
+      have hUnchecked : ((oneBadReadBasis (loc j)).unchecked (ι := Fin (7 ^ v))).card = 2 * 7 ^ v := by
+        simp [MeasurementBasis.unchecked,Finset.card_erase_of_mem (Finset.mem_univ ((oneBadReadBasis (loc j)).trapSlot))]
+      rw [← Equiv.sum_comp (Equiv.symmEquiv (Positions v) (Positions v))]
+      apply highWeightMeasurement_mass_le (7 ^ v) (3 ^ v) (by simp)
+        (oneBadReadSupport v split bad (q r) (syndrome r) (decoder r) (loc j)) (oneBadReadBasis (loc j)).unchecked
+        hHigh hUnchecked (budget j r) (hNonneg j r)
+      intro π
+      simpa only [Equiv.symmEquiv,Equiv.coe_fn_mk,Equiv.symm_symm] using hCut j r π.symm hb
+    · simp only [hb,if_false,Finset.sum_const_zero,mul_zero]
+      exact mul_nonneg (hNonneg _ _) hε
+  calc
+    _ ≤ ∑ _ : J, μ * ε := Finset.sum_le_sum fun j _ => by
+      refine (Finset.sum_le_sum fun r _ => one j r).trans ?_
+      rw [← Finset.sum_mul]
+      exact mul_le_mul_of_nonneg_right (hBudget j) hε
+    _ = _ := by simp only [Finset.sum_const,Finset.card_univ,nsmul_eq_mul]; ring
+
 /-- With a joint reference budget at each actual relevant cut, summing
 their first-high accepted histories costs the 789-location factor. -/
 theorem oneBad_firstHigh_reference_mass_le {H O : Type*} [Fintype H] [Fintype O]
@@ -155,31 +199,7 @@ theorem oneBad_firstHigh_reference_mass_le {H O : Type*} [Fintype H] [Fintype O]
     (∑ j : OneBadRelevantRead split bad, ∑ r, (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
       ∑ π : Equiv.Perm (Positions v), ∑ o, if bucket r = some j then mass r π o else 0) ≤
         789 * (2 / 3 : ℝ) ^ (3 ^ v) * μ := by
-  dsimp only
-  let ε := (2 / 3 : ℝ) ^ (3 ^ v)
-  have hε : 0 ≤ ε := by unfold ε; positivity
-  let bucket r := firstOneBadHighRead v split bad (q r) (syndrome r) (decoder r)
-  have one (j : OneBadRelevantRead split bad) (r : H) :
-      (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
-        (∑ π : Equiv.Perm (Positions v), ∑ o, if bucket r = some j then mass r π o else 0) ≤ budget j r * ε := by
-    by_cases hb : bucket r = some j
-    · simp only [hb,if_true]
-      have hHigh := (firstOneBadHighRead_some v split bad (q r) (syndrome r) (decoder r) j hb).1
-      have hUnchecked : ((oneBadReadBasis j).unchecked (ι := Fin (7 ^ v))).card = 2 * 7 ^ v := by
-        simp [MeasurementBasis.unchecked,Finset.card_erase_of_mem (Finset.mem_univ ((oneBadReadBasis j).trapSlot))]
-      rw [← Equiv.sum_comp (Equiv.symmEquiv (Positions v) (Positions v))]
-      apply highWeightMeasurement_mass_le (7 ^ v) (3 ^ v) (by simp)
-        (oneBadReadSupport v split bad (q r) (syndrome r) (decoder r) j) (oneBadReadBasis j).unchecked
-        hHigh hUnchecked (budget j r) (hNonneg j r)
-      intro π
-      simpa only [Equiv.symmEquiv,Equiv.coe_fn_mk,Equiv.symm_symm] using hCut j r π.symm hb
-    · simp only [hb,if_false,Finset.sum_const_zero,mul_zero]
-      exact mul_nonneg (hNonneg _ _) hε
-  calc
-    _ ≤ ∑ _ : OneBadRelevantRead split bad, μ * ε := Finset.sum_le_sum fun j _ => by
-      refine (Finset.sum_le_sum fun r _ => one j r).trans ?_
-      rw [← Finset.sum_mul]
-      exact mul_le_mul_of_nonneg_right (hBudget j) hε
-    _ = _ := by simp only [Finset.sum_const,Finset.card_univ,card_oneBadRelevantRead,nsmul_eq_mul]; ring
+  simpa only [card_oneBadRelevantRead,Nat.cast_ofNat,id_eq] using
+    oneBad_firstHigh_reference_mass_le_reindex v split bad q syndrome decoder id μ budget hNonneg hBudget mass hCut
 
 end QSampVerif.CCZInjection
