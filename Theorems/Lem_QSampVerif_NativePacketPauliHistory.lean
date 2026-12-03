@@ -1,0 +1,130 @@
+import Theorems.Lem_QSampVerif_NativePacketMeasuredPauli
+import Theorems.Lem_QSampVerif_NativeMBQCPauliHistory
+
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 7100
+
+namespace QSampVerif.NativeFixedTranscript
+
+open QAlgorithms QAlgorithms.Complexity Distillation
+open scoped Matrix Kronecker Classical
+
+private theorem packet_refMass_reindex_rows {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
+    (K : Matrix B A ℂ) (Ω : Matrix A A ℂ) (e : C ≃ B) : refMass Ω (K.submatrix e id) = refMass Ω K := by
+  unfold refMass
+  have h : K.submatrix e id * Ω * (K.submatrix e id)ᴴ = (K * Ω * Kᴴ).submatrix e e := by
+    symm
+    rw [Matrix.submatrix_mul _ _ _ id _ Function.bijective_id,Matrix.submatrix_mul _ _ _ id _ Function.bijective_id,
+      Matrix.submatrix_id_id,Matrix.conjTranspose_submatrix]
+  rw [h]
+  congr 1
+  exact e.sum_comp (fun p => (K * Ω * Kᴴ) p p)
+
+/-- The ciphertext reference for a consumed arbitrary-width packet and
+its surviving plaintext chart. -/
+noncomputable def nativePacketInitialReference {C D : Type*} {width : ℕ}
+    (plain : NativeMeasuredWord width × C ≃ D) (Ω : Matrix C C ℂ) : Matrix D D ℂ :=
+  ((((Fintype.card (NativeMeasuredWord width) : ℂ)⁻¹) • (1 : Matrix (NativeMeasuredWord width) (NativeMeasuredWord width) ℂ)) ⊗ₖ Ω).submatrix
+    plain.symm plain.symm
+
+/-- One actual packet Pauli step retaining the native prover basis and
+using the original plaintext chart to identify the consumed coordinates. -/
+noncomputable def nativePacketPauliPhysicalRawBranch {n width : ℕ} {A C D : Type*} [Fintype A] (s : RoundStep n)
+    (select : Qubits s.outW.length → NativeMeasuredWord width) (msg : Str)
+    (physical : NativeMeasuredWord width × A ≃ Qubits n) (plain : NativeMeasuredWord width × C ≃ D)
+    (K : Matrix (Qubits n) D ℂ)
+    (raw : Qubits s.outW.length) (q : NativeMeasuredWord width × NativeMeasuredWord width) :
+    Matrix (Qubits n) C ℂ :=
+  nativePacketPauliCarriedRawBranch s select msg physical (K.submatrix physical plain) raw q
+
+/-- The Pauli coefficients of the actual raw reply retain exactly the
+previous reference, even when the physical and plaintext charts differ. -/
+theorem nativePacketPauliPhysicalRawBranch_reference {n width : ℕ} {A C D : Type*}
+    [Fintype A] [Fintype C] [Fintype D] (s : RoundStep n)
+    (select : Qubits s.outW.length → NativeMeasuredWord width) (msg : Str)
+    (physical : NativeMeasuredWord width × A ≃ Qubits n) (plain : NativeMeasuredWord width × C ≃ D)
+    (K : Matrix (Qubits n) D ℂ) (Ω : Matrix C C ℂ) :
+    (∑ raw : Qubits s.outW.length, ∑ q : NativeMeasuredWord width × NativeMeasuredWord width,
+      refMass Ω (nativePacketPauliPhysicalRawBranch s select msg physical plain K raw q)) =
+    refMass (nativePacketInitialReference plain Ω) K := by
+  unfold nativePacketPauliPhysicalRawBranch
+  rw [nativePacketPauliCarriedRawBranch_reference]
+  let Ω₀ := (((Fintype.card (NativeMeasuredWord width) : ℂ)⁻¹) • (1 : Matrix (NativeMeasuredWord width) (NativeMeasuredWord width) ℂ)) ⊗ₖ Ω
+  change refMass Ω₀ ((K.submatrix id plain).submatrix physical id) = _
+  rw [packet_refMass_reindex_rows,refMass_reindex_columns]
+  rfl
+
+/-- Each original round can consume a different width, retaining its
+exact original reply and an internal Pauli label of that width. -/
+abbrev NativePacketPauliHistory {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n) : ℕ → Type
+  | 0 => Unit
+  | k+1 => NativePacketPauliHistory width step k ×
+    (Qubits (step k).outW.length × (NativeMeasuredWord (width k) × NativeMeasuredWord (width k)))
+
+noncomputable instance nativePacketPauliHistoryFintype {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n) :
+    (k : ℕ) → Fintype (NativePacketPauliHistory width step k)
+  | 0 => inferInstanceAs (Fintype Unit)
+  | k+1 => @instFintypeProd (NativePacketPauliHistory width step k)
+      (Qubits (step k).outW.length × (NativeMeasuredWord (width k) × NativeMeasuredWord (width k)))
+      (nativePacketPauliHistoryFintype width step k) inferInstance
+
+/-- Follow the original adaptive classical policy on complete raw
+reports. The internal Pauli label is never part of the transcript. -/
+def nativePacketPauliTranscript {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (next : Transcript → Str) (initial : Transcript) :
+    (k : ℕ) → NativePacketPauliHistory width step k → Transcript
+  | 0, _ => initial
+  | k+1, (old,raw,_q) =>
+    let tr := nativePacketPauliTranscript width step next initial k old
+    tr ++ [(next tr,List.ofFn raw)]
+
+/-- Replay the sequence of literal arbitrary-prover Pauli coefficients in
+chronological order, carrying the whole native ciphertext operator. -/
+noncomputable def nativePacketPauliHistoryOperator {n : ℕ} {A C : ℕ → Type} [∀ k, Fintype (A k)]
+    (width : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (select : ∀ k, Transcript → Qubits (step k).outW.length → NativeMeasuredWord (width k))
+    (next : Transcript → Str) (initial : Transcript)
+    (physical : ∀ k, Transcript → NativeMeasuredWord (width k) × A k ≃ Qubits n)
+    (plain : ∀ k, NativeMeasuredWord (width k) × C (k+1) ≃ C k)
+    (K : Matrix (Qubits n) (C 0) ℂ) :
+    (k : ℕ) → NativePacketPauliHistory width step k → Matrix (Qubits n) (C k) ℂ
+  | 0, _ => K
+  | k+1, (old,raw,q) =>
+    let tr := nativePacketPauliTranscript width step next initial k old
+    nativePacketPauliPhysicalRawBranch (step k) (select k tr) (next tr) (physical k tr) (plain k)
+      (nativePacketPauliHistoryOperator width step select next initial physical plain K k old) raw q
+
+/-- The exact variable-width adaptive transcript and its Pauli
+refinements preserve the original reference budget at every prefix. -/
+theorem nativePacketPauliHistory_reference {n : ℕ} {A C : ℕ → Type}
+    [∀ k, Fintype (A k)] [∀ k, Fintype (C k)]
+    (width : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (select : ∀ k, Transcript → Qubits (step k).outW.length → NativeMeasuredWord (width k))
+    (next : Transcript → Str) (initial : Transcript)
+    (physical : ∀ k, Transcript → NativeMeasuredWord (width k) × A k ≃ Qubits n)
+    (plain : ∀ k, NativeMeasuredWord (width k) × C (k+1) ≃ C k)
+    (K : Matrix (Qubits n) (C 0) ℂ) (Ω : ∀ k, Matrix (C k) (C k) ℂ)
+    (hΩ : ∀ k, Ω k = nativePacketInitialReference (plain k) (Ω (k+1))) (rounds : ℕ) :
+    (∑ path : NativePacketPauliHistory width step rounds, refMass (Ω rounds)
+      (nativePacketPauliHistoryOperator width step select next initial physical plain K rounds path)) =
+    refMass (Ω 0) K := by
+  induction rounds with
+  | zero =>
+    change (∑ _ : Unit, refMass (Ω 0) K) = _
+    simp
+  | succ k ih =>
+    rw [← ih]
+    change (∑ path : NativePacketPauliHistory width step k ×
+         (Qubits (step k).outW.length × (NativeMeasuredWord (width k) × NativeMeasuredWord (width k))),
+        refMass (Ω (k+1)) (nativePacketPauliHistoryOperator width step select next initial physical plain K (k+1) path)) = _
+    rw [Fintype.sum_prod_type]
+    apply Finset.sum_congr rfl
+    intro prev _
+    rw [Fintype.sum_prod_type]
+    let T := nativePacketPauliTranscript width step next initial k prev
+    let prior := nativePacketPauliHistoryOperator width step select next initial physical plain K k prev
+    rw [hΩ k]
+    exact nativePacketPauliPhysicalRawBranch_reference (step k) (select k T) (next T) (physical k T) (plain k) prior (Ω (k+1))
+
+end QSampVerif.NativeFixedTranscript
