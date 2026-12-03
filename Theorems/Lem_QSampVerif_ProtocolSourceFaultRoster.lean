@@ -1,0 +1,80 @@
+import Theorems.Lem_QSampVerif_MBQCSourceFaultSupport
+import Theorems.Lem_QSampVerif_ProtocolSelectedLeafPlacement
+
+set_option autoImplicit false
+
+namespace QSampVerif
+
+open QAlgorithms QAlgorithms.Complexity
+open scoped Classical
+
+/-- The affected copy numbers depend only on the public copy dimensions
+and the given defective source slots. An unused source slot has no owner. -/
+def mbqcPublicTouchedCopies {K : ℕ} (dimensions : List MBQCDimensions) (defects : Finset (Fin K)) : Finset ℕ :=
+  (defects.image fun v => (mbqcCopyAtRound (dimensions.map MBQCDimensions.vertices) v.val).1).filter
+    fun i => i < dimensions.length
+
+theorem mbqcPublicTouchedCopies_card_le {K : ℕ} (dimensions : List MBQCDimensions) (defects : Finset (Fin K)) :
+    (mbqcPublicTouchedCopies dimensions defects).card ≤ defects.card :=
+  (Finset.card_filter_le _ _).trans Finset.card_image_le
+
+/-- The fixed public set agrees with the actual secret-selected MBQC
+schedule at every compiled copy index. -/
+theorem mbqcTouchedCopies_iff_public {K : ℕ} (plans : List MBQCCopyPlan) (defects : Finset (Fin K))
+    (i : Fin plans.length) :
+    i ∈ mbqcTouchedCopies plans defects ↔ i.val ∈ mbqcPublicTouchedCopies (plans.map MBQCCopyPlan.dimensions) defects := by
+  unfold mbqcTouchedCopies mbqcPublicTouchedCopies mbqcSourceCopyOwner
+  simp only [Finset.mem_filter,Finset.mem_univ,true_and,Finset.mem_image,List.length_map,i.isLt,and_true]
+  rfl
+
+/-- Geometric support of the defective source slots in the actual
+protocol is independent of the private tape, permutation and trap mask. -/
+theorem protocolSourceTouchedCopies_iff_public {K : ℕ} (lam : ℕ) (C : TargetCircuit) (first : ℕ) (tape : Str)
+    (defects : Finset (Fin K)) (i : Fin (protocolRosterPlansFromTape lam C first tape).length) :
+    i ∈ mbqcTouchedCopies (protocolRosterPlansFromTape lam C first tape) defects ↔
+      i.val ∈ mbqcPublicTouchedCopies (protocolPreparationGeometry lam C) defects := by
+  rw [← protocolRosterPlansFromTape_geometry lam C first tape]
+  exact mbqcTouchedCopies_iff_public _ defects i
+
+namespace PreparationLeafPlacement
+
+variable {k : PreparationTreeKind} {v base ambient sourceRounds : ℕ} {plans : List MBQCCopyPlan}
+    (L : PreparationLeafPlacement k v base ambient sourceRounds plans)
+
+private theorem copyNumber_injective : Function.Injective (fun i : Fin L.selected.length => (L.copyIndex i).val) := by
+  intro i j h
+  exact List.nodup_iff_injective_getElem.mp L.distinct (Nat.add_left_cancel h)
+
+private theorem card_selectedCopies_le (support : Finset ℕ) :
+    ((Finset.univ : Finset (Fin L.selected.length)).filter fun i => (L.copyIndex i).val ∈ support).card ≤ support.card := by
+  let chosen := (Finset.univ : Finset (Fin L.selected.length)).filter fun i => (L.copyIndex i).val ∈ support
+  have hs : chosen.image (fun i => (L.copyIndex i).val) ⊆ support := by
+    intro n hn
+    obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp hn
+    exact (Finset.mem_filter.mp hi).2
+  exact (Finset.card_image_of_injective _ L.copyNumber_injective).ge.trans (Finset.card_le_card hs)
+
+/-- Each actual selected distillation tree has fewer than its failure
+threshold of faulty leaves once the preparation bad class is excluded.
+The detectable set describes the fixed measured-Pauli support. The
+tail premise counts its selected copies outside the public source fault set. -/
+theorem faultyLeafCount_lt {K : ℕ} (defects : Finset (Fin K)) (detectable : Finset ℕ) (h q₀ depth : ℕ)
+    (hDefects : defects.card ≤ q₀) (hThreshold : h + q₀ < 2 ^ depth)
+    (hOther :
+      ((Finset.univ : Finset (Fin L.selected.length)).filter fun i =>
+        (L.copyIndex i).val ∈ detectable \ mbqcPublicTouchedCopies (plans.map MBQCCopyPlan.dimensions) defects).card ≤ h) :
+    ((Finset.univ : Finset (Fin L.selected.length)).filter fun i =>
+      (L.copyIndex i).val ∈ detectable ∪ mbqcPublicTouchedCopies (plans.map MBQCCopyPlan.dimensions) defects).card < 2 ^ depth := by
+  let touched := mbqcPublicTouchedCopies (plans.map MBQCCopyPlan.dimensions) defects
+  let select (s : Finset ℕ) := (Finset.univ : Finset (Fin L.selected.length)).filter fun i => (L.copyIndex i).val ∈ s
+  change (select (detectable ∪ touched)).card < _
+  have hSplit : select (detectable ∪ touched) = select (detectable \ touched) ∪ select touched := by
+    ext i
+    simp only [select,Finset.mem_filter,Finset.mem_univ,true_and,Finset.mem_union,Finset.mem_sdiff]
+    by_cases hi : (L.copyIndex i).val ∈ touched <;> simp [hi]
+  have hTouched := (L.card_selectedCopies_le touched).trans ((mbqcPublicTouchedCopies_card_le _ defects).trans hDefects)
+  rw [hSplit]
+  exact ((Finset.card_union_le _ _).trans (Nat.add_le_add hOther hTouched)).trans_lt hThreshold
+
+end PreparationLeafPlacement
+end QSampVerif
