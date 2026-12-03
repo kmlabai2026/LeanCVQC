@@ -140,7 +140,7 @@ private theorem teleportFeedback_mulVec {R : Type*} [Fintype R] [DecidableEq R]
     cases b <;> simp [hd,ZMod.val_one,Matrix.mulVec,dotProduct,Fintype.sum_prod_type,
       pauliX,Matrix.one_apply]
 
-private theorem identity_kronecker_mulVec_fiber {D A : Type*} [Fintype D] [DecidableEq D] [Fintype A]
+theorem identity_kronecker_mulVec_fiber {D A : Type*} [Fintype D] [DecidableEq D] [Fintype A]
     (M : Matrix A A ℂ) (ψ : D × A → ℂ) (d : D) (p : A) :
     (((1 : Matrix D D ℂ) ⊗ₖ M) *ᵥ ψ) (d,p) = (M *ᵥ fun x => ψ (d,x)) p := by
   simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.kronecker_apply, Matrix.one_apply]
@@ -150,7 +150,7 @@ private theorem identity_kronecker_mulVec_fiber {D A : Type*} [Fintype D] [Decid
     simp [Ne.symm hj]
   · simp
 
-private theorem measuredCoefficient_apply {A B : Type*} [Fintype A]
+theorem retainedDecodedPauliBranch_mulVec {A B : Type*} [Fintype A]
     (C : BitWord × BitWord → Matrix B A ℂ) (y : BitWord) (q : BitWord × BitWord)
     (ψ : BitWord × A → ℂ) :
     Distillation.retainedDecodedPauliBranch C y q *ᵥ ψ =
@@ -174,7 +174,7 @@ theorem teleportation_pauliBranch_factor {R B : Type*} [Fintype R] [DecidableEq 
     Distillation.retainedDecodedPauliBranch C d q *ᵥ (lift *ᵥ ψ) =
       (C q * (padXT s a ⊗ₖ otherPad)) *ᵥ teleportCopyBranch q ψ d := by
   dsimp only
-  rw [measuredCoefficient_apply]
+  rw [retainedDecodedPauliBranch_mulVec]
   simp_rw [identity_kronecker_mulVec_fiber]
   rw [show ((padXT s a * pauliX ^ (d 0).val) ⊗ₖ otherPad) =
       (padXT s a ⊗ₖ otherPad) * ((pauliX ^ (d 0).val) ⊗ₖ (1 : Matrix R R ℂ)) by

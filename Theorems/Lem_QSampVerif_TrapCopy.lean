@@ -83,7 +83,7 @@ theorem horizontalCiphertext_branch (d : Bool) (x y r : ZMod 2) (t u : ZMod 8) :
   simp only [pairKet, Matrix.smul_mulVec, Pi.smul_apply, smul_eq_mul]
   ring
 
-private theorem h_trap : hadamard *ᵥ vertexKet true = vertexKet false := by
+theorem hadamard_trapKet : hadamard *ᵥ vertexKet true = vertexKet false := by
   funext b
   have hR : (Real.sqrt 2) ^ 2 = 2 := Real.sq_sqrt (by norm_num)
   have hC : ((Real.sqrt 2 : ℂ)) ^ 2 = 2 := by exact_mod_cast hR
@@ -103,7 +103,7 @@ private theorem trap_one_raw_outcome (r x : ZMod 2) (b : Bool) :
     ((pauliX ^ r.val * pauliZ ^ x.val * hadamard) *ᵥ vertexKet true) b =
       if b = decide (r = 1) then (1 : ℂ) else 0 := by
   have hBits : ∀ q : ZMod 2, q = 0 ∨ q = 1 := by decide
-  rw [← Matrix.mulVec_mulVec, h_trap]
+  rw [← Matrix.mulVec_mulVec, hadamard_trapKet]
   rcases hBits r with rfl | rfl <;> rcases hBits x with rfl | rfl <;> cases b <;>
     simp [ZMod.val_one, pauliX, pauliZ, vertexKet, Matrix.mulVec, dotProduct, Matrix.mul_apply]
 
