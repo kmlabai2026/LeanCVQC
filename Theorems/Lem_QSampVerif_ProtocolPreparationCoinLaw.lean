@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolPrivatePermutationTable
 import Theorems.Lem_QSampVerif_ProtocolPriorityCoinLaw
+import Theorems.Lem_QSampVerif_ProtocolPriorityTapeExactRanks
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -57,6 +58,20 @@ def encode (s : PreparationCoinSlot) (bits : ℕ) (exactBits : s.Exact) (π : s.
   rw [Equiv.apply_symm_apply]
   change (exactBits,decodePriorityCoin s.size bits (encodePriorityCoin s.size bits π)) = (exactBits,π)
   rw [decodePriorityCoin_encode]
+
+/-- Rewrite the priority window of one literal word while preserving its
+independent order bit and colors. -/
+def setRanks (s : PreparationCoinSlot) (bits : ℕ) (seed : Qubits (s.width bits)) (π : s.Order) :
+    Qubits (s.width bits) :=
+  let e := s.seedEquiv bits
+  let raw := e seed
+  e.symm (raw.1,priorityTapeExactRanks s.size bits raw.2 π)
+
+@[simp] theorem decode_setRanks (s : PreparationCoinSlot) (bits : ℕ) (seed : Qubits (s.width bits)) (π : s.Order) :
+    s.decode bits (s.setRanks bits seed π) = ((s.decode bits seed).1,π) := by
+  unfold decode setRanks
+  rw [Equiv.apply_symm_apply]
+  simp only [decodePriorityCoin_exactRanks]
 
 end PreparationCoinSlot
 
@@ -178,6 +193,66 @@ def encodePreparationCoins (s : List PreparationCoinSlot) (bits : ℕ)
   unfold decodePreparationCoins encodePreparationCoins
   rw [Equiv.apply_symm_apply]
   apply Prod.ext <;> funext i <;> simp
+
+/-- Assign fresh independent permutation ranks in the same original
+contiguous preparation tape. -/
+def preparationCoinSlotsSetRanks (s : List PreparationCoinSlot) (bits : ℕ)
+    (seed : Qubits (s.map (fun x => x.width bits)).sum) (π : PreparationPermutations s) :
+    Qubits (s.map (fun x => x.width bits)).sum :=
+  let e := preparationSlotWords s bits
+  e.symm (fun i => s[i].setRanks bits (e seed i) (π i))
+
+@[simp] theorem decodePreparationCoins_setRanks (s : List PreparationCoinSlot) (bits : ℕ)
+    (seed : Qubits (s.map (fun x => x.width bits)).sum) (π : PreparationPermutations s) :
+    decodePreparationCoins s bits (preparationCoinSlotsSetRanks s bits seed π) =
+      ((decodePreparationCoins s bits seed).1,π) := by
+  unfold decodePreparationCoins preparationCoinSlotsSetRanks
+  rw [Equiv.apply_symm_apply]
+  apply Prod.ext <;> funext i <;> simp only [PreparationCoinSlot.decode_setRanks]
+
+/-- Assign exact uniform ranks in the original private preparation tape.
+The test can depend on every raw bit, including arbitrary independent
+source, pad, and measurement coins outside the preparation interval. -/
+theorem preparationCoinSlots_originalTape_expectation_le {E : Type*} [Fintype E] [Nonempty E]
+    (s : List PreparationCoinSlot) (bits : ℕ)
+    (test : E × Qubits (s.map (fun x => x.width bits)).sum → ℝ)
+    (hLower : ∀ w, 0 ≤ test w) (hUpper : ∀ w, test w ≤ 1) :
+    let Tape := E × Qubits (s.map (fun x => x.width bits)).sum
+    let Perms := PreparationPermutations s
+    |(Fintype.card Tape : ℝ)⁻¹ * (∑ w : Tape, test w) - (Fintype.card Tape : ℝ)⁻¹ *
+      ∑ w : Tape, (Fintype.card Perms : ℝ)⁻¹ * ∑ π : Perms,
+        test (w.1,preparationCoinSlotsSetRanks s bits w.2 π)| ≤ (s.length : ℝ)*((2 : ℝ)^bits)⁻¹ := by
+  intro Tape Perms
+  let width (i : Fin s.length) := s[i].priorityWidth bits
+  let Seed := (i : Fin s.length) → Qubits (width i)
+  let Exact := PreparationExactCoins s
+  let Tape' := (E × Exact) × Seed
+  let e₀ := preparationSlotWords s bits
+  let e₁ := Equiv.piCongrRight (fun i : Fin s.length => s[i].seedEquiv bits)
+  let e₂ : E × ((i : Fin s.length) → s[i].Exact × Qubits (width i)) ≃ Tape' :=
+    ⟨fun (a,arr) => ((a,fun i => (arr i).1),fun i => (arr i).2),
+      fun ((a,b),w) => (a,fun i => (b i,w i)),
+      fun _ => Prod.ext rfl (funext fun _ => rfl),fun _ => rfl⟩
+  let e : Tape ≃ Tape' := ((Equiv.refl E).prodCongr (e₀.trans e₁)).trans e₂
+  let test' (w : Tape') := test (e.symm w)
+  let replace (w : Tape') (π : Perms) : Tape' :=
+    (w.1,fun i => priorityTapeExactRanks s[i].size bits (w.2 i) (π i))
+  have hReplace (w : Tape) (π : Perms) : e.symm (replace (e w) π) =
+      (w.1,preparationCoinSlotsSetRanks s bits w.2 π) := by
+    apply Prod.ext
+    · rfl
+    · rfl
+  have hOriginal : (∑ w : Tape, test w) = ∑ w : Tape', test' w :=
+    Fintype.sum_equiv e _ _ (fun w => congrArg test (e.symm_apply_apply w).symm)
+  have hReordered : (∑ w : Tape, (Fintype.card Perms : ℝ)⁻¹ * ∑ π : Perms,
+      test (w.1,preparationCoinSlotsSetRanks s bits w.2 π)) =
+      ∑ w : Tape', (Fintype.card Perms : ℝ)⁻¹ * ∑ π : Perms, test' (replace w π) := by
+    apply Fintype.sum_equiv e
+    intro w
+    exact congrArg (_ * ·) (Finset.sum_congr rfl fun π _ => congrArg test (hReplace w π).symm)
+  rw [Fintype.card_congr e,hOriginal,hReordered]
+  exact priorityTapeArrayExactRanks_expectation_le s.length (fun i => s[i].size) bits test'
+    (fun w => hLower _) (fun w => hUpper _)
 
 /-- The finite verifier preparation tape and the exact independent
 permutations give any bounded continued experiment within one collision
