@@ -18,6 +18,34 @@ theorem targetTerminalOutput_isSome (answers : List (Option Bool)) :
   unfold targetTerminalOutput
   cases answers.all Option.isSome <;> rfl
 
+/-- An accepted sample records exactly the successful bit decoded at each
+terminal position. -/
+theorem targetTerminalOutput_eq_some_iff (answers : List (Option Bool)) (sample : Str) :
+    targetTerminalOutput answers = some sample ↔ answers = sample.map some := by
+  constructor
+  · intro h
+    have hPresent : answers.all Option.isSome = true := by
+      rw [← targetTerminalOutput_isSome,h]
+      rfl
+    have hBits : answers.map (fun answer => answer.getD false) = sample := by
+      unfold targetTerminalOutput at h
+      rw [if_pos hPresent,Option.some.injEq] at h
+      exact h
+    rw [← hBits,List.map_map]
+    have hMap : answers.map ((some : Bool → Option Bool) ∘ fun answer => answer.getD false) = answers.map id := by
+      apply List.map_congr_left
+      intro answer hMem
+      have hs := List.all_eq_true.mp hPresent answer hMem
+      obtain ⟨bit,rfl⟩ := Option.isSome_iff_exists.mp hs
+      rfl
+    simpa only [List.map_id] using hMap.symm
+  · rintro rfl
+    unfold targetTerminalOutput
+    have hPresent : (sample.map some).all Option.isSome = true := by simp
+    rw [if_pos hPresent,List.map_map]
+    change some (sample.map id) = some sample
+    rw [List.map_id]
+
 theorem targetTerminalOutput_nativeOrder (lam : ℕ) (C : TargetCircuit)
     (x : Qubits (ambientWidth C.n (targetTicketBits lam C))) :
     targetTerminalOutput ((targetTerminalWires lam C).map (fun i => some (x i))) =
