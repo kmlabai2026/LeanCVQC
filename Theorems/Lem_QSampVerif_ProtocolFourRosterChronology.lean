@@ -21,14 +21,14 @@ private abbrev Reports (n : ℕ) := Fin 3 → Fin n → ZMod 2
 private abbrev History (v depth : ℕ) (jobs : List PreparationTreeKind) :=
   ∀ j : Fin jobs.length, FourTreeNode depth → Reports (jobs[j].resourceRows v)
 
-private theorem div_pos_for_round (r : Fin (rounds jobs depth)) : 0 < distillationRounds depth := by
+theorem div_pos_for_round (r : Fin (rounds jobs depth)) : 0 < distillationRounds depth := by
   by_contra! h
   have hz : rounds jobs depth = 0 := by
     unfold rounds
     rw [show distillationRounds depth = 0 from Nat.eq_zero_of_le_zero h,Nat.mul_zero]
   exact Nat.not_lt_zero _ (r.isLt.trans_eq hz)
 
-private theorem selectedJob_div {s r : Fin (rounds jobs depth)} :
+theorem selectedJob_div {s r : Fin (rounds jobs depth)} :
     job s = job r ↔ s.val/distillationRounds depth = r.val/distillationRounds depth := by
   let t := distillationRounds depth
   have ht : 0 < t := div_pos_for_round r
@@ -48,9 +48,9 @@ private theorem selectedJob_div {s r : Fin (rounds jobs depth)} :
     have he : (⟨s.val/t,hIn s⟩ : Fin list.length) = ⟨r.val/t,hIn r⟩ := Fin.ext h
     exact Fin.ext ((hAt s).trans ((congrArg (fun i : Fin list.length => list[i]) he).trans (hAt r).symm))
 
-private abbrev firstRound (r : Fin (rounds jobs depth)) : ℕ := (r.val / distillationRounds depth)*distillationRounds depth
+abbrev firstRound (r : Fin (rounds jobs depth)) : ℕ := (r.val / distillationRounds depth)*distillationRounds depth
 
-private theorem nodeMod (r : Fin (rounds jobs depth)) : (nodeIndex r).val = r.val-firstRound r := by
+theorem nodeMod (r : Fin (rounds jobs depth)) : (nodeIndex r).val = r.val-firstRound r := by
   change r.val % distillationRounds depth = _
   have hm := Nat.mod_add_div r.val (distillationRounds depth)
   rw [Nat.mul_comm (distillationRounds depth)] at hm
@@ -85,7 +85,7 @@ def columnsThrough (raw : History v depth jobs) (k : ℕ) :=
   ((List.ofFn (id : Fin (rounds jobs depth) → Fin (rounds jobs depth))).take k).foldl
     (fun columns i => R.advance i (raw (job i) (node i)) columns) R.originalColumns
 
-private theorem columnsThrough_succ (raw : History v depth jobs) (i : Fin (rounds jobs depth)) :
+theorem columnsThrough_succ (raw : History v depth jobs) (i : Fin (rounds jobs depth)) :
     R.columnsThrough raw (i.val+1) = R.advance i (raw (job i) (node i)) (R.columnsThrough raw i.val) := by
   have hi : i.val < (List.ofFn (id : Fin (rounds jobs depth) → Fin (rounds jobs depth))).length := by
     rw [List.length_ofFn]
@@ -94,7 +94,7 @@ private theorem columnsThrough_succ (raw : History v depth jobs) (i : Fin (round
   rw [List.take_succ_eq_append_getElem hi,List.foldl_append,List.foldl_cons,List.foldl_nil,List.getElem_ofFn]
   rfl
 
-private theorem advance_self (raw : History v depth jobs) (k : ℕ) (r : Fin (rounds jobs depth))
+theorem advance_self (raw : History v depth jobs) (k : ℕ) (r : Fin (rounds jobs depth))
     (j : Fin jobs.length) (hj : job r = j) (h : jobs[j].realCopies depth = 4^depth) (l : Fin (4^depth)) :
     R.advance r (raw (job r) (node r)) (R.columnsThrough raw k) j (Fin.cast h.symm l) =
       (node r).updateColumns (jobs[j].distillationOrientation v)
