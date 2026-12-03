@@ -1,0 +1,210 @@
+import Theorems.Lem_QSampVerif_NativeEvalProgramSupport
+import Theorems.Lem_QSampVerif_HonestSourceEvalPacket
+import Theorems.Lem_QSampVerif_InteractionProbabilities
+
+set_option autoImplicit false
+
+namespace QSampVerif.NativeEvalProgram
+
+open QAlgorithms QAlgorithms.Complexity
+open scoped Classical
+
+noncomputable section
+
+variable {m n gates reports : ℕ}
+
+abbrev fullEval (c : Layered n) (report : List (Fin n)) : EvalCircuit := ⟨n, c, report⟩
+
+private theorem data_off_report (L : Layout m n gates reports) (i : Fin n) (j : Fin reports) :
+    dataWire L i ≠ reportWire L j := by
+  intro h
+  have hi := congrArg Fin.val (L.readout.injective ((L.dataAgreement i).symm.trans h))
+  change i.val = n + j.val at hi
+  have hlt := i.isLt
+  omega
+
+private theorem report_off_program (L : Layout m n gates reports) (j : Fin reports)
+    (i : Fin (NativeProgramCode.width n gates)) : reportWire L j ≠ L.program i := by
+  intro h
+  obtain ⟨k, _, hk⟩ := L.disjointBanks _ _ h.symm
+  have hV := congrArg Fin.val hk
+  change n + j.val = k.val at hV
+  have hl := k.isLt
+  omega
+
+private theorem installed_report_replace (L : Layout m n gates reports) (word : List (Instr n))
+    (route : Fin reports → Option (Fin n)) (x : Qubits m) (u : Qubits reports) :
+    installed L word route (Steane.replaceBits (reportWire L) x u) ↔ installed L word route x := by
+  apply installed_static
+  · intro j _
+    exact Steane.replaceBits_outside _ _ _ _ (fun ⟨i, he⟩ => report_off_program L i j he)
+  · intro j hj
+    apply Steane.replaceBits_outside
+    rintro ⟨i, he⟩
+    have hv := congrArg Fin.val (L.readout.injective he)
+    change n + i.val = j.val at hv
+    have hl := i.isLt
+    omega
+
+private theorem installed_data_replace (L : Layout m n gates reports) (word : List (Instr n))
+    (route : Fin reports → Option (Fin n)) (x : Qubits m) (u : Qubits n) :
+    installed L word route (Steane.replaceBits (dataWire L) x u) ↔ installed L word route x := by
+  apply installed_static
+  · intro j hj
+    apply Steane.replaceBits_outside
+    rintro ⟨i, he⟩
+    have hv := congrArg Fin.val (L.program.injective he)
+    change i.val = j.val at hv
+    have hl := i.isLt
+    omega
+  · intro j hj
+    apply Steane.replaceBits_outside
+    rintro ⟨i, he⟩
+    have hv := congrArg Fin.val (L.readout.injective ((L.dataAgreement i).symm.trans he))
+    change i.val = j.val at hv
+    have hl := i.isLt
+    omega
+
+private def desiredReport (report : List (Fin n)) (b : Qubits n) : Qubits reports :=
+  fun i => ((report[i.val]?).map b).getD false
+
+/-- Copy the simulated data's ordered reply into its report bank by XOR. -/
+def routeBasis (L : Layout m n gates reports) (report : List (Fin n)) (x : Qubits m) : Qubits m :=
+  Steane.replaceBits (reportWire L) x (fun i => xor (x (reportWire L i)) (desiredReport report (x ∘ dataWire L) i))
+
+theorem routeBasis_data (L : Layout m n gates reports) (report : List (Fin n)) (x : Qubits m) :
+    routeBasis L report x ∘ dataWire L = x ∘ dataWire L := by
+  funext i
+  simp only [Function.comp_apply, routeBasis]
+  exact Steane.replaceBits_outside _ _ _ _ (fun ⟨j, h⟩ => data_off_report L i j h.symm)
+
+private theorem routeBasis_report (L : Layout m n gates reports) (report : List (Fin n)) (x : Qubits m) (i : Fin reports) :
+    routeBasis L report x (reportWire L i) = xor (x (reportWire L i)) (desiredReport report (x ∘ dataWire L) i) :=
+  Steane.replaceBits_inside _ _ _ _
+
+private theorem routeBasis_involutive (L : Layout m n gates reports) (report : List (Fin n)) :
+    Function.Involutive (routeBasis L report) := by
+  intro x
+  funext j
+  by_cases hj : ∃ i, reportWire L i = j
+  · obtain ⟨i, rfl⟩ := hj
+    rw [routeBasis_report, routeBasis_data, routeBasis_report]
+    cases x (reportWire L i) <;> cases desiredReport (reports := reports) report (x ∘ dataWire L) i <;> rfl
+  · unfold routeBasis
+    rw [Steane.replaceBits_outside _ _ _ _ hj, Steane.replaceBits_outside _ _ _ _ hj]
+
+/-- On an installed program, the fixed interpreter is exactly the direct
+circuit on the same data, followed by copying its resolved report. -/
+theorem circuit_eq_routed_native (L : Layout m n gates reports) (c : Layered n) (report : List (Fin n))
+    (hG : c.flatten.length ≤ gates) (ζ : QState m)
+    (hζ : ∀ x, ζ x ≠ 0 → ¬reportDirty L x ∧
+      installed L (evalWord (fullEval c report) (le_refl n)) (evalRoute reports (fullEval c report) (le_refl n)) x) :
+    runLayered (circuit L) ζ = fun x => runLayered (Steane.embedCircuit (dataWire L) c) ζ (routeBasis L report x) := by
+  let E := fullEval c report
+  let word := evalWord E (le_refl n)
+  let route := evalRoute reports E (le_refl n)
+  let ready := installed L word route
+  have hInstalled (x : Qubits m) (hx : ζ x ≠ 0) : ready x := (hζ x hx).2
+  have hGate : ∀ x, gateDirty L x → ζ x = 0 := fun x hd => by by_contra hx; exact (hInstalled x hx).1 hd
+  have hRead : ∀ x, readoutDirty L x → ζ x = 0 := fun x hd => by by_contra hx; exact (hInstalled x hx).2.1 hd
+  have hReport : ∀ x, reportDirty L x → ζ x = 0 := fun x hd => by by_contra hx; exact (hζ x hx).1 hd
+  funext x
+  let y := routeBasis L report x
+  let hReportWord := x ∘ reportWire L = desiredReport report (x ∘ dataWire L)
+  let clear := Steane.replaceBits (reportWire L) x (fun _ => false)
+  change runLayered (circuit L) ζ x = runLayered (Steane.embedCircuit (dataWire L) c) ζ y
+  rw [Steane.runEmbedded_apply, show y ∘ dataWire L = x ∘ dataWire L from routeBasis_data L report x]
+  have hReadoutStable (u : Qubits n) (i : Fin reports) :
+      Steane.replaceBits (dataWire L) y u (reportWire L i) = y (reportWire L i) :=
+    Steane.replaceBits_outside _ _ _ _ (fun ⟨j, hj⟩ => data_off_report L j i hj)
+  have h0 : runLayered c (0 : QState n) (x ∘ dataWire L) = 0 :=
+    congrFun (Steane.runLayered_zero c) (x ∘ dataWire L)
+  by_cases hCode : ready x
+  · obtain ⟨hCleanG, hCleanR, hg, hr⟩ := hCode
+    have hRun := run_eval L E (le_refl n) hG ζ hGate hRead hReport x hCleanG hCleanR hg hr
+    let e : Fin n ↪ Fin m := (Fin.castLEEmb (le_refl n)).trans (dataWire L)
+    have he : e = dataWire L := by ext i; rfl
+    change runLayered (circuit L) ζ x =
+      (if x ∘ reportWire L = desiredReport report (x ∘ e) then
+        runLayered c (fun u => ζ (Steane.replaceBits e clear u)) (x ∘ e) else 0) at hRun
+    rw [he] at hRun
+    rw [hRun]
+    by_cases h : hReportWord
+    · have hY : y = clear := by
+        funext j
+        by_cases hj : ∃ i, reportWire L i = j
+        · obtain ⟨i, rfl⟩ := hj
+          rw [show y (reportWire L i) = _ from routeBasis_report L report x i, show clear (reportWire L i) = false from
+            Steane.replaceBits_inside _ _ _ _, show x (reportWire L i) = _ from congrFun h i]
+          exact Bool.xor_self _
+        · exact (Steane.replaceBits_outside _ _ _ _ hj).trans (Steane.replaceBits_outside _ _ _ _ hj).symm
+      rw [if_pos h, hY]
+    · have hSome : ∃ i : Fin reports, y (reportWire L i) = true := by
+        by_contra hZero
+        apply h
+        funext j
+        have hj : y (reportWire L j) = false := Bool.eq_false_of_not_eq_true (fun he => hZero ⟨j, he⟩)
+        rw [show y (reportWire L j) = _ from routeBasis_report L report x j] at hj
+        change x (reportWire L j) = desiredReport report (x ∘ dataWire L) j
+        revert hj
+        cases x (reportWire L j) <;> cases desiredReport (reports := reports) report (x ∘ dataWire L) j <;> decide
+      obtain ⟨i, hi⟩ := hSome
+      have hZero : (fun u => ζ (Steane.replaceBits (dataWire L) y u)) = 0 := by
+        funext u
+        exact hReport _ ⟨i, (hReadoutStable u i).trans hi⟩
+      rw [if_neg h, hZero, h0]
+  · have hZero : (fun u => ζ (Steane.replaceBits (dataWire L) y u)) = 0 := by
+      funext u
+      by_contra hu
+      apply hCode
+      exact (installed_report_replace L word route x _).mp ((installed_data_replace L word route y u).mp (hInstalled _ hu))
+    rw [hZero, h0]
+    by_contra hx
+    exact hCode (circuit_installed ζ hInstalled x hx)
+
+/-- With fresh report bits, the report predicate of the interpreter has the
+same probability as the corresponding measurement on the direct circuit. -/
+theorem circuit_report_mass (L : Layout m n gates reports) (c : Layered n) (report : List (Fin n))
+    (hG : c.flatten.length ≤ gates) (hR : report.length = reports) (ζ : QState m)
+    (hζ : ∀ x, ζ x ≠ 0 → ¬reportDirty L x ∧
+      installed L (evalWord (fullEval c report) (le_refl n)) (evalRoute reports (fullEval c report) (le_refl n)) x)
+    (accept : Str → Bool) :
+    (∑ x : Qubits m, if accept (List.ofFn (x ∘ reportWire L)) then ‖runLayered (circuit L) ζ x‖ ^ 2 else 0) =
+      ∑ x : Qubits m, if accept (report.map (x ∘ dataWire L)) then
+        ‖runLayered (Steane.embedCircuit (dataWire L) c) ζ x‖ ^ 2 else 0 := by
+  let ρ := runLayered (Steane.embedCircuit (dataWire L) c) ζ
+  let toggle : Qubits m ≃ Qubits m := (routeBasis_involutive L report).toPerm
+  have hReady (x : Qubits m) (hx : ρ x ≠ 0) (i : Fin reports) : x (reportWire L i) = false := by
+    by_contra hi
+    have hBit := Bool.eq_true_of_not_eq_false hi
+    have hZero (u : Qubits n) : ζ (Steane.replaceBits (dataWire L) x u) = 0 := by
+      by_contra hu
+      apply (hζ _ hu).1
+      exact ⟨i, (Steane.replaceBits_outside _ _ _ _ (fun ⟨j, hj⟩ => data_off_report L j i hj)).trans hBit⟩
+    apply hx
+    change runLayered (Steane.embedCircuit (dataWire L) c) ζ x = 0
+    rw [Steane.runEmbedded_apply, show (fun u => ζ (Steane.replaceBits (dataWire L) x u)) = 0 from funext hZero]
+    exact congrFun (Steane.runLayered_zero c) (x ∘ dataWire L)
+  rw [circuit_eq_routed_native L c report hG ζ hζ]
+  rw [← toggle.sum_comp (fun x : Qubits m => if accept (List.ofFn (x ∘ reportWire L)) then
+    ‖ρ (routeBasis L report x)‖ ^ 2 else 0)]
+  apply Finset.sum_congr rfl
+  intro x _
+  have hInv : routeBasis L report (toggle x) = x := routeBasis_involutive L report x
+  rw [hInv]
+  change (if accept (List.ofFn (toggle x ∘ reportWire L)) then ‖ρ x‖ ^ 2 else 0) =
+    (if accept (report.map (x ∘ dataWire L)) then ‖ρ x‖ ^ 2 else 0)
+  by_cases hx : ρ x = 0
+  · simp [hx]
+  · have hTarget : toggle x ∘ reportWire L = desiredReport report (x ∘ dataWire L) := by
+      funext i
+      change routeBasis L report x (reportWire L i) = _
+      rw [routeBasis_report, hReady x hx i, Bool.false_xor]
+    have hList := HonestSourceEval.take_report (fullEval c report) reports hR.le (x ∘ dataWire L)
+    rw [List.take_of_length_le (by simpa only [List.length_ofFn] using hR.symm.le)] at hList
+    change List.ofFn (desiredReport report (x ∘ dataWire L) : Qubits reports) = report.map (x ∘ dataWire L) at hList
+    rw [hTarget, hList]
+
+end
+
+end QSampVerif.NativeEvalProgram
