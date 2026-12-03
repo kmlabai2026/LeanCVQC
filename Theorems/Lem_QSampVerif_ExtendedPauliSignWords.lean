@@ -178,6 +178,18 @@ theorem axisSignWord_adjoint (a : Qubits n) :
     · exact Matrix.conjTranspose_one
   · exact maskedFactor_commutes _ _ a a (representedAxisSigns_commute ρ hAdj hCentral)
 
+theorem axisSignWord_eq_list (a : Qubits n) :
+    axisSignWord ρ hAdj hCentral a = ((List.finRange n).map fun i =>
+      if a i then (axes ρ hAdj hCentral i).axisSign else 1).prod := rfl
+
+theorem axisSignWord_square (a : Qubits n) :
+    axisSignWord ρ hAdj hCentral a * axisSignWord ρ hAdj hCentral a = 1 := by
+  rw [axisSignWord_mul]
+  have h : (fun i => xor (a i) (a i)) = fun _ => false := by
+    funext i
+    cases a i <;> rfl
+  rw [h, axisSignWord_one]
+
 theorem representedAxisSign_commutes_word (j : Fin n) (g : ExtendedPauli n) :
     Commute (axes ρ hAdj hCentral j).axisSign (ρ g) := by
   have hAny (p : Fin 3) (a : Qubits n) :
