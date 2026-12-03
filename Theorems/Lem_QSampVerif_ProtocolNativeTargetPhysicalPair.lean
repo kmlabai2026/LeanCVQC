@@ -1,5 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeTargetPair
-import Theorems.Lem_QSampVerif_NativeSharedReducedEvents
+import Theorems.Lem_QSampVerif_NativeSharedReducedContinuation
 
 set_option autoImplicit false
 set_option maxHeartbeats 1800000
@@ -7,7 +7,8 @@ set_option backward.isDefEq.respectTransparency false
 
 namespace QSampVerif.HNTest.NativeMeasurement
 
-open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeEvalProgram NativeRoundSerializer
+open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeEvalProgram NativeRoundSerializer NativeFixedTranscript
+open scoped Matrix
 
 /-- The complete target actor admits the physical event formula on the same
 honest prover that runs the original preparation. Its actual source,
@@ -42,14 +43,24 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
         let rounds := protocolThroughTargetRounds lam C
         let base := (physicalBase x).length
         let width (tape : Str) := mbqcPlanVertices (protocolRosterPlansFromTape lam C (offset x).length tape)
+        let bounds := sharedEvalBounds M prep.n gates reports
+        let honest := appendSharedPipeline M.toTM2ComputableAux prep.appendDisclosure bounds rfl rounds
         prep.steps.length = front.rounds x ∧
         V.rounds x = front.rounds x+1+rounds ∧
-        P lam C = appendSharedPipeline M.toTM2ComputableAux prep.appendDisclosure
-          (sharedEvalBounds M prep.n gates reports) rfl rounds ∧
+        P lam C = honest ∧
         ∃ fit : ∀ tape, base+width tape ≤ prep.n, ∀ event : Finset Str,
           SharedEvalEventPathLaw M prep.appendDisclosure gates reports rounds V lam C event ∧
           SharedEvalReducedEventPathLaw M prep.appendDisclosure gates reports rounds V lam C event width
-            (fun tape => wireOffset base (fit tape))) ∧
+            (fun tape => wireOffset base (fit tape)) ∧
+          ∀ (tape : Str) (history : Transcript), history.length = prep.appendDisclosure.steps.length →
+            let place := wireOffset base (fit tape)
+            let next := fun tr => (V.next (V.view x tape tr)).take (V.msgBound x)
+            let accept := fun tr => acceptedEvent (V.output (V.view x tape tr)) event
+            ∃ E : Matrix (Qubits (width tape)) (Qubits (width tape)) ℂ, IndependentEnsembleHybrid.IsEffect E ∧
+              ∀ ψ : QState prep.n,
+                runFrom (party next accept) honest (some [true]) prep.appendDisclosure.steps.length rounds history
+                  (appendZeroState ψ (rounds*(bounds.width M.toTM2ComputableAux-prep.n))) =
+                  (E * referenceMarginal place (Matrix.vecMulVec ψ (star ψ))).trace.re) ∧
       ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained ∧
       ProtocolNativeSourceSuffixCallbacks S b V suffix offset family := by
   obtain ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
@@ -60,7 +71,7 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     decode,M,alphabet,hFront,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hFourQuotient,hCCZQuotient,
     hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient⟩
-  intro lam C x prep gates reports rounds base width
+  intro lam C x prep gates reports rounds base width bounds honest
   obtain ⟨_,hClock,hLen,hActor⟩ := hActors lam C
   change V.rounds x = front.rounds x+1+rounds at hClock
   change (P lam C).steps.length = V.rounds x at hLen
@@ -84,8 +95,14 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
     exact ⟨cmd,hRead,hSend,hPlaced⟩
   refine ⟨hPrepLen,hClock,hActor,hFit,?_⟩
   intro event
-  refine ⟨outDist_event_eq_sharedEvalCoreReplyWords M prep.appendDisclosure gates reports rounds V lam C event hRounds hSpec hDecoder,?_⟩
-  exact outDist_event_eq_sharedEvalReducedPaths M prep.appendDisclosure gates reports rounds V lam C event width place
-    (outDist_event_eq_sharedEvalCoreReplyWords_with M prep.appendDisclosure gates reports rounds V lam C event hRounds _ hCompactSpec hDecoder)
+  refine ⟨outDist_event_eq_sharedEvalCoreReplyWords M prep.appendDisclosure gates reports rounds V lam C event hRounds hSpec hDecoder,?_,?_⟩
+  · exact outDist_event_eq_sharedEvalReducedPaths M prep.appendDisclosure gates reports rounds V lam C event width place
+      (outDist_event_eq_sharedEvalCoreReplyWords_with M prep.appendDisclosure gates reports rounds V lam C event hRounds _ hCompactSpec hDecoder)
+  · intro tape history hHistory
+    apply sharedEvalVerifier_continuationEffect M prep.appendDisclosure gates reports rounds (place tape) V lam C tape event history
+      hHistory hRounds _ hDecoder
+    intro other tr k _ hLen hFirst hEnd hPass
+    obtain ⟨cmd,hRead,hSend,hPlaced⟩ := hCompactSpec other tr k hLen hFirst hEnd hPass
+    exact ⟨cmd,hRead,hSend,fun h => h ▸ hPlaced⟩
 
 end QSampVerif.HNTest.NativeMeasurement

@@ -12,7 +12,7 @@ open scoped Classical Matrix
 
 noncomputable section
 
-private theorem compactRecords_of_placed {n core gates reports : ℕ} (e : Fin n ↪ Fin core)
+theorem compactRecords_of_placed {n core gates reports : ℕ} (e : Fin n ↪ Fin core)
     (large : List (SharedEvalRecord core gates reports)) (hPlaced : ∀ r ∈ large, r.toCommand.PlacedOn e) :
     ∃ small : List (SharedEvalRecord n gates reports), List.Forall₂ (SharedEvalRecord.Placed e) small large := by
   induction large with
