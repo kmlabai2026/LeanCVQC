@@ -160,6 +160,16 @@ private theorem wordGadgetMemberPad_weight {v m : ℕ} (kx kz : GadgetMemberBasi
   simp only [wordGadgetMemberPad, norm_mul, hs, one_mul]
   exact Equiv.sum_comp (Equiv.addRight kx) (fun x => ‖f x‖ ^ 2)
 
+/-- The literal selected member stays normalized after the terminal
+lower-track CNOT and arbitrary physical pad. -/
+theorem gadgetMemberDecoratedPad_weight {v m : ℕ} (control target : Fin m) (h : control ≠ target)
+    (routeBit targetH : Bool) (kx kz : GadgetMemberBasis v m) :
+    (∑ x, ‖wordGadgetMemberPad kx kz
+      (gadgetMemberPhysicalAmplitudes routeBit targetH ∘ memberTerminalCnot control target) x‖ ^ 2) = 1 := by
+  rw [wordGadgetMemberPad_weight]
+  exact (memberTerminalCnot_weight control target h
+    (gadgetMemberPhysicalAmplitudes routeBit targetH)).trans (gadgetMemberPhysical_weight routeBit targetH)
+
 private def memberSlotLayout (v m : ℕ) :
     Bool × (GadgetMemberEndpoint m × Fin (Block v)) ≃ GadgetEndpoint m × Fin (Block v) where
   toFun | (b,((slot,side),j)) => (((b,slot),side),j)
