@@ -12,7 +12,7 @@ open QAlgorithms TrapCode PauliBinary GardenHose
 open scoped Matrix Classical
 
 abbrev SyndromeOffData (v : ℕ) (i : Fin 14) := Fin 3 → {j : Fin 14 // j ≠ i} → Report v
-private abbrev OffBits (i : Fin 14) := Fin 3 → {j : Fin 14 // j ≠ i} → Bool
+abbrev SyndromeOffBits (i : Fin 14) := Fin 3 → {j : Fin 14 // j ≠ i} → Bool
 
 private def coordinateChart (α : Type*) (i : Fin 14) :
     (Fin 42 → α) ≃ (Fin 3 → α) × (Fin 3 → {j : Fin 14 // j ≠ i} → α) :=
@@ -28,6 +28,15 @@ def syndromeCoordinateChart (v : ℕ) (i : Fin 14) :
 
 theorem syndromeCoordinateChart_apply (v : ℕ) (i : Fin 14) (a : RegisterBasis v 42) :
     syndromeCoordinateChart v i a = (fun r => a (transversalAddress i r),
+      fun r j => a (transversalAddress j.1 r)) := rfl
+
+/-- The same distinguished-coordinate ordering on the source's 42
+logical data wires. -/
+def syndromeLogicalCoordinateChart (i : Fin 14) : Qubits 42 ≃ Qubits 3 × SyndromeOffBits i :=
+  coordinateChart Bool i
+
+theorem syndromeLogicalCoordinateChart_apply (i : Fin 14) (a : Qubits 42) :
+    syndromeLogicalCoordinateChart i a = (fun r => a (transversalAddress i r),
       fun r j => a (transversalAddress j.1 r)) := rfl
 
 /-- The actual syndrome live Pauli is the exact local coordinate Pauli
@@ -73,7 +82,7 @@ private theorem product_data_coords (i : Fin 14) (f : Fin 42 → ℂ) :
     prod_one_coord i (fun j => f (transversalAddress j r))
   simp only [h,Finset.prod_mul_distrib]
 
-private theorem cipherBasis_clear (v : ℕ) (b : Bool) (a : Report v) :
+theorem cipherBasis_clear (v : ℕ) (b : Bool) (a : Report v) :
     cipherBasis v (Equiv.refl _) ⟨0,0⟩ b a = innerColumn v b a := by
   simp [cipherBasis,encrypt,rawZIndex,innerColumn]
 
@@ -81,8 +90,8 @@ private theorem cipherBasis_clear (v : ℕ) (b : Bool) (a : Report v) :
 selected coordinate's three logical bits available. -/
 noncomputable def syndromeOtherEncoding {Ref : Type*} (v : ℕ) (i : Fin 14) (φ : Qubits 42 → Ref → ℂ)
     (d : Qubits 3) (r : SyndromeOffData v i × Ref) : ℂ :=
-  ∑ z : OffBits i, (∏ j : Fin 3, ∏ l : {l : Fin 14 // l ≠ i}, innerColumn v (z j l) (r.1 j l)) *
-    φ ((coordinateChart Bool i).symm (d,z)) r.2
+  ∑ z : SyndromeOffBits i, (∏ j : Fin 3, ∏ l : {l : Fin 14 // l ≠ i}, innerColumn v (z j l) (r.1 j l)) *
+    φ ((syndromeLogicalCoordinateChart i).symm (d,z)) r.2
 
 /-- The complete source trap encoding decomposes exactly into the
 flagged three-packet encoding and the encoded complementary reference. -/
@@ -93,10 +102,10 @@ theorem encodeRegister_syndromeCoordinate {Ref : Type*} (v : ℕ) (i : Fin 14)
       encodeTrapCoordinate v (syndromeOtherEncoding v i φ) (E a).1 ((E a).2,r) := by
   dsimp only
   let E := syndromeCoordinateChart v i
-  let B := coordinateChart Bool i
+  let B := syndromeLogicalCoordinateChart i
   unfold encodeRegister
   rw [← Equiv.sum_comp B.symm, Fintype.sum_prod_type]
-  have hB (d : Qubits 3) (z : OffBits i) :
+  have hB (d : Qubits 3) (z : SyndromeOffBits i) :
       (∏ j, cipherBasis v (Equiv.refl _) ⟨0,0⟩ (B.symm (d,z) j) (a j)) =
       (∏ j : Fin 3, innerColumn v (d j) ((E a).1 j)) *
         ∏ j : Fin 3, ∏ l : {l : Fin 14 // l ≠ i}, innerColumn v (z j l) ((E a).2 j l) := by
