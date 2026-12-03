@@ -70,6 +70,41 @@ theorem cczUseReadEquiv_direct (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) :
       cczUseReadEquiv split 40 = .direct 2 :=
   ⟨rfl,rfl,rfl⟩
 
+/-- The grouped cut containing one original physical packet. Both
+endpoints of every Bell pair and all pairs of one controlled invocation
+have the same grouped rank. -/
+def UseReadSlot.groupRank : UseReadSlot → Fin 10
+  | .hadamard h _ => ![0,2,4,9] h
+  | .controlled c _ _ => ![3,6,8] c
+  | .direct d => ![1,5,7] d
+
+private theorem cczUseReadEquiv_groupRank_base (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (j : Fin 59) :
+    (cczUseReadEquiv split j).groupRank = (baseReadEquiv j).groupRank := by
+  unfold cczUseReadEquiv
+  rw [Equiv.trans_apply]
+  cases baseReadEquiv j <;> rfl
+
+private def groupedPacketCuts : Fin 9 → ℕ := ![2,3,5,21,23,24,40,41,57]
+
+private theorem cczUseRead_groupRank_thresholds (j : Fin 59) :
+    ((baseReadEquiv j).groupRank : ℕ) =
+      ∑ t : Fin 9, if groupedPacketCuts t ≤ j.val then (1 : ℕ) else 0 := by
+  fin_cases j <;> decide
+
+/-- Reading all original packets in chronological order visits grouped
+cuts in nondecreasing order, for every first/second Bell-layer layout. -/
+theorem cczUseReadEquiv_groupRank_mono (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) :
+    Monotone (fun j : Fin 59 => (cczUseReadEquiv split j).groupRank) := by
+  intro i j hij
+  change (cczUseReadEquiv split i).groupRank ≤ (cczUseReadEquiv split j).groupRank
+  rw [cczUseReadEquiv_groupRank_base, cczUseReadEquiv_groupRank_base]
+  change ((baseReadEquiv i).groupRank : ℕ) ≤ ((baseReadEquiv j).groupRank : ℕ)
+  rw [cczUseRead_groupRank_thresholds, cczUseRead_groupRank_thresholds]
+  apply Finset.sum_le_sum
+  intro t _
+  change i.val ≤ j.val at hij
+  split_ifs <;> omega
+
 /-- Read a consumed key at its labeled physical packet. -/
 def chooseUseReadPad {K : Type*} (p : UseConsumedPads K) : UseReadSlot → K
   | .hadamard g b => if b then (p.1 g).2 else (p.1 g).1

@@ -159,6 +159,23 @@ noncomputable def nativeUseLayerFaultAt (v : ℕ)
   let site := nativeUseFaultPacketSlotEquiv.symm s
   nativeUseFaultPacket v site.1 (layerGroupFault v q i site.1) site.2
 
+/-- At the original slot of a grouped cut, the recovered physical fault
+is exactly the selected packet of that cut's Fourier coordinates. -/
+theorem nativeUseLayerFaultAt_groupPacket (v : ℕ)
+    (q : ∀ k : Fin (14*10), GroupFault v (nativeUseLayerGroup k))
+    (k : Fin (14*10)) (j : (nativeUseLayerGroup k).FaultPacket) :
+    nativeUseLayerFaultAt v q (finProdFinEquiv.symm k).1
+        (nativeUseFaultPacketSlotEquiv ⟨nativeUseLayerGroup k,j⟩) =
+      nativeUseFaultPacket v (nativeUseLayerGroup k) (q k) j := by
+  let e := layerGroupIndex
+  have hEval : layerGroupFault v q (e k).1 (e k).2 = q k := by
+    let K (t : Fin (14*10)) := GroupFault v (nativeUseLayerGroup t)
+    have hCast {i j : Fin (14*10)} (h : i = j) : cast (congrArg K h) (q i) = q j := by cases h; rfl
+    exact hCast (e.symm_apply_apply k)
+  unfold nativeUseLayerFaultAt
+  rw [nativeUseFaultPacketSlotEquiv.symm_apply_apply]
+  exact congrArg (fun a => nativeUseFaultPacket v (nativeUseLayerGroup k) a j) hEval
+
 /-- The low-weight condition on the grouped Fourier expansion is exactly the
 packet-by-packet condition on all original 826 physical read slots. -/
 theorem nativeUseLayerLowWeight_iff_original (v : ℕ)

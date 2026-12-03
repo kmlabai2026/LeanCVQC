@@ -94,4 +94,6 @@ theorem loadedHadamard_nativeSlice_lowWeight {Ref : Type*} [Fintype Ref] [Decida
         cases hb
     rw [hOne]
 
+alias loadedHadamardPhysicalRead_apply := preparePhysicalBellRead_loadedHadamard_apply
+
 end QSampVerif.CCZInjection

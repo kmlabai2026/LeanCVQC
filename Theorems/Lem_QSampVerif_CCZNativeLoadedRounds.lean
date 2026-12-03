@@ -230,6 +230,13 @@ private def directCount (call : Fin 3) : ℕ := 5 - call
 
 private def directBasis (call : Fin 3) : MeasurementBasis := if call = 0 then .x else .z
 
+abbrev nativeHadamardCount := hadamardCount
+abbrev nativeHadamardAddress := hadamardAddress
+abbrev nativeControlledCount := controlledCount
+abbrev nativeControlledSelect := controlledSelect
+abbrev nativeDirectCount := directCount
+abbrev nativeDirectBasis := directBasis
+
 /-- Live decoded wires just before each read, plus the addressed resource
 packets already in ciphertext and any additional entangled coordinates. -/
 abbrev NativeUseGroup.loadedBasis (v : ℕ)

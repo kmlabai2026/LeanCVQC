@@ -110,4 +110,7 @@ theorem loadedControlled_nativeSlice_lowWeight {Ref : Type*} [Fintype Ref] [Deci
     exact physicalControlledCNOTAt_reject select split tr (Equiv.refl _) zero zero zero zero c
       hKeys φ rd (hDec.trans (if_neg h)) a down r
 
+alias loadedControlledPhysicalRead_apply := preparePhysicalBellRead_loadedControlled_apply
+alias decodeBellPairs_clearPerm := decodeBellPairs_reindex_unpadded
+
 end QSampVerif.CCZInjection
