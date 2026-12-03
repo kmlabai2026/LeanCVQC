@@ -1,5 +1,5 @@
 import Theorems.Lem_QSampVerif_RSPIndependentMarkedArena
-import Theorems.Lem_QSampVerif_RSPNativeMarkedRun
+import Theorems.Lem_QSampVerif_RSPNativeMarkedMeasuredHistory
 import Theorems.Lem_QSampVerif_NativeTapeProgramList
 
 set_option autoImplicit false
@@ -346,5 +346,83 @@ theorem scheduledMessageLayout_support {cap time : ℕ} {f : Str → Str}
     (padEnc (f (instantiate (z ∘ layout.source) (words idx)))).getD j.val false
   rw [hTape]
   exact hPorts i second j
+
+/-- The reply port allocation used by each scheduled original prover
+step, with its native loader and untouched original raw reply order. -/
+noncomputable def scheduledPorts {rounds cap time : ℕ} {f : Str → Str}
+    (P : Prover) (base : ℕ) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ j, Fintype (M.tm.Γ j)] (hWidth : P.size ≤ 2*cap) (i : Fin rounds) (second : Bool) :
+    let W := Padded.width M.toTM2ComputableAux cap time
+    MarkedReplyPorts (markedOriginalStep P (2*i.val+second.toNat)) (base + (2*rounds)*(W+P.size+4)) :=
+  let W := Padded.width M.toTM2ComputableAux cap time
+  let s := markedOriginalStep P (2*i.val+second.toNat)
+  let fit : s.inW.length ≤ 2*cap :=
+    (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans ((originalStep_size_le P (2*i.val+second.toNat)).trans hWidth))
+  ofProgram s M (scheduledProgramSlot P base W i second) fit
+
+/-- An earlier original raw reply cannot be overwritten by any other
+literal prover round, including the reserved second reply of the same
+attempt. Its private continuation may use this raw report as a control. -/
+theorem scheduledRawReport_off_placedReply {rounds cap time : ℕ} {f : Str → Str}
+    (P : Prover) (base : ℕ) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (hWidth : P.size ≤ 2*cap) (i j : Fin rounds) (a b : Bool) (h : (i,a) ≠ (j,b))
+    (r : Fin (markedOriginalStep P (2*i.val+a.toNat)).outW.length) :
+    let W := Padded.width M.toTM2ComputableAux cap time
+    let extra := base + (2*rounds)*(W+P.size+4)
+    let first := scheduledPorts (time := time) P base M hWidth i a
+    let next := scheduledPorts (time := time) P base M hWidth j b
+    arenaTail P.n rounds extra (first.report r) ∉ Set.range (next.placement rounds) := by
+  intro W extra first next
+  rintro ⟨g,hg⟩
+  rcases next.placement_mem_core_or_bank rounds g with hCore | hTape | hReply
+  · rcases hCore with ⟨k,hk⟩
+    have hv := congrArg Fin.val (hk.trans hg)
+    change k.val = P.n + 326*rounds + (first.report r).val at hv
+    omega
+  · rcases hTape with ⟨k,hk⟩
+    have hh := (arenaTail P.n rounds extra).injective (hk.trans hg)
+    exact scheduledProgramSlot_disjoint P base W j i b a (fun hNe => h hNe.symm)
+      (coreWire _ _ k) (packetWire _ _ r) hh
+  · rcases hReply with ⟨k,hk⟩
+    have hh := (arenaTail P.n rounds extra).injective (hk.trans hg)
+    exact scheduledProgramSlot_disjoint P base W j i b a (fun hNe => h hNe.symm)
+      (packetWire _ _ k) (packetWire _ _ r) hh
+
+/-- The scheduled coherent attempt combines the literal two prover
+steps with the private formatter and its own extraction slot. -/
+noncomputable def scheduledMarkedAttempt {rounds cap time : ℕ} {f : Str → Str}
+    (P : Prover) (base : ℕ) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (hWidth : P.size ≤ 2*cap) (i : Fin rounds)
+    (formatRecord : Layered (arenaWidth P.n rounds (base +
+      (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)))) (anchor : Fin 9) :
+    MarkedRuntimeAttempt P.n rounds (base + (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)) :=
+  MarkedRuntimeAttempt.ofProver P i (scheduledPorts (time := time) P base M hWidth i false)
+    (scheduledPorts (time := time) P base M hWidth i true) formatRecord anchor
+
+/-- Measuring an older original report commutes with the new scheduled
+attempt. The original first and second responses and the current
+extraction preserve it by the actual disjoint slot allocation. -/
+theorem scheduledMarkedAttempt_rawFiber {rounds cap time : ℕ} {f : Str → Str}
+    (P : Prover) (base : ℕ) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (hWidth : P.size ≤ 2*cap) (i old : Fin rounds) (b : Bool) (hOld : old < i)
+    (formatRecord : Layered (arenaWidth P.n rounds (base +
+      (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)))) (anchor : Fin 9) :
+    let W := Padded.width M.toTM2ComputableAux cap time
+    let extra := base + (2*rounds)*(W+P.size+4)
+    let A := scheduledMarkedAttempt (time := time) P base M hWidth i formatRecord anchor
+    let prior := scheduledPorts (time := time) P base M hWidth old b
+    let wire := prior.report.trans (arenaTail P.n rounds extra)
+    ∀ raw : Qubits (markedOriginalStep P (2*old.val+b.toNat)).outW.length,
+    (∀ l ∈ formatRecord, ∀ g ∈ l, ∀ u, historyMixingWire g = some u → ∀ j, wire j ≠ u) →
+    ∀ ψ : QState (arenaWidth P.n rounds extra),
+      markedHistoryFiber (fun x => x ∘ wire) raw (runLayered (A.circuit i) ψ) =
+        runLayered (A.circuit i) (markedHistoryFiber (fun x => x ∘ wire) raw ψ) := by
+  intro W extra A prior wire raw hFormat ψ
+  have hNe (second : Bool) : (old,b) ≠ (i,second) := fun he => hOld.ne (congrArg Prod.fst he)
+  have hFirst := scheduledRawReport_off_placedReply (time := time) P base M hWidth old i b false (hNe false)
+  have hSecond := scheduledRawReport_off_placedReply (time := time) P base M hWidth old i b true (hNe true)
+  have hKeep (j : Fin (markedOriginalStep P (2*old.val+b.toNat)).outW.length) :
+      wire j ∉ Set.range (attemptPlacement P.n rounds extra i) := arenaTail_off_attempt P.n rounds extra i (prior.report j)
+  exact MarkedRuntimeAttempt.circuit_historyFiber A i wire id raw hFirst hSecond hKeep hFormat ψ
 
 end QSampVerif.HNTest.NativeLabel.MarkedReplyPorts

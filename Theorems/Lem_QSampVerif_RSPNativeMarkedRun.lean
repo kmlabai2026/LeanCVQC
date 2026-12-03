@@ -86,6 +86,22 @@ theorem placement_mem_core_or_tail {n extra : ℕ} {s : RoundStep n} (L : Marked
   | inl u => exact Or.inl ⟨u, rfl⟩
   | inr q => exact Or.inr ⟨L.tailPlacement q, rfl⟩
 
+/-- A placed reply uses its declared local tape and reply banks on the
+arena tail. All other wires it uses are in the original prover core. -/
+theorem placement_mem_core_or_bank {n extra : ℕ} {s : RoundStep n} (L : MarkedReplyPorts s extra)
+    (rounds : ℕ) (j : Fin (n + L.tapeWidth + s.outW.length)) :
+    L.placement rounds j ∈ Set.range (arenaCore n rounds extra) ∨
+      L.placement rounds j ∈ Set.range (fun i => arenaTail n rounds extra (L.tape i)) ∨
+      L.placement rounds j ∈ Set.range (fun i => arenaTail n rounds extra (L.report i)) := by
+  unfold placement
+  simp only [Function.Embedding.trans_apply,Equiv.toEmbedding_apply]
+  cases h : splits n L.tapeWidth s.outW.length j with
+  | inl u => exact Or.inl ⟨u,rfl⟩
+  | inr q =>
+    cases q with
+    | inl t => exact Or.inr (Or.inl ⟨t,rfl⟩)
+    | inr r => exact Or.inr (Or.inr ⟨r,rfl⟩)
+
 def circuit {n extra : ℕ} {s : RoundStep n} (L : MarkedReplyPorts s extra) (rounds : ℕ) : Layered (arenaWidth n rounds extra) :=
   Steane.embedCircuit (L.placement rounds) (runtimeRecord s L.bank)
 
