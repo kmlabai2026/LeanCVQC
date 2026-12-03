@@ -51,7 +51,7 @@ lemma sign_add (a b : ZMod 2) : sign (a + b) = sign a * sign b := by
   have h : (1 + 1 : ZMod 2) = 0 := by decide
   rcases bit_cases a with rfl | rfl <;> rcases bit_cases b with rfl | rfl <;> simp [h]
 
-private lemma sign_sum {ι : Type*} (s : Finset ι) (f : ι → ZMod 2) :
+lemma sign_sum {ι : Type*} (s : Finset ι) (f : ι → ZMod 2) :
     sign (∑ i ∈ s, f i) = ∏ i ∈ s, sign (f i) := by
   classical
   induction s using Finset.induction_on with

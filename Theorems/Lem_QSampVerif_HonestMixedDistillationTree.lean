@@ -22,7 +22,7 @@ noncomputable def honestMixedDistillationTree {w : ℕ} (pattern : Fin w → Boo
     let seed := fun x : Copies w => ∏ j, honestMixedDistillationTree pattern check physical h (k j) (r.1 j) (x j)
     acceptedDistillationPadded pattern check children seed r.2
 
-private theorem acceptedDistillationPadded_smul {w : ℕ} (p : Fin w → Bool) (check : Reports w → Prop)
+theorem acceptedDistillationPadded_smul {w : ℕ} (p : Fin w → Bool) (check : Reports w → Prop)
     (k : Fin 4 → Key w) (c : ℂ) (seed : Copies w → ℂ) (r : Reports w) :
     acceptedDistillationPadded p check k (c • seed) r = c • acceptedDistillationPadded p check k seed r := by
   unfold acceptedDistillationPadded
@@ -74,7 +74,9 @@ private theorem honestMixedNode_decode {w : ℕ} (p : Fin w → Bool) (check : R
   change out = _
   rw [← mixedSingleWalsh_involutive e out,hRot,mixedSingleWalsh_smul,mixedSingleWalsh_involutive]
 
-private theorem honestMixedNode_factor {w : ℕ} (p : Fin w → Bool) (check : Reports w → Prop)
+/-- Each checked mixed-basis node returns the same intended ciphertext,
+with its propagated survivor key and the amplitude of its decoded report. -/
+theorem honestMixedNode_factor {w : ℕ} (p : Fin w → Bool) (check : Reports w → Prop)
     (V : AddSubgroup (Word w)) (s : ℂ) (physical : Word w → ℂ)
     (hFrame : mixedSingleWalsh (publicFrameSplit p) physical = cssAmplitudes V s)
     (hCheck : ∀ r, check r ↔ r 0 ∈ V ∧ r 1 ∈ cssPhaseStabilizers V ∧ r 2 ∈ V)
