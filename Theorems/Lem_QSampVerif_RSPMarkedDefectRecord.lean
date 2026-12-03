@@ -92,4 +92,94 @@ theorem NativeLabel.DefectRecordLayout.private_record {n m : ℕ} (D : NativeLab
   · exact (hAxes i j).trans (markedDefectAxesCode_read axes i j)
   · exact (hLabel i).trans (markedDefectLabelCode_read label i)
 
+private theorem markedModeIndex_val_for_record (mode : RSPComputationMode) (c : Fin 4) :
+    (markedModeIndex (mode, c)).val = 4 * mode.codeBit.toNat + c.val := by
+  cases mode
+  · change c.val + 4 * 0 = 4 * 0 + c.val
+    omega
+  · change c.val + 4 * 1 = 4 * 1 + c.val
+    omega
+
+/-- The raw native response generates the complete private G/B record for
+the same indexed request and retained mode. All test rounds keep the
+separate inactive measurement control. -/
+theorem rspMarkedIndexedDefectRecord_polytime {S : QFHEScheme} (hS : S.Efficient) (reference : Question 9) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape code raw : Str)
+        (policy : SourceSubstitution SourceDefectFamily),
+        1 ≤ C₀ → 0 < d → d ≤ modes.length →
+        let coins := fun j => rspAttemptCoinsAt S κ L bits j tape
+        rspIndexedChoice C₀ modes.length d coins i = true →
+        let A := rspIndexedRequest C₀ d modes coins i
+        let retained := (rspKeptIndices (rspIndexedChoice C₀ modes.length d coins) modes.length i).length
+        let actual := rspPreparationAxes (modes.getD retained .computational) (bitsEquivFin 2 (coins i).equatorial)
+          (sampleRSPTagAxes bits (coins i).tags)
+        let measured := markedPreparationAxes (markedPreparationChoice policy) actual
+        let label := rspMarkedFirstLabel (sourceFirstDecoder code) A reference policy (coins i) raw
+        f (tup [rspMarkedIndexedInput C₀ d κ L bits i modes tape policy, code, raw]) =
+          tup [markedDefectAxesCode measured, markedDefectLabelCode label] := by
+  obtain ⟨decode, hDecode, hDec⟩ := rspMarkedIndexedFirstLabel_polytime hS reference
+  obtain ⟨axis, hAxis, hAxisEq⟩ := rspMarkedDefectAxesCode_polytime
+  obtain ⟨ordinal, hOrdinal, hOrd⟩ := rspIndexedCodeIndex_polytime hS
+  obtain ⟨coins, hCoins, hCoin⟩ := rspIndexedCoinFields_polytime hS
+  obtain ⟨mode, hMode, hModeEq⟩ := sub (argument (0 : Fin 1)) (constant 1)
+  choose outer hOuter hOut using (fun j : Fin 3 => tupField_polytime j)
+  choose inner hInner hIn using (fun j : Fin 2 => tupField_polytime j)
+  obtain ⟨tagField, hTagField, hTags⟩ := tupField_polytime (2 : Fin 6)
+  let original := inner 0 ∘ outer 0
+  let policy := inner 1 ∘ outer 0
+  let rawTags := tagField ∘ coins ∘ inner 0 ∘ original
+  let readMode := mode ∘ selfDelim ∘ ordinal ∘ original
+  have hOriginal := (hInner 0).comp (hOuter 0)
+  have hPolicy := (hInner 1).comp (hOuter 0)
+  have hRawTags := hTagField.comp (hCoins.comp ((hInner 0).comp hOriginal))
+  have hReadMode := hMode.comp (StringTransducers.selfDelim_polytime.comp (hOrdinal.comp hOriginal))
+  let axisInput (w : Str) := tup [readMode w, tup [policy w, rawTags w]]
+  have hAxisInput : PolyTimeComputable axisInput := hReadMode.tup2 (hPolicy.tup2 hRawTags)
+  refine ⟨fun w => tup [axis (axisInput w), markedDefectLabelCode (decode w)],
+    (hAxis.comp hAxisInput).tup2 (markedDefectLabelCode_polytime.comp hDecode), ?_⟩
+  intro C₀ d κ L bits i modes tape code raw choice hC hd hK seed hKeep
+  let A := rspIndexedRequest C₀ d modes seed i
+  let mark := markedPreparationChoice choice
+  let indexed := rspMarkedIndexedInput C₀ d κ L bits i modes tape choice
+  let originalWord := rspIndexedRequestInput C₀ d κ L bits i modes tape
+  let row := tup [rspReplayHeader C₀ modes.length d κ L bits tape, unary i]
+  let w := tup [indexed, code, raw]
+  let retained := (rspKeptIndices (rspIndexedChoice C₀ modes.length d seed) modes.length i).length
+  let m := modes.getD retained .computational
+  let equator := bitsEquivFin 2 (seed i).equatorial
+  have hOuterIn : outer 0 w = indexed := hOut 0 ![indexed, code, raw]
+  have hOriginalIn : original w = originalWord := by
+    change inner 0 (outer 0 w) = _
+    rw [hOuterIn]
+    exact hIn 0 ![originalWord, unary mark.val]
+  have hChoice : policy w = unary mark.val := by
+    change inner 1 (outer 0 w) = _
+    rw [hOuterIn]
+    exact hIn 1 ![originalWord, unary mark.val]
+  have hRow : inner 0 originalWord = row := hIn 0 ![row, rspModeWord modes]
+  have hRaw : rawTags w = List.ofFn (seed i).tags := by
+    change tagField (coins (inner 0 (original w))) = _
+    rw [hOriginalIn, hRow, hCoin C₀ modes.length d κ L bits i tape, RSPAttemptCoins.encode_fields]
+    exact hTags (seed i).fields
+  have hModeRead : readMode w = unary (markedModeIndex (m, equator)).val := by
+    change mode (selfDelim (ordinal (original w))) = _
+    rw [hOriginalIn, hOrd _ _ _ _ _ _ _ _ hC hd hK]
+    let idx := (rspIndexedCodeIndex C₀ d modes seed i).val
+    have hSingle : selfDelim (unary idx) = input (![idx] : Fin 1 → ℕ) := by simp [input, tup]
+    change mode (selfDelim (unary idx)) = _
+    rw [hSingle, hModeEq]
+    change unary (idx - 1) = _
+    have hIdx : idx = (markedModeIndex (m, equator)).val + 1 := by
+      change (rspRequestCodeIndex (rspIndexedChoice C₀ modes.length d seed i) m equator).val = _
+      rw [hKeep, rspRequestCodeIndex_value, markedModeIndex_val_for_record]
+      simp
+      omega
+    rw [hIdx, Nat.add_sub_cancel]
+  change tup [axis (axisInput w), markedDefectLabelCode (decode w)] = _
+  rw [hDec C₀ d κ L bits i modes tape code raw choice hC hd hK]
+  have hInput : axisInput w = tup [unary (markedModeIndex (m, equator)).val, tup [unary mark.val, List.ofFn (seed i).tags]] := by
+    simp only [axisInput, hModeRead, hChoice, hRaw]
+  rw [hInput, hAxisEq]
+
 end QSampVerif.HNTest

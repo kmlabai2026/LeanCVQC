@@ -216,6 +216,18 @@ private theorem run_dephasingReadoutCore {n : ℕ} (B : RoundStep n) (anchor : F
     rfl
   · simp only [placedCentralFlagZ, hi, if_false, dephasingReadoutState]
     exact signedNativeChart_flag z
+/-- With neither auxiliary reflection selected, the native extraction
+prepares the full retained signed state before any output measurement. -/
+theorem run_nativeDephasingReadoutWord_source {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
+    (c : Layered (regularTagWidth n)) (ψ : QState n) :
+    runLayered (nativeDephasingReadoutWord B anchor 2 false c) (Steane.onRegister (regularTagInputWire n) ψ) =
+      runLayered c (signedNativeChart n (sourceSignedDilation B anchor *ᵥ ψ)) := by
+  have hAppend (u v : Layered (regularTagWidth n)) (φ : QState (regularTagWidth n)) :
+      runLayered (u ++ v) φ = runLayered v (runLayered u φ) := List.foldl_append
+  rw [nativeDephasingReadoutWord, hAppend, hAppend, run_insertMeasuredDephasingAxis,
+    run_dephasingReadoutCore, dephasingReadoutState]
+  simp only [Bool.false_eq_true, if_false, if_true, show (2 : Fin 3) ≠ 1 by decide]
+
 /-- Exact native realizations of all six acceptance detectors in the
 single-coordinate proof of HN Lemma 4.31. -/
 theorem nativeDephasingReadoutWord_value {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
