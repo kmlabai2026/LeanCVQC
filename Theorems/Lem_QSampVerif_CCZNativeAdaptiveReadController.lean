@@ -130,6 +130,44 @@ theorem nativeUseClearResource_usesPrefix (v : ℕ)
         (fun _ => ⟨0,0⟩) bit x.1 x.2) (labelsDirect₂ h (by decide))
   · rfl
 
+/-- The work-wire correction is determined by the decoded prefix through
+the current measurement. -/
+theorem nativeUseWorkingFrame_usesPrefix
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b b' : UseDecodedRecord) (s : Fin 10) (h : nativeUsePrefixAgreement (s.val+1) b b') :
+    nativeUseWorkingFrame split tr b s = nativeUseWorkingFrame split tr b' s := by
+  funext j
+  fin_cases s
+  · simp [nativeUseWorkingFrame, labelsHadamard₀ h (by decide)]
+  · rfl
+  · simp [nativeUseWorkingFrame, labelsHadamard₁ h (by decide)]
+  · simp [nativeUseWorkingFrame, nativeUseControlledFrame, labelsControl₀ h (by decide), labelsDirect₀ h (by decide)]
+  · simp [nativeUseWorkingFrame, labelsHadamard₂ h (by decide), labelsDirect₀ h (by decide)]
+  · rfl
+  · simp [nativeUseWorkingFrame, nativeUseControlledFrame, labelsControl₁ h (by decide), labelsDirect₁ h (by decide)]
+  · rfl
+  · simp [nativeUseWorkingFrame, nativeUseControlledFrame, labelsControl₂ h (by decide), labelsDirect₂ h (by decide)]
+  · simp [nativeUseWorkingFrame, labelsHadamard₃ h (by decide)]
+
+/-- The correction on retired lower tracks is determined by the same
+decoded prefix. -/
+theorem nativeUseLowerFrame_usesPrefix
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b b' : UseDecodedRecord) (s : Fin 10) (h : nativeUsePrefixAgreement (s.val+1) b b') :
+    nativeUseLowerFrame split tr b s = nativeUseLowerFrame split tr b' s := by
+  funext j
+  fin_cases s
+  · rfl
+  · rfl
+  · rfl
+  · simp [nativeUseLowerFrame, nativeUseControlledFrame, labelsControl₀ h (by decide), labelsDirect₀ h (by decide)]
+  · rfl
+  · rfl
+  · simp [nativeUseLowerFrame, nativeUseControlledFrame, labelsControl₁ h (by decide), labelsDirect₁ h (by decide)]
+  · rfl
+  · simp [nativeUseLowerFrame, nativeUseControlledFrame, labelsControl₂ h (by decide), labelsDirect₂ h (by decide)]
+  · rfl
+
 /-- Output correction at the native cut uses only the current decoded word
 and earlier measured outcomes. No future refinement changes its action. -/
 theorem nativeUseOutputFrame_usesPrefix {Ref : Type*} [DecidableEq Ref]
@@ -137,33 +175,7 @@ theorem nativeUseOutputFrame_usesPrefix {Ref : Type*} [DecidableEq Ref]
     (b b' : UseDecodedRecord) (s : Fin 10) (h : nativeUsePrefixAgreement (s.val+1) b b') :
     nativeUseOutputFrameMatrix (Ref := Ref) v split tr b s =
       nativeUseOutputFrameMatrix (Ref := Ref) v split tr b' s := by
-  have hf : nativeUseWorkingFrame split tr b s = nativeUseWorkingFrame split tr b' s := by
-    funext j
-    fin_cases s
-    · simp [nativeUseWorkingFrame, labelsHadamard₀ h (by decide)]
-    · rfl
-    · simp [nativeUseWorkingFrame, labelsHadamard₁ h (by decide)]
-    · simp [nativeUseWorkingFrame, nativeUseControlledFrame, labelsControl₀ h (by decide), labelsDirect₀ h (by decide)]
-    · simp [nativeUseWorkingFrame, labelsHadamard₂ h (by decide), labelsDirect₀ h (by decide)]
-    · rfl
-    · simp [nativeUseWorkingFrame, nativeUseControlledFrame, labelsControl₁ h (by decide), labelsDirect₁ h (by decide)]
-    · rfl
-    · simp [nativeUseWorkingFrame, nativeUseControlledFrame, labelsControl₂ h (by decide), labelsDirect₂ h (by decide)]
-    · simp [nativeUseWorkingFrame, labelsHadamard₃ h (by decide)]
-  have hl : nativeUseLowerFrame split tr b s = nativeUseLowerFrame split tr b' s := by
-    funext j
-    fin_cases s
-    · rfl
-    · rfl
-    · rfl
-    · simp [nativeUseLowerFrame, nativeUseControlledFrame, labelsControl₀ h (by decide), labelsDirect₀ h (by decide)]
-    · rfl
-    · rfl
-    · simp [nativeUseLowerFrame, nativeUseControlledFrame, labelsControl₁ h (by decide), labelsDirect₁ h (by decide)]
-    · rfl
-    · simp [nativeUseLowerFrame, nativeUseControlledFrame, labelsControl₂ h (by decide), labelsDirect₂ h (by decide)]
-    · rfl
   unfold nativeUseOutputFrameMatrix
-  rw [hf,hl]
+  rw [nativeUseWorkingFrame_usesPrefix split tr b b' s h,nativeUseLowerFrame_usesPrefix split tr b b' s h]
 
 end QSampVerif.CCZInjection
