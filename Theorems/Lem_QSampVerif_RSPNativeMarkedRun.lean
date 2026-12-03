@@ -74,6 +74,18 @@ theorem placement_report {n extra : ℕ} {s : RoundStep n} (L : MarkedReplyPorts
   rw [hSplit]
   rfl
 
+/-- Every wire used by a placed reply lies in the original prover core or
+its external message/report area. No per-attempt extraction bank is used. -/
+theorem placement_mem_core_or_tail {n extra : ℕ} {s : RoundStep n} (L : MarkedReplyPorts s extra)
+    (rounds : ℕ) (j : Fin (n + L.tapeWidth + s.outW.length)) :
+    L.placement rounds j ∈ Set.range (arenaCore n rounds extra) ∨
+      L.placement rounds j ∈ Set.range (arenaTail n rounds extra) := by
+  unfold placement
+  simp only [Function.Embedding.trans_apply, Equiv.toEmbedding_apply]
+  cases h : splits n L.tapeWidth s.outW.length j with
+  | inl u => exact Or.inl ⟨u, rfl⟩
+  | inr q => exact Or.inr ⟨L.tailPlacement q, rfl⟩
+
 def circuit {n extra : ℕ} {s : RoundStep n} (L : MarkedReplyPorts s extra) (rounds : ℕ) : Layered (arenaWidth n rounds extra) :=
   Steane.embedCircuit (L.placement rounds) (runtimeRecord s L.bank)
 
