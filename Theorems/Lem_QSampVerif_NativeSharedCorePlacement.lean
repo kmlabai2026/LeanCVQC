@@ -20,6 +20,29 @@ def SharedEvalRecord.Placed {n m gates localGates reports : ℕ} (e : Fin n ↪ 
   embedCircuit physicalWires large.circuit.circ = embedCircuit e (embedCircuit localWires small.circuit.circ) ∧
     large.circuit.outW.map physicalWires = (small.circuit.outW.map localWires).map e ∧ large.reply = small.reply
 
+/-- Placing a local Eval circuit retains the complete padded report word. -/
+theorem SharedEvalRecord.placed_of_embed {n m gates localGates reports : ℕ} (e : Fin n ↪ Fin m)
+    (small : SharedEvalRecord n localGates reports) (large : SharedEvalRecord m gates reports)
+    (hCircuit : large.circuit = fullEval (embedCircuit ((Fin.castLEEmb small.dataFits).trans e) small.circuit.circ)
+      (small.circuit.outW.map ((Fin.castLEEmb small.dataFits).trans e)))
+    (hReply : large.reply = small.reply) : small.Placed e large := by
+  obtain ⟨E,hData,hGates,a⟩ := large
+  dsimp only at hCircuit hReply
+  subst E
+  have hId : Fin.castLEEmb hData = Function.Embedding.refl (Fin m) := rfl
+  unfold SharedEvalRecord.Placed
+  dsimp only
+  rw [hId]
+  refine ⟨?_,?_,hReply⟩
+  · simp only [embedCircuit,List.map_map,Function.comp_def]
+    apply List.map_congr_left
+    intro layer _
+    apply List.map_congr_left
+    intro instr _
+    cases instr <;> rfl
+  · rw [List.map_map,List.map_map]
+    rfl
+
 private theorem desiredReport_map {n m reports : ℕ} (w : List (Fin n)) (e : Fin n ↪ Fin m) (x : Qubits m) :
     desiredReport (reports := reports) (w.map e) x = desiredReport w (x ∘ e) := by
   funext i
