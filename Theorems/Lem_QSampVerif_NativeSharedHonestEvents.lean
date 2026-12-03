@@ -12,7 +12,7 @@ open scoped Classical
 
 noncomputable section
 
-private def acceptedEvent (output : Option Str) (event : Finset Str) : Bool :=
+def acceptedEvent (output : Option Str) (event : Finset Str) : Bool :=
   (output.map (fun s => decide (s ∈ event))).getD false
 
 private def eventVerifier (V : ClassicalVerifier) (event : Finset Str) : ClassicalVerifier :=
