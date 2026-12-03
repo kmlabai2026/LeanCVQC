@@ -65,4 +65,40 @@ theorem protocolFourDistillationContext_polytime : ∃ f : Str → Str, PolyTime
   rw [hJobs',hHeader',hDepth,hV,h0,h1,show pair 1 privateBank = tup roster from hP 1 ![perm,tup roster],
     show pair 0 privateBank = perm from hP 0 ![perm,tup roster],hOrd]
 
+/-- Obtain the four-ary verifier context directly from the original
+clipped view and the already accepted preparation handoff. -/
+theorem protocolFourDistillationContextFromView_polytime {offset bank : Str → Str}
+    (hOffset : PolyTimeComputable offset) (hBank : PolyTimeComputable bank) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (V : ClassicalVerifier) lam C (tape perm : Str) (tr : List (Str × Str)) (roster : List Str),
+        let x := commonInput lam C
+        let μ := protocolScale lam C.encode.length
+        let v := Nat.clog 3 (μ^3)
+        let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+        let first := (offset x).length
+        let w := V.view x tape tr
+        offset x = unary first →
+        bank w = tup [perm,tup roster] →
+        f w = tup [preparationJobsCode (protocolPreparationJobs lam C),unary (4^depth),unary (7^v),
+          tup roster,perm,tup ((protocolDistillationOrderTable lam C first tape).map fun b => [b])] := by
+  obtain ⟨context,hContext,hc⟩ := protocolFourDistillationContext_polytime
+  choose field hField hF using (fun j : Fin 3 => tupField_polytime j)
+  let original (w : Str) := tup [field 0 w,offset (field 0 w),field 1 w]
+  have hOriginal : PolyTimeComputable original := by
+    apply tuple_polytime [field 0,offset ∘ field 0,field 1]
+    intro f hf
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+    rcases hf with rfl | rfl | rfl
+    · exact hField 0
+    · exact hOffset.comp (hField 0)
+    · exact hField 1
+  refine ⟨fun w => context (tup [original w,bank w]),hContext.comp (hOriginal.tup2 hBank),?_⟩
+  intro V lam C tape perm tr roster x μ v depth first w hFirst hBank'
+  let log := tup (tr.flatMap fun row => [row.1.take (V.msgBound x),row.2.take (V.msgBound x)])
+  have h0 : field 0 w = x := hF 0 ![x,tape,log]
+  have h1 : field 1 w = tape := hF 1 ![x,tape,log]
+  change context (tup [tup [field 0 w,offset (field 0 w),field 1 w],bank w]) = _
+  rw [h0,h1,hFirst,hBank']
+  exact hc lam C first tape perm roster
+
 end QSampVerif

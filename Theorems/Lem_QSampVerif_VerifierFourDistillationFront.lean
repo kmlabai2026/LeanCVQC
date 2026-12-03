@@ -1,0 +1,130 @@
+import Theorems.Lem_QSampVerif_ProtocolFourDistillationCallbacks
+import Theorems.Lem_QSampVerif_VerifierPreparationHandoff
+import Theorems.Lem_QSampVerif_ProtocolFourDistillationHorizon
+
+set_option autoImplicit false
+set_option maxHeartbeats 2200000
+
+namespace QSampVerif
+
+open QAlgorithms.Complexity HonestSourceEval
+
+private theorem stageVerdict_polytime {pass : Str → Str} (hPass : PolyTimeComputable pass) :
+    PolyTimeComputable (fun w => encOpt (if (pass w).getD 0 false then some [] else none)) := by
+  let step (s : Option Bool) (b : Bool) := s.or (some b)
+  let out (s : Option Bool) := encOpt (if s.getD false then some [] else none)
+  have h (s : Option Bool) (w : Str) : w.foldl step s = s.or w.head? := by
+    induction w generalizing s with
+    | nil => cases s <;> rfl
+    | cons b bs ih => rw [List.foldl_cons,ih]; cases s <;> rfl
+  have hSpec : (fun w : Str => out (w.foldl step none)) =
+      fun w => encOpt (if w.getD 0 false then some [] else none) := by
+    funext w
+    rw [h]
+    cases w <;> rfl
+  exact (hSpec ▸ FiniteStateReadout.polytime step out none).comp hPass
+
+/-- Append real-copy disclosure followed by the four-ary distillation
+stage. Its horizon is the public original roster count. Every completed
+reply is replayed and the verifier stops issuing commands upon rejection. -/
+theorem verifierFourDistillationFront_polytime {front : ClassicalVerifier} (hFront : front.IsPPT)
+    {reveal context bounds command verify : Str → Str}
+    (hReveal : PolyTimeComputable reveal) (hContext : PolyTimeComputable context)
+    (hBounds : PolyTimeComputable bounds) (hCommand : PolyTimeComputable command)
+    (hVerify : PolyTimeComputable verify) :
+    ∃ (V : ClassicalVerifier) (send check pass : Str → Str),
+      V.IsPPT ∧ PolyTimeComputable send ∧ PolyTimeComputable check ∧ PolyTimeComputable pass ∧
+      V.msgBound = front.msgBound ∧ V.coinLen = front.coinLen ∧
+      (∀ lam C, V.rounds (commonInput lam C) =
+        front.rounds (commonInput lam C)+1+protocolFourDistillationRounds lam C) ∧
+      (∀ lam C (tape : Str) (tr : List (Str × Str)) (accept : ℕ → Bool),
+        let x := commonInput lam C
+        let view := V.view x tape tr
+        let root := front.rounds x+1
+        let localRound := tr.length-root
+        let completed := min localRound (protocolFourDistillationRounds lam C)
+        let accepted := (front.output (front.view x tape (tr.take (front.rounds x)))).isSome
+        (∀ i < completed, check (tup [view,unary i]) = [accept i]) →
+        pass view = [((List.range completed).map accept).all id] ∧
+        V.next view = (if tr.length < front.rounds x then front.next (front.view x tape tr)
+          else if accepted then
+            if tr.length = front.rounds x then reveal (tup [x,tape])
+            else if root ≤ tr.length ∧ localRound < protocolFourDistillationRounds lam C ∧
+              ((List.range completed).map accept).all id = true then send (tup [view,unary localRound])
+            else []
+          else []) ∧
+        V.output view = if accepted && ((List.range completed).map accept).all id then some [] else none) ∧
+      (∀ (W : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str))
+        (round : ℕ) (hIndex : front.rounds x+1+round < tr.length),
+        let view := W.view x tape tr
+        check (tup [view,unary round]) =
+          verify (tup [context view,unary round,(tr[front.rounds x+1+round]'hIndex).2.take (W.msgBound x)])) ∧
+      ∀ (W : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)) (round depth v ambient gates reports : ℕ)
+        (jobs : List PreparationTreeKind) (roster : List Str) (perm order : Str),
+        let view := W.view x tape tr
+        context view = tup [preparationJobsCode jobs,unary (4^depth),unary (7^v),tup roster,perm,order] →
+        bounds x = tup [unary ambient,unary gates,unary reports] →
+        send (tup [view,unary round]) =
+          command (tup [preparationJobsCode jobs,unary (4^depth),unary round,unary (7^v),unary ambient,
+            unary gates,unary reports,tup roster]) := by
+  let first (x : Str) := front.rounds x+1
+  have hOne : PolyTimeComputable (fun _ : Str => unary 1) := by
+    let one := StringTransducers.rewriteBits (unary 1) [] (fun _ => [])
+    have h : one = fun _ => unary 1 := by
+      funext w
+      have hEmpty : w.flatMap (fun _ => ([] : Str)) = [] := List.flatMap_eq_nil_iff.mpr (fun _ _ => rfl)
+      simp only [one,StringTransducers.rewriteBits,hEmpty,List.append_nil]
+    rw [← h]
+    exact StringTransducers.rewriteBits_polytime ..
+  have hFirst : PolyTimeComputable (fun x => unary (first x)) := by
+    have hEq : (fun x => unary (first x)) = fun x => unary (front.rounds x) ++ unary 1 :=
+      funext fun x => List.replicate_add (front.rounds x) 1 true
+    rw [hEq]
+    exact hFront.2.2.1.append hOne
+  obtain ⟨count,hCount,hc⟩ := protocolFourDistillationRounds_polytime
+  let rounds (x : Str) := (count x).length
+  have hRounds : PolyTimeComputable (fun x => unary (rounds x)) := unaryLength_polytime.comp hCount
+  have hCount' (lam : ℕ) (C : TargetCircuit) :
+      rounds (commonInput lam C) = protocolFourDistillationRounds lam C := by
+    change (count (commonInput lam C)).length = _
+    rw [hc]
+    exact List.length_replicate
+  obtain ⟨send,hSend,hs⟩ := fourDistillationSendFromView_polytime hContext hBounds hCommand
+  obtain ⟨check,hCheck,hCheckAt⟩ := fourDistillationCheckFromView_polytime hContext hVerify hFirst
+  obtain ⟨next,pass,hNext,hPass,hMonitored⟩ := verifierMonitoredSuffix_polytime hFirst hRounds hSend hCheck
+  let finish (w : Str) : Option Str := if (pass w).getD 0 false then some [] else none
+  have hCoins : PolyTimeComputable (fun _ : Str => unary 0) := by
+    let empty := StringTransducers.rewriteBits [] [] (fun _ => [])
+    have he : empty = fun _ => unary 0 := by
+      funext w
+      have h : w.flatMap (fun _ => ([] : Str)) = [] := List.flatMap_eq_nil_iff.mpr (fun _ _ => rfl)
+      simp only [empty,StringTransducers.rewriteBits,h,List.nil_append,unary,List.replicate_zero]
+    rw [← he]
+    exact StringTransducers.rewriteBits_polytime ..
+  obtain ⟨V,hV,hMsg,hRound,hReplay⟩ := verifierPreparationHandoff_polytime hFront hReveal hNext
+    (stageVerdict_polytime hPass : PolyTimeComputable (fun w => encOpt (finish w))) hRounds hCoins
+  refine ⟨V,send,check,pass,hV,hSend,hCheck,hPass,hMsg,?_,?_,?_,?_,?_⟩
+  · funext x
+    have h := (hRound x).2
+    simpa only [Nat.add_zero] using h
+  · intro lam C
+    rw [(hRound _).1,hCount']
+  · intro lam C tape tr accept x view root localRound completed accepted hAt
+    have hRounds' : rounds x = protocolFourDistillationRounds lam C := hCount' lam C
+    have hm := hMonitored V x tape tr accept (by rw [hRounds']; exact hAt)
+    rw [hRounds'] at hm
+    obtain ⟨hPass',hNext'⟩ := hm
+    obtain ⟨hn,ho⟩ := hReplay x tape tr
+    refine ⟨hPass',?_,?_⟩
+    · rw [hn,hNext']
+    · rw [ho]
+      change (if accepted then finish view else none) = _
+      change (if accepted then (if (pass view).getD 0 false then some [] else none) else none) = _
+      rw [hPass']
+      change (if accepted then (if ((List.range completed).map accept).all id then some [] else none) else none) = _
+      cases accepted <;> rfl
+  · intro W x tape tr round hIndex
+    exact hCheckAt W x tape tr round hIndex
+  · exact hs
+
+end QSampVerif

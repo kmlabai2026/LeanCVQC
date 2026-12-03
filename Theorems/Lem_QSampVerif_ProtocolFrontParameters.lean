@@ -87,18 +87,19 @@ noncomputable def protocolFrontParameters (source : PublicSource) (b lam : ℕ) 
   tup [unary μ,unary (8*μ),unary (μ^b),unary protocolSourceDepth,unary (protocolCoinPrecision μ),
     unary (protocolFrontCap p source suffixCap),tup (ds.map MBQCDimensions.code),source.circuit.code]
 
-theorem protocolFrontParametersWithSource_polytime {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
+/-- Use the supplied source family to set the common preparation geometry
+and the message capacity for both preparation and the continuation. -/
+theorem protocolFrontParametersFromSource_polytime {S : QFHEScheme} (b : ℕ)
+    (family : ℕ → TargetCircuit → PublicSource) {source : Str → Str} (hSource : PolyTimeComputable source)
+    (hs : ∀ lam C,
+      let μ := protocolScale lam C.encode.length
+      let d := family lam C
+      source (commonInput lam C) = d.serialInput ∧ d.circuit = sourceCircuit ∧
+        SourcePacketsFit S (μ^b) protocolSourceDepth d.packetSize d.data d.gates d.reports)
     {suffix : Str → Str} (hSuffix : PolyTimeComputable suffix) :
-    ∃ (family : ℕ → TargetCircuit → PublicSource) (f encodeSource : Str → Str),
-      PolyTimeComputable f ∧ PolyTimeComputable encodeSource ∧
+    ∃ f : Str → Str, PolyTimeComputable f ∧
       ∀ lam C,
-        let μ := protocolScale lam C.encode.length
-        let source := family lam C
-        f (commonInput lam C) = protocolFrontParameters source b lam C (suffix (commonInput lam C)).length ∧
-          source.circuit = sourceCircuit ∧
-          SourcePacketsFit S (μ^b) protocolSourceDepth source.packetSize source.data source.gates source.reports ∧
-          encodeSource (commonInput lam C) = source.serialInput := by
-  obtain ⟨family,source,hSource,hs⟩ := protocolSourcePublicFamily hS b
+        f (commonInput lam C) = protocolFrontParameters (family lam C) b lam C (suffix (commonInput lam C)).length := by
   obtain ⟨request,hRequest,hr⟩ := protocolSourceRequest_polytime b
   obtain ⟨scale,hScale,hμ⟩ := protocolScale_polytime
   obtain ⟨native,hNative,hn⟩ := protocolNativeParametersFromCommon_polytime
@@ -149,7 +150,7 @@ theorem protocolFrontParametersWithSource_polytime {S : QFHEScheme} (hS : S.Effi
     · exact hSetup.comp hBase
     · exact hSource
     · exact hPadding
-  refine ⟨family,fun w => tup [scale w,defect w,κ w,level w,bits w,cap (capInput w),geo w,evalCode w],source,?_,hSource,?_⟩
+  refine ⟨fun w => tup [scale w,defect w,κ w,level w,bits w,cap (capInput w),geo w,evalCode w],?_,?_⟩
   · apply tuple_polytime [scale,defect,κ,level,bits,cap ∘ capInput,geo,evalCode]
     intro g hg
     simp only [List.mem_cons,List.not_mem_nil,or_false] at hg
@@ -162,10 +163,11 @@ theorem protocolFrontParametersWithSource_polytime {S : QFHEScheme} (hS : S.Effi
     · exact hCap.comp hCapInput
     · exact hGeo
     · exact hEvalCode
-  · intro lam C μ d
+  · intro lam C
     let w := commonInput lam C
-    obtain ⟨hSourceEq,hd,hFit⟩ := hs lam C
-    refine ⟨?_,hd,hFit,hSourceEq⟩
+    let μ := protocolScale lam C.encode.length
+    let d := family lam C
+    have hSourceEq : source w = d.serialInput := (hs lam C).1
     let v := Nat.clog 3 (μ^3)
     let ell := Nat.clog 2 (μ^3+2*(8*μ)+1)
     let rq := sourceRequest (μ^b) protocolSourceDepth
@@ -224,6 +226,23 @@ theorem protocolFrontParametersWithSource_polytime {S : QFHEScheme} (hS : S.Effi
     change tup [scale w,defect w,κ w,level w,bits w,cap (capInput w),geo w,evalCode w] = _
     rw [hScaleEq,hDefEq,hKEq,hLEq,hPEq,hCapEq,hCodeEq,hGeoEq]
     rfl
+
+theorem protocolFrontParametersWithSource_polytime {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
+    {suffix : Str → Str} (hSuffix : PolyTimeComputable suffix) :
+    ∃ (family : ℕ → TargetCircuit → PublicSource) (f encodeSource : Str → Str),
+      PolyTimeComputable f ∧ PolyTimeComputable encodeSource ∧
+      ∀ lam C,
+        let μ := protocolScale lam C.encode.length
+        let source := family lam C
+        f (commonInput lam C) = protocolFrontParameters source b lam C (suffix (commonInput lam C)).length ∧
+          source.circuit = sourceCircuit ∧
+          SourcePacketsFit S (μ^b) protocolSourceDepth source.packetSize source.data source.gates source.reports ∧
+          encodeSource (commonInput lam C) = source.serialInput := by
+  obtain ⟨family,source,hSource,hs⟩ := protocolSourcePublicFamily hS b
+  obtain ⟨f,hF,h⟩ := protocolFrontParametersFromSource_polytime b family hSource hs hSuffix
+  refine ⟨family,f,source,hF,hSource,fun lam C => ?_⟩
+  obtain ⟨hEncode,hCircuit,hFit⟩ := hs lam C
+  exact ⟨h lam C,hCircuit,hFit,hEncode⟩
 
 theorem protocolFrontParameters_polytime {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     {suffix : Str → Str} (hSuffix : PolyTimeComputable suffix) :

@@ -9,7 +9,7 @@ namespace QSampVerif.Distillation
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic
 
-private theorem rawBitSlice_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+theorem rawBitSlice_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ (bits : Str) start count, start+count ≤ bits.length →
       f (tup [bits,unary start,unary count]) = (bits.drop start).take count := by
   obtain ⟨slice,hSlice,hs⟩ := framedListSlice_polytime

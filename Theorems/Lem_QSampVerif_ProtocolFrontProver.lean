@@ -120,7 +120,7 @@ private theorem protocolPreparationPublicSetup_polytime : ∃ f : Str → Str, P
   rw [hs,hEight,hNull,hg]
   exact hSet μ (8*μ) 0 0 0 0 (protocolPreparationGeometry lam C) []
 
-private theorem protocolPreparationRoutedInput_polytime (family : ℕ → TargetCircuit → PublicSource)
+theorem protocolPreparationRoutedInput_polytime (family : ℕ → TargetCircuit → PublicSource)
     {serialize : Str → Str} (hSerialize : PolyTimeComputable serialize)
     (hFamily : ∀ lam C, serialize (commonInput lam C) = (family lam C).serialInput) :
     ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ lam C,
