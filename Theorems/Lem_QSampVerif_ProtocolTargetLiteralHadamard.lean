@@ -57,14 +57,13 @@ theorem targetLiteralHadamard_full_mass
           V.next (V.view x tape past) =
             TargetReadRound.dispatch hadamard ccz terminal (targetReadRounds lam C)[r]
               (tup [V.view x tape past,table])) →
-      ∀ (resource : Fin (compiledTargetWord lam C).length → QState ambient) (pads : RegisterKeys v 2),
+      ∀ (resource : Fin (compiledTargetWord lam C).length → QState ambient)
+        (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient)) (pads : RegisterKeys v 2),
         let plans := preparationRosterPlans v depth B.bits B.perm (protocolPreparationJobs lam C) B.tapes
         let pair := (targetHadamardResourceAddress v depth lam C i q hGate).trans B.place
-        (∀ g (x y : Qubits ambient),
-          (∀ a : PreparedRosterAddress v depth (protocolPreparationJobs lam C),
-            targetInstructionRosterBase lam C g.val ≤ a.1.val →
-            a.1.val < targetInstructionRosterBase lam C (g.val+1) → x (B.place a) = y (B.place a)) →
-          resource g x = resource g y) →
+        TargetResourceWithin B.place support →
+        (∀ g (x y : Qubits ambient), (∀ w ∈ support g, x w = y w) → resource g x = resource g y) →
+        support i = Set.range pair →
         (∀ x, resource i x = encryptedHadamardResource v R.π (pads 0) (pads 1)
           ((ambientPacketBasis pair x).1 0) ((ambientPacketBasis pair x).1 1)) →
         (∀ (L : PreparationLeafPlacement .hadamard v B.base ambient B.sourceRounds plans),
@@ -72,26 +71,26 @@ theorem targetLiteralHadamard_full_mass
           ∀ r : Fin 2, pads r = distillationReplayPacketKey (PreparationTreeKind.hadamard.distillationOrientation v)
             (L.distillationBank B.keys) 0 depth r) →
         ∀ ψ : QState Q.n,
-        TargetLiteralGateState M P gates reports rounds B.place resource R.π live base i.val past ψ →
+        TargetLiteralGateState M P gates reports rounds B.place resource support R.π live base i.val past ψ →
         (sharedEvalPlacement M P gates reports rounds ⟨start,Nat.lt_of_succ_le hFit⟩).WorkspaceZero M.toTM2ComputableAux ψ →
         bornWeight ψ ≤ ∑ path : Path Q (P.steps.length+start) 1,
           let leaf := adaptivePath Q next (P.steps.length+start) 1 path past ψ
-          if TargetLiteralGateState M P gates reports rounds B.place resource R.π live base (i.val+1) leaf.1 leaf.2
+          if TargetLiteralGateState M P gates reports rounds B.place resource support R.π live base (i.val+1) leaf.1 leaf.2
           then bornWeight leaf.2 else 0 := by
   intro x μ v depth gates reports P ambient start Q next live hBase hAbsolute hFit B R state hPerm hRoster hJobs hDepth
-    hAt hOffset hBounds hDispatch resource pads plans pair hSupport hResource hPad ψ hReady hClean
+    hAt hOffset hBounds hDispatch resource support pads plans pair hWithin hSupport hActive hResource hPad ψ hReady hClean
   obtain ⟨hPrefix,hPast,chart,old,φ,mask,hLive,hPhysical,hCore,hψ⟩ := hReady
   obtain ⟨nextChart,hNext,hKeep,_⟩ := targetHadamardLiveSuccessor i q hGate chart B.place
   let hCount : 2*(3*7^v) ≤ reports := (Nat.mul_le_mul_right _ (by decide : 2 ≤ 16)).trans (protocolTargetSlots_fit lam C).2
   let hSlots : 2*(3*7^v) ≤ gates := (Nat.mul_le_mul_right _ (by decide : 2 ≤ 16)).trans (protocolTargetSlots_fit lam C).1
   obtain ⟨ξ,hLoaded,_⟩ := targetHadamardBoundary_step i q hGate chart nextChart B.place hNext hKeep R.π
-    (pads 0) (pads 1) old resource hSupport φ hPhysical hCount hSlots hResource
+    (pads 0) (pads 1) old resource support hWithin hSupport φ hPhysical hCount hSlots hActive hResource
   have hBank : bank (V.view x tape past) = tup [wireList (List.ofFn B.perm),tup B.roster] := by
     rw [hPerm,← hRoster]
     exact (hAt past hPrefix).2.2
   have hCmd := targetHadamardHonestBoundary_next hContext hSend V Pprep hCap lam C tape past i q hGate
     B chart old hBank hBounds (hDispatch _ hLive)
-  let good := fun tr ψ => TargetLiteralGateState M P gates reports rounds B.place resource R.π live base (i.val+1) tr ψ
+  let good := fun tr ψ => TargetLiteralGateState M P gates reports rounds B.place resource support R.π live base (i.val+1) tr ψ
   let E := nativeBellReadEval (pairs := 1) ((targetHadamardLiveAddress i q hGate chart).trans B.place)
   have hGates : E.circ.flatten.length ≤ gates := (packetCliffordEval_sizes (nativeBellReadGateWord 1) (List.finRange 2)
     ((targetHadamardLiveAddress i q hGate chart).trans B.place)).1.le.trans
@@ -107,7 +106,7 @@ theorem targetLiteralHadamard_full_mass
     hRoots hPrepare split tracks hCCZ hCStep V Pprep hCap lam C tape past tr i q hGate first offsetBits
     B R state hPerm hRoster hJobs hDepth (fun history h => hAt history (hPrefix.trans h))
     hOffset hBounds hPastAt hForward (hLength.trans (congrArg (·+1) hPastAt))
-    chart old pads resource φ hLive hPhysical hSupport hResource hPad raw label hLabel (hPastAt ▸ hRaw) hGates
+    chart old pads resource support φ hLive hPhysical hWithin hSupport hActive hResource hPad raw label hLabel (hPastAt ▸ hRaw) hGates
   have hGateClock : targetReadGateStart lam C (i.val+1) = targetReadGateStart lam C i.val+1 := by
     rw [targetReadGateStart_succ lam C i,hGate]
     rfl

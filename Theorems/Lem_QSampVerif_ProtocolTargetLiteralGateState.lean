@@ -26,6 +26,7 @@ def TargetLiteralGateState {decode : Str → Str}
     (P : Prover) (gates reports rounds : ℕ) {v depth lam : ℕ} {C : TargetCircuit}
     (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin P.n)
     (resource : Fin (compiledTargetWord lam C).length → QState P.n)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin P.n))
     (π : Equiv.Perm (Positions v)) (live : Transcript → ℕ → Option Str)
     (base : Transcript) (i : ℕ) (tr : Transcript) (state : QState (sharedEvalWidth M P gates reports rounds)) : Prop :=
   let work := rounds*((sharedEvalBounds M P.n gates reports).width M.toTM2ComputableAux-P.n)
@@ -35,7 +36,7 @@ def TargetLiteralGateState {decode : Str → Str}
     (keys : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C))) (φ : QState P.n)
     (mask : Qubits (sharedEvalWidth M P gates reports rounds)),
     live tr i = some (tup (chart.rows global keys)) ∧
-    TargetPhysicalBoundary global resource π i chart keys φ ∧
+    TargetPhysicalBoundary global resource support π i chart keys φ ∧
     (∀ j, j.val < P.n → mask j = false) ∧ state = appendZeroState φ work ∘ xorBits mask
 
 end QSampVerif

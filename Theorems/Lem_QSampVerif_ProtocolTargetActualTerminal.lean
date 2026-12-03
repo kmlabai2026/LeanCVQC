@@ -21,8 +21,9 @@ theorem targetActualTerminal_compiledLaw {decode : Str → Str}
     (chart : LivePreparedRoster v depth (ambientWidth C.n (targetTicketBits lam C))
       (targetInstructionRosterBase lam C (compiledTargetWord lam C).length) (protocolPreparationJobs lam C))
     (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin P.n)
-    (resource : Fin (compiledTargetWord lam C).length → QState P.n) (φ : QState P.n)
-    (hPhysical : TargetPhysicalBoundary global resource π (compiledTargetWord lam C).length chart keys φ)
+    (resource : Fin (compiledTargetWord lam C).length → QState P.n)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin P.n)) (φ : QState P.n)
+    (hPhysical : TargetPhysicalBoundary global resource support π (compiledTargetWord lam C).length chart keys φ)
     (carried : Qubits (sharedEvalWidth M P gates reports rounds))
     (hCore : ∀ j : Fin (sharedEvalWidth M P gates reports rounds), j.val < P.n → carried j = false)
     (hCount : 3*7^v ≤ reports) (hFit : start+(targetTerminalWires lam C).length ≤ rounds)
@@ -49,7 +50,7 @@ theorem targetActualTerminal_compiledLaw {decode : Str → Str}
       runFrom (adaptiveParty next answer) Q sample (P.steps.length+start) wires.length past actual =
         bornWeight actual * compiledTargetLaw lam C sample := by
   intro wires x Q next answer work place actual hCap hClean hNext hOutput
-  obtain ⟨ξ,hInput⟩ := targetPhysicalBoundary_terminal global resource π chart keys φ hPhysical
+  obtain ⟨ξ,hInput⟩ := targetPhysicalBoundary_terminal global resource support π chart keys φ hPhysical
   have hEq : ∀ sample : Option Str,
       runFrom (adaptiveParty next answer) Q sample (P.steps.length+start) wires.length past actual =
         (∑ ref : AmbientPacketReference place, ‖ξ ref‖ ^ 2) * compiledTargetLaw lam C sample := by

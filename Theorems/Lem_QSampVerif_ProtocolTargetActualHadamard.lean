@@ -57,6 +57,7 @@ theorem targetActualHadamard_successor
         (targetInstructionRosterBase lam C i.val) (protocolPreparationJobs lam C))
         (old : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C))) (pads : RegisterKeys v 2)
         (resource : Fin (compiledTargetWord lam C).length → QState ambient)
+        (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
         (φ : QState ambient),
         let before := chart.rows B.place old
         let plans := preparationRosterPlans v depth B.bits B.perm (protocolPreparationJobs lam C) B.tapes
@@ -65,12 +66,10 @@ theorem targetActualHadamard_successor
         let hCount : 2*(3*7^v) ≤ reports := (Nat.mul_le_mul_right _ (by decide : 2 ≤ 16)).trans (protocolTargetSlots_fit lam C).2
         let _hSlots : 2*(3*7^v) ≤ gates := (Nat.mul_le_mul_right _ (by decide : 2 ≤ 16)).trans (protocolTargetSlots_fit lam C).1
         current past i.val = some (tup before) →
-        TargetPhysicalBoundary B.place resource R.π i.val chart old φ →
-        (∀ g (x y : Qubits ambient),
-          (∀ a : PreparedRosterAddress v depth (protocolPreparationJobs lam C),
-            targetInstructionRosterBase lam C g.val ≤ a.1.val →
-            a.1.val < targetInstructionRosterBase lam C (g.val+1) → x (B.place a) = y (B.place a)) →
-          resource g x = resource g y) →
+        TargetPhysicalBoundary B.place resource support R.π i.val chart old φ →
+        TargetResourceWithin B.place support →
+        (∀ g (x y : Qubits ambient), (∀ w ∈ support g, x w = y w) → resource g x = resource g y) →
+        support i = Set.range pair →
         (∀ x, resource i x = encryptedHadamardResource v R.π (pads 0) (pads 1)
           ((ambientPacketBasis pair x).1 0) ((ambientPacketBasis pair x).1 1)) →
         (∀ (L : PreparationLeafPlacement .hadamard v B.base ambient B.sourceRounds plans),
@@ -85,10 +84,10 @@ theorem targetActualHadamard_successor
         ∃ (next : LivePreparedRoster v depth (ambientWidth C.n (targetTicketBits lam C))
           (targetInstructionRosterBase lam C (i.val+1)) (protocolPreparationJobs lam C)),
           current tr (i.val+1) = some (tup (next.rows B.place outKeys)) ∧
-          TargetPhysicalBoundary B.place resource R.π (i.val+1) next outKeys (sharedEvalCoreStep φ result) := by
+          TargetPhysicalBoundary B.place resource support R.π (i.val+1) next outKeys (sharedEvalCoreStep φ result) := by
   intro x μ v depth ambient gates reports start advance current B R state hPerm hRoster hJobs hDepth hAt
-    hOffset hBounds hPast hPrefix hTr chart old pads resource φ before plans pair E hCount hSlots hBefore hState hResource
-    hCurrent hPad raw label hDecode hRaw hGates outKeys result
+    hOffset hBounds hPast hPrefix hTr chart old pads resource support φ before plans pair E hCount hSlots hBefore hState hWithin hResource
+    hSupport hCurrent hPad raw label hDecode hRaw hGates outKeys result
   have hKnown := hAt tr hPrefix
   have hBank : bank (V.view x tape tr) = tup [wireList (List.ofFn B.perm),tup B.roster] := by
     rw [hPerm,← hRoster]
@@ -128,7 +127,7 @@ theorem targetActualHadamard_successor
         · rw [he,← hClip]; exact List.take_prefix_take_left hk))
     hOffset hBounds hTrBlock (tup before) (tup (next.rows B.place outKeys)) (by rwa [hClip]) hSucc
   obtain ⟨_,_,hPhysical⟩ := targetHadamardBoundary_step i q hGate chart next B.place hNext hKeep R.π (pads 0) (pads 1) old
-    resource hResource φ hState hCount hSlots hCurrent
+    resource support hWithin hResource φ hState hCount hSlots hSupport hCurrent
   exact ⟨next,hReplay.2,hPhysical raw label hDecode hGates⟩
 
 end QSampVerif

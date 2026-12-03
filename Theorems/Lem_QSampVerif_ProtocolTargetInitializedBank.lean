@@ -39,7 +39,8 @@ theorem targetInitializedBank_fromAccepted {S : QFHEScheme} {b : ℕ}
     ∃ (B : TargetAcceptedLayout v depth ambient lam C) (R : NativeCCZRun v depth ambient)
       (hJobs : R.jobs = protocolPreparationJobs lam C) (hDepth : 0 < depth) (state : NativeCCZKeyState v)
       (pads : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C)))
-      (resource : Fin (compiledTargetWord lam C).length → QState ambient),
+      (resource : Fin (compiledTargetWord lam C).length → QState ambient)
+      (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient)),
       let order (i : Fin (compiledTargetWord lam C).length) :=
         targetCCZSecretOrder (targetInstructionRosterBase lam C i.val) (protocolDistillationOrderTable lam C (offset x).length tape)
       let plans := preparationRosterPlans v depth B.bits B.perm (protocolPreparationJobs lam C) B.tapes
@@ -59,12 +60,9 @@ theorem targetInitializedBank_fromAccepted {S : QFHEScheme} {b : ℕ}
           (∀ j, B.place (chart.place (q,j)) = preparationLeafPacket L ⟨0,hLeaf⟩ ⟨0,by decide⟩ j) ∧
           pads q = distillationReplayPacketKey (PreparationTreeKind.zero.distillationOrientation v)
             (L.distillationBank B.keys) 0 depth ⟨0,by decide⟩) ∧
-      (∀ i, TargetFrozenResourceAt i B R hJobs hDepth state (order i) (resource i)) ∧
-      ∀ i (x y : Qubits ambient),
-        (∀ a : PreparedRosterAddress v depth (protocolPreparationJobs lam C),
-          targetInstructionRosterBase lam C i.val ≤ a.1.val →
-          a.1.val < targetInstructionRosterBase lam C (i.val+1) → x (B.place a) = y (B.place a)) →
-        resource i x = resource i y := by
+      (∀ i, TargetFrozenResourceAt i B R hJobs hDepth state (order i) (resource i) (support i)) ∧
+      TargetResourceWithin B.place support ∧
+      ∀ i (x y : Qubits ambient), (∀ w ∈ support i, x w = y w) → resource i x = resource i y := by
   intro x μ v depth first cut ambient hCut hLength hPass
   obtain ⟨hPrep,R,state,hJobs,hAt⟩ := targetAcceptedPrior_extension hCont hMsg lam C tape past hCut hLength hPass
   have hFrontLen : front.rounds x ≤ past.length := by rw [hLength,hCut]; omega
@@ -79,10 +77,10 @@ theorem targetInitializedBank_fromAccepted {S : QFHEScheme} {b : ℕ}
     omega
   let order (i : Fin (compiledTargetWord lam C).length) :=
     targetCCZSecretOrder (targetInstructionRosterBase lam C i.val) (protocolDistillationOrderTable lam C (offset x).length tape)
-  obtain ⟨res,hResource,hSupport⟩ := targetFrozenResources_exists B R hJobs hRoster.symm hDepth state order
+  obtain ⟨res,support,hResource,hWithin,hSupport⟩ := targetFrozenResources_exists B R hJobs hRoster.symm hDepth state order
   obtain ⟨pads,hSeeds,hZero⟩ := targetSeedFromAcceptedRoster_forTapes hSeed v depth B.bits B.base ambient B.sourceRounds
     lam C V cut B.perm B.tapes B.keys B.tapesLength B.dataFits B.keysFit B.keyDigits
-  refine ⟨B,R,hJobs,hDepth,state,pads,res,hPerm,hRoster,hOffset,hBase,hPlans,?_,hZero,hResource,hSupport⟩
+  refine ⟨B,R,hJobs,hDepth,state,pads,res,support,hPerm,hRoster,hOffset,hBase,hPlans,?_,hZero,hResource,hWithin,hSupport⟩
   intro tr hPrefix view
   obtain ⟨hAccept,hState,hRetained,hBank⟩ := hAt tr hPrefix
   have hBank' : bank view = tup [wireList (List.ofFn B.perm),tup B.roster] := by rw [hPerm,hRoster]; exact hBank

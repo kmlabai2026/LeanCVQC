@@ -1,4 +1,4 @@
-import Theorems.Lem_QSampVerif_ProtocolTargetFrozenCCZResource
+import Theorems.Lem_QSampVerif_ProtocolTargetActiveResourceWires
 import Theorems.Lem_QSampVerif_ProtocolTargetRootedChart
 
 set_option autoImplicit false
@@ -33,6 +33,9 @@ theorem targetFrozenCCZResource_spec {ambient lam : ℕ} {C : TargetCircuit}
       let first := k*cczDistillationNodes depth
       ∃ (bank : TargetCCZAuxiliaryBank v root.before.length depth P.roster) (resource : QState ambient),
         resource = targetFrozenCCZResource P hDepth root.keyDigits first s R.π order bank ∧
+        (∀ w ∈ targetFrozenCCZWires P hDepth first s, ∃ a : PreparedRosterAddress v depth jobs,
+          targetInstructionRosterBase lam C i.val ≤ a.1.val ∧
+          a.1.val < targetInstructionRosterBase lam C (i.val+1) ∧ B.place a = w) ∧
         ∀ x y : Qubits ambient,
           (∀ a : PreparedRosterAddress v depth jobs,
             targetInstructionRosterBase lam C i.val ≤ a.1.val →
@@ -59,7 +62,14 @@ theorem targetFrozenCCZResource_spec {ambient lam : ℕ} {C : TargetCircuit}
       B.place p = global (transportPreparedRosterAddress hOriginal p) :=
     preparationRosterWire_transport v depth ambient hOriginal B.bits B.base B.sourceRounds P.bits P.base P.sourceRounds
       B.perm P.π B.tapes B.keys P.tapes P.keys B.tapesLength P.tapes_length B.dataFits P.dataFits B.keysFit P.keysFit hBank p
-  refine ⟨bank,resource,rfl,?_⟩
+  refine ⟨bank,resource,rfl,?_,?_⟩
+  · intro w hw
+    obtain ⟨p,hp,hp',hw⟩ := targetFrozenCCZWires_between P hDepth first s w hw
+    let a := (transportPreparedRosterAddress hOriginal).symm p
+    have hEq : transportPreparedRosterAddress hOriginal a = p := (transportPreparedRosterAddress hOriginal).apply_symm_apply _
+    have hJob : p.1.val = a.1.val := by rw [← hEq,transportPreparedRosterAddress_job]
+    exact ⟨a,by rw [hBefore,← hJob]; exact hp,by rw [hAfter,← hJob]; exact hp',
+      (hPlace a).trans (by rw [hEq]; exact hw)⟩
   intro x y hAgree
   apply targetFrozenCCZResource_between
   intro p hp hp'

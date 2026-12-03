@@ -38,27 +38,33 @@ theorem targetInstructionRosterBase_mono (lam : ℕ) (C : TargetCircuit) :
   apply Nat.add_le_add_left
   exact ((List.take_prefix_take_left (l := compiledTargetWord lam C) h).flatMap _).length_le
 
-/-- The whole suffix resource product depends only on the original
-future roster wires. Its dependence remains joint within each family. -/
-theorem targetRemainingResources_futureWires {v depth ambient lam : ℕ} {C : TargetCircuit}
+/-- Active resource wires are in the original roster block at or
+after the current instruction. Retired jobs in those blocks may
+retain their measured basis bits outside the active footprint. -/
+theorem targetActiveFutureWires_subset {v depth ambient lam : ℕ} {C : TargetCircuit}
     (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin ambient)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
+    (hWithin : TargetResourceWithin global support) (i : ℕ) :
+    targetActiveFutureWires support i ⊆ targetFutureWires global (targetInstructionRosterBase lam C i) := by
+  rintro w ⟨g,hg,hw⟩
+  obtain ⟨a,ha,_,he⟩ := hWithin g w hw
+  exact ⟨a,(targetInstructionRosterBase_mono lam C hg).trans ha,he⟩
+
+/-- The remaining quantum resource product reads only the future
+resource packets used by target commands. -/
+theorem targetRemainingResources_futureWires {ambient lam : ℕ} {C : TargetCircuit}
     (resources : Fin (compiledTargetWord lam C).length → QState ambient)
-    (hResource : ∀ i (x y : Qubits ambient),
-      (∀ a : PreparedRosterAddress v depth (protocolPreparationJobs lam C),
-        targetInstructionRosterBase lam C i.val ≤ a.1.val →
-        a.1.val < targetInstructionRosterBase lam C (i.val+1) → x (global a) = y (global a)) →
-      resources i x = resources i y)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
+    (hResource : ∀ i (x y : Qubits ambient), (∀ w ∈ support i, x w = y w) → resources i x = resources i y)
     (i : ℕ) (x y : Qubits ambient)
-    (hEqual : ∀ j ∈ targetFutureWires global (targetInstructionRosterBase lam C i), x j = y j) :
+    (hEqual : ∀ j ∈ targetActiveFutureWires support i, x j = y j) :
     targetRemainingResources resources i x = targetRemainingResources resources i y := by
   unfold targetRemainingResources
   apply Finset.prod_congr rfl
   intro g hg
   apply hResource g x y
-  intro a ha _
-  apply hEqual
-  have hGate := (Finset.mem_filter.mp hg).2
-  exact ⟨a,(targetInstructionRosterBase_mono lam C hGate).trans ha,rfl⟩
+  intro w hw
+  exact hEqual w ⟨g,(Finset.mem_filter.mp hg).2,hw⟩
 
 /-- At a successful gate boundary, the physical core consists of the
 exact compiled encoded data, the actual original unused resources, and
@@ -66,12 +72,13 @@ the retired history with no dependence on those later resource wires. -/
 def TargetPhysicalBoundary {v depth ambient lam : ℕ} {C : TargetCircuit}
     (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin ambient)
     (resources : Fin (compiledTargetWord lam C).length → QState ambient)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
     (π : Equiv.Perm (Positions v)) (i : ℕ)
     (chart : LivePreparedRoster v depth (ambientWidth C.n (targetTicketBits lam C))
       (targetInstructionRosterBase lam C i) (protocolPreparationJobs lam C))
     (pads : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C))) (φ : QState ambient) : Prop :=
   let out := chart.place.trans global
-  let future := targetFutureWires global (targetInstructionRosterBase lam C i)
+  let future := targetActiveFutureWires support i
   ∃ history : AmbientPacketReference out → ℂ,
     (∀ r s : AmbientPacketReference out, (∀ j : {j : Fin ambient // j ∉ Set.range out},
       j.val ∉ future → r j = s j) → history r = history s) ∧
@@ -84,11 +91,12 @@ ordered live state is ready for the exact compiled terminal Born law. -/
 theorem targetPhysicalBoundary_terminal {v depth ambient lam : ℕ} {C : TargetCircuit}
     (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin ambient)
     (resources : Fin (compiledTargetWord lam C).length → QState ambient)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
     (π : Equiv.Perm (Positions v))
     (chart : LivePreparedRoster v depth (ambientWidth C.n (targetTicketBits lam C))
       (targetInstructionRosterBase lam C (compiledTargetWord lam C).length) (protocolPreparationJobs lam C))
     (pads : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C))) (φ : QState ambient)
-    (h : TargetPhysicalBoundary global resources π (compiledTargetWord lam C).length chart pads φ) :
+    (h : TargetPhysicalBoundary global resources support π (compiledTargetWord lam C).length chart pads φ) :
     ∃ history : AmbientPacketReference (chart.place.trans global) → ℂ,
       φ = ambientPacketState (chart.place.trans global) (encodeRegister v _ π pads (fun b r =>
         (RealInstr.run (compiledTargetWord lam C) (fun _ => false) b : ℂ) * history r)) := by
@@ -127,17 +135,18 @@ gives the zero-th physical invariant for the frozen resource family. -/
 theorem targetInitialPhysical_ofJoint {v depth ambient lam : ℕ} {C : TargetCircuit}
     (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin ambient)
     (resources : Fin (compiledTargetWord lam C).length → QState ambient)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
     (π : Equiv.Perm (Positions v))
     (pads : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C))) (φ : QState ambient) :
     let chart := targetInitialLiveGeometry v depth lam C
     let place := chart.place.trans global
-    let future := targetFutureWires global (targetInstructionRosterBase lam C 0)
+    let future := targetActiveFutureWires support 0
     ∀ history : AmbientPacketReference place → ℂ,
       (∀ r s : AmbientPacketReference place, (∀ j : {j : Fin ambient // j ∉ Set.range place},
         j.val ∉ future → r j = s j) → history r = history s) →
       (∀ x : Qubits ambient, φ x = targetRemainingResources resources 0 x *
         (∏ q, cipherBasis v π (pads q) false ((ambientPacketBasis place x).1 q)) * history (ambientPacketBasis place x).2) →
-      TargetPhysicalBoundary global resources π 0 chart pads φ := by
+      TargetPhysicalBoundary global resources support π 0 chart pads φ := by
   intro chart place future history hSupport hInput
   refine ⟨history,hSupport,?_⟩
   funext x

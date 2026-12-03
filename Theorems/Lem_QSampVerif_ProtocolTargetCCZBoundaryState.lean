@@ -28,20 +28,18 @@ theorem targetCCZBoundary_step {v depth base height ambient lam gates reports : 
     (old : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C)))
     (magic : Fin 3 × Fin (3*7^v) ↪ Fin ambient) (magicKeys : RegisterKeys v 3)
     (resources : Fin (compiledTargetWord lam C).length → QState ambient)
-    (hResource : ∀ g (x y : Qubits ambient),
-      (∀ a : PreparedRosterAddress v depth (protocolPreparationJobs lam C),
-        targetInstructionRosterBase lam C g.val ≤ a.1.val →
-        a.1.val < targetInstructionRosterBase lam C (g.val+1) → x (global a) = y (global a)) →
-      resources g x = resources g y)
-    (φ : QState ambient) (hState : TargetPhysicalBoundary global resources π i.val chart old φ)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
+    (hWithin : TargetResourceWithin global support)
+    (hResource : ∀ g (x y : Qubits ambient), (∀ w ∈ support g, x w = y w) → resources g x = resources g y)
+    (φ : QState ambient) (hState : TargetPhysicalBoundary global resources support π i.val chart old φ)
     (hCount : ∀ s, (cczUseReadWord s).length*(3*7^v) ≤ reports)
     (hGates : ∀ s, (cczUseReadGateWord s).length*(3*7^v) ≤ gates) :
     let physicalKeys := targetCCZBankKey G fallback (targetCCZInitialKeyState G.incomingPlace keys)
     let ordered := targetCCZOrderedPadTable physicalKeys order
     let bank := orderedNativeUsePlace order (targetCCZLocalBankPlace G.place)
     let before := chart.place.trans global
-    let curr := targetFutureWires global (targetInstructionRosterBase lam C i.val)
-    let later := targetFutureWires global (targetInstructionRosterBase lam C (i.val+1))
+    let curr := targetActiveFutureWires support i.val
+    let later := targetActiveFutureWires support (i.val+1)
     let E : Fin 3 ⊕ Fin 3 ≃ Fin 6 := finSumFinEquiv
     (∀ (j : Fin 3) b, G.incomingPlace (E (.inl j),b) = magic (j,b)) →
     (∀ (j : Fin 3) b, G.incomingPlace (E (.inr j),b) = before (operand j,b)) →
@@ -67,15 +65,15 @@ theorem targetCCZBoundary_step {v depth base height ambient lam gates reports : 
         (∀ (j : Fin 3) b, targetCCZSurvivorPlacement G selected (j,b) = after (operand j,b)) →
         (∀ j : OutsideSelection operand, ∀ b, after (j.val,b) = before (j.val,b)) →
         let outKeys := LivePreparedRoster.replaceKeys operand old (nativeUseBoundaryWorkingKeys split tracks π original decoded 10)
-        TargetPhysicalBoundary global resources π (i.val+1) next outKeys
+        TargetPhysicalBoundary global resources support π (i.val+1) next outKeys
           (targetCCZSharedUsePrefix G.place split tracks (fun _ => selected) raw hCount hGates φ (Fin.last 10)) := by
   intro physicalKeys ordered bank before curr later E hMagic hData hMagicKeys hDataKeys hCurrent hNoLater hFactor hOutside
   obtain ⟨history,hHist,hφ⟩ := hState
   let future := targetRemainingResources resources (i.val+1)
   let wide (x : Qubits ambient) := history (ambientPacketBasis before x).2
-  have hCurrLe := targetInstructionRosterBase_mono lam C (Nat.le_succ i.val)
-  have hLaterCurr : later ⊆ curr := targetFutureWires_antitone global hCurrLe
-  have hOld (p) : before p ∉ curr := targetOlderWire_not_future global (chart.place p) (chart.earlier p.1 p.2)
+  have hLaterCurr : later ⊆ curr := targetActiveFutureWires_antitone support (Nat.le_succ _)
+  have hOld (p) : before p ∉ curr := fun h => targetOlderWire_not_future global (chart.place p) (chart.earlier p.1 p.2)
+    (targetActiveFutureWires_subset global support hWithin i.val h)
   have hWide (x y : Qubits ambient) (h : ∀ j ∉ curr, x j = y j) : wide x = wide y := by
     apply hHist
     intro j hj
@@ -97,7 +95,7 @@ theorem targetCCZBoundary_step {v depth base height ambient lam gates reports : 
   let rest (x : Qubits ambient) := future x * wide x
   obtain ⟨ξ,hξ⟩ := targetHistory_restrict needed rest (fun x y h => by
     apply congrArg₂ (· * ·)
-    · apply targetRemainingResources_futureWires global resources hResource
+    · apply targetRemainingResources_futureWires resources support hResource
       intro j hj
       apply h j
       constructor
@@ -128,7 +126,7 @@ theorem targetCCZBoundary_step {v depth base height ambient lam gates reports : 
     ac_rfl
   intro raw decoded selected original hDecode next after hAfter hKeep outKeys
   have hFuture (x y : Qubits ambient) (h : ∀ j ∉ Set.range G.place, x j = y j) : future x = future y := by
-    apply targetRemainingResources_futureWires global resources hResource
+    apply targetRemainingResources_futureWires resources support hResource
     intro j hj
     apply h j
     rintro ⟨p,rfl⟩
@@ -140,8 +138,10 @@ theorem targetCCZBoundary_step {v depth base height ambient lam gates reports : 
         rw [ambientPacketBasis_used,ambientPacketBasis_used]
         exact congrArg packetBit (h _ (fun hj => hOld (a,finProdFinEquiv b) (hLaterCurr hj)))
       simp only [live,hBasis]
-    have hResource' : resources i x = resources i y := hResource i x y
-      (fun a _ ha => h (global a) (targetOlderWire_not_future global a ha))
+    have hResource' : resources i x = resources i y := hResource i x y (fun w hw => by
+      obtain ⟨a,_,ha,rfl⟩ := hWithin i w hw
+      exact h (global a) (fun h' => targetOlderWire_not_future global a ha
+        (targetActiveFutureWires_subset global support hWithin (i.val+1) h')))
     unfold plain
     rw [hLive,hResource',hWide x y (fun j hj => h j (fun hk => hj (hLaterCurr hk)))]
   have hLoad (x : Qubits ambient) : plain x =

@@ -56,6 +56,7 @@ theorem targetActualCCZ_successor
         (targetInstructionRosterBase lam C i.val) (protocolPreparationJobs lam C))
         (old : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C)))
         (resource : Fin (compiledTargetWord lam C).length → QState ambient)
+        (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
         (R : TargetCCZAuxiliaryBank v base height roster) (G : TargetCCZInjectionGeometry R incoming ambient)
         (fallback : Fin 6 → NativeRosterKeyOrigin v roster) (order : Fin 3 → Bool) (keys : RegisterKeys v 6)
         (raw : CCZGlobalPreparationLayout.UseBankReports v) (decoded : UseDecodedRecord) (φ : QState ambient),
@@ -88,11 +89,12 @@ theorem targetActualCCZ_successor
         targetCCZLiveUpdate operand (fun r => targetLivePacket (fun j => outPlace (r,j)) (survivorKey r)) live =
           next.rows B.place outKeys →
         let nextState := targetCCZSharedUsePrefix G.place split tracks (fun _ => chosen) raw hCount hGates φ (Fin.last 10)
-        TargetPhysicalBoundary B.place resource run.π (i.val+1) next outKeys nextState →
+        TargetPhysicalBoundary B.place resource support run.π (i.val+1) next outKeys nextState →
         current tr (i.val+1) = some (tup (next.rows B.place outKeys)) ∧
-        TargetPhysicalBoundary B.place resource run.π (i.val+1) next outKeys nextState := by
+        TargetPhysicalBoundary B.place resource support run.π (i.val+1) next outKeys nextState ∧
+        ∀ j : Fin 10, current (tr.take (start+j.val)) i.val = some (tup live) := by
   intro x μ v depth ambient gates reports start advance current B run state hPerm hRoster hJobs hDepth hAt
-    hOffset hBounds hPast hPrefix hTr chart old resource R G fallback order keys raw decoded φ view live
+    hOffset hBounds hPast hPrefix hTr chart old resource support R G fallback order keys raw decoded φ view live
     chosen original hCount hGates header rows origins req complete hBefore hRequest hIncoming hLive hData hRaw hDecode
     survivorKey outKeys outPlace next hRows nextState hPhysical
   have hReady : start+10 ≤ tr.length := hTr.ge
@@ -123,6 +125,11 @@ theorem targetActualCCZ_successor
         · exact he ▸ hPrefix
         · rw [he,← hClip]; exact List.take_prefix_take_left hk))
     hOffset hBounds hTrBlock (tup live) (tup (next.rows B.place outKeys)) (by rwa [hClip]) hSucc
-  exact ⟨hReplay.2,hPhysical⟩
+  refine ⟨hReplay.2,hPhysical,?_⟩
+  intro j
+  have hj : j.val < (TargetReadRound.gateRounds (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i]) i.val).length := by
+    rw [hGate]
+    exact j.isLt
+  exact hReplay.1 ⟨j.val,hj⟩
 
 end QSampVerif

@@ -27,16 +27,15 @@ theorem targetHadamardBoundary_step {v depth ambient lam gates reports : ℕ} {C
     (π : Equiv.Perm (Positions v)) (first second : Pad (Positions v))
     (keys : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C)))
     (resources : Fin (compiledTargetWord lam C).length → QState ambient)
-    (hResource : ∀ g (x y : Qubits ambient),
-      (∀ a : PreparedRosterAddress v depth (protocolPreparationJobs lam C),
-        targetInstructionRosterBase lam C g.val ≤ a.1.val →
-        a.1.val < targetInstructionRosterBase lam C (g.val+1) → x (global a) = y (global a)) →
-      resources g x = resources g y)
-    (φ : QState ambient) (hState : TargetPhysicalBoundary global resources π i.val chart keys φ)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
+    (hWithin : TargetResourceWithin global support)
+    (hResource : ∀ g (x y : Qubits ambient), (∀ w ∈ support g, x w = y w) → resources g x = resources g y)
+    (φ : QState ambient) (hState : TargetPhysicalBoundary global resources support π i.val chart keys φ)
     (hCount : 2*(3*7^v) ≤ reports) (hSlots : 2*(3*7^v) ≤ gates) :
     let resource := (targetHadamardResourceAddress v depth lam C i q hGate).trans global
     let place := (targetHadamardLiveAddress i q hGate chart).trans global
     let command := nativeBellReadEval (pairs := 1) place
+    support i = Set.range resource →
     (∀ x, resources i x = encryptedHadamardResource v π first second
       ((ambientPacketBasis resource x).1 0) ((ambientPacketBasis resource x).1 1)) →
     ∃ ξ : (TargetHadamardOutside i q hGate chart global → Bool) → ℂ,
@@ -49,28 +48,32 @@ theorem targetHadamardBoundary_step {v depth ambient lam gates reports : ℕ} {C
         ∀ (hGates : command.circ.flatten.length ≤ gates),
         let record : SharedEvalRecord ambient gates reports := ⟨command,le_rfl,hGates,targetHadamardPaddedReply hCount raw⟩
         let outKeys := Function.update keys q (absorbLogicalFrame π second label.1 label.2)
-        TargetPhysicalBoundary global resources π (i.val+1) next outKeys (sharedEvalCoreStep φ record) := by
-  intro resource place command hCurrent
+        TargetPhysicalBoundary global resources support π (i.val+1) next outKeys (sharedEvalCoreStep φ record) := by
+  intro resource place command hSupport hCurrent
   obtain ⟨history,hHist,hφ⟩ := hState
   let before := chart.place.trans global
   let cut := targetInstructionRosterBase lam C i.val
   let nextCut := targetInstructionRosterBase lam C (i.val+1)
-  let oldFuture := targetFutureWires global cut
-  let later := targetFutureWires global nextCut
+  let oldFuture := targetActiveFutureWires support i.val
+  let later := targetActiveFutureWires support (i.val+1)
   let future := targetRemainingResources resources (i.val+1)
   let wideHistory (x : Qubits ambient) := history (ambientPacketBasis before x).2
   have hCut : cut < nextCut := by
     unfold cut nextCut
     rw [targetInstructionRosterBase_succ,hGate,PhysicalEmitter.gateTag]
     simp [gatePreparationJobs]
+  have hOld (w) (hw : w ∈ oldFuture) := targetActiveFutureWires_subset global support hWithin i.val hw
+  have hLater (w) (hw : w ∈ later) := targetActiveFutureWires_subset global support hWithin (i.val+1) hw
   have hOldWires (a : Fin (ambientWidth C.n (targetTicketBits lam C)) × Fin (3*7^v)) : before a ∉ oldFuture :=
-    targetOlderWire_not_future global (chart.place a) (chart.earlier a.1 a.2)
-  have hLaterOld : later ⊆ oldFuture := targetFutureWires_antitone global hCut.le
+    fun h => targetOlderWire_not_future global (chart.place a) (chart.earlier a.1 a.2) (hOld _ h)
+  have hLaterOld : later ⊆ oldFuture := targetActiveFutureWires_antitone support (Nat.le_succ _)
   have hResourceOld (r : Fin 2 × Fin (3*7^v)) : resource r ∈ oldFuture := by
-    refine ⟨targetHadamardResourceAddress v depth lam C i q hGate r,?_,rfl⟩
-    rw [targetHadamardResourceAddress_job]
+    refine ⟨i,le_rfl,?_⟩
+    rw [hSupport]
+    exact ⟨r,rfl⟩
   have hResourceLater (r : Fin 2 × Fin (3*7^v)) : resource r ∉ later := by
-    apply targetOlderWire_not_future
+    intro h
+    apply targetOlderWire_not_future global (targetHadamardResourceAddress v depth lam C i q hGate r) ?_ (hLater _ h)
     rw [targetHadamardResourceAddress_job]
     exact hCut
   have hWide (x y : Qubits ambient) (h : ∀ j ∉ oldFuture, x j = y j) : wideHistory x = wideHistory y := by
@@ -91,7 +94,7 @@ theorem targetHadamardBoundary_step {v depth ambient lam gates reports : ℕ} {C
   let rest (x : Qubits ambient) := future x * wideHistory x
   obtain ⟨ξ,hξ⟩ := targetHistory_restrict outside rest (fun x y h => by
     apply congrArg₂ (· * ·)
-    · apply targetRemainingResources_futureWires global resources hResource
+    · apply targetRemainingResources_futureWires resources support hResource
       intro j hj
       apply h j
       constructor
@@ -123,10 +126,12 @@ theorem targetHadamardBoundary_step {v depth ambient lam gates reports : ℕ} {C
   intro raw label hDecode hGates record outKeys
   have hBank (p) : place p ∉ later := by
     obtain ⟨a,ha,he⟩ := targetHadamardLiveBank_beforeNext i q hGate chart global p
-    rw [← he]
-    exact targetOlderWire_not_future global a ha
+    intro h
+    have h' := hLater _ h
+    rw [← he] at h'
+    exact targetOlderWire_not_future global a ha h'
   have hFuture (x y : Qubits ambient) (h : ∀ j ∉ Set.range place, x j = y j) : future x = future y := by
-    apply targetRemainingResources_futureWires global resources hResource
+    apply targetRemainingResources_futureWires resources support hResource
     intro j hj
     apply h j
     rintro ⟨p,rfl⟩
