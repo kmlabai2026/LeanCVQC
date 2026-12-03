@@ -25,7 +25,7 @@ private theorem nativeControlledRead_auxiliary (split : Fin 8 ≃ Fin 4 ⊕ Fin 
   · exact ⟨.inr (.inl (g,((chosen g,e.1),e.2))),rfl⟩
   · exact ⟨.inr (.inr (g,r)),rfl⟩
 
-private theorem literalLocalUseResourceTail_support {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+theorem literalLocalUseResourceTail_support {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
     (tr : Fin 4 ≃ Bool × Fin 2) (chosen : Fin 3 → Bool) (i : Fin 14) (π : Equiv.Perm (Positions v))
     (aux : LiteralUseResourceKeys v) (s : Fin 11) (a b : BankBasis v)
     (h : ∀ t : UseBankAux, a (useBankPacketIndex (.inr t)) = b (useBankPacketIndex (.inr t))) :

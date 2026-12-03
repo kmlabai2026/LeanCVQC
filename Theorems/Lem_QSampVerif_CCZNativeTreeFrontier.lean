@@ -13,7 +13,7 @@ namespace CCZTreeNode
 
 variable {depth : ℕ}
 
-private theorem eq_of_level_position {a b : CCZTreeNode depth}
+theorem eq_of_level_position {a b : CCZTreeNode depth}
     (hL : a.1.val = b.1.val) (hI : a.2.val = b.2.val) : a = b := by
   rcases a with ⟨h,i⟩
   rcases b with ⟨k,j⟩
