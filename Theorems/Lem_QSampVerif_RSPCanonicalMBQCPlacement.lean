@@ -195,6 +195,11 @@ private theorem honestTag_disjoint (hFull : d.attempts*d.tag.stride+r*r ≤ d.ta
   simp only [HonestRSPSchedule.allAttemptWires,Function.Embedding.trans_apply,Equiv.toEmbedding_apply,Equiv.symm_apply_apply]
   exact h
 
+def honestLiteralTag (hFull : d.attempts*d.tag.stride+r*r ≤ d.tag.pipeline.data)
+    (keep : RSPTagVertex r ↪ Fin d.attempts) : RoundStep (d.tag.width A) :=
+  rspTagRoutedStep (d.attemptReferences A) keep ((rspTagVertexOrder r).toEmbedding.trans (honestDestination A d hFull))
+    (honestTag_disjoint A d hFull)
+
 /-- The canonical first step placed on the concrete honest schedule uses
 the exact original nine-wire attempt references, decoded chronological
 selection, and routed output locations. -/
@@ -268,6 +273,35 @@ theorem honestDataTag_embed (hFull : d.attempts*d.tag.stride+r*r ≤ d.tag.pipel
     (d.attemptWire_reference A (keep v) j).symm
   exact (rspTagRoutedStep_embed e bank keep out (honestDataTag_disjoint d hFull)).symm.trans
     (rspTagRoutedStep_congrSelected _ _ _ _ _ _ hOut _ _ hWire)
+
+/-- The complete placed canonical retained word agrees with the
+literal physical Bell interpreter program and every native MBQC step. -/
+theorem honestPlacement_steps (copies : List MBQCDimensions) (hM : mbqcVertexCount copies ≤ r*r)
+    (hFull : d.attempts*d.tag.stride+r*r ≤ d.tag.pipeline.data) (keep : RSPTagVertex r ↪ Fin d.attempts) :
+    let m := mbqcVertexCount copies
+    let n := d.tag.width A
+    let lift := Fin.castLEEmb (Nat.le_add_right n (m*7))
+    let data := routedComputationBase A d
+    let fit := routedComputationBase_fits A d copies (Nat.le_trans (Nat.add_le_add_left hM _) hFull)
+    let placed := placedMBQCSteps (n := n+m*7) data n copies fit le_rfl
+    (steps r copies hM).map (remapStep (honestPlacement A d copies hFull keep)) =
+      remapStep lift (honestLiteralTag A d hFull keep) :: (placed.1 ++ placed.2) := by
+  intro m n lift data fit placed
+  let E := honestPlacement A d copies hFull keep
+  have hApart : ∀ a b, ((original r copies).trans E) a ≠ ((output r copies).trans E) b := by
+    intro a b he
+    have hEq := E.injective he
+    have hValue := congrArg Fin.val hEq
+    have hIdx := (finProdFinEquiv a).isLt
+    change (finProdFinEquiv a).val = r*r*9+(rspTagVertexOrder r b).val at hValue
+    omega
+  have hActive := physicalPlacement_active copies hM (rspTagReferenceBank r (d.attemptReferences A) keep)
+    (honestDestination A d hFull) (honestReferences_disjoint A d hFull keep) data fit (fun _ => rfl)
+  have hMapped := canonicalMBQC_steps_remap copies hM E data n fit (Nat.le_refl _) hApart hActive
+  have hTail := (List.cons.inj hMapped).2
+  change remapStep E (tag r copies) :: ((tail copies hM).1 ++ (tail copies hM).2).map (remapStep E) = _
+  rw [hTail]
+  exact congrArg (· :: (placed.1 ++ placed.2)) (honestPlacement_tag A d copies hFull keep)
 
 /-- On the real honest attempt state, the concrete canonical placement
 has exactly the selected source effect and the unselected Born factors. -/
