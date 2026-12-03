@@ -80,11 +80,11 @@ def rspTagLabelLog (r : ℕ) (axes : Fin (r * r) → Fin 9 → Axis) (labels : F
     ⟨i.val, axes i, fun j => (labels i).getD j.val false⟩).reverse⟩
 
 omit [NeZero r] in
-private theorem tagLabelLog_keep (axes : Fin (r * r) → Fin 9 → Axis) (labels : Fin (r * r) → Str) :
+theorem tagLabelLog_keep (axes : Fin (r * r) → Fin 9 → Axis) (labels : Fin (r * r) → Str) :
     r * r ≤ (rspTagLabelLog r axes labels).retained.length := by
   simp [rspTagLabelLog]
 
-private theorem tagLabelLog_entry (axes : Fin (r * r) → Fin 9 → Axis) (labels : Fin (r * r) → Str)
+theorem tagLabelLog_entry (axes : Fin (r * r) → Fin 9 → Axis) (labels : Fin (r * r) → Str)
     (v : RSPTagVertex r) :
     keptAtTagVertex r (rspTagLabelLog r axes labels) (tagLabelLog_keep axes labels) v =
       ⟨(rspTagVertexOrder r v).val, axes (rspTagVertexOrder r v),
@@ -106,20 +106,21 @@ private theorem reindexTag_quad {X Y : Type} [Fintype X] [Fintype Y] (e : X ≃ 
   congr 1
   simpa only [Equiv.symm_apply_apply] using (e.sum_comp fun v => P (e x) v * f (e.symm v)).symm
 
-/-- One effect on the tensor product reproduces the native Bell check with
-the original chronological axis-and-label predicate. -/
-def rspTagPreparationTest (axes : Fin (r * r) → Fin 9 → Axis) (a : Power Str (r * r)) :
+/-- Test the prepared reference banks in their chronological axis-and-label order. -/
+def rspRetainedTest (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ)
+    (axes : Fin (r * r) → Fin 9 → Axis) (a : Power Str (r * r)) :
     Matrix (Power (Qubits 9) (r * r)) (Power (Qubits 9) (r * r)) ℂ :=
-  (rspRetainedTagEffect r (rspTagLabelLog r axes (rspPowerTuple Str (r * r) a))).submatrix
-    (rspTagPowerBasis r) (rspTagPowerBasis r)
+  (effect (rspTagLabelLog r axes (rspPowerTuple Str (r * r) a))).submatrix (rspTagPowerBasis r) (rspTagPowerBasis r)
 
-theorem rspTagPreparationTest_bounded (axes : Fin (r * r) → Fin 9 → Axis) (a : Power Str (r * r)) :
-    IndependentEnsembleHybrid.IsEffect (rspTagPreparationTest axes a) := by
+theorem rspRetainedTest_bounded (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ)
+    (hEffect : ∀ log, IndependentEnsembleHybrid.IsEffect (effect log))
+    (axes : Fin (r * r) → Fin 9 → Axis) (a : Power Str (r * r)) :
+    IndependentEnsembleHybrid.IsEffect (rspRetainedTest effect axes a) := by
   let _ : DecidableEq (Qubits (r * r * 9)) := Classical.decEq _
   let _ : DecidableEq (Power (Qubits 9) (r * r)) := Classical.decEq _
-  let P := rspRetainedTagEffect r (rspTagLabelLog r axes (rspPowerTuple Str (r * r) a))
+  let P := effect (rspTagLabelLog r axes (rspPowerTuple Str (r * r) a))
   let e := rspTagPowerBasis r
-  have h := rspRetainedTagEffect_bounded r (rspTagLabelLog r axes (rspPowerTuple Str (r * r) a))
+  have h : IndependentEnsembleHybrid.IsEffect P := hEffect _
   change IndependentEnsembleHybrid.IsEffect (P.submatrix e e)
   constructor
   · exact (Matrix.posSemidef_submatrix_equiv e).mpr h.1
@@ -132,6 +133,15 @@ theorem rspTagPreparationTest_bounded (axes : Fin (r * r) → Fin 9 → Axis) (a
       rfl
     rw [← hOne, ← hDiff]
     exact (Matrix.posSemidef_submatrix_equiv e).mpr h.2
+
+/-- The native Bell check on the retained chronological axis and label table. -/
+def rspTagPreparationTest (axes : Fin (r * r) → Fin 9 → Axis) (a : Power Str (r * r)) :
+    Matrix (Power (Qubits 9) (r * r)) (Power (Qubits 9) (r * r)) ℂ :=
+  rspRetainedTest (rspRetainedTagEffect r) axes a
+
+theorem rspTagPreparationTest_bounded (axes : Fin (r * r) → Fin 9 → Axis) (a : Power Str (r * r)) :
+    IndependentEnsembleHybrid.IsEffect (rspTagPreparationTest axes a) :=
+  rspRetainedTest_bounded (rspRetainedTagEffect r) (rspRetainedTagEffect_bounded r) axes a
 
 /-- The native retained effect depends only on the chronological bases and
 decoded labels. These assignments can be copied from the original log. -/
@@ -160,25 +170,25 @@ theorem rspTagPreparationTest_eq (axes : Fin (r * r) → Fin 9 → Axis) (a : Po
     (hLabel : ∀ v : RSPTagVertex r, (keptAtTagVertex r log hKeep v).label = fun j =>
       (rspPowerTuple Str (r * r) a (rspTagVertexOrder r v)).getD j.val false) :
     rspTagPreparationTest axes a = (rspRetainedTagEffect r log).submatrix (rspTagPowerBasis r) (rspTagPowerBasis r) := by
-  unfold rspTagPreparationTest
+  unfold rspTagPreparationTest rspRetainedTest
   rw [rspRetainedTagEffect_eq_labelLog axes _ log hKeep hAxes hLabel]
 
-/-- Expand the sequence ensemble as the direct finite sum of chronological
-products, on the exact native tag basis. -/
-theorem rspTagPreparationTest_evaluate {I : Type} [Fintype I]
+/-- Expand a reference-bank test as a direct finite sum on the native tag basis. -/
+theorem rspRetainedTest_evaluate {I : Type} [Fintype I]
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ)
     (axes : Fin (r * r) → Fin 9 → Axis) (e : Fin (r * r) → Ensemble (Qubits 9) Str I) :
-    (Ensemble.sequence (r * r) e).evaluate (rspTagPreparationTest axes) =
+    (Ensemble.sequence (r * r) e).evaluate (rspRetainedTest effect axes) =
       ∑ b : Fin (r * r) → I,
         let log := rspTagLabelLog r axes (fun i => (e i).label (b i))
         let ψ (u : Qubits (r * r * 9)) := ∏ v : RSPTagVertex r,
           (e (rspTagVertexOrder r v)).vec (b (rspTagVertexOrder r v))
             (fun j => u (rspTagReferenceOrder r (v, j)))
-        (quad (rspRetainedTagEffect r log) ψ).re := by
+        (quad (effect log) ψ).re := by
   let E := Ensemble.sequence (r * r) e
   let bE := rspPowerTuple I (r * r)
   let qE := rspTagPowerBasis r
   let expr (a : Power I (r * r)) :=
-    (quad (rspTagPreparationTest axes (E.label a)) (E.vec a)).re
+    (quad (rspRetainedTest effect axes (E.label a)) (E.vec a)).re
   unfold Ensemble.evaluate
   rw [Complex.re_sum]
   change (∑ a, expr a) = _
@@ -206,8 +216,19 @@ theorem rspTagPreparationTest_evaluate {I : Type} [Fintype I]
       rw [← rspTagPowerBasis_at]
       exact congrFun (qE.apply_symm_apply u).symm (rspTagReferenceOrder r (v, i))
   change expr a = _
-  unfold expr rspTagPreparationTest
+  unfold expr rspRetainedTest
   rw [reindexTag_quad, hBits, funext hVec]
+
+theorem rspTagPreparationTest_evaluate {I : Type} [Fintype I]
+    (axes : Fin (r * r) → Fin 9 → Axis) (e : Fin (r * r) → Ensemble (Qubits 9) Str I) :
+    (Ensemble.sequence (r * r) e).evaluate (rspTagPreparationTest axes) =
+      ∑ b : Fin (r * r) → I,
+        let log := rspTagLabelLog r axes (fun i => (e i).label (b i))
+        let ψ (u : Qubits (r * r * 9)) := ∏ v : RSPTagVertex r,
+          (e (rspTagVertexOrder r v)).vec (b (rspTagVertexOrder r v))
+            (fun j => u (rspTagReferenceOrder r (v, j)))
+        (quad (rspRetainedTagEffect r log) ψ).re :=
+  rspRetainedTest_evaluate (rspRetainedTagEffect r) axes e
 
 /-- The actual joint tag test accepts the full ideal product ensemble. -/
 theorem rspTagPreparationTest_ideal (axes : Fin (r * r) → Fin 9 → Axis) :

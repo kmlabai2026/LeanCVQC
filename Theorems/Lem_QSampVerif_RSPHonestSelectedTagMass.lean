@@ -6,7 +6,7 @@ namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity IndependentEnsembleHybrid HonestSourceEval
 open BoundedStackExecution Turing
-open scoped Classical
+open scoped Classical Matrix
 
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
@@ -61,31 +61,52 @@ theorem HonestRSPSchedule.preparationDrawState_sum (w : Fin 9 → Axis) :
   simp only [hSum]
   simp [Fintype.card_fin, nsmul_eq_mul]
 
-def HonestRSPSchedule.selectedTagSum (C₀ depth : ℕ) (modes : List RSPComputationMode)
+def HonestRSPSchedule.selectedContinuationSum (C₀ depth : ℕ) (modes : List RSPComputationMode)
     (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
     (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
-    (other : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L) : ℝ :=
+    (other : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L)
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ) : ℝ :=
   let keep := d.setupKept C₀ depth modes.length setup hKeep
   ∑ b : d.SelectedBranches S κ L,
     let draws := (splitAlong keep).symm (b.1, other)
     let log := d.attemptDrawLog C₀ depth modes (sourceFirstDecoder sourceCircuit.code) setup draws
     let states := d.attemptDrawState C₀ depth modes setup draws
-    (quad (rspRetainedTagEffect r log) (d.retainedProduct keep states b.2)).re
+    (quad (effect log) (d.retainedProduct keep states b.2)).re
+
+def HonestRSPSchedule.selectedTagSum (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+    (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+    (other : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L) : ℝ :=
+  d.selectedContinuationSum C₀ depth modes setup hKeep other (rspRetainedTagEffect r)
+
+/-- A continuation determined by the chronological kept axes and decoded
+labels has the same effect on the original log and the compact label log. -/
+def RSPRetainedEffectDependsOnLabels
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ) : Prop :=
+  ∀ (axes : Fin (r * r) → Fin 9 → Axis) (labels : Fin (r * r) → Str)
+    (log : RSPAttemptLog) (hKeep : r * r ≤ log.retained.length),
+    (∀ v : RSPTagVertex r, (keptAtTagVertex r log hKeep v).axes = axes (rspTagVertexOrder r v)) →
+    (∀ v : RSPTagVertex r, (keptAtTagVertex r log hKeep v).label = fun j =>
+      (labels (rspTagVertexOrder r v)).getD j.val false) →
+    effect (rspTagLabelLog r axes labels) = effect log
 
 /-- With setup and unselected outcomes fixed, summing the literal retained
-branches gives exactly the independently initialized QFHE tag experiment. -/
-theorem HonestRSPSchedule.selectedTagSum_eq (C₀ depth : ℕ) (modes : List RSPComputationMode)
+branches gives exactly the independently initialized QFHE experiment for
+any continuation determined by the chronological private labels. -/
+theorem HonestRSPSchedule.selectedContinuationSum_eq (C₀ depth : ℕ) (modes : List RSPComputationMode)
     (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
     (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
     (other : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L)
     (ref : Fin 11 ↪ Fin d.attempt.n) (hRef : d.reference = nineReference ref)
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ)
+    (hEffect : RSPRetainedEffectDependsOnLabels effect)
     (hPrep : ∀ (a : Fin d.attempts → d.AttemptDraw S κ L) (v : RSPTagVertex r),
       let i := d.setupKept C₀ depth modes.length setup hKeep v
       d.attemptDrawState C₀ depth modes setup a i = d.preparationDrawState (d.setupKeptAxes C₀ depth modes setup hKeep v) (a i)) :
     let weight := ((2 : ℝ) ^ S.genCoins κ L)⁻¹ * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))⁻¹
     let axes := fun i => d.setupKeptAxes C₀ depth modes setup hKeep ((rspTagVertexOrder r).symm i)
-    weight ^ (r * r) * d.selectedTagSum C₀ depth modes setup hKeep other =
-      rspRetainedPreparationExperiment S κ L (d.localStep 0) ref axes := by
+    weight ^ (r * r) * d.selectedContinuationSum C₀ depth modes setup hKeep other effect =
+      rspRetainedPreparationExperimentWith S κ L (d.localStep 0) ref axes effect := by
   let keep := d.setupKept C₀ depth modes.length setup hKeep
   let axes := fun i => d.setupKeptAxes C₀ depth modes setup hKeep ((rspTagVertexOrder r).symm i)
   let weight := ((2 : ℝ) ^ S.genCoins κ L)⁻¹ * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))⁻¹
@@ -95,7 +116,7 @@ theorem HonestRSPSchedule.selectedTagSum_eq (C₀ depth : ℕ) (modes : List RSP
     let a := draw b
     let log := d.attemptDrawLog C₀ depth modes decode setup a
     let states := d.attemptDrawState C₀ depth modes setup a
-    (quad (rspRetainedTagEffect r log) (d.retainedProduct keep states b.2)).re
+    (quad (effect log) (d.retainedProduct keep states b.2)).re
   have hSelected (b : d.SelectedBranches S κ L) (v : RSPTagVertex r) : draw b (keep v) = b.1 v :=
     splitAlong_selected keep _ v
   have hSupport (b : d.SelectedBranches S κ L) (hn : ¬d.SelectedBranchValid b) : eval b = 0 := by
@@ -112,9 +133,9 @@ theorem HonestRSPSchedule.selectedTagSum_eq (C₀ depth : ℕ) (modes : List RSP
     change (quad _ (d.retainedProduct keep states b.2)).re = _
     rw [hz]
     simp [quad]
-  change weight ^ (r * r) * (∑ b, eval b) = rspRetainedPreparationExperiment S κ L (d.localStep 0) ref axes
+  change weight ^ (r * r) * (∑ b, eval b) = rspRetainedPreparationExperimentWith S κ L (d.localStep 0) ref axes effect
   rw [d.sum_selectedBranches eval hSupport ref hRef]
-  unfold rspRetainedPreparationExperiment
+  unfold rspRetainedPreparationExperimentWith
   apply congrArg (fun z : ℝ => weight ^ (r * r) * z)
   apply Finset.sum_congr rfl
   intro b _
@@ -152,10 +173,10 @@ theorem HonestRSPSchedule.selectedTagSum_eq (C₀ depth : ℕ) (modes : List RSP
       rfl
     change (fun j : Fin 9 => (label w).getD j.val false) = _
     rw [← show axes (rspTagVertexOrder r v) = w from hAxis v, hL]
-  have hEffect : rspRetainedTagEffect r log = rspRetainedTagEffect r (rspTagLabelLog r axes rawLabel) :=
-    (rspRetainedTagEffect_eq_labelLog axes rawLabel log hCount (fun v => (hRow v).1) (fun v => (hRow v).2)).symm
-  change (quad (rspRetainedTagEffect r log) (d.retainedProduct keep states selected.2)).re = _
-  rw [hEffect]
+  have hSameEffect : effect log = effect (rspTagLabelLog r axes rawLabel) :=
+    (hEffect axes rawLabel log hCount (fun v => (hRow v).1) (fun v => (hRow v).2)).symm
+  change (quad (effect log) (d.retainedProduct keep states selected.2)).re = _
+  rw [hSameEffect]
   congr 1
   congr 1
   funext u
@@ -170,6 +191,21 @@ theorem HonestRSPSchedule.selectedTagSum_eq (C₀ depth : ℕ) (modes : List RSP
   rw [d.selectedBranchEquiv_slice ref hRef b v]
   simp only [HonestRSPSchedule.preparationDrawState, if_true]
   rfl
+
+theorem HonestRSPSchedule.selectedTagSum_eq (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+    (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+    (other : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L)
+    (ref : Fin 11 ↪ Fin d.attempt.n) (hRef : d.reference = nineReference ref)
+    (hPrep : ∀ (a : Fin d.attempts → d.AttemptDraw S κ L) (v : RSPTagVertex r),
+      let i := d.setupKept C₀ depth modes.length setup hKeep v
+      d.attemptDrawState C₀ depth modes setup a i = d.preparationDrawState (d.setupKeptAxes C₀ depth modes setup hKeep v) (a i)) :
+    let weight := ((2 : ℝ) ^ S.genCoins κ L)⁻¹ * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))⁻¹
+    let axes := fun i => d.setupKeptAxes C₀ depth modes setup hKeep ((rspTagVertexOrder r).symm i)
+    weight ^ (r * r) * d.selectedTagSum C₀ depth modes setup hKeep other =
+      rspRetainedPreparationExperiment S κ L (d.localStep 0) ref axes :=
+  d.selectedContinuationSum_eq C₀ depth modes setup hKeep other ref hRef (rspRetainedTagEffect r)
+    (rspRetainedTagEffect_eq_labelLog) hPrep
 
 /-- The concrete source schedule satisfies the selected preparation rule
 with the literal packet and its exact second-report slot. -/

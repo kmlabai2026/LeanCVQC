@@ -7,7 +7,7 @@ namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity IndependentEnsembleHybrid HonestSourceEval NativeFixedTranscript
 open BoundedStackExecution Turing
-open scoped Classical
+open scoped Classical Matrix
 
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
@@ -122,6 +122,89 @@ theorem HonestRSPSchedule.setup_tag_mass_eq_of_effect (C₀ depth : ℕ) (modes 
   rw [hKept]
   rfl
 
+/-- Average a physical continuation once its conditional mass has been
+identified with the bounded effect on the retained bank. The preparation
+error is paid only for the kept attempts, after conditioning on the counter. -/
+theorem HonestRSPSchedule.fairTape_continuation_lower (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (post : Str → ℝ) (hPostNonneg : ∀ tape, 0 ≤ post tape)
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ)
+    (hPostMass : ∀ (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+      (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length),
+      (∑ cipher : Fin d.attempts → RSPAttemptCipherCoins S κ L,
+        post (List.ofFn ((rspCoinTapeSections S κ L bits d.attempts).symm (setup,cipher)))) =
+        ∑ a : Fin d.attempts → d.AttemptDraw S κ L, d.continuationDrawMass C₀ depth modes setup hKeep effect a)
+    (hN : d.attempts = rspAttemptCount C₀ modes.length depth) (hGrid : r * r ≤ modes.length)
+    (hCal : 0 < rspCalibrationNumerator C₀ modes.length depth) (γ : ℝ)
+    (hPrep : ∀ (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+      (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+      (a : Fin d.attempts → d.AttemptDraw S κ L) (v : RSPTagVertex r),
+      let i := d.setupKept C₀ depth modes.length setup hKeep v
+      d.attemptDrawState C₀ depth modes setup a i = d.preparationDrawState (d.setupKeptAxes C₀ depth modes setup hKeep v) (a i))
+    (hPass : ∀ (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+      (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+      (o : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L),
+      γ * (((2 : ℝ) ^ S.genCoins κ L) * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))) ^ (r * r) ≤
+        d.selectedContinuationSum C₀ depth modes setup hKeep o effect) :
+    let P := d.prover M.toTM2ComputableAux
+    let N := d.attempts
+    let decode := sourceFirstDecoder sourceCircuit.code
+    γ * rspFairAverage (fun tape : Qubits (N * rspAttemptCoinWidth S κ L bits) =>
+      runParty (rspPrefixTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)
+        (rspAttemptChecks C₀ depth modes.length)) P (2 * N) (some [true])) ≤
+      rspFairAverage (fun tape : Qubits (N * rspAttemptCoinWidth S κ L bits) => post (List.ofFn tape)) := by
+  let A := M.toTM2ComputableAux
+  let P := d.prover A
+  let N := d.attempts
+  let decode := sourceFirstDecoder sourceCircuit.code
+  let check := rspAttemptChecks C₀ depth modes.length
+  let prefixPass (tape : Str) := runParty (rspPrefixTapeParty S κ L bits C₀ depth r modes decode tape check) P
+    (2 * N) (some [true])
+  let C (setup : Fin N → RSPAttemptSetupCoins bits) (cipher : Fin N → RSPAttemptCipherCoins S κ L) :=
+    prefixPass (sectionTape d setup cipher)
+  let T (setup : Fin N → RSPAttemptSetupCoins bits) (cipher : Fin N → RSPAttemptCipherCoins S κ L) :=
+    post (sectionTape d setup cipher)
+  have hConditional (setup : Fin N → RSPAttemptSetupCoins bits) :
+      γ * (∑ a, C setup a) ≤ ∑ a, T setup a := by
+    unfold C
+    have hC : (∑ cipher, prefixPass (sectionTape d setup cipher)) =
+        ∑ a : Fin N → d.AttemptDraw S κ L, d.counterDrawMass C₀ depth modes setup a :=
+      d.setup_counter_mass_eq A C₀ depth modes hN setup
+    rw [hC]
+    by_cases hKeep :
+        r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length N).length
+    · have hT : (∑ cipher, T setup cipher) =
+          ∑ a : Fin N → d.AttemptDraw S κ L, d.continuationDrawMass C₀ depth modes setup hKeep effect a :=
+        hPostMass setup hKeep
+      rw [hT]
+      exact d.continuationDrawMass_sum_lower C₀ depth modes setup hKeep hCal (hPrep setup hKeep) effect γ (hPass setup hKeep)
+    · have hZero (a : Fin N → d.AttemptDraw S κ L) : d.counterDrawMass C₀ depth modes setup a = 0 := by
+        let log := d.attemptDrawLog C₀ depth modes decode setup a
+        have hNeg : ¬check log = true := by
+          intro hPass
+          have hEnough := ((rspAttemptChecks_iff C₀ depth modes.length log hCal).mp hPass).1
+          apply hKeep
+          rw [← d.attemptDrawLog_retained_length C₀ depth modes decode setup a]
+          exact hGrid.trans hEnough
+        change (if check log then _ else _) = _
+        rw [if_neg hNeg]
+      simp only [hZero, Finset.sum_const_zero, mul_zero]
+      exact Finset.sum_nonneg fun a _ => hPostNonneg _
+  let e := rspCoinTapeSections S κ L bits N
+  have hTapes (tape : Qubits (N * rspAttemptCoinWidth S κ L bits)) :
+      sectionTape d (e tape).1 (e tape).2 = List.ofFn tape := by
+    change List.ofFn (e.symm (e tape)) = _
+    rw [Equiv.symm_apply_apply]
+  have h := rspFairAverage_tape_lower S κ L bits N γ C T hConditional
+  change γ * rspFairAverage (fun tape => prefixPass (List.ofFn tape)) ≤ rspFairAverage (fun tape => post (List.ofFn tape))
+  have hC : (fun tape => C (e tape).1 (e tape).2) = fun tape => prefixPass (List.ofFn tape) :=
+    funext fun tape => congrArg prefixPass (hTapes tape)
+  have hT : (fun tape => T (e tape).1 (e tape).2) = fun tape => post (List.ofFn tape) :=
+    funext fun tape => congrArg post (hTapes tape)
+  change γ * rspFairAverage (fun tape => C (e tape).1 (e tape).2) ≤
+    rspFairAverage (fun tape => T (e tape).1 (e tape).2) at h
+  rw [hC, hT] at h
+  exact h
+
 /-- Take the uniform private-tape average of the literal source and tag
 rounds. Setups with too few retained attempts contribute no counter-pass mass. -/
 theorem HonestRSPSchedule.fairTape_tag_acceptance_lower_of_effect (C₀ depth : ℕ) (modes : List RSPComputationMode)
@@ -145,59 +228,38 @@ theorem HonestRSPSchedule.fairTape_tag_acceptance_lower_of_effect (C₀ depth : 
       runParty (rspPrefixTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)
         (rspAttemptChecks C₀ depth modes.length)) P (2 * N) (some [true])) ≤
       rspFairAverage (fun tape : Qubits (N * rspAttemptCoinWidth S κ L bits) =>
-        runParty (rspTagTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)) P (2 * N + 1) (some [true])) := by
-  let A := M.toTM2ComputableAux
-  let P := d.prover A
-  let N := d.attempts
-  let decode := sourceFirstDecoder sourceCircuit.code
-  let check := rspAttemptChecks C₀ depth modes.length
-  let prefixPass (tape : Str) := runParty (rspPrefixTapeParty S κ L bits C₀ depth r modes decode tape check) P
-    (2 * N) (some [true])
-  let tagPass (tape : Str) := runParty (rspTagTapeParty S κ L bits C₀ depth r modes decode tape) P (2 * N + 1) (some [true])
-  let C (setup : Fin N → RSPAttemptSetupCoins bits) (cipher : Fin N → RSPAttemptCipherCoins S κ L) :=
-    prefixPass (sectionTape d setup cipher)
-  let T (setup : Fin N → RSPAttemptSetupCoins bits) (cipher : Fin N → RSPAttemptCipherCoins S κ L) :=
-    tagPass (sectionTape d setup cipher)
-  have hConditional (setup : Fin N → RSPAttemptSetupCoins bits) :
-      γ * (∑ a, C setup a) ≤ ∑ a, T setup a := by
-    unfold C
-    have hC : (∑ cipher, prefixPass (sectionTape d setup cipher)) =
-        ∑ a : Fin N → d.AttemptDraw S κ L, d.counterDrawMass C₀ depth modes setup a :=
-      d.setup_counter_mass_eq A C₀ depth modes hN setup
-    rw [hC]
-    by_cases hKeep :
-        r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length N).length
-    · have hT : (∑ cipher, T setup cipher) =
-          ∑ a : Fin N → d.AttemptDraw S κ L, d.tagDrawMass C₀ depth modes setup hKeep a :=
-        d.setup_tag_mass_eq_of_effect M C₀ depth modes hTag hN hGrid setup hKeep
-      rw [hT]
-      exact d.tagDrawMass_sum_lower C₀ depth modes setup hKeep hCal (hPrep setup hKeep) γ (hPass setup hKeep)
-    · have hZero (a : Fin N → d.AttemptDraw S κ L) : d.counterDrawMass C₀ depth modes setup a = 0 := by
-        let log := d.attemptDrawLog C₀ depth modes decode setup a
-        have hNeg : ¬check log = true := by
-          intro hPass
-          have hEnough := ((rspAttemptChecks_iff C₀ depth modes.length log hCal).mp hPass).1
-          apply hKeep
-          rw [← d.attemptDrawLog_retained_length C₀ depth modes decode setup a]
-          exact hGrid.trans hEnough
-        change (if check log then _ else _) = _
-        rw [if_neg hNeg]
-      simp only [hZero, Finset.sum_const_zero, mul_zero]
-      exact Finset.sum_nonneg fun a _ => runFrom_nonneg _ _ _ _ _ _ _
-  let e := rspCoinTapeSections S κ L bits N
-  have hTapes (tape : Qubits (N * rspAttemptCoinWidth S κ L bits)) :
-      sectionTape d (e tape).1 (e tape).2 = List.ofFn tape := by
-    change List.ofFn (e.symm (e tape)) = _
-    rw [Equiv.symm_apply_apply]
-  have h := rspFairAverage_tape_lower S κ L bits N γ C T hConditional
-  change γ * rspFairAverage (fun tape => prefixPass (List.ofFn tape)) ≤ rspFairAverage (fun tape => tagPass (List.ofFn tape))
-  have hC : (fun tape => C (e tape).1 (e tape).2) = fun tape => prefixPass (List.ofFn tape) :=
-    funext fun tape => congrArg prefixPass (hTapes tape)
-  have hT : (fun tape => T (e tape).1 (e tape).2) = fun tape => tagPass (List.ofFn tape) :=
-    funext fun tape => congrArg tagPass (hTapes tape)
-  change γ * rspFairAverage (fun tape => C (e tape).1 (e tape).2) ≤
-    rspFairAverage (fun tape => T (e tape).1 (e tape).2) at h
-  rw [hC, hT] at h
+        runParty (rspTagTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)) P (2 * N + 1) (some [true])) :=
+  d.fairTape_continuation_lower M C₀ depth modes
+    (fun tape => runParty (rspTagTapeParty S κ L bits C₀ depth r modes (sourceFirstDecoder sourceCircuit.code) tape)
+      (d.prover M.toTM2ComputableAux) (2 * d.attempts + 1) (some [true]))
+    (fun _ => runFrom_nonneg _ _ _ _ _ _ _) (rspRetainedTagEffect r)
+    (d.setup_tag_mass_eq_of_effect M C₀ depth modes hTag hN hGrid) hN hGrid hCal γ hPrep hPass
+
+theorem HonestRSPSchedule.retained_continuation_unscale (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+    (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+    (o : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L)
+    (ref : Fin 11 ↪ Fin d.attempt.n) (hRef : d.reference = nineReference ref)
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ)
+    (hEffect : RSPRetainedEffectDependsOnLabels effect)
+    (hPrep : ∀ (a : Fin d.attempts → d.AttemptDraw S κ L) (v : RSPTagVertex r),
+      let i := d.setupKept C₀ depth modes.length setup hKeep v
+      d.attemptDrawState C₀ depth modes setup a i = d.preparationDrawState (d.setupKeptAxes C₀ depth modes setup hKeep v) (a i))
+    (γ : ℝ)
+    (hBound : γ ≤ rspRetainedPreparationExperimentWith S κ L (d.localStep 0) ref
+      (fun i => d.setupKeptAxes C₀ depth modes setup hKeep ((rspTagVertexOrder r).symm i)) effect) :
+    γ * (((2 : ℝ) ^ S.genCoins κ L) * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))) ^ (r * r) ≤
+      d.selectedContinuationSum C₀ depth modes setup hKeep o effect := by
+  let x := ((2 : ℝ) ^ S.genCoins κ L) * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))
+  let p := ((2 : ℝ) ^ S.genCoins κ L)⁻¹ * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))⁻¹
+  have hSum := d.selectedContinuationSum_eq C₀ depth modes setup hKeep o ref hRef effect hEffect hPrep
+  change p ^ (r * r) * d.selectedContinuationSum C₀ depth modes setup hKeep o effect = _ at hSum
+  rw [← hSum] at hBound
+  have h := mul_le_mul_of_nonneg_right hBound (show 0 ≤ x ^ (r * r) by unfold x; positivity)
+  have hCancel : p * x = 1 := by
+    unfold p x
+    field_simp
+  rw [mul_right_comm, ← mul_pow, hCancel, one_pow, one_mul] at h
   exact h
 
 theorem HonestRSPSchedule.retained_tag_unscale (C₀ depth : ℕ) (modes : List RSPComputationMode)
@@ -212,18 +274,9 @@ theorem HonestRSPSchedule.retained_tag_unscale (C₀ depth : ℕ) (modes : List 
     (hBound : γ ≤ rspRetainedPreparationExperiment S κ L (d.localStep 0) ref
       (fun i => d.setupKeptAxes C₀ depth modes setup hKeep ((rspTagVertexOrder r).symm i))) :
     γ * (((2 : ℝ) ^ S.genCoins κ L) * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))) ^ (r * r) ≤
-      d.selectedTagSum C₀ depth modes setup hKeep o := by
-  let x := ((2 : ℝ) ^ S.genCoins κ L) * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))
-  let p := ((2 : ℝ) ^ S.genCoins κ L)⁻¹ * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))⁻¹
-  have hSum := d.selectedTagSum_eq C₀ depth modes setup hKeep o ref hRef hPrep
-  change p ^ (r * r) * d.selectedTagSum C₀ depth modes setup hKeep o = _ at hSum
-  rw [← hSum] at hBound
-  have h := mul_le_mul_of_nonneg_right hBound (show 0 ≤ x ^ (r * r) by unfold x; positivity)
-  have hCancel : p * x = 1 := by
-    unfold p x
-    field_simp
-  rw [mul_right_comm, ← mul_pow, hCancel, one_pow, one_mul] at h
-  exact h
+      d.selectedTagSum C₀ depth modes setup hKeep o :=
+  d.retained_continuation_unscale C₀ depth modes setup hKeep o ref hRef (rspRetainedTagEffect r)
+    rspRetainedTagEffect_eq_labelLog hPrep γ hBound
 
 theorem HonestRSPSchedule.setup_tag_mass_eq (C₀ depth : ℕ) (modes : List RSPComputationMode)
     (hTag : SourceTagCompilerCorrect f) (hBounds : d.tag = rspTagBounds M r d.attempts d.tag.stride d.tag.base)

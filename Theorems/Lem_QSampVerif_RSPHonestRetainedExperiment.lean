@@ -58,8 +58,9 @@ variable {r : ℕ} [NeZero r]
 
 /-- Fully expanded retained experiment: the branch records contain the
 actual key and encryption tapes, first replies and discarded basis slices. -/
-def rspRetainedPreparationExperiment {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
-    (first : RoundStep n) (ref : Fin 11 ↪ Fin n) (axes : Fin (r * r) → Fin 9 → Axis) : ℝ :=
+def rspRetainedPreparationExperimentWith {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first : RoundStep n) (ref : Fin 11 ↪ Fin n) (axes : Fin (r * r) → Fin 9 → Axis)
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ) : ℝ :=
   let response (i : Fin (r * r)) (b : PreparationBranchAtLength S κ L first ref (Question.frameWidth 9)) :=
     let x := prepCode (axes i)
     let key := S.gen κ L (List.ofFn b.1)
@@ -74,15 +75,16 @@ def rspRetainedPreparationExperiment {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
       let s := (b i).2.2.2
       (response i (b i)).2 ((wireSubsetBasisEquiv ref).symm
         (sourceAuxSplit.symm (fun j => u (rspTagReferenceOrder r (v, j)), s.1), s.2))
-    (quad (rspRetainedTagEffect r log) ψ).re
+    (quad (effect log) ψ).re
 
-theorem rspRetainedPreparationExperiment_eq {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
-    (first : RoundStep n) (ref : Fin 11 ↪ Fin n) (axes : Fin (r * r) → Fin 9 → Axis) :
-    rspRetainedPreparationExperiment S κ L first ref axes =
+theorem rspRetainedPreparationExperimentWith_eq {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first : RoundStep n) (ref : Fin 11 ↪ Fin n) (axes : Fin (r * r) → Fin 9 → Axis)
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ) :
+    rspRetainedPreparationExperimentWith S κ L first ref axes effect =
       (Ensemble.sequence (r * r) (fun i => framedPreparationEnsemble S κ L first ref (axes i))).evaluate
-        (rspTagPreparationTest axes) := by
-  rw [rspTagPreparationTest_evaluate]
-  unfold rspRetainedPreparationExperiment
+        (rspRetainedTest effect axes) := by
+  rw [rspRetainedTest_evaluate]
+  unfold rspRetainedPreparationExperimentWith
   rw [Finset.mul_sum]
   apply Finset.sum_congr rfl
   intro b _
@@ -108,6 +110,43 @@ theorem rspRetainedPreparationExperiment_eq {n : ℕ} (S : QFHEScheme) (κ L : �
   rw [show (fun u : Qubits (r * r * 9) => amp ^ (r * r) * _) = amp ^ (r * r) • (fun u => _) from rfl]
   rw [quad_smul, hAmp, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero]
   rfl
+
+def rspRetainedPreparationExperiment {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first : RoundStep n) (ref : Fin 11 ↪ Fin n) (axes : Fin (r * r) → Fin 9 → Axis) : ℝ :=
+  rspRetainedPreparationExperimentWith S κ L first ref axes (rspRetainedTagEffect r)
+
+theorem rspRetainedPreparationExperiment_eq {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first : RoundStep n) (ref : Fin 11 ↪ Fin n) (axes : Fin (r * r) → Fin 9 → Axis) :
+    rspRetainedPreparationExperiment S κ L first ref axes =
+      (Ensemble.sequence (r * r) (fun i => framedPreparationEnsemble S κ L first ref (axes i))).evaluate
+        (rspTagPreparationTest axes) :=
+  rspRetainedPreparationExperimentWith_eq S κ L first ref axes (rspRetainedTagEffect r)
+
+/-- QFHE correctness controls any bounded continuation on the retained
+labels and reference banks, with one loss per selected attempt. -/
+theorem rspRetainedPreparationExperimentWith_lower {S : QFHEScheme} {f : Str → Str}
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ k, Fintype (M.tm.Γ k)]
+    (κ L packetSize data gates reports : ℕ) (hFit : 11 ≤ data)
+    (hPackets : SourcePacketsFit S κ L packetSize data gates reports)
+    (hCompiler : SourceCompilerCorrect S f) (σ ε : ℝ) (hCorrect : S.CorrectWithin κ L σ ε)
+    (hDepth : depth sourceCircuit.circ ≤ L) (hSize : (sourceCircuit.size : ℝ) ≤ σ)
+    (axes : Fin (r * r) → Fin 9 → Axis)
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ)
+    (hEffect : ∀ log, IndependentEnsembleHybrid.IsEffect (effect log)) :
+    let A := M.toTM2ComputableAux
+    let d := (sourcePublic packetSize data gates reports hFit).bounds M
+    let ideal := (Ensemble.sequence (r * r) (fun i => idealPreparationEnsemble (axes i))).evaluate
+      (rspRetainedTest effect axes)
+    ideal - (r * r : ℕ) * ε ≤ rspRetainedPreparationExperimentWith S κ L
+      (attachedFirst A d questionCap) (attachedReference A d questionCap) axes effect := by
+  let A := M.toTM2ComputableAux
+  let d := (sourcePublic packetSize data gates reports hFit).bounds M
+  let ref : Fin 11 ↪ Fin (scheduleWidth A d questionCap) := attachedReference A d questionCap
+  let first := attachedFirst A d questionCap
+  change _ ≤ rspRetainedPreparationExperimentWith S κ L first ref axes effect
+  rw [rspRetainedPreparationExperimentWith_eq S κ L first ref axes effect]
+  exact sourcePreparationSequence_correct M κ L packetSize data gates reports hFit hPackets hCompiler σ ε
+    hCorrect hDepth hSize (r * r) axes (rspRetainedTest effect axes) (rspRetainedTest_bounded effect hEffect axes)
 
 /-- With fresh independent cryptographic coins at the kept vertices, the
 actual preparation branch experiment passes the checked Bell predicate. -/

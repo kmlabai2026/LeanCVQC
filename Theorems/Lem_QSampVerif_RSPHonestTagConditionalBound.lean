@@ -5,7 +5,7 @@ set_option autoImplicit false
 namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity IndependentEnsembleHybrid HonestSourceEval
-open scoped Classical
+open scoped Classical Matrix
 
 noncomputable section
 
@@ -33,41 +33,49 @@ def HonestRSPSchedule.counterDrawMass (C₀ depth : ℕ) (modes : List RSPComput
   if rspAttemptChecks C₀ depth modes.length log then
     ∏ i, bornWeight (d.attemptDrawState C₀ depth modes setup a i) else 0
 
-def HonestRSPSchedule.tagDrawMass (C₀ depth : ℕ) (modes : List RSPComputationMode)
+def HonestRSPSchedule.continuationDrawMass (C₀ depth : ℕ) (modes : List RSPComputationMode)
     (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
     (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ)
     (a : Fin d.attempts → d.AttemptDraw S κ L) : ℝ :=
   let log := d.attemptDrawLog C₀ depth modes (sourceFirstDecoder sourceCircuit.code) setup a
   let keep := d.setupKept C₀ depth modes.length setup hKeep
   let states := d.attemptDrawState C₀ depth modes setup a
   if rspAttemptChecks C₀ depth modes.length log then
     (∏ i : Outside keep, bornWeight (states i.val)) * ∑ s : RSPTagVertex r → d.AttemptSpectator,
-      (quad (rspRetainedTagEffect r log) (d.retainedProduct keep states s)).re else 0
+      (quad (effect log) (d.retainedProduct keep states s)).re else 0
 
-/-- Condition on setup and the unretained branch. The actual counter event is
-then independent of the selected preparation data, so the retained tag bound
+def HonestRSPSchedule.tagDrawMass (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+    (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+    (a : Fin d.attempts → d.AttemptDraw S κ L) : ℝ :=
+  d.continuationDrawMass C₀ depth modes setup hKeep (rspRetainedTagEffect r) a
+
+/-- Condition on setup and the unretained branch. The actual counter event
+is independent of the selected preparation data, so the continuation bound
 multiplies the source-prefix pass probability. -/
-theorem HonestRSPSchedule.tagDrawMass_sum_lower (C₀ depth : ℕ) (modes : List RSPComputationMode)
+theorem HonestRSPSchedule.continuationDrawMass_sum_lower (C₀ depth : ℕ) (modes : List RSPComputationMode)
     (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
     (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
     (hCal : 0 < rspCalibrationNumerator C₀ modes.length depth)
     (hPrep : ∀ (a : Fin d.attempts → d.AttemptDraw S κ L) (v : RSPTagVertex r),
       let i := d.setupKept C₀ depth modes.length setup hKeep v
       d.attemptDrawState C₀ depth modes setup a i = d.preparationDrawState (d.setupKeptAxes C₀ depth modes setup hKeep v) (a i))
+    (effect : RSPAttemptLog → Matrix (Qubits (r * r * 9)) (Qubits (r * r * 9)) ℂ)
     (γ : ℝ)
     (hPass : ∀ o : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L,
       γ * (((2 : ℝ) ^ S.genCoins κ L) * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))) ^ (r * r) ≤
-        d.selectedTagSum C₀ depth modes setup hKeep o) :
+        d.selectedContinuationSum C₀ depth modes setup hKeep o effect) :
     γ * (∑ a : Fin d.attempts → d.AttemptDraw S κ L, d.counterDrawMass C₀ depth modes setup a) ≤
-      ∑ a : Fin d.attempts → d.AttemptDraw S κ L, d.tagDrawMass C₀ depth modes setup hKeep a := by
+      ∑ a : Fin d.attempts → d.AttemptDraw S κ L, d.continuationDrawMass C₀ depth modes setup hKeep effect a := by
   let decode := sourceFirstDecoder sourceCircuit.code
   let keep := d.setupKept C₀ depth modes.length setup hKeep
   let D := d.AttemptDraw S κ L
   let X := ((2 : ℝ) ^ S.genCoins κ L) * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))
   let Counter := d.counterDrawMass (S := S) (κ := κ) (L := L) C₀ depth modes setup
-  let Tag := d.tagDrawMass (S := S) (κ := κ) (L := L) C₀ depth modes setup hKeep
-  change γ * (∑ a, Counter a) ≤ ∑ a, Tag a
-  rw [sum_split_outside keep Counter, sum_split_outside keep Tag, Finset.mul_sum]
+  let Test := d.continuationDrawMass (S := S) (κ := κ) (L := L) C₀ depth modes setup hKeep effect
+  change γ * (∑ a, Counter a) ≤ ∑ a, Test a
+  rw [sum_split_outside keep Counter, sum_split_outside keep Test, Finset.mul_sum]
   apply Finset.sum_le_sum
   intro o _
   let draw (a : RSPTagVertex r → D) := (splitAlong keep).symm (a, o)
@@ -98,22 +106,22 @@ theorem HonestRSPSchedule.tagDrawMass_sum_lower (C₀ depth : ℕ) (modes : List
       bornWeight (ψ a (keep v)) = wgt v (a v) := by
     change bornWeight (d.attemptDrawState C₀ depth modes setup (draw a) (keep v)) = _
     rw [hPrep (draw a) v, hSelected]
-  let bell (a : RSPTagVertex r → D) :=
+  let observe (a : RSPTagVertex r → D) :=
     ∑ s : RSPTagVertex r → d.AttemptSpectator,
-      (quad (rspRetainedTagEffect r (stats a)) (d.retainedProduct keep (ψ a) s)).re
+      (quad (effect (stats a)) (d.retainedProduct keep (ψ a) s)).re
   have hC (a : RSPTagVertex r → D) : Counter (draw a) =
       if rspAttemptChecks C₀ depth modes.length (stats dummy) then W * ∏ v, wgt v (a v) else 0 := by
     unfold Counter HonestRSPSchedule.counterDrawMass
     change (if rspAttemptChecks C₀ depth modes.length (stats a) then ∏ i, bornWeight (ψ a i) else 0) = _
     rw [hStats, prod_split_outside keep, hOutside a]
     simp only [hLocal]
-  have hT (a : RSPTagVertex r → D) : Tag (draw a) =
-      if rspAttemptChecks C₀ depth modes.length (stats dummy) then W * bell a else 0 := by
-    unfold Tag HonestRSPSchedule.tagDrawMass
+  have hT (a : RSPTagVertex r → D) : Test (draw a) =
+      if rspAttemptChecks C₀ depth modes.length (stats dummy) then W * observe a else 0 := by
+    unfold Test HonestRSPSchedule.continuationDrawMass
     change (if rspAttemptChecks C₀ depth modes.length (stats a) then
-      (∏ i : Outside keep, bornWeight (ψ a i.val)) * bell a else 0) = _
+      (∏ i : Outside keep, bornWeight (ψ a i.val)) * observe a else 0) = _
     rw [hStats, hOutside]
-  change γ * (∑ a, Counter (draw a)) ≤ ∑ a, Tag (draw a)
+  change γ * (∑ a, Counter (draw a)) ≤ ∑ a, Test (draw a)
   simp only [hC, hT]
   cases h : rspAttemptChecks C₀ depth modes.length (stats dummy)
   · simp
@@ -125,11 +133,26 @@ theorem HonestRSPSchedule.tagDrawMass_sum_lower (C₀ depth : ℕ) (modes : List
         intro v _
         exact d.preparationDrawState_sum (d.setupKeptAxes C₀ depth modes setup hKeep v)
       · rw [Finset.prod_const, Finset.card_univ, Fintype.card_congr (rspTagVertexOrder r), Fintype.card_fin]
-    have hBell : (∑ a : RSPTagVertex r → D, bell a) = d.selectedTagSum C₀ depth modes setup hKeep o := by
-      unfold bell HonestRSPSchedule.selectedTagSum
+    have hSum : (∑ a : RSPTagVertex r → D, observe a) = d.selectedContinuationSum C₀ depth modes setup hKeep o effect := by
+      unfold observe HonestRSPSchedule.selectedContinuationSum
       rw [Fintype.sum_prod_type]
-    rw [hProd, hBell, ← mul_assoc, mul_comm γ W, mul_assoc]
+    rw [hProd, hSum, ← mul_assoc, mul_comm γ W, mul_assoc]
     exact mul_le_mul_of_nonneg_left (hPass o) hNonneg
+
+theorem HonestRSPSchedule.tagDrawMass_sum_lower (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+    (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+    (hCal : 0 < rspCalibrationNumerator C₀ modes.length depth)
+    (hPrep : ∀ (a : Fin d.attempts → d.AttemptDraw S κ L) (v : RSPTagVertex r),
+      let i := d.setupKept C₀ depth modes.length setup hKeep v
+      d.attemptDrawState C₀ depth modes setup a i = d.preparationDrawState (d.setupKeptAxes C₀ depth modes setup hKeep v) (a i))
+    (γ : ℝ)
+    (hPass : ∀ o : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L,
+      γ * (((2 : ℝ) ^ S.genCoins κ L) * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))) ^ (r * r) ≤
+        d.selectedTagSum C₀ depth modes setup hKeep o) :
+    γ * (∑ a : Fin d.attempts → d.AttemptDraw S κ L, d.counterDrawMass C₀ depth modes setup a) ≤
+      ∑ a : Fin d.attempts → d.AttemptDraw S κ L, d.tagDrawMass C₀ depth modes setup hKeep a :=
+  d.continuationDrawMass_sum_lower C₀ depth modes setup hKeep hCal hPrep (rspRetainedTagEffect r) γ hPass
 
 end
 
