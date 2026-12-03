@@ -75,6 +75,33 @@ private theorem summed_switching_reflection {n : ℕ} {R : Type*} [Fintype R]
       rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
       exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hLabel (by norm_num))
 
+/-- The two question comparisons and the recorded matching error control
+the concrete parity insertion on the target question. -/
+theorem encryptedDifferenceMass_switching_of_hiding {n : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ)
+    (first B : RoundStep n) (prep a b : Layered n) (target matched msg : Str)
+    (mask : List (Fin B.outW.length)) (expected : CompiledCHSHRecord S κ L ℓ first.outW.length → Bool)
+    (ε η : ℝ)
+    (hLabel : (∑ r, bornWeight ((1 - B.responseEffect msg
+      (fun w => decide (parityReport (mask.map Fin.val) w = expected r))) *ᵥ
+      compiledCHSHFirstState S κ L ℓ first matched (runLayered prep (zeroState n)) r)) ≤ ε) :
+    let w := B.nativeParityReflection msg mask
+    let mass₀ := encryptedDifferenceMass S κ L ℓ first prep a b
+    let mass₁ := encryptedDifferenceMass S κ L ℓ first prep (w ++ a) (w ++ b)
+    |mass₀ target - mass₀ matched| ≤ 4 * η →
+    |mass₁ target - mass₁ matched| ≤ 4 * η →
+    mass₁ target ≤ 2 * mass₀ target + 32 * ε + 12 * η := by
+  dsimp only
+  intro h₀ h₁
+  let w := B.nativeParityReflection msg mask
+  let mass₀ := encryptedDifferenceMass S κ L ℓ first prep a b
+  let mass₁ := encryptedDifferenceMass S κ L ℓ first prep (w ++ a) (w ++ b)
+  have hMid : mass₁ matched ≤ 2 * mass₀ matched + 32 * ε := by
+    unfold mass₀ mass₁
+    rw [framedDifferenceMass_eq, framedDifferenceMass_eq]
+    exact summed_switching_reflection B msg mask a b _ expected ε hLabel
+  change mass₁ target ≤ 2 * mass₀ target + 32 * ε + 12 * η
+  linarith [(abs_le.mp h₀).1, (abs_le.mp h₁).2]
+
 /-- Right insertion of a compiled parity reflection between different
 encrypted questions. Both changes of question use concrete native CPA tests. -/
 theorem native_compiled_switching_bit {n : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ) (first B : RoundStep n)
@@ -103,12 +130,8 @@ theorem native_compiled_switching_bit {n : ℕ} (S : QFHEScheme) (κ L ℓ K C :
     encryptedDifferenceMass_hiding S κ L ℓ K C first hIn prep a b q hLen hCap σ η hSize₀ hSecure
   have h₁ : |mass₁ (q false) - mass₁ (q true)| ≤ 4 * η :=
     encryptedDifferenceMass_hiding S κ L ℓ K C first hIn prep (w ++ a) (w ++ b) q hLen hCap σ η hSize₁ hSecure
-  have hMid : mass₁ (q true) ≤ 2 * mass₀ (q true) + 32 * ε := by
-    unfold mass₀ mass₁
-    rw [framedDifferenceMass_eq, framedDifferenceMass_eq]
-    exact summed_switching_reflection B msg mask a b _ expected ε hLabel
-  change mass₁ (q false) ≤ 2 * mass₀ (q false) + 32 * ε + 12 * η
-  linarith [(abs_le.mp h₀).1, (abs_le.mp h₁).2]
+  exact encryptedDifferenceMass_switching_of_hiding S κ L ℓ first B prep a b (q false) (q true) msg mask
+    expected ε η hLabel h₀ h₁
 
 /-- The same native switching comparison when the verifier checks the complete
 second report against the decrypted first report. -/

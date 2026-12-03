@@ -104,6 +104,51 @@ def forgottenDifferencePacketTest {n : ℕ} (first : RoundStep n) (hIn : first.i
   effect := nativeForgottenDifferenceTest first.outW a b
   answer := coreWire (n + first.outW.length + 1) 1 0
 
+def forgottenDifferencePacketSizeBound {n : ℕ} (first : RoundStep n) (K C replyLen prepSize wordSize : ℕ) : ℕ :=
+  2 * (n + first.outW.length + 2 + width K C first.inW.length + replyLen) +
+    2 * (K + C) + replyLen + prepSize + 75 * (2 * first.outW.length + wordSize) + 4 +
+    ((K + 1) * (C + 1) * (first.inW.length * 1902058) + first.inW.length + numInstr first.circ) + 1
+
+/-- The native interference reduction increases the width and gate count
+polynomially in the compiled prover and in the public packet length bounds. -/
+theorem forgottenDifferencePacketTest_size_le {n : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+    (prep a b : Layered n) (K C : ℕ) (reply : Str) :
+    ((forgottenDifferencePacketTest first hIn prep a b).cpaProver K C reply).size ≤
+      forgottenDifferencePacketSizeBound first K C reply.length (numInstr prep) (numInstr a + numInstr b) := by
+  let T := forgottenDifferencePacketTest first hIn prep a b
+  have h := T.cpaProver_size_le K C reply
+  have hEffect := nativeForgottenDifferenceTest_numInstr_le first.outW a b
+  have hResp := response_numInstr_le T.first T.firstDistinct K C
+  have hWidth : T.proverSize K C reply = n + first.outW.length + 2 + width K C first.inW.length + reply.length := by
+    simp only [T, forgottenDifferencePacketTest, differenceLift, appendRound, controlRound, List.length_map,
+      FixedPacketTest.proverSize, FixedPacketTest.dataSize, FixedPacketTest.packetSize]
+  have hPrep : numInstr T.prepare = numInstr prep := by
+    simp only [T, forgottenDifferencePacketTest, differenceLift, appendRound, controlRound,
+      NativeRoutedLookup.embedCircuit_numInstr]
+  have hInLen : T.first.inW.length = first.inW.length := by
+    simp only [T, forgottenDifferencePacketTest, differenceLift, appendRound, controlRound, List.length_map]
+  have hCirc : numInstr T.first.circ = numInstr first.circ := by
+    simp only [T, forgottenDifferencePacketTest, differenceLift, appendRound, controlRound,
+      NativeRoutedLookup.embedCircuit_numInstr]
+  change numInstr T.effect ≤ _ at hEffect
+  rw [hWidth, hPrep] at h
+  let bound (l gates : ℕ) := (K + 1) * (C + 1) * (l * 1902058) + l + gates
+  have hResp' := hResp.trans_eq (congrArg₂ bound hInLen hCirc)
+  change numInstr (response T.first T.firstDistinct K C) ≤
+    (K + 1) * (C + 1) * (first.inW.length * 1902058) + first.inW.length + numInstr first.circ at hResp'
+  change (T.cpaProver K C reply).size ≤ _
+  unfold forgottenDifferencePacketSizeBound
+  omega
+
+theorem forgottenDifferencePacketTest_size_le_of_le {n : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+    (prep a b : Layered n) (K C : ℕ) (reply : Str) (replyLen wordSize : ℕ)
+    (hReply : reply.length ≤ replyLen) (hWord : numInstr a + numInstr b ≤ wordSize) :
+    ((forgottenDifferencePacketTest first hIn prep a b).cpaProver K C reply).size ≤
+      forgottenDifferencePacketSizeBound first K C replyLen (numInstr prep) wordSize := by
+  apply (forgottenDifferencePacketTest_size_le first hIn prep a b K C reply).trans
+  unfold forgottenDifferencePacketSizeBound
+  omega
+
 theorem forgottenDifferencePacketTest_value {n : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
     (prep a b : Layered n) (ek ct : Str) :
     let T := forgottenDifferencePacketTest first hIn prep a b

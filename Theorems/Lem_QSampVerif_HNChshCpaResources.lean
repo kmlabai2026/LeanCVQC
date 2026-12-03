@@ -8,23 +8,32 @@ namespace QSampVerif.HNTest
 
 open QAlgorithms QAlgorithms.Complexity NativePacket
 
+theorem sourcePacketLengths_polynomial {S : QFHEScheme} (hS : S.Efficient) :
+    ∃ keyCap cipherCap : Polynomial ℕ,
+      ∀ (κ L : ℕ) (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9)))
+        (m : Str), m.length = Question.frameWidth 9 →
+        let keys := S.gen κ L (List.ofFn g)
+        keys.2.length ≤ keyCap.eval (κ + L) ∧
+        (S.enc κ keys.1 m (List.ofFn e)).length ≤ cipherCap.eval (κ + L) := by
+  obtain ⟨p, hp⟩ := hS.key_lengths_polynomial
+  obtain ⟨q, hq⟩ := hS.encryption_length_polynomial
+  refine ⟨p, q.comp (Polynomial.X + p + Polynomial.C (Question.frameWidth 9)), fun κ L g e m hLen => ?_⟩
+  let keys := S.gen κ L (List.ofFn g)
+  have hGen := hp κ L (List.ofFn g) List.length_ofFn
+  change keys.1.length + keys.2.length ≤ p.eval (κ + L) at hGen
+  have hEnc := hq κ keys.1 m (List.ofFn e) (by rw [List.length_ofFn, hLen])
+  refine ⟨(Nat.le_add_left _ _).trans hGen, hEnc.trans ?_⟩
+  simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_C]
+  exact evalNat_monotone q (by omega)
+
 theorem chshPacketLengths_polynomial {S : QFHEScheme} (hS : S.Efficient) :
     ∃ keyCap cipherCap : Polynomial ℕ,
       ∀ (κ L : ℕ) (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9))) (b : Bool),
         let keys := S.gen κ L (List.ofFn g)
         keys.2.length ≤ keyCap.eval (κ + L) ∧
         (S.enc κ keys.1 (chshFirstQuestion b) (List.ofFn e)).length ≤ cipherCap.eval (κ + L) := by
-  obtain ⟨p, hp⟩ := hS.key_lengths_polynomial
-  obtain ⟨q, hq⟩ := hS.encryption_length_polynomial
-  refine ⟨p, q.comp (Polynomial.X + p + Polynomial.C (Question.frameWidth 9)), fun κ L g e b => ?_⟩
-  let keys := S.gen κ L (List.ofFn g)
-  have hGen := hp κ L (List.ofFn g) List.length_ofFn
-  change keys.1.length + keys.2.length ≤ p.eval (κ + L) at hGen
-  have hLen := chshFirstQuestion_length b
-  have hEnc := hq κ keys.1 (chshFirstQuestion b) (List.ofFn e) (by rw [List.length_ofFn, hLen])
-  refine ⟨(Nat.le_add_left _ _).trans hGen, hEnc.trans ?_⟩
-  simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_C]
-  exact evalNat_monotone q (by omega)
+  obtain ⟨p, q, h⟩ := sourcePacketLengths_polynomial hS
+  exact ⟨p, q, fun κ L g e b => h κ L g e _ (chshFirstQuestion_length b)⟩
 
 /-- For polynomial-sized native preparation and response circuits, the CHSH
 part of the literal test has an explicit polynomial-size CPA adversary. -/

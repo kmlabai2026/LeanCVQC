@@ -259,6 +259,12 @@ def commutation {n : ℕ} (a b : Small n) (takeSecond : Bool) : Trial n :=
   ⟨.joint [.small a, .small b], .small (.small (if takeSecond then b else a)),
     fun u v => bit u takeSecond.toNat == bit v 0⟩
 
+theorem commutation_check {n : ℕ} (a b : Small n) (takeSecond : Bool) (u v : Str)
+    (h : (commutation a b takeSecond).accepts u v = true) :
+    v.getD 0 false = u.getD takeSecond.toNat false := by
+  rw [Trial.accepts, Bool.and_eq_true] at h
+  exact (beq_iff_eq.mp h.2).symm
+
 private def cell {n : ℕ} (a b : Small n) (r c : Fin 3) : Observable n :=
   if r = 0 ∧ c = 1 then .small a else
   if r = 1 ∧ c = 0 then .small b else .magic a b r c
@@ -272,6 +278,33 @@ def anticommutation {n : ℕ} (a b : Small n) (r c : Fin 3) (useColumn : Bool) :
     fun u v =>
       (bit u inspect == bit v 0) &&
         (xor (xor (bit u 0) (bit u 1)) (bit u 2) == (useColumn && (c == 2)))⟩
+
+/-- Index the same six Magic Square lines by their orientation and line number.
+The last coordinate specifies which of that line's three cells Bob receives. -/
+def magicLineTrial {n : ℕ} (a b : Small n) (column : Bool) (line slot : Fin 3) : Trial n :=
+  if column then anticommutation a b slot line true else anticommutation a b line slot false
+
+theorem magicLineTrial_first {n : ℕ} (a b : Small n) (column : Bool) (line slot : Fin 3) :
+    (magicLineTrial a b column line slot).first = (magicLineTrial a b column line 0).first := by
+  cases column <;> rfl
+
+theorem magicLineTrial_second_row_col {n : ℕ} (a b : Small n) (i j : Fin 3) :
+    (magicLineTrial a b false i j).second = (magicLineTrial a b true j i).second := rfl
+
+theorem magicLineTrial_first_jointSize {n : ℕ} (a b : Small n) (column : Bool) (line slot : Fin 3) :
+    (magicLineTrial a b column line slot).first.jointSize = 3 := by
+  cases column <;> rfl
+
+theorem magicLineTrial_checks {n : ℕ} (a b : Small n) (column : Bool) (line slot : Fin 3) (u v : Str)
+    (h : (magicLineTrial a b column line slot).accepts u v = true) :
+    v.getD 0 false = u.getD slot.val false ∧
+      xor (xor (u.getD 0 false) (u.getD 1 false)) (u.getD 2 false) = (column && (line == 2)) := by
+  rw [Trial.accepts, Bool.and_eq_true] at h
+  have he : ((u.getD slot.val false == v.getD 0 false) &&
+      (xor (xor (u.getD 0 false) (u.getD 1 false)) (u.getD 2 false) == (column && (line == 2)))) = true := by
+    cases column <;> exact h.2
+  rw [Bool.and_eq_true] at he
+  exact ⟨(beq_iff_eq.mp he.1).symm, beq_iff_eq.mp he.2⟩
 
 private def PAR {n : ℕ} (q : Basis n) (a : Qubits n) : Small n := .parity (q, a)
 

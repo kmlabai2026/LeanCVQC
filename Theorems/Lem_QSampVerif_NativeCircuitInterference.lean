@@ -94,6 +94,16 @@ def nativeForgottenDifferenceTest {n : ℕ} (out : List (Fin n)) (a b : Layered 
   nativeDifferenceTest (NativeForgottenReport.runWithForgottenReport out a)
     (NativeForgottenReport.runWithForgottenReport out b)
 
+theorem nativeForgottenDifferenceTest_numInstr_le {n : ℕ} (out : List (Fin n)) (a b : Layered n) :
+    numInstr (nativeForgottenDifferenceTest out a b) ≤ 75 * (2 * out.length + (numInstr a + numInstr b)) + 4 := by
+  have hApp {m : ℕ} (u v : Layered m) : numInstr (u ++ v) = numInstr u + numInstr v := by simp [numInstr]
+  have hCopy := NativeForgottenReport.copyReport_gate_count out
+  have h := nativeDifferenceTest_numInstr_le (NativeForgottenReport.runWithForgottenReport out a)
+    (NativeForgottenReport.runWithForgottenReport out b)
+  simp only [nativeForgottenDifferenceTest, NativeForgottenReport.runWithForgottenReport, hApp,
+    NativeRoutedLookup.embedCircuit_numInstr] at h ⊢
+  omega
+
 theorem nativeForgottenDifferenceTest_value {n : ℕ} (out : List (Fin n)) (a b : Layered n) (ψ : QState n) :
     (∑ x : Qubits (n + out.length + 1 + 1), if x (coreWire (n + out.length + 1) 1 0) then
       ‖runLayered (nativeForgottenDifferenceTest out a b)
