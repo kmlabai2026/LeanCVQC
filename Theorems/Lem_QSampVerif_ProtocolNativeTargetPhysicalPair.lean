@@ -35,7 +35,7 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
       (∀ (lam : ℕ) (C : TargetCircuit) (ε : ℝ), 0 ≤ ε →
         S.CorrectWithin ((protocolScale lam C.encode.length)^b) protocolSourceDepth sourceCircuit.size ε →
         ProtocolPreparationCompleteBound front Pprep lam C ε) ∧
-      ∀ lam C, let x := commonInput lam C
+      (∀ lam C, let x := commonInput lam C
         let prep := Pprep lam C
         let gates := protocolFourGateSlots lam C
         let reports := protocolFourReportSlots lam C
@@ -49,15 +49,17 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
         ∃ fit : ∀ tape, base+width tape ≤ prep.n, ∀ event : Finset Str,
           SharedEvalEventPathLaw M prep.appendDisclosure gates reports rounds V lam C event ∧
           SharedEvalReducedEventPathLaw M prep.appendDisclosure gates reports rounds V lam C event width
-            (fun tape => wireOffset base (fit tape)) := by
+            (fun tape => wireOffset base (fit tape))) ∧
+      ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained ∧
+      ProtocolNativeSourceSuffixCallbacks S b V suffix offset family := by
   obtain ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     _,_,_,_,_,decode,M,alphabet,hFront,_,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hWidth,hDecoder,
     hComplete,hActors,_,hNext,_,_,_,_,hTargets⟩ := protocolNativeTargetPair hS b split tracks
   let _ := alphabet
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,hLayout,_,hImpl,hCommands,hFourQuotient,hCCZQuotient,_,_,_,hCompact⟩ := hTargets
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,hLayout,_,hImpl,hCommands,hFourQuotient,hCCZQuotient,_,_,_,hCompact,hTargetQuotient,hSourceQuotient⟩ := hTargets
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     decode,M,alphabet,hFront,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hFourQuotient,hCCZQuotient,
-    hLayout,hImpl,hWidth,hNext,hComplete,?_⟩
+    hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient⟩
   intro lam C x prep gates reports rounds base width
   obtain ⟨_,hClock,hLen,hActor⟩ := hActors lam C
   change V.rounds x = front.rounds x+1+rounds at hClock
