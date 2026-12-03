@@ -64,7 +64,7 @@ theorem retainedSignedDataChart_clean {n : ℕ} (v : MinusBasis 9 (Qubits n) →
     headedRegularState_eq_regularTagAmplitudes, run_onSelector, run_onSelector, state_apply,
     if_neg (fun h => Bool.false_ne_true ((h j).symm.trans hx))]
 
-private theorem retainedBasis_updateData {n : ℕ} (q : Qubits 9) (b : Bool) (m : RetainedMemory n)
+theorem retainedBasis_updateData {n : ℕ} (q : Qubits 9) (b : Bool) (m : RetainedMemory n)
     (i : Fin 9) (z : Bool) :
     Function.update ((retainedLayoutBasis n).symm (q, b, m)) (retainedDataEmbedding n i) z =
       (retainedLayoutBasis n).symm (Function.update q i z, b, m) := by
