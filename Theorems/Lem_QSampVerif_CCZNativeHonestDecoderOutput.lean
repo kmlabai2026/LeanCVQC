@@ -9,7 +9,7 @@ namespace QSampVerif.TriorthogonalCCZ
 open QAlgorithms QAlgorithms.Complexity TrapCode CCZInjection
 open scoped Classical
 
-private noncomputable def decoderFrameStep {v : ℕ} (π : Equiv.Perm (Positions v))
+noncomputable def decoderFrameStep {v : ℕ} (π : Equiv.Perm (Positions v))
     (keys : CCZGlobalPreparationLayout.DecoderPairKeys v) (raw : Fin 11 → BellRecord v) (g : Fin 11)
     (p : RegisterKeys v 42 × ℂ) : Option (RegisterKeys v 42 × ℂ) := do
   let i := CCZGlobalPreparationLayout.decoderHData g
