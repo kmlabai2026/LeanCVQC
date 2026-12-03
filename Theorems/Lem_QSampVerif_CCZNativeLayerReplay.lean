@@ -34,13 +34,15 @@ theorem nativeUseLayerPrepareAt_unitary {Ref : Type*} [Fintype Ref] [DecidableEq
   rw [he]
   exact nativeUseLayerPrepare_unitary v split tr ⟨k,h⟩
 
-private noncomputable def nativeUseLayerOriginalRawAt
+/-- The physical raw word at an actual chronological cut. -/
+noncomputable def nativeUseLayerOriginalRawAt
     (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v)
     (b : Fin 14 → UseDecodedRecord) (k : ℕ) : WordAt v k :=
   if h : k < 14*10 then (nativeUseLayerRound (Ref := Unit) v split tr ⟨k,h⟩ π raw b 0).raw else 0
 
-private noncomputable def nativeUseLayerOriginalAcceptAt
+/-- The physical verifier filter on compatible words at a fixed raw cut. -/
+noncomputable def nativeUseLayerOriginalAcceptAt
     (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v)
     (b : Fin 14 → UseDecodedRecord) (k : ℕ) (r : WordAt v k) : Finset (WordAt v k) :=
