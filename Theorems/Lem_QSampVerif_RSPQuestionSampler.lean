@@ -53,17 +53,26 @@ theorem rspTestQuestionCodes_polytime : ∃ f : Str → Str, PolyTimeComputable 
   obtain ⟨f, hf, hSpec⟩ := finiteResidueReadout_polytime sourceCoinCount_pos code
   exact ⟨f, hf, fun k coin => hSpec k coin⟩
 
+/-- A fixed postprocessing of the sampled preparation axes is emitted
+by the same exact residue scan. -/
+theorem rspPreparationQuestionCode_map_polytime (mode : RSPComputationMode) (choice : Fin 4)
+    (request : (Fin 9 → Axis) → Question 9) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ (bits : ℕ) (coin : Qubits (tagSampleBits bits)),
+      let q := request (rspPreparationAxes mode choice (sampleRSPTagAxes bits coin))
+      f (List.ofFn coin) = q.fixedCode (Question.frameWidth 9) := by
+  let code (j : Fin (5^8)) : Str :=
+    let q := request (rspPreparationAxes mode choice (finFunctionFinEquiv.symm j))
+    q.fixedCode (Question.frameWidth 9)
+  obtain ⟨f, hf, hSpec⟩ := finiteResidueReadout_polytime (m := 5^8) (by decide) code
+  exact ⟨f, hf, fun bits coin => hSpec (tagSampleBits bits) coin⟩
+
 /-- Original preparation questions are emitted with the exact tag-axis
 sampler, for each of the two computation modes and four equatorial choices. -/
 theorem rspPreparationQuestionCode_polytime (mode : RSPComputationMode) (choice : Fin 4) :
     ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ (bits : ℕ) (coin : Qubits (tagSampleBits bits)),
       let q := preparationQuestion 9 (rspPreparationAxes mode choice (sampleRSPTagAxes bits coin))
-      f (List.ofFn coin) = q.fixedCode (Question.frameWidth 9) := by
-  let code (j : Fin (5^8)) : Str :=
-    let q := preparationQuestion 9 (rspPreparationAxes mode choice (finFunctionFinEquiv.symm j))
-    q.fixedCode (Question.frameWidth 9)
-  obtain ⟨f, hf, hSpec⟩ := finiteResidueReadout_polytime (m := 5^8) (by decide) code
-  exact ⟨f, hf, fun bits coin => hSpec (tagSampleBits bits) coin⟩
+      f (List.ofFn coin) = q.fixedCode (Question.frameWidth 9) :=
+  rspPreparationQuestionCode_map_polytime mode choice (preparationQuestion 9)
 
 /-- Emit the tag-axis tuple with a leading empty field for the computation
 coordinate, so a tag port is addressed by its full preparation-coordinate index. -/
