@@ -1,0 +1,110 @@
+import Theorems.Lem_QSampVerif_RSPNativeScheduledFormatter
+import Theorems.Lem_QSampVerif_RSPNativeMarkedAbortCarry
+import Theorems.Lem_QSampVerif_SourceMarkedExpectedSide
+
+set_option autoImplicit false
+set_option maxRecDepth 4600
+set_option maxHeartbeats 500000
+
+namespace QSampVerif.HNTest.NativeLabel
+
+open QAlgorithms QAlgorithms.Complexity SourceMarkNativeTicket NativeMarkedKeepLayout
+open NativeTapeTemplate Turing BoundedStackExecution E261Clock
+
+attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
+
+/-- The active and missing controls and the required G/B side, in their
+physical order. A test or surplus call uses the inactive record. -/
+def markedPolicyRecord (right : Bool) (policy : SourceSubstitution SourceDefectFamily) : Qubits 3 :=
+  match policy with
+  | .abort => ![false,true,false]
+  | .paired family => ![true,false,expectedBadSide right (some family)]
+  | .real | .ideal => ![false,false,false]
+
+/-- The three controls come from the exact stopped substitution policy.
+The original mark is read before the current attempt is counted. -/
+theorem markedPolicyRecord_polytime (right : Bool) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ prior budget marked family, f (rspMarkedPolicyWord prior budget marked family) =
+        List.ofFn (markedPolicyRecord right (sourceSubstitution prior budget marked family)) :=
+  rspMarkedPolicyFunction_polytime (List.ofFn ∘ markedPolicyRecord right)
+
+private def markedPolicyWire : Fin 3 ↪ NativeMarkedOutcome.Wire :=
+  ⟨![.active,.missing,.expectedBad], by
+    intro i j h
+    fin_cases i <;> fin_cases j <;> first | rfl | cases h⟩
+
+/-- The machine outputs feed the exact private controls of the current
+physical extraction, failure and conditional abort. -/
+def markedPolicyTarget (n rounds extra : ℕ) (i : Fin rounds) :
+    Fin 3 ↪ Fin (arenaWidth n rounds extra) :=
+  markedPolicyWire.trans ((outcome n).trans (attemptPlacement n rounds extra i))
+
+theorem markedPolicyTarget_active (n rounds extra : ℕ) (i : Fin rounds) :
+    markedPolicyTarget n rounds extra i 0 = attemptPlacement n rounds extra i ((defect n).record (.inl 0)) := rfl
+
+theorem markedPolicyTarget_missing (n rounds extra : ℕ) (i : Fin rounds) :
+    markedPolicyTarget n rounds extra i 1 = attemptPlacement n rounds extra i (outcome n .missing) := rfl
+
+theorem markedPolicyTarget_expectedBad (n rounds extra : ℕ) (i : Fin rounds) :
+    markedPolicyTarget n rounds extra i 2 = attemptPlacement n rounds extra i (outcome n .expectedBad) := rfl
+
+def markedPolicyGather {n rounds extra : ℕ} (i : Fin rounds) (port : Fin 3 ↪ Fin extra) :
+    NativeWireGather.Layout (arenaWidth n rounds extra) 3 3 where
+  input := port.trans (arenaTail n rounds extra)
+  output := markedPolicyTarget n rounds extra i
+  disjoint j k h := arenaTail_off_attempt n rounds extra i (port j)
+    ⟨outcome n (markedPolicyWire k),h.symm⟩
+  route := some
+
+noncomputable def markedPolicyProgramCircuit {n rounds extra tape cap time : ℕ} {f : Str → Str}
+    (i : Fin rounds) (port : Fin 3 ↪ Fin extra) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (P : ProgramLayout (arenaWidth n rounds extra) tape (Padded.width M.toTM2ComputableAux cap time))
+    (w : Template tape) : Layered (arenaWidth n rounds extra) :=
+  programCircuit M cap time P w ++ NativeWireGather.circuit (markedPolicyGather i port)
+
+theorem markedPolicyProgramCircuit_target_mem {n rounds extra tape cap time : ℕ} {f : Str → Str}
+    (i : Fin rounds) (port : Fin 3 ↪ Fin extra) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (P : ProgramLayout (arenaWidth n rounds extra) tape (Padded.width M.toTM2ComputableAux cap time))
+    (w : Template tape) {l : List (Instr (arenaWidth n rounds extra))}
+    (hl : l ∈ markedPolicyProgramCircuit i port M P w) {g : Instr (arenaWidth n rounds extra)} (hg : g ∈ l)
+    {u : Fin (arenaWidth n rounds extra)} (hu : historyMixingWire g = some u) :
+    u ∈ Set.range P.work ∨ u ∈ Set.range (attemptPlacement n rounds extra i) := by
+  rcases List.mem_append.mp hl with hl | hl
+  · exact Or.inl (programCircuit_target_mem M _ _ P w hl hg hu)
+  · obtain ⟨j,hj⟩ := gather_target_mem (markedPolicyGather i port) hl hg hu
+    exact Or.inr ⟨outcome n (markedPolicyWire j),hj⟩
+
+/-- The installed controls are exact on every occupied fiber, even when
+the original raw reply and the prover's quantum state are entangled. -/
+theorem markedPolicyProgramCircuit_records {n rounds extra tape cap time : ℕ} {f : Str → Str}
+    (i : Fin rounds) (port : Fin 3 ↪ Fin extra) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (P : ProgramLayout (arenaWidth n rounds extra) tape (Padded.width M.toTM2ComputableAux cap time))
+    (w : Template tape) (word : Str) (right : Bool) (policy : SourceSubstitution SourceDefectFamily)
+    (hFit : 3 ≤ cap) (hLength : word.length = w.length) (hTime : M.time.eval w.length ≤ time)
+    (hCap : w.length + time * pushMax M.tm.m ≤ cap) (hOutput : f word = List.ofFn (markedPolicyRecord right policy))
+    (hPort : markedProgramRecordPorts M P hFit = port.trans (arenaTail n rounds extra))
+    (hOff : ∀ j, markedPolicyTarget n rounds extra i j ∉ Set.range P.work)
+    (ψ : QState (arenaWidth n rounds extra))
+    (hReady : ∀ x, ψ x ≠ 0 → ((∀ j, x (P.work j) = false) ∧ instantiate (x ∘ P.source) w = word) ∧
+      ∀ j, x (markedPolicyTarget n rounds extra i j) = false)
+    (y : Qubits (arenaWidth n rounds extra)) (hy : runLayered (markedPolicyProgramCircuit i port M P w) ψ y ≠ 0) :
+    y ∘ markedPolicyTarget n rounds extra i = markedPolicyRecord right policy := by
+  let G := markedPolicyGather (n := n) i port
+  let z := NativeWireGather.gatherBasis G y
+  have hZ : runLayered (programCircuit M cap time P w) ψ z ≠ 0 := by
+    rwa [markedPolicyProgramCircuit, show ∀ (a b : Layered (arenaWidth n rounds extra)) φ,
+      runLayered (a ++ b) φ = runLayered b (runLayered a φ) from fun _ _ _ => List.foldl_append ..,
+      NativeWireGather.run_circuit] at hy
+  obtain ⟨hRead,a,ha,hSame⟩ := markedProgramRecord_support M P hFit w word _ hLength hTime hCap hOutput ψ
+    (fun x hx => (hReady x hx).1) z hZ
+  rw [hPort] at hRead
+  funext j
+  have hBlank : z (G.output j) = false := (hSame _ (hOff j)).trans ((hReady a ha).2 j)
+  have hControl : NativeWireGather.gathered G z j = markedPolicyRecord right policy j := congrFun hRead j
+  have hGather := NativeWireGather.gatherBasis_output G z j
+  rw [show NativeWireGather.gatherBasis G z = y from NativeWireGather.gatherBasis_involution G y, hBlank,
+    Bool.false_xor, hControl] at hGather
+  exact hGather
+
+end QSampVerif.HNTest.NativeLabel
