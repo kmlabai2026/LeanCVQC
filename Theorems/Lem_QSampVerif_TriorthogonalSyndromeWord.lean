@@ -1,0 +1,261 @@
+import Theorems.Lem_QSampVerif_AddressedCNOT
+import Theorems.Lem_QSampVerif_TriorthogonalJointHonestSyndrome
+
+set_option autoImplicit false
+set_option maxHeartbeats 600000
+
+namespace QSampVerif.TriorthogonalCCZ
+
+open QAlgorithms PauliBinary TrapCode CCZInjection
+open scoped Matrix
+
+abbrev SyndromeXLabels := Fin 3 → Check
+abbrev SyndromeZLabels := Fin 3 → Fin 9 → ZMod 2
+abbrev SyndromeSite := (Fin 3 × Fin 14) ⊕ ((Fin 3 × Fin 3) ⊕ (Fin 3 × Fin 9))
+
+/-- Concrete address chart for the 42 outer data, nine X-check, and 27 Z-check wires. -/
+def syndromeSites : SyndromeSite ≃ Fin 78 :=
+  (finProdFinEquiv.sumCongr ((finProdFinEquiv.sumCongr finProdFinEquiv).trans finSumFinEquiv)).trans finSumFinEquiv
+
+def syndromeDataSite (r : Fin 3) (i : Fin 14) : Fin 78 := syndromeSites (.inl (r,i))
+def syndromeXSite (r : Fin 3) (j : Fin 3) : Fin 78 := syndromeSites (.inr (.inl (r,j)))
+def syndromeZSite (r : Fin 3) (j : Fin 9) : Fin 78 := syndromeSites (.inr (.inr (r,j)))
+
+private abbrev Edge (checks : ℕ) := Fin 3 × Fin checks × Fin 14
+
+private def checkChoices (checks : ℕ) : List (Edge checks) :=
+  (List.finRange 3).product ((List.finRange checks).product (List.finRange 14))
+
+private def checkGates {checks : ℕ} (support : Matrix (Fin checks) (Fin 14) (ZMod 2)) : List (Edge checks) :=
+  (checkChoices checks).filter (fun e => decide (support e.2.1 e.2.2 = 1))
+
+private def xGate (e : Edge 3) : Fin 2 ↪ Fin 78 :=
+  useAddressPair (syndromeXSite e.1 e.2.1) (syndromeDataSite e.1 e.2.2) (fun h => by
+    have he := syndromeSites.injective h
+    cases he)
+
+private def zGate (e : Edge 9) : Fin 2 ↪ Fin 78 :=
+  useAddressPair (syndromeDataSite e.1 e.2.2) (syndromeZSite e.1 e.2.1) (fun h => by
+    have he := syndromeSites.injective h
+    cases he)
+
+private theorem xGate_bipartite (g h : Edge 3) : xGate g 0 ≠ xGate h 1 := by
+  intro hEq
+  change syndromeXSite g.1 g.2.1 = syndromeDataSite h.1 h.2.2 at hEq
+  have e := syndromeSites.injective hEq
+  cases e
+
+private theorem zGate_bipartite (g h : Edge 9) : zGate g 0 ≠ zGate h 1 := by
+  intro hEq
+  change syndromeDataSite g.1 g.2.2 = syndromeZSite h.1 h.2.1 at hEq
+  have e := syndromeSites.injective hEq
+  cases e
+
+private theorem sum_list_filter {A : Type*} (l : List A) (p : A → Bool) (f : A → ZMod 2) :
+    ((l.filter p).map f).sum = (l.map (fun a => if p a then f a else 0)).sum := by
+  induction l with
+  | nil => rfl
+  | cons a as ih => cases h : p a <;> simp [h, ih]
+
+private theorem sum_list_product {A B : Type*} (xs : List A) (ys : List B) (f : A×B → ZMod 2) :
+    ((xs.product ys).map f).sum = (xs.map fun x => (ys.map (fun y => f (x,y))).sum).sum := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    change (((ys.map (fun y => (x,y))) ++ xs.product ys).map f).sum = _
+    simp only [List.map_append,List.sum_append,List.map_map,Function.comp_def,List.map_cons,List.sum_cons,ih]
+
+private theorem sum_checkGates {checks : ℕ} (support : Matrix (Fin checks) (Fin 14) (ZMod 2))
+    (f : Edge checks → ZMod 2) :
+    ((checkGates support).map f).sum =
+      ∑ r : Fin 3, ∑ c : Fin checks, ∑ j : Fin 14, support c j * f (r,c,j) := by
+  unfold checkGates checkChoices
+  rw [sum_list_filter, sum_list_product]
+  simp only [sum_list_product, ← List.ofFn_eq_map, List.sum_ofFn]
+  refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun c _ => Finset.sum_congr rfl fun j _ => ?_
+  have hb (t : ZMod 2) : t = 0 ∨ t = 1 := by decide +revert
+  rcases hb (support c j) with h | h <;> simp [h]
+
+/-- Pack the data and both physical readout families into the native circuit coordinates. -/
+def syndromeBinaryWord (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels) : Fin 78 → ZMod 2 :=
+  fun a => match syndromeSites.symm a with
+    | .inl (r,i) => p r i
+    | .inr (.inl (r,j)) => x r j
+    | .inr (.inr (r,j)) => z r j
+
+private theorem syndromeBinaryWord_data (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels)
+    (r : Fin 3) (i : Fin 14) : syndromeBinaryWord p x z (syndromeDataSite r i) = p r i := by
+  simp [syndromeBinaryWord,syndromeDataSite]
+
+private theorem syndromeBinaryWord_x (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels)
+    (r : Fin 3) (i : Fin 3) : syndromeBinaryWord p x z (syndromeXSite r i) = x r i := by
+  simp [syndromeBinaryWord,syndromeXSite]
+
+private theorem syndromeBinaryWord_z (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels)
+    (r : Fin 3) (i : Fin 9) : syndromeBinaryWord p x z (syndromeZSite r i) = z r i := by
+  simp [syndromeBinaryWord,syndromeZSite]
+
+private theorem x_contribution (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels)
+    (r : Fin 3) (i : Fin 14) :
+    ((checkGates xCheck).map (fun g => if syndromeDataSite r i = xGate g 1
+      then syndromeBinaryWord p x z (xGate g 0) else 0)).sum = xCheckShift (x r) i := by
+  rw [sum_checkGates]
+  have h (s : Fin 3) (c : Fin 3) (j : Fin 14) :
+      (if syndromeDataSite r i = xGate (s,c,j) 1 then syndromeBinaryWord p x z (xGate (s,c,j) 0) else 0) =
+        if r = s ∧ i = j then x s c else 0 := by
+    change (if syndromeDataSite r i = syndromeDataSite s j then syndromeBinaryWord p x z (syndromeXSite s c) else 0) = _
+    simp [syndromeDataSite, syndromeBinaryWord_x]
+  simp only [h, mul_ite, mul_zero]
+  have hx (s : Fin 3) (c : Fin 3) :
+      (∑ j : Fin 14, if r = s ∧ i = j then xCheck c j * x s c else 0) =
+        if r = s then xCheck c i * x s c else 0 := by
+    by_cases hEq : r = s <;> simp [hEq, Finset.sum_ite_eq]
+  simp only [hx]
+  have hOuter (s : Fin 3) :
+      (∑ c : Fin 3, if r = s then xCheck c i * x s c else 0) =
+      if r = s then ∑ c : Fin 3, xCheck c i * x s c else 0 := by
+    split <;> simp_all
+  simp only [hOuter, Finset.sum_ite_eq, Finset.mem_univ, if_true, xCheckShift]
+  apply Finset.sum_congr rfl
+  intro c _
+  exact mul_comm _ _
+
+private theorem z_contribution (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels)
+    (r : Fin 3) (i : Fin 9) :
+    ((checkGates zCheck).map (fun g => if syndromeZSite r i = zGate g 1
+      then syndromeBinaryWord p x z (zGate g 0) else 0)).sum = zCheckSyndrome (p r) i := by
+  rw [sum_checkGates]
+  have h (s : Fin 3) (c : Fin 9) (j : Fin 14) :
+      (if syndromeZSite r i = zGate (s,c,j) 1 then syndromeBinaryWord p x z (zGate (s,c,j) 0) else 0) =
+        if r = s ∧ i = c then p s j else 0 := by
+    change (if syndromeZSite r i = syndromeZSite s c then syndromeBinaryWord p x z (syndromeDataSite s j) else 0) = _
+    simp [syndromeZSite, syndromeBinaryWord_data]
+  simp only [h, mul_ite, mul_zero]
+  have hz (s : Fin 3) (c : Fin 9) :
+      (∑ j : Fin 14, if r = s ∧ i = c then zCheck c j * p s j else 0) =
+        if r = s ∧ i = c then zCheckSyndrome (p s) c else 0 := by
+    by_cases he : r = s ∧ i = c <;> simp [he,zCheckSyndrome,dotProduct]
+  simp only [hz]
+  have hOuter (s : Fin 3) :
+      (∑ c : Fin 9, if r = s ∧ i = c then zCheckSyndrome (p s) c else 0) =
+      if r = s then zCheckSyndrome (p s) i else 0 := by
+    by_cases he : r = s <;> simp [he, Finset.sum_ite_eq]
+  simp only [hOuter, Finset.sum_ite_eq, Finset.mem_univ, if_true]
+
+
+private theorem x_pullback {Ref : Type*} (φ : Qubits 78 → Ref → ℂ)
+    (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels) (r : Ref) :
+    runAddressedCnotLogical xGate (checkGates xCheck) φ (bitsEquiv 78 (syndromeBinaryWord p x z)) r =
+      φ (bitsEquiv 78 (syndromeBinaryWord (fun i => p i + xCheckShift (x i)) x z)) r := by
+  rw [addressedCnot_logical_bipartite xGate _ (fun g _ h _ => xGate_bipartite g h)]
+  apply congrArg (fun a => φ (bitsEquiv 78 a) r)
+  funext addr
+  obtain ⟨tag,rfl⟩ := syndromeSites.surjective addr
+  rcases tag with ⟨r,i⟩ | (⟨r,i⟩ | ⟨r,i⟩)
+  · change syndromeBinaryWord p x z (syndromeDataSite r i) +
+      ((checkGates xCheck).map (fun g => if syndromeDataSite r i = xGate g 1 then
+        syndromeBinaryWord p x z (xGate g 0) else 0)).sum =
+      syndromeBinaryWord (fun j => p j + xCheckShift (x j)) x z (syndromeDataSite r i)
+    rw [x_contribution, syndromeBinaryWord_data, syndromeBinaryWord_data]
+    rfl
+  · change syndromeBinaryWord p x z (syndromeXSite r i) + _ =
+      syndromeBinaryWord (fun j => p j + xCheckShift (x j)) x z (syndromeXSite r i)
+    rw [syndromeBinaryWord_x, syndromeBinaryWord_x, sum_checkGates]
+    simp only [xGate, useAddressPair]
+    simp [syndromeXSite,syndromeDataSite]
+  · change syndromeBinaryWord p x z (syndromeZSite r i) + _ =
+      syndromeBinaryWord (fun j => p j + xCheckShift (x j)) x z (syndromeZSite r i)
+    rw [syndromeBinaryWord_z, syndromeBinaryWord_z, sum_checkGates]
+    simp only [xGate, useAddressPair]
+    simp [syndromeDataSite]
+
+private theorem z_pullback {Ref : Type*} (φ : Qubits 78 → Ref → ℂ)
+    (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels) (r : Ref) :
+    runAddressedCnotLogical zGate (checkGates zCheck) φ (bitsEquiv 78 (syndromeBinaryWord p x z)) r =
+      φ (bitsEquiv 78 (syndromeBinaryWord p x (z + fun i => zCheckSyndrome (p i)))) r := by
+  rw [addressedCnot_logical_bipartite zGate _ (fun g _ h _ => zGate_bipartite g h)]
+  apply congrArg (fun a => φ (bitsEquiv 78 a) r)
+  funext addr
+  obtain ⟨tag,rfl⟩ := syndromeSites.surjective addr
+  rcases tag with ⟨r,i⟩ | (⟨r,i⟩ | ⟨r,i⟩)
+  · change syndromeBinaryWord p x z (syndromeDataSite r i) + _ =
+      syndromeBinaryWord p x (z + fun j => zCheckSyndrome (p j)) (syndromeDataSite r i)
+    rw [syndromeBinaryWord_data, syndromeBinaryWord_data, sum_checkGates]
+    simp only [zGate,useAddressPair]
+    simp [syndromeDataSite,syndromeZSite]
+  · change syndromeBinaryWord p x z (syndromeXSite r i) + _ =
+      syndromeBinaryWord p x (z + fun j => zCheckSyndrome (p j)) (syndromeXSite r i)
+    rw [syndromeBinaryWord_x, syndromeBinaryWord_x, sum_checkGates]
+    simp only [zGate,useAddressPair]
+    simp [syndromeZSite]
+  · change syndromeBinaryWord p x z (syndromeZSite r i) +
+      ((checkGates zCheck).map (fun g => if syndromeZSite r i = zGate g 1 then
+        syndromeBinaryWord p x z (zGate g 0) else 0)).sum =
+      syndromeBinaryWord p x (z + fun j => zCheckSyndrome (p j)) (syndromeZSite r i)
+    rw [z_contribution, syndromeBinaryWord_z, syndromeBinaryWord_z]
+    rfl
+
+/-- The X-edge gates followed by the Z-edge gates are the literal syndrome CNOT network. -/
+def runSyndromeCipher {Ref : Type*} {v : ℕ} (f : RegisterBasis v 78 → Ref → ℂ) :
+    RegisterBasis v 78 → Ref → ℂ :=
+  runAddressedCnotCipher zGate (checkGates zCheck) (runAddressedCnotCipher xGate (checkGates xCheck) f)
+
+noncomputable def runSyndromeKeys {v : ℕ} (k : RegisterKeys v 78) : RegisterKeys v 78 :=
+  runAddressedCnotKeys zGate (checkGates zCheck) (runAddressedCnotKeys xGate (checkGates xCheck) k)
+
+noncomputable def syndromeRegisterState {Ref : Type*}
+    (φ : OuterBlockLabels → SyndromeXLabels → SyndromeZLabels → Ref → ℂ) (a : Qubits 78) (r : Ref) : ℂ :=
+  let w := (bitsEquiv 78).symm a
+  φ (fun j i => w (syndromeDataSite j i)) (fun j i => w (syndromeXSite j i)) (fun j i => w (syndromeZSite j i)) r
+
+private theorem syndrome_register_pack {Ref : Type*}
+    (φ : OuterBlockLabels → SyndromeXLabels → SyndromeZLabels → Ref → ℂ)
+    (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels) (r : Ref) :
+    syndromeRegisterState φ (bitsEquiv 78 (syndromeBinaryWord p x z)) r = φ p x z r := by
+  unfold syndromeRegisterState
+  rw [Equiv.symm_apply_apply]
+  simp only [syndromeBinaryWord_data, syndromeBinaryWord_x, syndromeBinaryWord_z]
+
+/-- The actual 78-wire authenticated CNOTs implement the source's logical
+syndrome pullback, preserving an arbitrary coherent joint input. -/
+theorem runSyndromeCipher_factor {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))
+    (k : RegisterKeys v 78) (φ : OuterBlockLabels → SyndromeXLabels → SyndromeZLabels → Ref → ℂ) :
+    runSyndromeCipher (encodeRegister v 78 π k (syndromeRegisterState φ)) =
+      encodeRegister v 78 π (runSyndromeKeys k) (syndromeRegisterState (threeSyndromePullback φ)) := by
+  unfold runSyndromeCipher runSyndromeKeys
+  rw [runAddressedCnotCipher_factor, runAddressedCnotCipher_factor]
+  apply congrArg (encodeRegister v 78 π _)
+  funext a r
+  let w := (bitsEquiv 78).symm a
+  let p := fun j i => w (syndromeDataSite j i)
+  let x := fun j i => w (syndromeXSite j i)
+  let z := fun j i => w (syndromeZSite j i)
+  have hp : syndromeBinaryWord p x z = w := by
+    funext i
+    obtain ⟨tag,rfl⟩ := syndromeSites.surjective i
+    rcases tag with ⟨i,j⟩ | (⟨i,j⟩ | ⟨i,j⟩)
+    · exact syndromeBinaryWord_data p x z i j
+    · exact syndromeBinaryWord_x p x z i j
+    · exact syndromeBinaryWord_z p x z i j
+  have ha : bitsEquiv 78 (syndromeBinaryWord p x z) = a :=
+    (congrArg (bitsEquiv 78) hp).trans ((bitsEquiv 78).apply_symm_apply a)
+  rw [← ha, z_pullback, x_pullback, syndrome_register_pack, syndrome_register_pack]
+  rfl
+
+/-- For the honest encoded data and prepared syndrome ancillas, the literal
+transversal extraction changes only the exactly replayed verifier pads. -/
+theorem runSyndromeCipher_honest {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))
+    (k : RegisterKeys v 78) (ψ : Blocks Logical → Ref → ℂ) (plusScale : ℂ) :
+    let φ : OuterBlockLabels → SyndromeXLabels → SyndromeZLabels → Ref → ℂ :=
+      fun p _ z r => if z = 0 then plusScale * nativeOuterEncoding ψ p r else 0
+    runSyndromeCipher (encodeRegister v 78 π k (syndromeRegisterState φ)) =
+      encodeRegister v 78 π (runSyndromeKeys k) (syndromeRegisterState φ) := by
+  classical
+  dsimp only
+  rw [runSyndromeCipher_factor]
+  apply congrArg (encodeRegister v 78 π (runSyndromeKeys k))
+  unfold syndromeRegisterState
+  funext a r
+  exact threeSyndromePullback_honest ψ plusScale _ _ _ r
+
+end QSampVerif.TriorthogonalCCZ
