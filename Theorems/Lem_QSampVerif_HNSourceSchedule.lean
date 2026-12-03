@@ -166,6 +166,31 @@ private theorem afterFirst_fresh (d : RoundBounds) (capacity : ℕ) (packet : St
     rw [Steane.runLayered_zero]
   · rfl
 
+private theorem attachedSecond_fresh_state (d : RoundBounds) (capacity : ℕ) (hK : 11 ≤ d.source.k)
+    (packet : Str) (a : Qubits (attachedFirst A d capacity).outW.length)
+    (x : Qubits (scheduleWidth A d capacity)) :
+    let e := secondBank A d capacity hK
+    let φ := afterFirstReport A d capacity packet a
+    ∃ body : QState secondBodyWidth, (fun y => φ (Steane.replaceBits e x y)) = freshSecondState capacity body := by
+  let e := secondBank A d capacity hK
+  let φ := afterFirstReport A d capacity packet a
+  let ψ := fun y => φ (Steane.replaceBits e x y)
+  have hFresh (j : Fin (secondCoreWidth capacity)) (hj : ¬referenceSlot capacity j)
+      (y : Qubits (secondCoreWidth capacity)) (hy : y j = true) : ψ y = 0 := by
+    apply afterFirst_fresh A d capacity packet a _ (e j) (secondBank_off_first A d capacity hK j hj)
+    rw [Steane.replaceBits_inside, hy]
+  exact NativeFiniteChoice.exists_blank_state (questionWires capacity) ψ
+    (fun y i => hFresh _ (by
+      intro h
+      have hh : questionWires capacity ≤ i.val := h.1
+      have hi := i.isLt
+      omega) y)
+    (fun y i => hFresh _ (by
+      intro h
+      have hh : questionWires capacity + secondBodyWidth + i.val < questionWires capacity + 11 := h.2
+      change questionWires capacity + 22 + i.val < questionWires capacity + 11 at hh
+      omega) y)
+
 /-- The physically attached second step uses the same retained reference
 state, a fresh selector, and the nine-bit outcome instruments. -/
 theorem attachedSecond_run (d : RoundBounds) (capacity : ℕ) (hK : 11 ≤ d.source.k)
@@ -184,21 +209,8 @@ theorem attachedSecond_run (d : RoundBounds) (capacity : ℕ) (hK : 11 ≤ d.sou
   let e := secondBank A d capacity hK
   let φ := afterFirstReport A d capacity packet a
   let ψ := fun y => φ (Steane.replaceBits e x y)
-  have hFresh (j : Fin (secondCoreWidth capacity)) (hj : ¬referenceSlot capacity j)
-      (y : Qubits (secondCoreWidth capacity)) (hy : y j = true) : ψ y = 0 := by
-    apply afterFirst_fresh A d capacity packet a _ (e j) (secondBank_off_first A d capacity hK j hj)
-    rw [Steane.replaceBits_inside, hy]
-  obtain ⟨body, hBody⟩ := NativeFiniteChoice.exists_blank_state (questionWires capacity) ψ
-    (fun y i => hFresh _ (by
-      intro h
-      have hh : questionWires capacity ≤ i.val := h.1
-      have hi := i.isLt
-      omega) y)
-    (fun y i => hFresh _ (by
-      intro h
-      have hh : questionWires capacity + secondBodyWidth + i.val < questionWires capacity + 11 := h.2
-      change questionWires capacity + 22 + i.val < questionWires capacity + 11 at hh
-      omega) y)
+  obtain ⟨body, hBody⟩ := attachedSecond_fresh_state A d capacity hK packet a x
+  change ψ = freshSecondState capacity body at hBody
   refine ⟨body, hBody, ?_⟩
   change runLayered (singletonLayers (Steane.embedCircuit e (honestSecondStep capacity).circ))
     (loadX ((honestSecondStep capacity).inW.map e) (padEnc q.code) φ) x = _
@@ -207,6 +219,79 @@ theorem attachedSecond_run (d : RoundBounds) (capacity : ℕ) (hK : 11 ≤ d.sou
     (loadX (honestSecondStep capacity).inW (padEnc q.code) ψ) (x ∘ e) = _
   rw [hBody]
   exact congrFun (honestSecondStep_run capacity q hAnswer hCode body) (x ∘ e)
+
+private theorem questionBranch_empty (capacity : ℕ) : questionBranch capacity (paddedBank capacity []) = [] := by
+  classical
+  unfold questionBranch
+  apply dif_neg
+  rintro ⟨q, _, hL, he⟩
+  have hCode := congrArg unpadBank he
+  rw [unpadBank_paddedBank, unpadBank_paddedBank, List.take_of_length_le hL, List.take_nil] at hCode
+  cases q <;> simp [Question.code, tup, unary, selfDelim] at hCode
+
+private theorem honestSecondStep_empty (capacity : ℕ) (body : QState secondBodyWidth) :
+    runLayered (honestSecondStep capacity).circ
+      (loadX (honestSecondStep capacity).inW (padEnc []) (freshSecondState capacity body)) =
+        freshSecondState capacity body := by
+  rw [honestSecondStep, singletonLayers_run]
+  calc
+    _ = NativeFiniteChoice.state (questionWires capacity) (fun b => if b = paddedBank capacity [] then
+        runLayered (questionBranch capacity (paddedBank capacity [])) body else 0) :=
+      NativeFiniteChoice.circuit_load_run (questionWires capacity) (questionBranch capacity) (padEnc []) body
+    _ = _ := by rw [questionBranch_empty]; rfl
+
+/-- The reserved second exchange for a preparation sees an empty message.
+It leaves the branch state intact and returns the fixed zero reply. -/
+theorem attachedSecond_empty (d : RoundBounds) (capacity : ℕ) (hK : 11 ≤ d.source.k)
+    (packet : Str) (a : Qubits (attachedFirst A d capacity).outW.length) :
+    let second := attachedSecond A d capacity hK
+    let φ := afterFirstReport A d capacity packet a
+    let next := runLayered second.circ (loadX second.inW (padEnc []) φ)
+    next = φ ∧ ∀ b : Qubits second.outW.length, project second.outW b next =
+      if b = (fun _ => false) then φ else 0 := by
+  let second := attachedSecond A d capacity hK
+  let φ := afterFirstReport A d capacity packet a
+  let e := secondBank A d capacity hK
+  have hRun : runLayered second.circ (loadX second.inW (padEnc []) φ) = φ := by
+    funext x
+    obtain ⟨body, hBody⟩ := attachedSecond_fresh_state A d capacity hK packet a x
+    change runLayered (singletonLayers (Steane.embedCircuit e (honestSecondStep capacity).circ))
+      (loadX ((honestSecondStep capacity).inW.map e) (padEnc []) φ) x = φ x
+    rw [singletonLayers_run, Steane.runEmbedded_apply, loadX_embedded, hBody, honestSecondStep_empty]
+    have hReplace : Steane.replaceBits e x (x ∘ e) = x := by
+      funext j
+      by_cases hj : ∃ i, e i = j
+      · obtain ⟨i, rfl⟩ := hj
+        exact Steane.replaceBits_inside _ _ _ _
+      · exact Steane.replaceBits_outside _ _ _ _ hj
+    rw [← hBody]
+    change φ (Steane.replaceBits e x (x ∘ e)) = φ x
+    rw [hReplace]
+  refine ⟨hRun, ?_⟩
+  intro b
+  rw [hRun]
+  apply project_fixedReport
+  intro x hx j
+  have hj : x (second.outW.get j) ≠ true := by
+    intro hOne
+    apply hx
+    have hLen : second.outW.length = 9 := by
+      simp only [second, attachedSecond, List.length_map, honestSecondStep_report_width]
+    let i : Fin 9 := Fin.cast hLen j
+    have hWire : second.outW.get j = e (secondReportWire capacity i) := by
+      change ((List.ofFn (secondReportWire capacity)).map e)[j.val] = _
+      simp only [List.getElem_map, List.getElem_ofFn]
+      rfl
+    have hNonRef : ¬referenceSlot capacity (secondReportWire capacity i) := by
+      intro h
+      have hlt := h.2
+      change questionWires capacity + (12 + i.val) < questionWires capacity + 11 at hlt
+      omega
+    have hOff : ¬∃ k, firstBank A d capacity k = second.outW.get j := by
+      rw [hWire]
+      exact secondBank_off_first A d capacity hK _ hNonRef
+    exact afterFirst_fresh A d capacity packet a x _ hOff hOne
+  exact Bool.eq_false_of_not_eq_true hj
 
 end
 
