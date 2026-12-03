@@ -87,6 +87,61 @@ private theorem flip_index (B : MeasurementBasis) (v : ℕ)
     simp [MeasurementBasis.flipMask, MeasurementBasis.translateKey, Pi.add_apply,
       add_assoc, add_self_binary]
 
+private theorem decode_some_trap_clear {v : ℕ} (B : MeasurementBasis)
+    (π : Equiv.Perm (Fin 3 × Fin (7 ^ v))) (p : Pad (Fin 3 × Fin (7 ^ v)))
+    (raw : Block (Fin (7 ^ v))) (b : Bool) (h : B.decode v π p raw = some b) :
+    ∀ j, ((raw + B.flipMask p) ∘ π) (B.trapSlot,j) = 0 := by
+  cases B with
+  | z =>
+    have h' : (if zeroTraps (rawZIndex π p raw)
+        then strictDecZ (Steane.checks v) (dataPart (rawZIndex π p raw)) else none) = some b := h
+    by_cases hz : zeroTraps (rawZIndex π p raw)
+    · exact hz
+    · rw [if_neg hz] at h'
+      cases h'
+  | x =>
+    let _ : Decidable (plusPart (rawXIndex π p raw) = 0) := Classical.propDecidable _
+    have h' : (if plusPart (rawXIndex π p raw) = 0
+        then strictDecX (Steane.checks v) (dataPart (rawXIndex π p raw)) else none) = some b := h
+    by_cases hx : plusPart (rawXIndex π p raw) = 0
+    · exact congrFun hx
+    · rw [if_neg hx] at h'
+      cases h'
+
+/-- Two versions of the same original raw report cannot both satisfy
+their physical trap checks when the translated flip hits a checked trap.
+This criterion is independent of the total Pauli weight. -/
+theorem MeasurementBasis.decode_translate_trap_zero {v : ℕ} (B : MeasurementBasis)
+    (π : Equiv.Perm (Fin 3 × Fin (7 ^ v))) (e p : Pad (Fin 3 × Fin (7 ^ v)))
+    (raw : Block (Fin (7 ^ v))) (b : Bool) (h : B.decode v π p raw = some b)
+    (hTrap : ¬ (B.flipSupport e).map π.symm.toEmbedding ⊆ B.unchecked) :
+    B.decode v π (B.translateKey e p) raw = none := by
+  cases he : B.decode v π (B.translateKey e p) raw with
+  | none => rfl
+  | some c =>
+    exfalso
+    apply hTrap
+    have h0 := decode_some_trap_clear B π p raw b h
+    have h1 := decode_some_trap_clear B π (B.translateKey e p) raw c he
+    have hx (j : Fin (7 ^ v)) : B.flipMask e (π (B.trapSlot,j)) = 0 := by
+      have hz := congrFun (flip_index B v π e p raw) (B.trapSlot,j)
+      change ((raw + B.flipMask p) ∘ π) (B.trapSlot,j) =
+        ((raw + B.flipMask (B.translateKey e p)) ∘ π) (B.trapSlot,j) + B.flipMask e (π (B.trapSlot,j)) at hz
+      rw [h0 j,h1 j,zero_add] at hz
+      exact hz.symm
+    intro x hx'
+    obtain ⟨j,hj,rfl⟩ := Finset.mem_map.mp hx'
+    change π.symm j ∈ ((Finset.univ : Finset (Fin 3)).erase B.trapSlot).product Finset.univ
+    apply Finset.mem_product.mpr
+    refine ⟨Finset.mem_erase.mpr ⟨?_,Finset.mem_univ _⟩,Finset.mem_univ _⟩
+    intro hslot
+    have hj' := (Finset.mem_filter.mp hj).2
+    apply hj'
+    have ha := hx (π.symm j).2
+    have hPair : (B.trapSlot,(π.symm j).2) = π.symm j := Prod.ext hslot.symm rfl
+    rw [hPair,Equiv.apply_symm_apply] at ha
+    exact ha
+
 /-- At a report valid under the translated consumed key, the original low-weight attack
 either preserves the same logical bit or rejects. The choice is independent of the report. -/
 theorem MeasurementBasis.decode_lowWeight {v : ℕ} (B : MeasurementBasis)

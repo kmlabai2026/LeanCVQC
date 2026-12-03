@@ -85,6 +85,27 @@ def rekeyBellPairTable {ι : Type*} {n : ℕ} (e f : Fin n → Pad ι) :
 def bellPairHistoryPasses (v n : ℕ) (π : Equiv.Perm (Positions v)) (e f : Fin n → Pad (Positions v)) : Prop :=
   ∀ i : Fin n, MeasurementBasis.x.undetectedFlip v π (e i) ∧ MeasurementBasis.z.undetectedFlip v π (f i)
 
+/-- The actual accepted simultaneous Bell row is zero at an arbitrary
+weight whenever one of its translated physical flips hits a checked trap. -/
+theorem attackedBellPairs_accepted_trap_zero {Ref : Type*} (v n : ℕ) (π : Equiv.Perm (Positions v))
+    (p q e f : Fin n → Pad (Positions v)) (ψ : (Fin n → BellLabel) → Ref → ℂ)
+    (raw : Fin n → BellRecord v) (b : Fin n → BellLabel)
+    (h : decodeBellPairs v n π p q raw = some b) (i : Fin n)
+    (hTrap : ¬ (MeasurementBasis.x.flipSupport (e i)).map π.symm.toEmbedding ⊆ MeasurementBasis.x.unchecked ∨
+      ¬ (MeasurementBasis.z.flipSupport (f i)).map π.symm.toEmbedding ⊆ MeasurementBasis.z.unchecked) :
+    attackedBellPairs v n π p q e f ψ raw = 0 := by
+  have hPair := (decodeBellPairs_eq_some v n π p q raw b).1 h i
+  have hZero := decodeBell_translate_trap_zero v π (p i) (q i) (e i) (f i) (raw i) (b i) hPair hTrap
+  dsimp only at hZero
+  funext r
+  rw [attackedBellPairs_factor]
+  apply Finset.sum_eq_zero
+  intro a _
+  have hFactor : attackedEncryptedBell v π (p i) (q i) (e i) (f i) (basisLabel (a i)) (raw i) () = 0 := by
+    rw [attackedEncryptedBell_translateKeys,encryptedBell_branch,hZero]
+    simp
+  rw [Finset.prod_eq_zero (Finset.mem_univ i) hFactor,zero_mul]
+
 /-- Multi-Bell normal form with all original raw records retained. A tableau of local
 key translations is enough for the entire nonadaptive decoder Bell layer. -/
 theorem attackedBellPairs_rawDensity {Ref : Type*} (v n : ℕ) (π : Equiv.Perm (Positions v))

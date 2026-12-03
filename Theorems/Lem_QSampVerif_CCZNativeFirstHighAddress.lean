@@ -39,6 +39,12 @@ private theorem layerAddress_packetGroup (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (j 
       ((nativeUsePacketOrder split j).1,(nativeUsePacketOrder split j).2.groupRank) :=
   finProdFinEquiv.symm_apply_apply _
 
+/-- The grouped cut and its original physical packet address name the
+same invocation. -/
+theorem nativeUseLayerPacketGroup_invocation (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (j : Physical) :
+    (nativeUseLayerAddress (nativeUseLayerPacketGroup split j)).1 = (nativeUsePacketOrder split j).1 :=
+  congrArg Prod.fst (layerAddress_packetGroup split j)
+
 /-- All earlier groups' packets precede every packet of the selected group. -/
 theorem nativeUseLayerPacketGroup_mono (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) :
     Monotone (nativeUseLayerPacketGroup split) := by
@@ -120,6 +126,40 @@ private theorem packet_of_group (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (j : Physica
   rw [slot_cast hGroup m.2, hx, congrArg Prod.fst he]
   exact (nativeUsePacketOrder split).symm_apply_apply j
 
+private theorem earlierGroup_low_of_packets (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (q : ∀ k : Group, Q v k) (j : Physical) (t : Group) (ht : t < nativeUseLayerPacketGroup split j)
+    (hEarly : ∀ j' : Physical, j' < j → (nativeUsePacketOrder split j').1 = (nativeUseLayerAddress t).1 →
+      (nativeUsePacketSupport v split q j').card < 3 ^ v) :
+    nativeUseGroupLowWeight v (nativeUseLayerGroup t) (q t) := by
+  intro p
+  let a := ((nativeUseLayerAddress t).1,nativeUseFaultPacketSlotEquiv ⟨nativeUseLayerGroup t,p⟩)
+  let j' := (nativeUsePacketOrder split).symm a
+  have hAt : nativeUseLayerPacketGroup split j' = t := packetGroup_of_slot split t p
+  have hLt : j' < j := by
+    by_contra! hLe
+    have hMono := nativeUseLayerPacketGroup_mono split hLe
+    rw [hAt] at hMono
+    exact (not_le_of_gt ht) hMono
+  rw [← packetSupport_of_group v split q t p]
+  exact hEarly j' hLt (congrArg Prod.fst ((nativeUsePacketOrder split).apply_symm_apply a))
+
+private theorem packetHit_implies_groupHit (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (q : ∀ k : Group, Q v k) (j : Physical) (π : Equiv.Perm (Positions v))
+    (hTrap : ¬ (nativeUsePacketSupport v split q j).map π.symm.toEmbedding ⊆ nativeUsePacketUnchecked v split j) :
+    ¬ nativeUseGroupAvoidsTrap v π (nativeUseLayerGroup (nativeUseLayerPacketGroup split j))
+      (q (nativeUseLayerPacketGroup split j)) := by
+  intro hGood
+  let k := nativeUseLayerPacketGroup split j
+  obtain ⟨p,hp⟩ := packet_of_group split j
+  have he := packetSupport_of_group v split q k p
+  rw [hp] at he
+  have hUnchecked : nativeUsePacketUnchecked v split j =
+      (nativeUseFaultBasis (nativeUseLayerGroup k) p).unchecked := by
+    unfold nativeUsePacketUnchecked
+    rw [← hp, Equiv.apply_symm_apply, ← nativeUseFaultBasis_eq_slotBasis]
+  rw [he,hUnchecked] at hTrap
+  exact hTrap (hGood p)
+
 /-- If the earliest high-weight actual slot is in a grouped cut, every
 strictly earlier group is packetwise low-weight. A hit on that slot's
 checked trap makes the entire current grouped row fail the trap condition. -/
@@ -130,29 +170,39 @@ theorem nativeUseLayer_firstHigh_groups (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ F
     ∀ π : Equiv.Perm (Positions v),
       ¬ (nativeUsePacketSupport v split q j).map π.symm.toEmbedding ⊆ nativeUsePacketUnchecked v split j →
         ¬ nativeUseGroupAvoidsTrap v π (nativeUseLayerGroup k) (q k) := by
-  let k := nativeUseLayerPacketGroup split j
   have hEarly := (nativeUseFirstHighPacket_some v split q j hFirst).2
-  constructor
-  · intro t ht p
-    let j' := (nativeUsePacketOrder split).symm
-      ((nativeUseLayerAddress t).1,nativeUseFaultPacketSlotEquiv ⟨nativeUseLayerGroup t,p⟩)
-    have hAt : nativeUseLayerPacketGroup split j' = t := packetGroup_of_slot split t p
-    have hLt : j' < j := by
-      by_contra! hLe
-      have hMono := nativeUseLayerPacketGroup_mono split hLe
-      rw [hAt] at hMono
-      exact (not_le_of_gt ht) hMono
-    rw [← packetSupport_of_group v split q t p]
-    exact hEarly j' hLt
-  · intro π hTrap hGood
-    obtain ⟨p,hp⟩ := packet_of_group split j
-    have he := packetSupport_of_group v split q k p
-    rw [hp] at he
-    have hUnchecked : nativeUsePacketUnchecked v split j =
-        (nativeUseFaultBasis (nativeUseLayerGroup k) p).unchecked := by
-      unfold nativeUsePacketUnchecked
-      rw [← hp, Equiv.apply_symm_apply, ← nativeUseFaultBasis_eq_slotBasis]
-    rw [he,hUnchecked] at hTrap
-    exact hTrap (hGood p)
+  exact ⟨fun t ht => earlierGroup_low_of_packets v split q j t ht (fun j' hj' _ => hEarly j' hj'),
+    packetHit_implies_groupHit v split q j⟩
+
+/-- Earlier packets in the same invocation suffice to justify its
+low-weight preceding groups and a checked trap at its current group. -/
+theorem nativeUseLayer_sameInvocation_firstHigh_groups (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (q : ∀ k : Group, Q v k) (j : Physical)
+    (hEarly : ∀ j' : Physical, j' < j → (nativeUsePacketOrder split j').1 = (nativeUsePacketOrder split j).1 →
+      (nativeUsePacketSupport v split q j').card < 3 ^ v) :
+    let k := nativeUseLayerPacketGroup split j
+    (∀ t : Group, t < k → (nativeUseLayerAddress t).1 = (nativeUseLayerAddress k).1 →
+      nativeUseGroupLowWeight v (nativeUseLayerGroup t) (q t)) ∧
+    ∀ π : Equiv.Perm (Positions v),
+      ¬ (nativeUsePacketSupport v split q j).map π.symm.toEmbedding ⊆ nativeUsePacketUnchecked v split j →
+        ¬ nativeUseGroupAvoidsTrap v π (nativeUseLayerGroup k) (q k) := by
+  refine ⟨?_,packetHit_implies_groupHit v split q j⟩
+  intro t ht hi
+  apply earlierGroup_low_of_packets v split q j t ht
+  intro j' hj' hj
+  exact hEarly j' hj' (hj.trans (hi.trans (nativeUseLayerPacketGroup_invocation split j)))
+
+/-- The exact lower-weight predicate on one grouped cut follows from
+the original physical packet bounds for its own invocation. -/
+theorem nativeUseLayerGroup_low_of_invocationPackets (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (q : ∀ k : Group, Q v k) (i : Fin 14) (t : Group) (ht : (nativeUseLayerAddress t).1 = i)
+    (hPackets : ∀ j : Physical, (nativeUsePacketOrder split j).1 = i →
+      (nativeUsePacketSupport v split q j).card < 3 ^ v) :
+    nativeUseGroupLowWeight v (nativeUseLayerGroup t) (q t) := by
+  intro p
+  let a := ((nativeUseLayerAddress t).1,nativeUseFaultPacketSlotEquiv ⟨nativeUseLayerGroup t,p⟩)
+  let j := (nativeUsePacketOrder split).symm a
+  rw [← packetSupport_of_group v split q t p]
+  exact hPackets j ((congrArg Prod.fst ((nativeUsePacketOrder split).apply_symm_apply a)).trans ht)
 
 end QSampVerif.CCZInjection

@@ -242,6 +242,28 @@ theorem attackedEncryptedBell_translateKeys {Ref : Type*} (v : ℕ)
   rw [hc, encryptedBell_eq_postCnot, cnotPadUpdate_bellRekey]
   exact measureXZ_translateKeys π _ _ e f _ raw.1 raw.2 r
 
+/-- Retaining an originally accepted report is incompatible with a
+checked trap hit under either of the exact translated Bell keys. -/
+theorem decodeBell_translate_trap_zero (v : ℕ) (π : Equiv.Perm (Positions v))
+    (p q e f : Pad (Positions v)) (raw : Report v × Report v) (b : Bool × Bool)
+    (h : decodeBell v π p q raw = some b)
+    (hTrap : ¬ (MeasurementBasis.x.flipSupport e).map π.symm.toEmbedding ⊆ MeasurementBasis.x.unchecked ∨
+      ¬ (MeasurementBasis.z.flipSupport f).map π.symm.toEmbedding ⊆ MeasurementBasis.z.unchecked) :
+    let K := bellRekeyEquiv e f (p,q)
+    decodeBell v π K.1 K.2 raw = none := by
+  rw [decodeXZ_correctedBell,decodeXZ_some] at h
+  dsimp only
+  rw [decodeXZ_correctedBell,cnotPadUpdate_bellRekey]
+  cases hTrap with
+  | inl hx =>
+    have hz := MeasurementBasis.x.decode_translate_trap_zero π e (cnotPadUpdate p q).1 raw.1 b.1 h.1 hx
+    simp only [decodeXZ,decodeBoth,hz]
+  | inr hz =>
+    have hx := MeasurementBasis.z.decode_translate_trap_zero π f (cnotPadUpdate p q).2 raw.2 b.2 h.2 hz
+    unfold decodeXZ decodeBoth
+    rw [hx]
+    cases MeasurementBasis.x.decode v π (MeasurementBasis.x.translateKey e (cnotPadUpdate p q).1) raw.1 <;> rfl
+
 /-- Low-weight checks preserve the honest Bell label whenever they accept. Their joint
 decision depends only on the fixed physical flips and the common permutation. -/
 theorem decodeBell_lowWeight_rekey (v : ℕ) (π : Equiv.Perm (Positions v))
