@@ -3,13 +3,13 @@ import Theorems.Lem_QSampVerif_ProtocolTargetRosterWire
 import Theorems.Lem_QSampVerif_HNQuestionDecoding
 
 set_option autoImplicit false
-set_option maxHeartbeats 330000
+set_option maxHeartbeats 2100000
 set_option maxRecDepth 10500
 
 namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval RealCompilerLayout TriorthogonalCCZ TrapCode
-attribute [local irreducible] protocolScale
+attribute [local irreducible] protocolScale protocolCCZRecordedKeys
 
 /-- Common packet placement and selected keys for the actual logical target. -/
 structure TargetAcceptedLayout (v depth ambient lam : ℕ) (C : TargetCircuit) where
@@ -41,11 +41,19 @@ noncomputable def place : PreparedRosterAddress v depth (protocolPreparationJobs
 
 end TargetAcceptedLayout
 
+/-- The accepted target chart retains the original prepared forest's
+actual public geometry and literal terminal key bytes. -/
+def TargetAcceptedLayout.MatchesFourData {v depth ambient lam : ℕ} {C : TargetCircuit}
+    (B : TargetAcceptedLayout v depth ambient lam C) (bits base sourceRounds : ℕ)
+    (perm : Equiv.Perm (Fin (3*7^v))) (tapes keys : List Str) : Prop :=
+  B.bits = bits ∧ B.base = base ∧ B.sourceRounds = sourceRounds ∧
+    B.perm = perm ∧ B.tapes = tapes ∧ B.keys = keys
+
 namespace HNTest.NativeMeasurement
 
 /-- The accepted preparation reports recover the concrete global layout
 used by the fixed typed run, including when the CCZ root list is empty. -/
-theorem targetAcceptedLayout_fromFront_active {S : QFHEScheme} {b : ℕ}
+theorem targetAcceptedLayout_fromFront_original {S : QFHEScheme} {b : ℕ}
     {suffix setup offset config encodeSource geometry physicalBase bank : Str → Str}
     {family : ℕ → TargetCircuit → PublicSource} {front V : ClassicalVerifier}
     {Pprep : ℕ → TargetCircuit → Prover}
@@ -65,7 +73,14 @@ theorem targetAcceptedLayout_fromFront_active {S : QFHEScheme} {b : ℕ}
       ∃ B : TargetAcceptedLayout v depth ambient lam C,
         B.perm = flatTrapPermutation R.π ∧ B.roster = R.roster ∧ offset x = unary (offset x).length ∧
         B.base = (physicalBase x).length ∧ preparationRosterPlans v depth B.bits B.perm (protocolPreparationJobs lam C) B.tapes =
-          protocolRosterPlansFromTape lam C (offset x).length tape := by
+          protocolRosterPlansFromTape lam C (offset x).length tape ∧
+        let plans := protocolRosterPlansFromTape lam C (offset x).length tape
+        let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+        B.MatchesFourData (protocolCoinPrecision μ) (physicalBase x).length
+          (2*rspAttemptCount p.calibration p.modes.length p.defect+1)
+          (protocolPrivatePermutation lam C (offset x).length tape)
+          (protocolPreparationRunTapes lam C (offset x).length tape)
+          (protocolCCZRecordedKeys S V lam C (offset x).length tape tr p) := by
   intro x μ v depth ambient R hLen hPass hBank
   obtain ⟨hGeometry,hBase,hFit⟩ := hLayout lam C
   let boundary := (offset x).length
@@ -106,7 +121,37 @@ theorem targetAcceptedLayout_fromFront_active {S : QFHEScheme} {b : ℕ}
   have hPerm : wireList (List.ofFn B.perm) = wireList (List.ofFn (flatTrapPermutation R.π)) :=
     congrArg (fun l : List Str => l.headD []) hEq
   have hRoster : tup B.roster = tup R.roster := congrArg (fun l : List Str => l.getD 1 []) hEq
-  exact ⟨B,preparationPermutation_eq_of_code hPerm,tup_inj hRoster,hOffset,rfl,hPlans⟩
+  refine ⟨B,preparationPermutation_eq_of_code hPerm,tup_inj hRoster,hOffset,rfl,hPlans,?_⟩
+  change B.MatchesFourData bits base sourceRounds π tapes keys
+  exact ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩
+
+/-- The accepted preparation reports recover the concrete global layout
+used by the fixed typed run, including when the CCZ root list is empty. -/
+theorem targetAcceptedLayout_fromFront_active {S : QFHEScheme} {b : ℕ}
+    {suffix setup offset config encodeSource geometry physicalBase bank : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {front V : ClassicalVerifier}
+    {Pprep : ℕ → TargetCircuit → Prover}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
+    (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
+    (hMsg : V.msgBound = front.msgBound) (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : List (Str × Str)) :
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let ambient := (Pprep lam C).n
+    ∀ (R : NativeCCZRun v depth ambient),
+      front.rounds x ≤ tr.length →
+      (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true →
+      bank (V.view x tape tr) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] →
+      ∃ B : TargetAcceptedLayout v depth ambient lam C,
+        B.perm = flatTrapPermutation R.π ∧ B.roster = R.roster ∧ offset x = unary (offset x).length ∧
+        B.base = (physicalBase x).length ∧ preparationRosterPlans v depth B.bits B.perm (protocolPreparationJobs lam C) B.tapes =
+          protocolRosterPlansFromTape lam C (offset x).length tape := by
+  intro x μ v depth ambient R hLen hPass hBank
+  obtain ⟨B,hPerm,hRoster,hOffset,hBase,hPlans,_⟩ :=
+    targetAcceptedLayout_fromFront_original hFront hAuth hLayout hMsg lam C tape tr R hLen hPass hBank
+  exact ⟨B,hPerm,hRoster,hOffset,hBase,hPlans⟩
 
 /-- The accepted roster and private permutation are the ones used by the
 literal Section 10 state. -/
