@@ -28,6 +28,88 @@ noncomputable def attackedBellPairs {Ref : Type*} (v n : ℕ) (π : Equiv.Perm (
   ∑ a : Fin n → Report v, (∏ i, bellFaultCoefficient (e i) (f i) (raw i) (a i)) *
     encodeBellPairs v n π p q ψ (fun i => physicalPairBeforeCnot (e i) (f i) (a i) (raw i).2) r
 
+/-- Read the actual simultaneous disjoint Bell CNOTs and measured Pauli
+rows on any physical input pair bank. -/
+noncomputable def readAttackedBellPairBank {Ref : Type*} (v n : ℕ) (e f : Fin n → Pad (Positions v))
+    (Φ : (Fin n → BellRecord v) → Ref → ℂ) (raw : Fin n → BellRecord v) (r : Ref) : ℂ :=
+  ∑ a : Fin n → Report v, (∏ i, bellFaultCoefficient (e i) (f i) (raw i) (a i)) *
+    Φ (fun i => physicalPairBeforeCnot (e i) (f i) (a i) (raw i).2) r
+
+theorem readAttackedBellPairBank_encoded {Ref : Type*} (v n : ℕ) (π : Equiv.Perm (Positions v))
+    (p q e f : Fin n → Pad (Positions v)) (ψ : (Fin n → BellLabel) → Ref → ℂ)
+    (raw : Fin n → BellRecord v) (r : Ref) :
+    readAttackedBellPairBank v n e f (encodeBellPairs v n π p q ψ) raw r =
+      attackedBellPairs v n π p q e f ψ raw r := rfl
+
+/-- Apply the incoming data-control Pauli before the native simultaneous
+Bell CNOTs. Every other Bell input and arbitrary reference stays put. -/
+noncomputable def bellPairBankDataFault {Ref : Type*} (v n : ℕ) (d : Fin n → Pad (Positions v))
+    (Φ : (Fin n → BellRecord v) → Ref → ℂ) (a : Fin n → BellRecord v) (r : Ref) : ℂ :=
+  (∏ i, sign ((d i).z ⬝ᵥ ((a i).1 + (d i).x))) *
+    Φ (fun i => ((a i).1 + (d i).x,(a i).2)) r
+
+private theorem bell_bank_binary_cancel {v : ℕ} (x : Report v) : x+x = 0 := by
+  funext u
+  exact (by decide : ∀ b : ZMod 2, b+b=0) (x u)
+
+private theorem bellDataFault_word {v : ℕ} (d e f : Pad (Positions v)) (a z : Report v) :
+    ((physicalPairBeforeCnot e f a z).1+d.x,(physicalPairBeforeCnot e f a z).2) =
+      physicalPairBeforeCnot ⟨e.x+d.x,e.z+d.z⟩ ⟨f.x+d.x,f.z⟩ a z := by
+  unfold physicalPairBeforeCnot
+  refine Prod.ext (add_assoc _ _ _) ?_
+  change z+f.x+(a+e.x) = z+(f.x+d.x)+(a+(e.x+d.x))
+  calc
+    _ = z+f.x+(a+e.x)+(d.x+d.x) := by rw [bell_bank_binary_cancel,add_zero]
+    _ = _ := by abel
+
+private theorem bellDataFault_phase {v : ℕ} (d e f : Pad (Positions v)) (raw : BellRecord v) (a : Report v) :
+    bellFaultCoefficient e f raw a * sign (d.z ⬝ᵥ ((physicalPairBeforeCnot e f a raw.2).1+d.x)) =
+      sign (e.z ⬝ᵥ d.x + f.z ⬝ᵥ d.x) *
+        bellFaultCoefficient ⟨e.x+d.x,e.z+d.z⟩ ⟨f.x+d.x,f.z⟩ raw a := by
+  unfold bellFaultCoefficient physicalPairBeforeCnot
+  dsimp only
+  calc
+    _ = (plusTrapScale (Positions v) * sign (raw.1 ⬝ᵥ a)) *
+        (sign ((e.z ⬝ᵥ (a+e.x)) + (f.z ⬝ᵥ (raw.2+f.x)) + (d.z ⬝ᵥ (a+e.x+d.x)))) := by
+      simp only [sign_add]
+      ring
+    _ = (plusTrapScale (Positions v) * sign (raw.1 ⬝ᵥ a)) *
+        sign ((e.z ⬝ᵥ d.x + f.z ⬝ᵥ d.x) +
+          ((e.z+d.z) ⬝ᵥ (a+(e.x+d.x)) + f.z ⬝ᵥ (raw.2+(f.x+d.x)))) := by
+      congr 1
+      apply congrArg sign
+      simp only [dotProduct_add,add_dotProduct]
+      have h (x : ZMod 2) : x+x=0 := by decide +revert
+      let E := e.z ⬝ᵥ d.x
+      let F := f.z ⬝ᵥ d.x
+      have ha : E+E+(F+F)=0 := by rw [h,h,add_zero]
+      calc
+        _ = _ + (E+E+(F+F)) := by rw [ha,add_zero]
+        _ = _ := by unfold E F; abel
+    _ = _ := by simp only [sign_add]; ring
+
+/-- Propagate an arbitrary incoming data-control Pauli through the
+actual disjoint Bell networks. The effective X/Z decoder history has
+exactly the two prescribed translated masks, up to a scalar sign. -/
+theorem readAttackedBellPairBank_dataFault {Ref : Type*} (v n : ℕ)
+    (d e f : Fin n → Pad (Positions v)) (Φ : (Fin n → BellRecord v) → Ref → ℂ)
+    (raw : Fin n → BellRecord v) (r : Ref) :
+    let E i : Pad (Positions v) := ⟨(e i).x+(d i).x,(e i).z+(d i).z⟩
+    let F i : Pad (Positions v) := ⟨(f i).x+(d i).x,(f i).z⟩
+    readAttackedBellPairBank v n e f (bellPairBankDataFault v n d Φ) raw r =
+      (∏ i, sign ((e i).z ⬝ᵥ (d i).x + (f i).z ⬝ᵥ (d i).x)) * readAttackedBellPairBank v n E F Φ raw r := by
+  dsimp only
+  unfold readAttackedBellPairBank bellPairBankDataFault
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro a _
+  rw [← mul_assoc,← Finset.prod_mul_distrib]
+  have hWord : (fun i => ((physicalPairBeforeCnot (e i) (f i) (a i) (raw i).2).1 + (d i).x,
+      (physicalPairBeforeCnot (e i) (f i) (a i) (raw i).2).2)) =
+      fun i => physicalPairBeforeCnot ⟨(e i).x+(d i).x,(e i).z+(d i).z⟩ ⟨(f i).x+(d i).x,(f i).z⟩ (a i) (raw i).2 :=
+    funext fun i => bellDataFault_word (d i) (e i) (f i) (a i) (raw i).2
+  simp only [bellDataFault_phase,hWord,Finset.prod_mul_distrib,mul_assoc]
+
 private theorem attackedEncryptedBell_kernel (v : ℕ) (π : Equiv.Perm (Positions v))
     (p q e f : Pad (Positions v)) (raw : BellRecord v) (l : BellLabel) :
     attackedEncryptedBell v π p q e f (basisLabel l) raw () =

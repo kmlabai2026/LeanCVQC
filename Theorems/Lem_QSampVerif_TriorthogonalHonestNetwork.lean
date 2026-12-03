@@ -155,6 +155,102 @@ theorem runThreeBlockCnot_encoder {Ref : Type*} {v : ℕ}
     rw [outerEncoderGates, List.reverse_reverse, outerDecoderGates_erase, decoderCnots_action]
   simp only [h]
 
+/-- The literal 42-wire basis grouped into the three physical outer
+decoder blocks without moving individual packet sites. -/
+def decoderPacketChart (v : ℕ) : RegisterBasis v 42 ≃ (Fin 3 → Packets (Positions v)) :=
+  (Equiv.arrowCongr (finProdFinEquiv : Fin 3 × Fin 14 ≃ Fin 42).symm (Equiv.refl _)).trans
+    (Equiv.curry _ _ _)
+
+theorem decoderPacketChart_apply (v : ℕ) (a : RegisterBasis v 42) (r : Fin 3) (j : Fin 14) :
+    decoderPacketChart v a r j = a (transversalAddress j r) := rfl
+
+private theorem chart_packetUpdate {v : ℕ} (r : Fin 3) (g : OuterCnot) (a : RegisterBasis v 42) :
+    decoderPacketChart v (Function.update a (transversalAddress g.1.2 r)
+      (a (transversalAddress g.1.2 r) + a (transversalAddress g.1.1 r))) =
+      Function.update (decoderPacketChart v a) r (packetCNOT g.1 (decoderPacketChart v a r)) := by
+  funext s i
+  by_cases hs : s = r
+  · subst s
+    rw [Function.update_self]
+    by_cases hi : i = g.1.2
+    · subst i
+      simp only [decoderPacketChart_apply,packetCNOT,Function.update_self]
+    · have hn : transversalAddress i r ≠ transversalAddress g.1.2 r :=
+        fun e => hi (congrArg Prod.snd (finProdFinEquiv.injective e))
+      simp only [decoderPacketChart_apply,packetCNOT,Function.update_of_ne hi,Function.update_of_ne hn]
+  · have hn : transversalAddress i s ≠ transversalAddress g.1.2 r :=
+      fun e => hs (congrArg Prod.fst (finProdFinEquiv.injective e))
+    simp only [decoderPacketChart_apply,Function.update_of_ne hs,Function.update_of_ne hn]
+
+private theorem blockCnotPhysical_packets {Ref : Type*} {v : ℕ} (r : Fin 3) (gs : List OuterCnot)
+    (φ : (Fin 3 → Packets (Positions v)) → Ref → ℂ) :
+    blockCnotPhysical r gs (fun a t => φ (decoderPacketChart v a) t) =
+      fun a t => φ (Function.update (decoderPacketChart v a) r
+        ((gs.reverse.map Subtype.val).foldl (fun p g => packetCNOT g p) (decoderPacketChart v a r))) t := by
+  induction gs generalizing φ with
+  | nil =>
+    funext a t
+    change _ = φ (Function.update (decoderPacketChart v a) r (decoderPacketChart v a r)) t
+    rw [Function.update_eq_self]
+    rfl
+  | cons g gs ih =>
+    let F := fun (p : Fin 3 → Packets (Positions v)) (t : Ref) => φ (Function.update p r (packetCNOT g.1 (p r))) t
+    have h : physicalCNOTAt (chooseOuterCnot r g) (fun a t => φ (decoderPacketChart v a) t) =
+        (fun a t => F (decoderPacketChart v a) t) := by
+      funext a t
+      change φ (decoderPacketChart v (Function.update a (transversalAddress g.1.2 r)
+        (a (transversalAddress g.1.2 r) + a (transversalAddress g.1.1 r)))) t = _
+      rw [chart_packetUpdate]
+    change blockCnotPhysical r gs (physicalCNOTAt (chooseOuterCnot r g) (fun a t => φ (decoderPacketChart v a) t)) = _
+    rw [h, ih]
+    funext a t
+    simp only [F, Function.update_self, Function.update_idem, List.reverse_cons,
+      List.map_append, List.foldl_append, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil]
+
+private theorem runThreeBlockCnot_packets {Ref : Type*} {v : ℕ} (gs : List OuterCnot)
+    (φ : (Fin 3 → Packets (Positions v)) → Ref → ℂ) (a : RegisterBasis v 42) (r : Ref) :
+    runThreeBlockCnot gs (fun b t => φ (decoderPacketChart v b) t) a r =
+      φ (fun j => (gs.reverse.map Subtype.val).foldl (fun p g => packetCNOT g p) (decoderPacketChart v a j)) r := by
+  unfold runThreeBlockCnot
+  let f (p : Packets (Positions v)) := (gs.reverse.map Subtype.val).foldl (fun x g => packetCNOT g x) p
+  have h0 := blockCnotPhysical_packets 0 gs φ
+  have h1 := blockCnotPhysical_packets 1 gs (fun p t => φ (Function.update p 0 (f (p 0))) t)
+  have h2 := blockCnotPhysical_packets 2 gs (fun p t =>
+    φ (Function.update (Function.update p 1 (f (p 1))) 0 (f (p 0))) t)
+  rw [h0,h1]
+  simp only [Function.update_of_ne (by decide : (0 : Fin 3) ≠ 1)]
+  rw [h2]
+  simp only [Function.update_of_ne (by decide : (0 : Fin 3) ≠ 2),
+    Function.update_of_ne (by decide : (1 : Fin 3) ≠ 2)]
+  apply congrArg (fun p => φ p r)
+  funext j
+  fin_cases j <;> simp [f]
+
+private theorem reversePacketDecoder {ι : Type*} (p : Packets ι) (u : ι) :
+    packetColumn (decoderCnots.reverse.foldl (fun a g => packetCNOT g a) p) u =
+      packetColumn p u ᵥ* encoderMatrix := by
+  rw [packetCNOT_fold_column,encoderCnots_action]
+
+/-- The actual 177 addressed decoder CNOTs have the physical packet
+pullback of the certified encoder matrix on every inner site, for
+arbitrary ciphertext amplitudes outside the honest codespace. -/
+theorem runThreeBlockCnot_decoder_pullback {Ref : Type*} {v : ℕ}
+    (φ : RegisterBasis v 42 → Ref → ℂ) (a : RegisterBasis v 42) (r : Ref) :
+    runThreeBlockCnot outerDecoderGates φ a r =
+      φ ((decoderPacketChart v).symm (fun j l u => ((packetColumn (decoderPacketChart v a j) u) ᵥ* encoderMatrix) l)) r := by
+  let E := decoderPacketChart v
+  let F (p : Fin 3 → Packets (Positions v)) := φ (E.symm p)
+  have hF : (fun b t => F (E b) t) = φ := by
+    funext b t
+    simp [F]
+  have h := runThreeBlockCnot_packets outerDecoderGates F a r
+  rw [hF] at h
+  apply h.trans
+  apply congrArg (fun p => F p r)
+  funext j l u
+  rw [List.map_reverse,outerDecoderGates_erase]
+  exact congrFun (reversePacketDecoder (E a j) u) l
+
 /-- The exact decoded phase-state pair beneath the updated trap encoding
 after the complete three-block inverse CNOT synthesis. -/
 theorem decodeThreeBlockPhaseCipher {Ref : Type*} {v : ℕ}

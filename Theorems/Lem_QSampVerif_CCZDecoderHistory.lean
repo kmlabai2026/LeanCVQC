@@ -21,7 +21,9 @@ def packetColumn {ι : Type*} (a : Packets ι) (k : ι) : Physical :=
 def packetCNOT {ι : Type*} (g : Fin 14 × Fin 14) (a : Packets ι) : Packets ι :=
   Function.update a g.2 (a g.2 + a g.1)
 
-private theorem foldCNOT_column {ι : Type*} (gates : List (Fin 14 × Fin 14))
+/-- The physical CNOT word acts independently on each inner position of
+the packet bank, in the same chronological order as the public word. -/
+theorem packetCNOT_fold_column {ι : Type*} (gates : List (Fin 14 × Fin 14))
     (a : Packets ι) (k : ι) :
     packetColumn (gates.foldl (fun a g => packetCNOT g a) a) k =
       gates.foldl (fun x g => cnotRow g x) (packetColumn a k) := by
@@ -40,7 +42,7 @@ private theorem foldCNOT_column {ι : Type*} (gates : List (Fin 14 × Fin 14))
 theorem decodePacketColumn {ι : Type*} (a : Packets ι) (k : ι) :
     packetColumn (decoderCnots.foldl (fun a g => packetCNOT g a) a) k =
       packetColumn a k ᵥ* decoderMatrix := by
-  rw [foldCNOT_column, decoderCnots_action]
+  rw [packetCNOT_fold_column, decoderCnots_action]
 
 /-- Actual row and column Pauli labels leaving the CNOT-synthesis part of the decoder. -/
 def decodePacketPads {ι : Type*} (p : Fin 14 → Pad ι) : Fin 14 → Pad ι :=
