@@ -74,8 +74,11 @@ theorem targetCCZRootedRequest_geometry {context bank roots offset prepare : Str
           (∀ r : Fin 3, incoming ((finSumFinEquiv : Fin 3 ⊕ Fin 3 ≃ Fin 6) (.inr r)) =
             targetLivePacket (fun j => global (chart.place (operand r,j))) (old (operand r))) ∧
           (∀ p : TargetCCZAuxPacket, ∀ j : Fin (3*7^v), G.place (.inr p,j) = P.targetUseFreshPlacement (p,j)) ∧
-          TargetCCZFixedRequest R s split tracks first (clock x) V x tape context bank prepare i.val
-            root.before.length P.roster live (wireList (List.ofFn operand)) incoming fallback order := by
+          (∀ otherTape : Str, protocolDistillationOrderTable lam C offsetBits otherTape =
+            protocolDistillationOrderTable lam C offsetBits tape →
+            TargetCCZFixedRequest R s split tracks first (clock x) V x otherTape context bank prepare i.val
+              root.before.length P.roster live (wireList (List.ofFn operand)) incoming fallback order) ∧
+          ∀ p, G.place p ∈ Set.range global := by
   intro x μ v depth R hJobs hDepth s k hk root P jobs global chart old hOffset live order
   let firstNode := k*cczDistillationNodes depth
   let magic := targetCCZRootPlacement P hDepth firstNode s
@@ -147,19 +150,38 @@ theorem targetCCZRootedRequest_geometry {context bank roots offset prepare : Str
   have hHeader : header = tup [unary (3*7^v),unary (4^depth),unary (targetInstructionRosterBase lam C i.val),tup P.roster] := by
     change tup [unary (3*7^v),unary (4^depth),unary root.before.length,tup P.roster] = _
     rw [hRootJob]
-  have hRequest (history : List (Str × Str))
+  have hRequest (otherTape : Str) (hOrder : protocolDistillationOrderTable lam C offsetBits otherTape =
+      protocolDistillationOrderTable lam C offsetBits tape) (history : List (Str × Str))
       (hs : R.stateAt split tracks first (V.msgBound x) history = some s)
-      (hBank : bank (V.view x tape history) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster]) :
-      let view := V.view x tape history
+      (hBank : bank (V.view x otherTape history) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster]) :
+      let view := V.view x otherTape history
       prepare (tup [context view,unary i.val,encOpt (some s.verifierState.code),tup live]) =
         encOpt (some (tup [view,unary i.val,unary (3*7^v),rows,replay,complete,unary (clock x)])) := by
     intro view
-    have hPrepared := targetCCZPrepareOnTypedView hContext hRoots hPrepare V lam C tape history first offsetBits split tracks i operand
+    have hPrepared := targetCCZPrepareOnTypedView hContext hRoots hPrepare V lam C otherTape history first offsetBits split tracks i operand
       hGate live hLive R hJobs hDepth s hs hOffset hBank
     dsimp only [replay,complete,origins,rows]
     rw [hHeader,hCode,hOriginCode]
+    dsimp only at hPrepared
+    rw [hOrder] at hPrepared
     exact hPrepared
-  exact ⟨A,incoming,G,fallback,keys,hIncoming,fun r => (hRight r).trans (hAt r),hFresh,hRequest⟩
+  have hRange (p : _) : G.place p ∈ Set.range global := by
+    rcases p with ⟨j,r⟩
+    cases j with
+    | inl j =>
+      obtain ⟨q,rfl⟩ := E.surjective j
+      cases q with
+      | inl q =>
+        rw [hMagic]
+        exact ⟨cczTreePreparedAddress v depth root.before root.after
+          (cczRetainedPacket (cczTreeRoot hDepth) (cczStateMembers (depth := depth) firstNode s.verifierState) q,r),rfl⟩
+      | inr q =>
+        rw [hData]
+        exact ⟨chart.place (operand q,r),rfl⟩
+    | inr j =>
+      rw [hFresh]
+      exact ⟨targetCCZFreshPreparedAddress v depth root.before root.after j r,rfl⟩
+  exact ⟨A,incoming,G,fallback,keys,hIncoming,fun r => (hRight r).trans (hAt r),hFresh,hRequest,hRange⟩
 
 
 /-- The actual gate preparation and ordinary logical feedback stay on
@@ -206,7 +228,7 @@ theorem targetCCZRootedStep_preservesTypedChart {context bank roots offset prepa
   intro x μ v depth view R hJobs hDepth s k hk root P jobs global chart old state hs hOffset hBank hCut hRound hBounds retained live hResult
 
   let order := targetCCZSecretOrder (targetInstructionRosterBase lam C i.val) (protocolDistillationOrderTable lam C offsetBits tape)
-  obtain ⟨A,incoming,G,fallback,keys,hIncoming,hRight,hFresh,hRequest⟩ :=
+  obtain ⟨A,incoming,G,fallback,keys,hIncoming,hRight,hFresh,hRequest,_⟩ :=
     targetCCZRootedRequest_geometry hContext hRoots hPrepare V lam C tape first offsetBits split tracks i operand hGate
       R hJobs hDepth s chart old hOffset
   have hLive (r : Fin 3) : (operand r).val < live.length := by
@@ -215,6 +237,6 @@ theorem targetCCZRootedStep_preservesTypedChart {context bank roots offset prepa
     targetLiveRecords_at _ _ _
   exact (targetCCZStep_preservesTypedChart split tracks hFeedback hStep P lam C chart old A incoming G fallback R.π order keys
     hIncoming hFresh V tape tr (clock x) gates reports cut i operand hGate (context view) retained state hCut
-    hRound (fun r => (hRight r).trans (hAt r).symm) (hRequest tr hs hBank) hBounds hResult).2
+    hRound (fun r => (hRight r).trans (hAt r).symm) (hRequest tape rfl tr hs hBank) hBounds hResult).2
 
 end QSampVerif

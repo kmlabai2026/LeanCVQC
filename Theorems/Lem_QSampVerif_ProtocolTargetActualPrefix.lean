@@ -92,8 +92,9 @@ theorem targetActualTypedReplay_take {context bank seed retained roots offset pr
       rw [hGate,PhysicalEmitter.gateTag,TargetReadRound.gateRounds_ccz,List.length_ofFn] at hWindow
       omega
     obtain ⟨rooted,hRows⟩ := targetRootedLiveChart i operand hOperand B R hJobs hRoster chart keys
-    obtain ⟨A,incoming,G,fallback,initial,hIncoming,hRight,_,hRequest⟩ := targetCCZRootedRequest_geometry hContext hRoots hPrepare V lam C tape first
+    obtain ⟨A,incoming,G,fallback,initial,hIncoming,hRight,_,hRequest,_⟩ := targetCCZRootedRequest_geometry hContext hRoots hPrepare V lam C tape first
       offsetBits split tracks i operand hOperand R hJobs hDepth s rooted keys hOffset
+    let hRequest := hRequest tape rfl
     dsimp only [TargetCCZFixedRequest] at hRequest
     have hRequestFull := hRequest tr hFull hFullBank
     have hRequestPast := hRequest (tr.take cut) hPast hPastBank
