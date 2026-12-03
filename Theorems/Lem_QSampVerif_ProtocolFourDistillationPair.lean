@@ -11,7 +11,8 @@ namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeEvalProgram UnaryTupleArithmetic
 
-private theorem fourDistillationRevealFromTape_polytime {offset : Str → Str}
+/-- Read the disclosure packet from the original common input and tape. -/
+theorem fourDistillationRevealFromTape_polytime {offset : Str → Str}
     (hOffset : PolyTimeComputable offset) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
       ∀ lam C tape first, offset (commonInput lam C) = unary first →

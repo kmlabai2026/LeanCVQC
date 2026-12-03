@@ -24,6 +24,67 @@ private theorem stageVerdict_polytime {pass : Str → Str} (hPass : PolyTimeComp
     cases w <;> rfl
   exact (hSpec ▸ FiniteStateReadout.polytime step out none).comp hPass
 
+/-- Append the original disclosure and monitor a fixed number of scheduled
+rounds using the exact clipped view for each command and completed check. -/
+theorem verifierPreparationMonitored_polytime {front : ClassicalVerifier} (hFront : front.IsPPT)
+    {rounds : Str → ℕ} (hRounds : PolyTimeComputable (fun x => unary (rounds x)))
+    {reveal send check : Str → Str} (hReveal : PolyTimeComputable reveal)
+    (hSend : PolyTimeComputable send) (hCheck : PolyTimeComputable check) :
+    ∃ (V : ClassicalVerifier) (pass : Str → Str),
+      V.IsPPT ∧ PolyTimeComputable pass ∧ V.msgBound = front.msgBound ∧ V.coinLen = front.coinLen ∧
+      (∀ x, V.rounds x = front.rounds x+1+rounds x) ∧
+      ∀ (x tape : Str) (tr : List (Str × Str)) (accept : ℕ → Bool),
+        let view := V.view x tape tr
+        let root := front.rounds x+1
+        let localRound := tr.length-root
+        let completed := min localRound (rounds x)
+        let accepted := (front.output (front.view x tape (tr.take (front.rounds x)))).isSome
+        (∀ i < completed, check (tup [view,unary i]) = [accept i]) →
+        pass view = [((List.range completed).map accept).all id] ∧
+        V.next view = (if tr.length < front.rounds x then front.next (front.view x tape tr)
+          else if accepted then
+            if tr.length = front.rounds x then reveal (tup [x,tape])
+            else if root ≤ tr.length ∧ localRound < rounds x ∧
+              ((List.range completed).map accept).all id = true then send (tup [view,unary localRound])
+            else []
+          else []) ∧
+        V.output view = if accepted && ((List.range completed).map accept).all id then some [] else none := by
+  let first (x : Str) := front.rounds x+1
+  have hOne : PolyTimeComputable (fun _ : Str => unary 1) := by
+    let one := StringTransducers.rewriteBits (unary 1) [] (fun _ => [])
+    have h : one = fun _ => unary 1 := by
+      funext w
+      simp [one,StringTransducers.rewriteBits,List.flatMap_eq_nil_iff]
+    rw [← h]
+    exact StringTransducers.rewriteBits_polytime ..
+  have hFirst : PolyTimeComputable (fun x => unary (first x)) := by
+    have hEq : (fun x => unary (first x)) = fun x => unary (front.rounds x) ++ unary 1 :=
+      funext fun x => List.replicate_add (front.rounds x) 1 true
+    rw [hEq]
+    exact hFront.2.2.1.append hOne
+  obtain ⟨next,pass,hNext,hPass,hMonitored⟩ := verifierMonitoredSuffix_polytime hFirst hRounds hSend hCheck
+  let finish (w : Str) : Option Str := if (pass w).getD 0 false then some [] else none
+  have hCoins : PolyTimeComputable (fun _ : Str => unary 0) := by
+    let empty := StringTransducers.rewriteBits [] [] (fun _ => [])
+    have h : empty = fun _ => unary 0 := by
+      funext w
+      simp [empty,StringTransducers.rewriteBits,List.flatMap_eq_nil_iff,unary]
+    rw [← h]
+    exact StringTransducers.rewriteBits_polytime ..
+  obtain ⟨V,hV,hMsg,hRound,hReplay⟩ := verifierPreparationHandoff_polytime hFront hReveal hNext
+    (stageVerdict_polytime hPass : PolyTimeComputable (fun w => encOpt (finish w))) hRounds hCoins
+  refine ⟨V,pass,hV,hPass,hMsg,funext (fun x => by simpa only [Nat.add_zero] using (hRound x).2),
+    fun x => (hRound x).1,?_⟩
+  intro x tape tr accept view root localRound completed accepted hAt
+  obtain ⟨hPass',hNext'⟩ := hMonitored V x tape tr accept hAt
+  obtain ⟨hn,ho⟩ := hReplay x tape tr
+  refine ⟨hPass',?_,?_⟩
+  · rw [hn,hNext']
+  · rw [ho]
+    change (if accepted then (if (pass view).getD 0 false then some [] else none) else none) = _
+    rw [hPass']
+    cases accepted <;> rfl
+
 /-- Append real-copy disclosure followed by the four-ary distillation
 stage. Its horizon is the public original roster count. Every completed
 reply is replayed and the verifier stops issuing commands upon rejection. -/
@@ -91,40 +152,15 @@ theorem verifierFourDistillationFront_polytime {front : ClassicalVerifier} (hFro
     exact List.length_replicate
   obtain ⟨send,hSend,hs⟩ := fourDistillationSendFromView_polytime hContext hBounds hCommand
   obtain ⟨check,hCheck,hCheckAt⟩ := fourDistillationCheckFromView_polytime hContext hVerify hFirst
-  obtain ⟨next,pass,hNext,hPass,hMonitored⟩ := verifierMonitoredSuffix_polytime hFirst hRounds hSend hCheck
-  let finish (w : Str) : Option Str := if (pass w).getD 0 false then some [] else none
-  have hCoins : PolyTimeComputable (fun _ : Str => unary 0) := by
-    let empty := StringTransducers.rewriteBits [] [] (fun _ => [])
-    have he : empty = fun _ => unary 0 := by
-      funext w
-      have h : w.flatMap (fun _ => ([] : Str)) = [] := List.flatMap_eq_nil_iff.mpr (fun _ _ => rfl)
-      simp only [empty,StringTransducers.rewriteBits,h,List.nil_append,unary,List.replicate_zero]
-    rw [← he]
-    exact StringTransducers.rewriteBits_polytime ..
-  obtain ⟨V,hV,hMsg,hRound,hReplay⟩ := verifierPreparationHandoff_polytime hFront hReveal hNext
-    (stageVerdict_polytime hPass : PolyTimeComputable (fun w => encOpt (finish w))) hRounds hCoins
-  refine ⟨V,send,check,pass,hV,hSend,hCheck,hPass,hMsg,?_,?_,?_,?_,?_⟩
-  · funext x
-    have h := (hRound x).2
-    simpa only [Nat.add_zero] using h
+  obtain ⟨V,pass,hV,hPass,hMsg,hCoin,hRound,hReplay⟩ :=
+    verifierPreparationMonitored_polytime hFront hRounds hReveal hSend hCheck
+  refine ⟨V,send,check,pass,hV,hSend,hCheck,hPass,hMsg,hCoin,?_,?_,hCheckAt,hs⟩
   · intro lam C
-    rw [(hRound _).1,hCount']
+    rw [hRound,hCount']
   · intro lam C tape tr accept x view root localRound completed accepted hAt
-    have hRounds' : rounds x = protocolFourDistillationRounds lam C := hCount' lam C
-    have hm := hMonitored V x tape tr accept (by rw [hRounds']; exact hAt)
-    rw [hRounds'] at hm
-    obtain ⟨hPass',hNext'⟩ := hm
-    obtain ⟨hn,ho⟩ := hReplay x tape tr
-    refine ⟨hPass',?_,?_⟩
-    · rw [hn,hNext']
-    · rw [ho]
-      change (if accepted then finish view else none) = _
-      change (if accepted then (if (pass view).getD 0 false then some [] else none) else none) = _
-      rw [hPass']
-      change (if accepted then (if ((List.range completed).map accept).all id then some [] else none) else none) = _
-      cases accepted <;> rfl
-  · intro W x tape tr round hIndex
-    exact hCheckAt W x tape tr round hIndex
-  · exact hs
+    have hBound : rounds x = protocolFourDistillationRounds lam C := hCount' lam C
+    have hm := hReplay x tape tr accept
+    rw [hBound] at hm
+    exact hm hAt
 
 end QSampVerif

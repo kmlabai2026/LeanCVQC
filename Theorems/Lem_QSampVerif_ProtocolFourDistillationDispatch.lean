@@ -36,13 +36,19 @@ theorem fourPreparationJobIndices_valid (jobs : List PreparationTreeKind) (j : �
   obtain ⟨hAt,hKind⟩ := List.mem_filter.mp h
   exact ⟨List.mem_range.mp hAt,of_decide_eq_true hKind⟩
 
-/-- List the selected four-ary jobs as original unary roster indices. -/
-theorem fourPreparationJobIndices_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
-    ∀ jobs : List PreparationTreeKind, f (preparationJobsCode jobs) =
-      tup ((fourPreparationJobIndices jobs).map unary) := by
+/-- Select original unary roster indices satisfying any fixed predicate on
+the five public preparation kinds. -/
+theorem preparationJobIndices_polytime (keep : PreparationTreeKind → Bool) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ jobs : List PreparationTreeKind,
+      f (preparationJobsCode jobs) =
+        tup (((List.range jobs.length).filter fun j => keep (jobs.getD j .ccz)).map unary) := by
   obtain ⟨lookup,hLookup,hl⟩ := unaryTupleLookup_polytime
   obtain ⟨length,hLength,hc⟩ := NativeProgramEncoding.count_rows_polytime
-  let only (w : Str) := unary ((!w.getD 0 false).toNat)
+  let only (w : Str) := unary ((if w = PreparationTreeKind.zero.code then keep .zero
+    else if w = PreparationTreeKind.plus.code then keep .plus
+    else if w = PreparationTreeKind.hadamard.code then keep .hadamard
+    else if w = PreparationTreeKind.cnotPair.code then keep .cnotPair
+    else keep .ccz).toNat)
   obtain ⟨flag,hFlag,hf⟩ := FiniteStateReadout.bounded_polytime 3 only
   choose pair hPair hP using (fun j : Fin 2 => tupField_polytime j)
   let code (w : Str) := lookup (tup [pair 1 w,pair 0 w])
@@ -62,11 +68,11 @@ theorem fourPreparationJobIndices_polytime : ∃ f : Str → Str, PolyTimeComput
   let hdr := tup codes
   have hSame' : same hdr = hdr := by simp [same,StringTransducers.rewriteBits]
   have hLen : length hdr = unary jobs.length := (hc codes).trans (congrArg unary (List.length_map ..))
-  have hDigit (k : PreparationTreeKind) : flag k.code = unary (if k = .ccz then 0 else 1) := by
+  have hDigit (k : PreparationTreeKind) : flag k.code = unary (keep k).toNat := by
     rw [hf _ (by cases k <;> decide)]
     cases k <;> rfl
   have hAt (j : ℕ) (hj : j < jobs.length) :
-      emit (tup [hdr,unary j]) = if jobs.getD j .ccz = .ccz then [] else selfDelim (unary j) := by
+      emit (tup [hdr,unary j]) = if keep (jobs.getD j .ccz) then selfDelim (unary j) else [] := by
     let w := tup [hdr,unary j]
     have h0 : pair 0 w = hdr := hP 0 ![hdr,unary j]
     have h1 : pair 1 w = unary j := hP 1 ![hdr,unary j]
@@ -81,25 +87,28 @@ theorem fourPreparationJobIndices_polytime : ∃ f : Str → Str, PolyTimeComput
         simp only [empty,StringTransducers.rewriteBits,h,List.append_nil]
       rw [h1,hz]
     change lookup (tup [flag (code w),choices w]) = _
-    rw [he,hDigit,hChoices',hl _ _ (by split <;> simp)]
-    split <;> rfl
+    rw [he,hDigit,hChoices']
+    cases h : keep (jobs.getD j .ccz)
+    · exact hl _ 0 (by simp)
+    · exact hl _ 1 (by simp)
   change loop (tup [same hdr,length hdr]) = _
   rw [hSame',hLen,hs,List.flatMap_congr (fun j hj => hAt j (List.mem_range.mp hj))]
-  let keep (j : ℕ) := decide (jobs.getD j .ccz ≠ .ccz)
   have hFilter (ls : List ℕ) :
-      ls.flatMap (fun j => if jobs.getD j .ccz = .ccz then [] else selfDelim (unary j)) =
-        (ls.filter keep).flatMap (selfDelim ∘ unary) := by
+      ls.flatMap (fun j => if keep (jobs.getD j .ccz) then selfDelim (unary j) else []) =
+        (ls.filter (fun j => keep (jobs.getD j .ccz))).flatMap (selfDelim ∘ unary) := by
     induction ls with
     | nil => rfl
     | cons j ls ih =>
       rw [List.flatMap_cons,ih,List.filter_cons]
-      by_cases hj : jobs.getD j .ccz = .ccz
-      · have hk : keep j = false := decide_eq_false (fun h => h hj)
-        simp only [if_pos hj,hk,Bool.false_eq_true,if_false,List.nil_append]
-      · have hk : keep j = true := decide_eq_true hj
-        simp only [if_neg hj,hk,if_true,List.flatMap_cons,Function.comp_def]
+      cases keep (jobs.getD j .ccz) <;> simp [Function.comp_def]
   rw [hFilter]
-  simp only [fourPreparationJobIndices,keep,tup,List.flatMap_map,Function.comp_def]
+  simp only [tup,List.flatMap_map,Function.comp_def]
+
+/-- List the selected four-ary jobs as original unary roster indices. -/
+theorem fourPreparationJobIndices_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ jobs : List PreparationTreeKind, f (preparationJobsCode jobs) =
+      tup ((fourPreparationJobIndices jobs).map unary) :=
+  preparationJobIndices_polytime (fun k => decide (k ≠ .ccz))
 
 /-- The global round number selects a preparation job and its local
 bottom-up node number. The reply history does not affect either index. -/

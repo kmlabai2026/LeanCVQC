@@ -8,6 +8,41 @@ namespace QSampVerif.HNTest
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic
 
+/-- Exact physical addresses and private terminal keys reconstructed from the
+accepted original preparation transcript. -/
+def ProtocolAuthenticatedHandoffSpec (S : QFHEScheme)
+    (config geometry offset physicalBase extract : Str → Str) : Prop :=
+  ∀ (V : ClassicalVerifier) lam C (tape : Str) (tr : List (Str × Str))
+    (p : RSPPublicSetup) [NeZero p.side] (base capacity : ℕ),
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let boundary := (offset x).length
+    let plans := protocolRosterPlansFromTape lam C boundary tape
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let sourceRounds := 2*N+1
+    let sourceBits := N*rspAttemptCoinWidth S p.security p.depth p.bits
+    let m := mbqcPlanVertices plans
+    let first := sourceRounds+mbqcPlanEdgeRounds plans
+    let copies := mbqcVerifierCopies 0 0 sourceRounds plans
+    let raw := (tr.take sourceRounds).map fun row => row.2.take (V.msgBound x)
+    let log := rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+      (sourceFirstDecoder p.evalCode) tape raw
+    let keys := rspMBQCKeyList log m (mbqcKeyTape tape sourceBits m)
+    let masks := mbqcMaskTape tape sourceBits m
+    let recorded := (List.range (copies.map MBQCVerifierCopy.terminalRounds).sum).map
+      (mbqcTerminalKeyAt first copies keys masks V x tr)
+    config (tup [x,tape]) = tup [p.encode,tup (plans.map MBQCCopyPlan.encode)] →
+    geometry x = tup ((protocolPreparationGeometry lam C).map MBQCDimensions.code) →
+    offset x = unary boundary → physicalBase x = unary base → base+m ≤ capacity →
+    p.Valid → p.modes = rspPaddedModes p.defect (rspCopyModes (plans.map MBQCCopyPlan.shape)) →
+    rspVerifierAccepted S p.security p.depth p.bits p.calibration p.defect p.side p.modes
+      (sourceFirstDecoder p.evalCode) tape raw = true →
+    first+(copies.map MBQCVerifierCopy.terminalRounds).sum ≤ tr.length →
+    extract (V.view x tape tr) = tup [wireList (List.ofFn (protocolPrivatePermutation lam C boundary tape)),
+      tup (preparationSelectedRosterBank v base (protocolPreparationJobs lam C)
+        (protocolPreparationRevealRows lam C boundary tape) copies recorded)]
+
 /-- The accepted preparation prefix supplies the verifier's private
 permutation and the ordered physical leaves with their actual Pauli keys.
 The program receives the original clipped view and preserves the copy
@@ -17,36 +52,7 @@ theorem protocolAuthenticatedHandoff_polytime {S : QFHEScheme} (hS : S.Efficient
     (hGeometry : PolyTimeComputable geometry) (hOffset : PolyTimeComputable offset)
     (hBase : PolyTimeComputable physicalBase) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ (V : ClassicalVerifier) lam C (tape : Str) (tr : List (Str × Str))
-        (p : RSPPublicSetup) [NeZero p.side] (base capacity : ℕ),
-        let x := commonInput lam C
-        let μ := protocolScale lam C.encode.length
-        let v := Nat.clog 3 (μ^3)
-        let boundary := (offset x).length
-        let plans := protocolRosterPlansFromTape lam C boundary tape
-        let N := rspAttemptCount p.calibration p.modes.length p.defect
-        let sourceRounds := 2*N+1
-        let sourceBits := N*rspAttemptCoinWidth S p.security p.depth p.bits
-        let m := mbqcPlanVertices plans
-        let first := sourceRounds+mbqcPlanEdgeRounds plans
-        let copies := mbqcVerifierCopies 0 0 sourceRounds plans
-        let raw := (tr.take sourceRounds).map fun row => row.2.take (V.msgBound x)
-        let log := rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
-          (sourceFirstDecoder p.evalCode) tape raw
-        let keys := rspMBQCKeyList log m (mbqcKeyTape tape sourceBits m)
-        let masks := mbqcMaskTape tape sourceBits m
-        let recorded := (List.range (copies.map MBQCVerifierCopy.terminalRounds).sum).map
-          (mbqcTerminalKeyAt first copies keys masks V x tr)
-        config (tup [x,tape]) = tup [p.encode,tup (plans.map MBQCCopyPlan.encode)] →
-        geometry x = tup ((protocolPreparationGeometry lam C).map MBQCDimensions.code) →
-        offset x = unary boundary → physicalBase x = unary base → base+m ≤ capacity →
-        p.Valid → p.modes = rspPaddedModes p.defect (rspCopyModes (plans.map MBQCCopyPlan.shape)) →
-        rspVerifierAccepted S p.security p.depth p.bits p.calibration p.defect p.side p.modes
-          (sourceFirstDecoder p.evalCode) tape raw = true →
-        first+(copies.map MBQCVerifierCopy.terminalRounds).sum ≤ tr.length →
-        f (V.view x tape tr) = tup [wireList (List.ofFn (protocolPrivatePermutation lam C boundary tape)),
-          tup (preparationSelectedRosterBank v base (protocolPreparationJobs lam C)
-            (protocolPreparationRevealRows lam C boundary tape) copies recorded)] := by
+      ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase f := by
   obtain ⟨bank,hBank,hb⟩ := rspAcceptedTerminalBank_polytime hS hConfig hGeometry
   obtain ⟨select,hSelect,hs⟩ := protocolSelectedResourceHandoff_polytime
   obtain ⟨permutation,hPermutation,hp⟩ := protocolPrivatePermutationTable_polytime
