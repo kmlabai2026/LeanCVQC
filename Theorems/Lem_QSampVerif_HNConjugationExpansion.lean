@@ -46,7 +46,7 @@ def conjugation_expansion_error (U C A B R X P₀ P₁ : Matrix I I ℂ) : Matri
   ∑ i, conjugation_expansion_terms U C A B R X P₀ P₁ i
 
 omit [DecidableEq I] in
-private theorem bornWeight_sum_le_card {J : Type*} [Fintype J] (f : J → I → ℂ) :
+theorem bornWeight_sum_le_card {J : Type*} [Fintype J] (f : J → I → ℂ) :
     bornWeight (∑ j, f j) ≤ (Fintype.card J : ℝ) * ∑ j, bornWeight (f j) := by
   unfold bornWeight
   simp only [Finset.sum_apply]

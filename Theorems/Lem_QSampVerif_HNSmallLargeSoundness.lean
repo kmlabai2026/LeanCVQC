@@ -16,8 +16,8 @@ theorem SourceDifferenceHiding.mono {n : ℕ} {S : QFHEScheme} {κ L : ℕ} {fir
     (hle : a ≤ b) : SourceDifferenceHiding S κ L first prep a η :=
   fun q hFit u v hu => h q hFit u v (hu.trans hle)
 
-private theorem smallLarge_report_check (W : Axis) (a : Qubits 9) (lab raw : Str)
-    (h : (smallLarge (.pure W) a).acceptsReport lab raw = true) :
+theorem smallLarge_report_check (basis : Basis 9) (a : Qubits 9) (lab raw : Str)
+    (h : (smallLarge basis a).acceptsReport lab raw = true) :
     dotBits (fun i => raw.getD i.val false) a = reportBit lab := by
   unfold Trial.acceptsReport at h
   rw [Trial.accepts, Bool.and_eq_true] at h
@@ -78,7 +78,7 @@ theorem smallLarge_error_of_hiding {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (firs
   have hMissV : (∑ r, misses T.second read r) ≤ ε := by
     have h := fixedTrial_mismatch_defect_le T S κ L ℓ first B ψ decode
       (fun u v => decide (read v = reportBit u))
-      (fun u v h => decide_eq_true ((reportMask_parity_eq_dot a v hOut).trans (smallLarge_report_check W a u v h)))
+      (fun u v h => decide_eq_true ((reportMask_parity_eq_dot a v hOut).trans (smallLarge_report_check (.pure W) a u v h)))
     change (∑ r : CompiledCHSHRecord S κ L msg.length first.outW.length,
       bornWeight ((1 - B.responseEffect T.second.code (fun v =>
         decide (read v = reportBit (decodedLabel S κ L msg.length r msg decode)))) *ᵥ

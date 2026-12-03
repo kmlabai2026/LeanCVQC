@@ -41,7 +41,7 @@ noncomputable def controlledComparisonMatrix {n : ℕ} (B : RoundStep n) (p r : 
   let Zc := smallAnswerMatrix B (.small (.small .auxiliaryZ))
   C - (A * controlProjection Zc false + D * controlProjection Zc true)
 
-private def controlledCombinationWords {n : ℕ} (B : RoundStep n) (p r : ParityLabel 9)
+def controlledCombinationWords {n : ℕ} (B : RoundStep n) (p r : ParityLabel 9)
     (wire : Fin n) (h : 0 < B.outW.length) : Fin 8 → Layered n :=
   let A := smallAnswerWord B (.small (.small (.parity p))) h
   let D := smallAnswerWord B (.small (.small (.parity r))) h
@@ -120,7 +120,7 @@ theorem controlledCombinationWords_run {n : ℕ} (B : RoundStep n) (p r : Parity
     (-(D *ᵥ ψ) + ((D * Z) *ᵥ ψ + (ψ + (-ψ + 0))))))) = _
   abel
 
-private theorem sourceQuestionError_two_smul {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
+theorem sourceQuestionError_two_smul {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
     (prep : Layered n) (q : Question 9) (D : Matrix (Qubits n) (Qubits n) ℂ) :
     sourceQuestionError S κ L first prep q ((2 : ℂ) • D) = 4 * sourceQuestionError S κ L first prep q D := by
   have h (v : QState n) : bornWeight ((2 : ℂ) • v) = 4 * bornWeight v := by

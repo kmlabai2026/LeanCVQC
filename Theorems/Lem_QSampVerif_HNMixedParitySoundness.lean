@@ -12,6 +12,34 @@ noncomputable def mixedParityMatrix {n : ℕ} (B : RoundStep n) (axes : Fin 9 �
     Matrix (Qubits n) (Qubits n) ℂ :=
   B.responseSign (Question.basis (.mixed axes)).code (parityReport ((reportMask (w := B.outW.length) a).map Fin.val))
 
+def mixedParityWord {n : ℕ} (B : RoundStep n) (axes : Fin 9 → Axis) (a : Qubits 9) : Layered n :=
+  B.nativeParityReflection (Question.basis (.mixed axes)).code (reportMask a)
+
+theorem mixedParityWord_run {n : ℕ} (B : RoundStep n) (axes : Fin 9 → Axis) (a : Qubits 9) (z : QState n) :
+    runLayered (mixedParityWord B axes a) z = mixedParityMatrix B axes a *ᵥ z := B.nativeParityReflection_run _ _ _
+
+theorem mixedParityWord_numInstr_le {n : ℕ} (B : RoundStep n) (axes : Fin 9 → Axis) (a : Qubits 9) :
+    numInstr (mixedParityWord B axes a) ≤ 8 * (n + numInstr B.circ) + 2 * B.outW.length := by
+  have h := B.nativeParityReflection_numInstr_le (Question.basis (.mixed axes)).code (reportMask a)
+  have hl : (reportMask (w := B.outW.length) a).length ≤ B.outW.length := by
+    unfold reportMask
+    simpa only [List.length_finRange] using List.length_filter_le _ (List.finRange B.outW.length)
+  unfold mixedParityWord
+  omega
+
+theorem mixedParityMatrix_isometry {n : ℕ} (B : RoundStep n) (axes : Fin 9 → Axis) (a : Qubits 9) :
+    (mixedParityMatrix B axes a)ᴴ * mixedParityMatrix B axes a = 1 := by
+  unfold mixedParityMatrix
+  rw [B.responseSign_hermitian, B.responseSign_square]
+
+theorem mixedParityMatrix_xor {n : ℕ} (B : RoundStep n) (axes : Fin 9 → Axis) (a b : Qubits 9) :
+    mixedParityMatrix B axes a * mixedParityMatrix B axes b = mixedParityMatrix B axes (fun i => xor (a i) (b i)) := by
+  unfold mixedParityMatrix
+  rw [B.responseSign_mul_xor]
+  congr 1
+  funext r
+  exact (reportMask_parity_xor (w := B.outW.length) a b r).symm
+
 private theorem mixedBasis_accepted_parity (W : Axis) (axes : Fin 9 → Axis) (a : Qubits 9)
     (hMask : ∀ i, a i = true → axes i = W) (u v : Str)
     (h : (mixedBasis W axes).acceptsReport u v = true) :

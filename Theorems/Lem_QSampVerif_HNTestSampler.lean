@@ -158,7 +158,7 @@ def commutationRelation {n : ℕ} (axes : Fin 3 → Axis) (c : CliffordCoins n) 
     else c.commutation.comm (parity a c.mask) (parity b c.otherMask)
   else c.wrap (smallLarge (.pure a) c.mask)
 
-private def mixedFromBits {n : ℕ} (x y : Axis) (word : Qubits n) : Fin n → Axis :=
+def mixedFromBits {n : ℕ} (x y : Axis) (word : Qubits n) : Fin n → Axis :=
   fun i => if word i then y else x
 
 /-- Protocol 9 is a dispatcher. The selected named leaf is consistency wrapped. -/
@@ -290,6 +290,20 @@ theorem sourceTrial_conjugationLeaf (c₀ : SourceTestCoins) (relation : Fin 3)
   · by_cases h₁ : relation = 1
     · simp [c, h₀, h₁, sourceTrial, cliffordTrial, cliffordGroup, cliffordConjugation, sourceConjugationLabels]
     · simp [c, h₀, h₁, sourceTrial, cliffordTrial, cliffordGroup, cliffordConjugation, sourceConjugationLabels]
+
+theorem sourceTrial_conjugation_smallLarge_mixed (c₀ : SourceTestCoins) (a b : Qubits 9) (mode : Bool) :
+    ∃ c : SourceTestCoins, c.item = 0 ∧
+      sourceTrial c = wrapConsistency (smallLarge (.mixed (mixedFromBits X Y a)) b) mode false := by
+  let c : SourceTestCoins := { c₀ with
+    item := 0
+    groupItem := 4
+    conjugationItem := 1
+    pureAxis := 0
+    mask := a
+    otherMask := b
+    consistent := mode
+    secondMarginal := false }
+  exact ⟨c, rfl, rfl⟩
 
 /-- The preparation question for every requested bank occurs in the first
 question set via the Bob-marginal branch of the final mixed-basis test. -/

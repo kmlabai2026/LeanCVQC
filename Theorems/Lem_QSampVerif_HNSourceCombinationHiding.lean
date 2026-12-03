@@ -17,6 +17,11 @@ def SourceCombinationHiding {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : Rou
     |encryptedCombinationMass S κ L ℓ first prep words ((q false).fixedCode ℓ) -
       encryptedCombinationMass S κ L ℓ first prep words ((q true).fixedCode ℓ)| ≤ ((2 : ℝ) ^ k)^2 * η
 
+theorem SourceCombinationHiding.mono {n k : ℕ} {S : QFHEScheme} {κ L : ℕ} {first : RoundStep n}
+    {prep : Layered n} {a b : ℕ} {η : ℝ} (h : SourceCombinationHiding S κ L first prep k b η)
+    (hle : a ≤ b) : SourceCombinationHiding S κ L first prep k a η :=
+  fun q hFit words hSize => h q hFit words (fun j => (hSize j).trans hle)
+
 theorem nativeSourceCombination_hiding {S : QFHEScheme} (hS : S.Efficient) :
     ∃ keyCap cipherCap : Polynomial ℕ,
       ∀ {n : ℕ} (κ L : ℕ) (first : RoundStep n) (hIn : first.inW.Nodup)
