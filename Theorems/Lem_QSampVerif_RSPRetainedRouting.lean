@@ -115,8 +115,11 @@ def rspRetainedComputationPorts (bank : (Fin N × Fin 9) ↪ Fin n) (keep : RSPT
   toFun v := bank (keep v, 0)
   inj' _ _ h := keep.injective (congrArg Prod.fst (bank.injective h))
 
-private def rspChronologicalVertices (r : ℕ) [NeZero r] : List (RSPTagVertex r) :=
+def rspChronologicalVertices (r : ℕ) [NeZero r] : List (RSPTagVertex r) :=
   (List.finRange (r * r)).map (rspTagVertexOrder r).symm
+
+theorem rspChronologicalVertices_nodup (r : ℕ) [NeZero r] : (rspChronologicalVertices r).Nodup :=
+  (List.nodup_finRange _).map (rspTagVertexOrder r).symm.injective
 
 /-- Measure native Bell tags and place the surviving computation qubits
 into their fixed public vertex register. The reported words are just the
@@ -161,6 +164,34 @@ theorem rspTagRoutedStep_effect (bank : (Fin N × Fin 9) ↪ Fin n) (keep : RSPT
     simp [runLayered, ζ]
   rw [nativeRoundEffect_evaluate, nativeRoundEffect_evaluate, hRun]
   exact retainedRouteWord_report_mass source output _ vertices tag.outW event hSrc hOut ζ
+
+/-- The final amplitudes are the Bell output with precisely the retained
+computation coordinates placed at their corresponding output vertices. -/
+theorem rspTagRoutedStep_run (bank : (Fin N × Fin 9) ↪ Fin n) (keep : RSPTagVertex r ↪ Fin N)
+    (output : RSPTagVertex r ↪ Fin n) (hOutput : ∀ p v, bank p ≠ output v) (ψ : QState n) :
+    let source := rspRetainedComputationPorts bank keep
+    let vertices := rspChronologicalVertices r
+    let perm := retainedRoutePerm source output vertices
+    runLayered (rspTagRoutedStep bank keep output hOutput).circ ψ =
+        permuteCircuitState perm (runLayered (rspTagNativeStep r (rspTagIncidenceWire r bank keep)).circ ψ) ∧
+      (∀ v, perm (source v) = output v) ∧ (∀ v, perm (output v) = source v) := by
+  let tag := rspTagNativeStep r (rspTagIncidenceWire r bank keep)
+  let source := rspRetainedComputationPorts bank keep
+  let vertices := rspChronologicalVertices r
+  let apart (i j : RSPTagVertex r) : source i ≠ output j := hOutput (keep i, 0) j
+  let route := retainedRouteWord source output apart vertices
+  let perm := retainedRoutePerm source output vertices
+  let ζ := runLayered tag.circ ψ
+  have hVertex (v : RSPTagVertex r) : v ∈ vertices :=
+    List.mem_map.mpr ⟨rspTagVertexOrder r v, List.mem_finRange _, (rspTagVertexOrder r).symm_apply_apply v⟩
+  have hRun : runLayered (rspTagRoutedStep bank keep output hOutput).circ ψ = runLayer route ζ := by
+    change runLayered (tag.circ ++ singletonLayers [route]) ψ = _
+    rw [show runLayered (tag.circ ++ singletonLayers [route]) ψ =
+      runLayered (singletonLayers [route]) ζ from List.foldl_append .., singletonLayers_run]
+    simp [runLayered, ζ]
+  exact ⟨hRun.trans (retainedRouteWord_run source output apart vertices ζ),
+    fun v => retainedRoutePerm_source source output apart vertices (rspChronologicalVertices_nodup r) v (hVertex v),
+    fun v => retainedRoutePerm_output source output apart vertices (rspChronologicalVertices_nodup r) v (hVertex v)⟩
 
 end TagRound
 

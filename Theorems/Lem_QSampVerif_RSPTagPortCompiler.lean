@@ -116,7 +116,7 @@ theorem tagPortRow_exact (e : RSPTagEdge r) :
     omega
 
 
-private theorem attemptField_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+theorem attemptField_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ (j : ℕ) (ids : List ℕ) (h : j < ids.length),
       f (tup [unary j, tup (ids.map unary)]) = unary (ids[j]'h) := by
   obtain ⟨index, hIndex, hi⟩ := tupField_polytime (n := 2) 0

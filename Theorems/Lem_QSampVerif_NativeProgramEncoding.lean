@@ -48,7 +48,7 @@ theorem address_some (n : ℕ) (i : Fin n) :
 def gateBytes (n : ℕ) (tag : Fin 5) (first second : ℕ) : Str :=
   oneHot 5 tag.val ++ oneHot n first ++ (if tag = 4 then oneHot n second else List.replicate n false)
 
-private theorem gate_code {k n : ℕ} (fits : k ≤ n) (g : Instr k) :
+theorem gate_code {k n : ℕ} (fits : k ≤ n) (g : Instr k) :
     List.ofFn (NativeProgramCode.record (some (Steane.embedInstr (Fin.castLEEmb fits) g))) =
       (match g with
       | .h i => gateBytes n 0 i.val 0
@@ -93,7 +93,7 @@ def gateProgram {n : ℕ} (word : List (Instr n)) (slots : ℕ) : Str :=
 def readoutProgram {n : ℕ} (wires : List (Fin n)) (slots : ℕ) : Str :=
   (List.ofFn fun s : Fin slots => List.ofFn (NativeProgrammableReadout.address wires[s.val]?)).flatten
 
-private theorem gateProgram_eq {n : ℕ} (word : List (Instr n)) (slots : ℕ) (hLen : word.length ≤ slots) :
+theorem gateProgram_eq {n : ℕ} (word : List (Instr n)) (slots : ℕ) (hLen : word.length ≤ slots) :
     gateProgram word slots = word.flatMap (fun g => List.ofFn (NativeProgramCode.record (some g))) ++
       RepeatEmitter.repeatPayload (slots - word.length) (List.replicate (NativeProgramCode.recordWidth n) false) := by
   have h : (fun s : Fin slots => List.ofFn (NativeProgramCode.slotCode word slots s)) =
@@ -196,7 +196,7 @@ theorem encodeRows_polytime {encode : Str → Str} (hEncode : PolyTimeComputable
   change body w ++ suffix w = _
   rw [hBodySpec, hSuffixSpec]
 
-private theorem gateBytes_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+theorem gateBytes_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ (n : ℕ) (tag : Fin 5) (i j : ℕ),
       f (tup [unary n, SourceGateRecords.record tag.val i j]) = gateBytes n tag i j := by
   obtain ⟨width, record, hWidth, hRecord, hsPair⟩ := pair_fields
