@@ -234,7 +234,7 @@ theorem compiledPauliMatrix_isometry {n k : ℕ} (B : RoundStep n) (j : Fin k) (
     (compiledPauliMatrix B j g)ᴴ * compiledPauliMatrix B j g = 1 :=
   matrixProduct_isometry _ _ (pauliPhasePower_isometry B j _) (pauliNormalMatrix_isometry B _)
 
-private theorem phaseBits_add_two (p : ZMod 4) :
+theorem phaseBits_add_two (p : ZMod 4) :
     (p + 2).val.testBit 1 = !(p.val.testBit 1) ∧ (p + 2).val.testBit 0 = p.val.testBit 0 := by decide +revert
 
 theorem compiledPauliMatrix_sign {n k : ℕ} (B : RoundStep n) (j : Fin k) (g : ExtendedPauli k) :

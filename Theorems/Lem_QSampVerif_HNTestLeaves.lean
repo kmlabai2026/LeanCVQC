@@ -59,21 +59,21 @@ def Question.jointSize {n : ℕ} : Question n → ℕ
   | .joint qs => qs.length
   | _ => 0
 
-private def basisCode {n : ℕ} : Basis n → Str
+def basisCode {n : ℕ} : Basis n → Str
   | .pure w => tup [[false], unary w.val]
   | .mixed w => tup [[true], tup (List.ofFn fun i => unary (w i).val)]
 
-private def parityCode {n : ℕ} (q : ParityLabel n) : Str :=
+def parityCode {n : ℕ} (q : ParityLabel n) : Str :=
   tup [basisCode q.1, List.ofFn q.2]
 
-private def smallCode {n : ℕ} : Small n → Str
+def smallCode {n : ℕ} : Small n → Str
   | .parity q => tup [unary 0, parityCode q]
   | .conjugate a b => tup [unary 1, parityCode a, parityCode b]
   | .productX r => tup [unary 2, parityCode r]
   | .auxiliaryX => tup [unary 3]
   | .auxiliaryZ => tup [unary 4]
 
-private def observableCode {n : ℕ} : Observable n → Str
+def observableCode {n : ℕ} : Observable n → Str
   | .small q => tup [[false], smallCode q]
   | .magic a b r c => tup [[true], smallCode a, smallCode b, unary r.val, unary c.val]
 

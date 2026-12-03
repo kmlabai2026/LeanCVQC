@@ -244,6 +244,24 @@ theorem sourceTrial_smallLarge (c₀ : SourceTestCoins) (group : Bool) (i : Fin 
   cases group <;>
     simp [c, sourceTrial, cliffordTrial, cliffordGroup, commutationRelation, CliffordCoins.wrap, sourceAxes]
 
+/-- All three even-product checks occur for each seed of either product family. -/
+theorem sourceTrial_evenProduct (c₀ : SourceTestCoins) (group : Bool) (a : Qubits 8)
+    (checkSingle takeSecond consistent secondMarginal : Bool) :
+    ∃ c : SourceTestCoins, c.item = 0 ∧
+      sourceTrial c = wrapConsistency
+        (productRelation (if group then G else X) Z (if group then F else Y) (evenMask a) checkSingle takeSecond)
+        consistent secondMarginal := by
+  let c : SourceTestCoins := { c₀ with
+    item := 0
+    groupItem := if group then 3 else 2
+    evenSeed := a
+    relationBit := checkSingle
+    selectBit := takeSecond
+    consistent := consistent
+    secondMarginal := secondMarginal }
+  refine ⟨c, rfl, ?_⟩
+  cases group <;> simp [c, sourceTrial, cliffordTrial, cliffordGroup, CliffordCoins.wrap]
+
 /-- The preparation question for every requested bank occurs in the first
 question set via the Bob-marginal branch of the final mixed-basis test. -/
 theorem sourceTrial_preparation_question (c : SourceTestCoins) (w : Fin 9 → Axis) :
