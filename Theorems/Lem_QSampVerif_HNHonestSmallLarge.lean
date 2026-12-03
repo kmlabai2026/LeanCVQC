@@ -13,11 +13,11 @@ noncomputable section
 private abbrev bankPrefix : Fin 9 ↪ Fin 11 := Fin.castLEEmb (by decide)
 private abbrev dataPrefix : Fin 11 ↪ Fin secondBodyWidth := Fin.castLEEmb basisBodyFit
 
-private abbrev parityProbe : ControlledWordLayout observableWidth secondBodyWidth := secondLayout.slot 0
+abbrev parityProbe : ControlledWordLayout observableWidth secondBodyWidth := secondLayout.slot 0
 
-private def parityLabel (w : Basis 9) (m : Qubits 9) : Observable 9 := .small (.parity (w, m))
+def parityLabel (w : Basis 9) (m : Qubits 9) : Observable 9 := .small (.parity (w, m))
 
-private theorem probe_for_parity (w : Basis 9) (m : Qubits 9)
+theorem probe_for_parity (w : Basis 9) (m : Qubits 9)
     (h : (Question.small (parityLabel w m)).answerBits ≤ 9) :
     questionCircuit secondLayout (.small (parityLabel w m)) h =
       wordMeasurement parityProbe (observableWord (parityLabel w m)) := by
@@ -35,7 +35,7 @@ private theorem parity_word_placement (w : Basis 9) (m : Qubits 9) :
   intro g _
   cases g <;> rfl
 
-private theorem placed_parity_coefficient (w : Basis 9) (m : Qubits 9) (x : Qubits secondBodyWidth) (i : Qubits 11) :
+theorem placed_parity_coefficient (w : Basis 9) (m : Qubits 9) (x : Qubits secondBodyWidth) (i : Qubits 11) :
     nativeSeedMatrix basisBodyFit [(observableWord (parityLabel w m)).map (Steane.embedInstr parityProbe.data)] x i =
       auxiliarySeed basisBodyFit (fun y => parityWithAux w m y i) x := by
   rw [parity_word_placement, nativeSeedMatrix_apply]

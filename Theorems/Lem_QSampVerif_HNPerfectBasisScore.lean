@@ -93,7 +93,7 @@ theorem idealMixedBasis_perfect (w : Axis) (ww : Fin 9 → Axis) (h : (mixedBasi
   rw [basisOutcome_bit, basisOutcome_bit]
   exact h
 
-private theorem idealEqualBasis_perfect (u : Basis 9)
+theorem idealEqualBasis_perfect (u : Basis 9)
     (h : (⟨.basis u, .basis u, fun a b => a == b⟩ : Trial 9).WithinFrame) :
     idealSourceTrialScore (⟨.basis u, .basis u, fun a b => a == b⟩ : Trial 9) h = 1 := by
   apply idealBasisTrial_perfect

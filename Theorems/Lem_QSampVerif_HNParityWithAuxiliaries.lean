@@ -6,11 +6,11 @@ set_option autoImplicit false
 namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity
-open scoped Matrix Classical
+open scoped Matrix Kronecker Classical
 
 noncomputable section
 
-private theorem replacePrefix {a b c : ℕ} (hab : a ≤ b) (hbc : b ≤ c)
+theorem replacePrefix {a b c : ℕ} (hab : a ≤ b) (hbc : b ≤ c)
     (x : Qubits c) (y : Qubits a) :
     Steane.replaceBits (Fin.castLEEmb (hab.trans hbc)) x y ∘ Fin.castLEEmb hbc =
       Steane.replaceBits (Fin.castLEEmb hab) (x ∘ Fin.castLEEmb hbc) y := by
@@ -135,6 +135,76 @@ theorem parityWithAux_hermitian (b : Basis 9) (mask : Qubits 9) :
   · rw [if_pos h, if_pos (he.mp h)]
     exact congrFun (congrFun (parityMatrix_hermitian b mask) (x ∘ bankPrefix)) (y ∘ bankPrefix)
   · rw [if_neg h, if_neg (fun hh => h (he.mpr hh)), star_zero]
+
+theorem parityWithAux_matrix_native (b : Basis 9) (m : Qubits 9) :
+    nativeSeedMatrix (Nat.le_refl 11) (Steane.embedCircuit bankPrefix [parityWord (b, m)]) =
+      parityWithAux b m := by
+  ext x i
+  rw [nativeSeedMatrix_apply, auxiliarySeed_single]
+  have hi : auxiliaryBasis (Nat.le_refl 11) i = i := by
+    funext j
+    exact Steane.replaceBits_inside (Fin.castLEEmb (Nat.le_refl 11)) (fun _ => false) i j
+  rw [hi]
+  exact parityWithAux_native b m x i
+
+theorem parityWithAux_run (b : Basis 9) (m : Qubits 9) (ψ : QState 11) :
+    runLayered (Steane.embedCircuit bankPrefix [parityWord (b, m)]) ψ =
+      parityWithAux b m *ᵥ ψ := by
+  rw [← parityWithAux_matrix_native, nativeSeedMatrix_mulVec]
+  have h : auxiliarySeed (Nat.le_refl 11) ψ = ψ := by
+    funext x
+    have hClean : ∀ j : Fin 11, 11 ≤ j.val → x j = false := by
+      intro j hj
+      exact False.elim ((Nat.not_le_of_lt j.isLt) hj)
+    exact if_pos hClean
+  rw [h]
+
+private def sourceAuxSplit : Qubits 11 ≃ Qubits 9 × Qubits 2 where
+  toFun x := (x ∘ bankPrefix, fun j => x (Fin.natAdd 9 j))
+  invFun p := @Fin.addCases 9 2 (fun _ => Bool) p.1 p.2
+  left_inv x := by
+    funext j
+    exact Fin.addCases_castAdd_natAdd x j
+  right_inv p := by
+    apply Prod.ext
+    · funext j
+      exact @Fin.addCases_left 9 2 (fun _ => Bool) p.1 p.2 j
+    · funext j
+      exact @Fin.addCases_right 9 2 (fun _ => Bool) p.1 p.2 j
+
+/-- Extend a source data operator by identity on the two live auxiliary bits. -/
+def liftBankMatrix (P : Matrix (Qubits 9) (Qubits 9) ℂ) : Matrix (Qubits 11) (Qubits 11) ℂ :=
+  (P ⊗ₖ (1 : Matrix (Qubits 2) (Qubits 2) ℂ)).submatrix sourceAuxSplit sourceAuxSplit
+
+theorem liftBankMatrix_mul (P Q : Matrix (Qubits 9) (Qubits 9) ℂ) :
+    liftBankMatrix (P * Q) = liftBankMatrix P * liftBankMatrix Q := by
+  rw [liftBankMatrix, liftBankMatrix, liftBankMatrix, Matrix.submatrix_mul_equiv, ← Matrix.mul_kronecker_mul,
+    Matrix.one_mul]
+
+theorem liftBankMatrix_smul (u : ℂ) (P : Matrix (Qubits 9) (Qubits 9) ℂ) :
+    liftBankMatrix (u • P) = u • liftBankMatrix P := by
+  rw [liftBankMatrix, liftBankMatrix, Matrix.smul_kronecker]
+  rfl
+
+theorem parityWithAux_tensor (b : Basis 9) (m : Qubits 9) :
+    parityWithAux b m = liftBankMatrix (parityMatrix b m) := by
+  ext x y
+  have hTail : restEqual x y ↔ (sourceAuxSplit x).2 = (sourceAuxSplit y).2 := by
+    constructor
+    · intro h
+      funext j
+      exact h _ (Nat.le_add_right _ _)
+    · intro h j hj
+      let t : Fin 2 := ⟨j.val - 9, by omega⟩
+      have ht : Fin.natAdd 9 t = j := Fin.ext (by change 9 + (j.val - 9) = j.val; omega)
+      rw [← ht]
+      exact congrFun h t
+  simp only [parityWithAux, Matrix.of_apply, liftBankMatrix, Matrix.submatrix_apply,
+    Matrix.kroneckerMap_apply, Matrix.one_apply]
+  by_cases h : restEqual x y
+  · rw [if_pos h, if_pos (hTail.mp h), mul_one]
+    rfl
+  · rw [if_neg h, if_neg (fun hh => h (hTail.mpr hh)), mul_zero]
 
 private theorem basisSeed_factor (b : Basis 9) (v i : Qubits 11) :
     nativeSeedMatrix basisBodyFit (basisCircuit fixedBasisLayout b) (basisOutcome v) i =
