@@ -40,7 +40,7 @@ noncomputable def childInitialColumn (i : Fin 14) : QState ambient := fun x =>
   authenticatedMagicColumn π (childInitialKeys node member split tr π R i)
     (fun r => P.decoderPacketReport x (node.childPacket member i r))
 
-private noncomputable def invocationFresh (i : Fin 14) (x : Qubits ambient) : ℂ :=
+noncomputable def invocationFresh (i : Fin 14) (x : Qubits ambient) : ℂ :=
   let chosen := useDecodedBit (R.decoded i).2.2
   let a := (ambientPacketBasis (P.useBankPlace node member i) x).1 ∘ nativeUseMemberPerm (R.order i)
   let keys := literalUseReplayAux split tr π (R.pads i) (R.decoded i)
