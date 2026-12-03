@@ -48,7 +48,7 @@ noncomputable def signedNativeChart (n : ℕ) :
   (nativeCircuitLinear (centralFlagBasis n 9)).comp
     ((headedRegularLinear n).comp (minusBasisEmbedding (n := 9) (A := Qubits n)).mulVecLin)
 
-private theorem signedNativeChart_apply {n : ℕ} (v : MinusBasis 9 (Qubits n) → ℂ) :
+theorem signedNativeChart_apply {n : ℕ} (v : MinusBasis 9 (Qubits n) → ℂ) :
     signedNativeChart n v =
       runLayered (centralFlagBasis n 9) (headedRegularState (minusBasisEmbedding *ᵥ v)) := by
   simp only [signedNativeChart, LinearMap.comp_apply, nativeCircuitLinear_apply, Matrix.mulVecLin_apply]

@@ -56,7 +56,7 @@ private theorem coordinateY_factor (j : Fin 9) :
   · funext i
     simp [yWord, xWord, zWord, ExtendedPauliLetter.product]
 
-private theorem sourceConjugationFlag_product (A : Type*) [Fintype A] [DecidableEq A] (j : Fin 9)
+theorem sourceConjugationFlag_product (A : Type*) [Fintype A] [DecidableEq A] (j : Fin 9)
     (v : MinusBasis 9 A → ℂ) :
     sourceConjugationFlag *ᵥ
       (minusSectorAction (pauliAxisWord X (coordinateMask j)) *ᵥ
