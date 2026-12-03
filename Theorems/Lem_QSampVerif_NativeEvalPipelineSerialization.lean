@@ -357,7 +357,7 @@ private theorem pipelineInput_polytime :
   exact NativeDynamicWireList.wireList_polytime pipelineArgs hCount (fun d => d.inputWire A)
     (fun a => a 5) (argument 5) (fun _ _ => rfl)
 
-private theorem pipelineOutput_polytime :
+theorem pipelineOutput_polytime :
     ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ d : PipelineBounds,
       f (input (pipelineArgs d)) = wireList (List.ofFn (reportWire (d.layout A))) := by
   let offset (a : Fin 6 → ℕ) := Padded.width A (a 0) (a 1)

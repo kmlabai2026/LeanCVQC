@@ -148,24 +148,33 @@ private theorem padded_length (a : Str) : (padEnc a).length = 2 * a.length := by
     simp only [List.length_append, List.length_cons, List.length_nil, ih]
     omega
 
+theorem loadX_joined {m cap len : ℕ} (e : Fin (2 * cap) ↪ Fin m) (header packet : Str)
+    (hPacket : packet.length ≤ len) (hFit : header.length + len ≤ cap) (ψ : QState m) :
+    loadX (List.ofFn ((Fin.castLEEmb (Nat.mul_le_mul_left 2 ((Nat.le_add_right header.length len).trans hFit))).trans e))
+      (padEnc header)
+      (loadX (List.ofFn ((wireOffset (2 * header.length) (by
+        rw [← Nat.mul_add]; exact Nat.mul_le_mul_left 2 hFit)).trans e)) (padEnc packet) ψ) =
+    loadX (List.ofFn e) (padEnc (header ++ packet)) ψ := by
+  have hMask := joined_input_mask e (by
+    rw [← Nat.mul_add]
+    exact Nat.mul_le_mul_left 2 hFit) (padEnc header) (padEnc packet) (padded_length _)
+    (by rw [padded_length]; exact Nat.mul_le_mul_left 2 hPacket)
+  funext x
+  unfold loadX
+  congr 1
+  funext j
+  rw [Bool.xor_assoc, show padEnc (header ++ packet) = padEnc header ++ padEnc packet from
+    List.flatMap_append ..]
+  exact congrArg (xor (x j)) (hMask j)
+
 /-- The hardwired header and the incoming packet occupy the same compiler input
 as their concatenation. Wires after the packet remain at their initial value. -/
 theorem RoundBounds.load_input (d : RoundBounds) (packet : Str) (hPacket : packet.length ≤ d.packetLength)
     (ψ : QState (d.width A)) :
     loadX (List.ofFn (d.headerWires A)) (padEnc d.headerCode)
       (loadX (List.ofFn (d.packetWires A)) (padEnc packet) ψ) =
-    loadX (List.ofFn (d.compilerInputBank A)) (padEnc (d.headerCode ++ packet)) ψ := by
-  have hMask := joined_input_mask (d.compilerInputBank A) (by
-    rw [← Nat.mul_add]
-    exact Nat.mul_le_mul_left 2 d.packetFits) (padEnc d.headerCode) (padEnc packet) (padded_length _)
-    (by rw [padded_length]; exact Nat.mul_le_mul_left 2 hPacket)
-  funext x
-  unfold loadX
-  congr 1
-  funext j
-  rw [Bool.xor_assoc, show padEnc (d.headerCode ++ packet) = padEnc d.headerCode ++ padEnc packet from
-    List.flatMap_append ..]
-  exact congrArg (xor (x j)) (hMask j)
+    loadX (List.ofFn (d.compilerInputBank A)) (padEnc (d.headerCode ++ packet)) ψ :=
+  loadX_joined (d.compilerInputBank A) d.headerCode packet hPacket d.packetFits ψ
 
 private theorem load_zero {m : ℕ} (w : List (Fin m)) (code : Str) :
     loadX w code (zeroState m) = NativeEPR.basis (xmask w code) := by

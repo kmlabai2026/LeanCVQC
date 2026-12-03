@@ -13,7 +13,7 @@ attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
 noncomputable section
 
-private theorem replaceComm {m a b : ℕ} (l : Fin a ↪ Fin m) (r : Fin b ↪ Fin m)
+theorem replaceComm {m a b : ℕ} (l : Fin a ↪ Fin m) (r : Fin b ↪ Fin m)
     (h : ∀ i j, l i ≠ r j) (x : Qubits m) (u : Qubits a) (v : Qubits b) :
     Steane.replaceBits l (Steane.replaceBits r x v) u = Steane.replaceBits r (Steane.replaceBits l x u) v := by
   funext i
@@ -55,7 +55,7 @@ private theorem Loader.before_replace {m n gates reports j : ℕ} (L : Loader m 
     NativeWireGather.gatherBasis_replace (addressLoad L) e hSrc hRead,
     NativeWireGather.gatherBasis_replace (gateLoad L) e hSrc hGate]
 
-private theorem Loader.before_data {m n gates reports j : ℕ} (L : Loader m n gates reports) (hFit : j ≤ n)
+theorem Loader.before_data {m n gates reports j : ℕ} (L : Loader m n gates reports) (hFit : j ≤ n)
     (x : Qubits m) (u : Qubits j) :
     let e := (Fin.castLEEmb hFit).trans (dataWire L.eval)
     L.before (Steane.replaceBits e x u) = Steane.replaceBits e (L.before x) u := by

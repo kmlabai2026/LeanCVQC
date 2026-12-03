@@ -122,6 +122,26 @@ private theorem checked_retention {C₀ d K : ℕ} {log : RSPAttemptLog}
   simp only [rspAttemptChecks, Bool.and_eq_true, decide_eq_true_eq] at hCheck
   exact hCheck.1
 
+/-- The final report uses the original acceptance predicate once the literal
+prefix has completed its source checks. -/
+theorem rspVerifierAccepted_of_tagCheck {S : QFHEScheme} (κ L bits C₀ d : ℕ)
+    (modes : List RSPComputationMode) (decode : RSPFirstDecoder) (coins : Str) (raw : List Str)
+    (hRound : raw.length = 2 * rspAttemptCount C₀ modes.length d)
+    (hCheck : rspAttemptChecks C₀ d modes.length (rspVerifierPrefixLog S κ L bits C₀ d modes decode coins raw) = true)
+    (reply : Str)
+    (hTag : rspTagReplyAccepted r (rspVerifierPrefixLog S κ L bits C₀ d modes decode coins raw) reply = true) :
+    rspVerifierAccepted S κ L bits C₀ d r modes decode coins (raw ++ [reply]) = true := by
+  let N := rspAttemptCount C₀ modes.length d
+  have hTake : (raw ++ [reply]).take (2 * N) = raw := by rw [← hRound, List.take_left]
+  have hGet : (raw ++ [reply]).getD (2 * N) [] = reply := by
+    rw [← hRound, List.getD_append_right raw [reply] [] raw.length (le_refl _), Nat.sub_self]
+    rfl
+  have hLen : (raw ++ [reply]).length = 2 * N + 1 := by simp [hRound, N]
+  unfold rspVerifierAccepted
+  dsimp only
+  rw [show 2 * rspAttemptCount C₀ modes.length d = 2 * N from rfl, hTake, hGet, hLen, hCheck, hTag]
+  simp
+
 /-- Completeness at the exact verifier prefix boundary, after the source
 checks and with enough chronological preparations for the tag graph. -/
 theorem rspVerifierAccepted_of_chronologicalTagReport {n : ℕ} {S : QFHEScheme} (κ L bits C₀ d : ℕ)
@@ -141,7 +161,6 @@ theorem rspVerifierAccepted_of_chronologicalTagReport {n : ℕ} {S : QFHEScheme}
         (chronologicalBankInput r log hKeep hHistory.1 hHistory.2 bank unused) x ≠ 0 →
       rspVerifierAccepted S κ L bits C₀ d r modes decode coins
         (raw ++ [(rspTagNativeStep r ports).outW.map x]) = true := by
-  let N := rspAttemptCount C₀ modes.length d
   let log := rspVerifierPrefixLog S κ L bits C₀ d modes decode coins raw
   have hKeep : r * r ≤ log.retained.length := hGrid.trans (checked_retention hCheck)
   have hHistory := rspVerifierPrefixLog_retained_banks S κ L bits C₀ d modes decode coins raw
@@ -152,16 +171,7 @@ theorem rspVerifierAccepted_of_chronologicalTagReport {n : ℕ} {S : QFHEScheme}
   let reply := (rspTagNativeStep r ports).outW.map x
   have hTag : rspTagReplyAccepted r log reply = true :=
     chronologicalTagReport_accepted r log hKeep hHistory.1 hHistory.2 bank unused hUnused x hx
-  have hTake : (raw ++ [reply]).take (2 * N) = raw := by rw [← hRound, List.take_left]
-  have hGet : (raw ++ [reply]).getD (2 * N) [] = reply := by
-    rw [← hRound, List.getD_append_right raw [reply] [] raw.length (le_refl _), Nat.sub_self]
-    rfl
-  have hLen : (raw ++ [reply]).length = 2 * N + 1 := by simp [hRound, N]
-  change rspVerifierAccepted S κ L bits C₀ d r modes decode coins (raw ++ [reply]) = true
-  unfold rspVerifierAccepted
-  dsimp only
-  rw [show 2 * rspAttemptCount C₀ modes.length d = 2 * N from rfl, hTake, hGet, hLen, hCheck, hTag]
-  simp
+  exact rspVerifierAccepted_of_tagCheck r κ L bits C₀ d modes decode coins raw hRound hCheck reply hTag
 
 end
 
