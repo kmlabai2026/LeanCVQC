@@ -35,7 +35,7 @@ def installed (L : Layout m n gates reports) (word : List (Instr n))
     (route : Fin reports → Option (Fin n)) (x : Qubits m) : Prop :=
   ¬gateDirty L x ∧ ¬readoutDirty L x ∧ hasGateCode L word x ∧ hasReadout L route x
 
-private theorem installed_static (L : Layout m n gates reports) (word : List (Instr n))
+theorem installed_static (L : Layout m n gates reports) (word : List (Instr n))
     (route : Fin reports → Option (Fin n)) (x y : Qubits m)
     (hG : ∀ i, n ≤ i.val → y (L.program i) = x (L.program i))
     (hR : ∀ i, n + reports ≤ i.val → y (L.readout i) = x (L.readout i)) :

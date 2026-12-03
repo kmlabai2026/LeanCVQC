@@ -117,10 +117,17 @@ private theorem initialState_evalFiber_all (d : RoundBounds) (packet : Str) (hPa
 variable {f : Str → Str} (M : TM2ComputableInPolyTime (id : Str → Str) id f)
 variable [∀ k, Fintype (M.tm.Γ k)]
 
+/-- The classical spectator bits exclude precisely the Eval data, the retained
+reference and the writable report. -/
+def RoundBounds.sameSpectators (d : RoundBounds) (E : EvalCircuit) (hFit : E.N ≤ d.pipeline.data)
+    (x y : Qubits (d.width A)) : Prop :=
+  ∀ j, (¬∃ i, d.evalInput A E hFit i = j) → (¬∃ i, d.reference A i = j) →
+    (¬∃ i, d.reportWires A i = j) → x j = y j
+
 /-- The classical compiler affects only a Boolean spectator condition.
 Within each such sector the full first-step amplitudes are those of the
 original homomorphic circuit acting on the exact EPR and reference vector. -/
-theorem firstStep_joint_eval (d : RoundBounds) (packet : Str) (hPacket : packet.length ≤ d.packetLength)
+theorem firstStep_joint_eval_static (d : RoundBounds) (packet : Str) (hPacket : packet.length ≤ d.packetLength)
     (hTime : M.time.eval (d.headerCode ++ packet).length ≤ d.pipeline.time)
     (hCap : (d.headerCode ++ packet).length + d.pipeline.time * pushMax M.tm.m ≤ d.pipeline.cap)
     (E : EvalCircuit) (hFit : E.N ≤ d.pipeline.data) (hAux : d.source.k ≤ E.N)
@@ -129,7 +136,8 @@ theorem firstStep_joint_eval (d : RoundBounds) (packet : Str) (hPacket : packet.
     let A := M.toTM2ComputableAux
     let P := d.firstStep A
     let e := d.evalInput A E hFit
-    ∃ ready : Qubits (d.width A) → Prop, ∀ x,
+    ∃ ready : Qubits (d.width A) → Prop,
+      (∀ x y, d.sameSpectators A E hFit x y → (ready x ↔ ready y)) ∧ ∀ x,
       runLayered P.circ (loadX P.inW (padEnc packet) (zeroState (d.width A))) x =
         if ready x ∧ (x ∘ d.reportWires A = fun s => ((E.outW[s.val]?).map (x ∘ e)).getD false) then
           liftRun E.circ (initEval E d.source.k (sourceEPR d.source.k)) (x ∘ e, x ∘ d.reference A)
@@ -153,7 +161,94 @@ theorem firstStep_joint_eval (d : RoundBounds) (packet : Str) (hPacket : packet.
     live x ∧ cleared x ∘ W.localBank = b ∧ d.initialSpectators A packet E hFit (base x)
   have hOff (i : Fin E.N) (j : Fin (d.pipeline.compilerWidth A)) : e i ≠ W.localBank j :=
     fun h => W.offGate j _ h.symm
-  refine ⟨ready, fun x => ?_⟩
+  have hReportOffData (j : Fin d.pipeline.reports) (i : Fin E.N) : reportWire L j ≠ e i := by
+    intro h
+    have he := (L.dataAgreement (Fin.castLEEmb hFit i)).symm
+    have hv := congrArg Fin.val (L.readout.injective (h.trans he.symm))
+    change d.pipeline.data + j.val = i.val at hv
+    have hi := i.isLt
+    omega
+  have hStatic (x y : Qubits (d.width A)) (h : d.sameSpectators A E hFit x y) : ready x ↔ ready y := by
+    have hSector (j : Fin (d.pipeline.width A)) (hData : ¬∃ i, e i = j) (hReport : ¬∃ i, reportWire L i = j) :
+        sector x j = sector y j := by
+      apply h (d.evalBank A j)
+      · rintro ⟨i, hi⟩
+        exact hData ⟨i, (d.evalBank A).injective hi⟩
+      · rintro ⟨i, hi⟩
+        exact d.reference_off_eval A i j hi
+      · rintro ⟨i, hi⟩
+        exact hReport ⟨i, (d.evalBank A).injective hi⟩
+    have hLive : live x ↔ live y := by
+      apply installed_static L (evalWord E hFit) (evalRoute d.pipeline.reports E hFit) (sector y) (sector x)
+      · intro i hi
+        apply hSector
+        · rintro ⟨j, hj⟩
+          have he := congrArg Fin.val (L.program.injective hj)
+          change j.val = i.val at he
+          have hj := j.isLt
+          omega
+        · rintro ⟨j, hj⟩
+          obtain ⟨k, hk, _⟩ := L.disjointBanks i _ hj.symm
+          have he := congrArg Fin.val hk
+          change i.val = k.val at he
+          have hk := k.isLt
+          omega
+      · intro i hi
+        apply hSector
+        · rintro ⟨j, hj⟩
+          have he := congrArg Fin.val (L.readout.injective ((L.dataAgreement (Fin.castLEEmb hFit j)).symm.trans hj))
+          change j.val = i.val at he
+          have hj := j.isLt
+          omega
+        · rintro ⟨j, hj⟩
+          have he := congrArg Fin.val (L.readout.injective hj)
+          change d.pipeline.data + j.val = i.val at he
+          have hj := j.isLt
+          omega
+    have hClear :
+        Steane.replaceBits (reportWire L) (sector y) (fun _ => false) =
+          Steane.replaceBits e (Steane.replaceBits (reportWire L) (sector x) (fun _ => false)) (sector y ∘ e) := by
+      funext j
+      by_cases he : ∃ i, e i = j
+      · obtain ⟨i, rfl⟩ := he
+        rw [Steane.replaceBits_inside, Steane.replaceBits_outside _ _ _ _
+          (fun ⟨r, hr⟩ => hReportOffData r i hr)]
+        rfl
+      · rw [Steane.replaceBits_outside _ _ _ _ he]
+        by_cases hr : ∃ i, reportWire L i = j
+        · obtain ⟨i, rfl⟩ := hr
+          rw [Steane.replaceBits_inside, Steane.replaceBits_inside]
+        · rw [Steane.replaceBits_outside _ _ _ _ hr, Steane.replaceBits_outside _ _ _ _ hr, hSector j he hr]
+    have hCleared : cleared y = Steane.replaceBits e (cleared x) (sector y ∘ e) := by
+      dsimp only [cleared]
+      rw [hClear]
+      exact Loader.before_data loader hFit _ _
+    have hCompiler : cleared x ∘ W.localBank = cleared y ∘ W.localBank := by
+      rw [hCleared]
+      funext j
+      exact (Steane.replaceBits_outside _ _ _ _ (fun ⟨k, hk⟩ => hOff k j hk)).symm
+    have hBase (j : Fin (d.width A)) (hj : ¬∃ i, d.evalInput A E hFit i = j)
+        (hr : ¬∃ i, d.reference A i = j) : base x j = base y j := by
+      dsimp only [base]
+      by_cases hEval : ∃ i, d.evalBank A i = j
+      · obtain ⟨i, rfl⟩ := hEval
+        rw [Steane.replaceBits_inside, Steane.replaceBits_inside]
+        by_cases hLoc : ∃ k, W.localBank k = i
+        · obtain ⟨k, rfl⟩ := hLoc
+          rw [Steane.replaceBits_inside, Steane.replaceBits_inside]
+        · rw [Steane.replaceBits_outside _ _ _ _ hLoc, Steane.replaceBits_outside _ _ _ _ hLoc,
+            hCleared, Steane.replaceBits_outside _ _ _ _ (fun ⟨k, hk⟩ => hj ⟨k, congrArg (d.evalBank A) hk⟩)]
+      · rw [Steane.replaceBits_outside _ _ _ _ hEval, Steane.replaceBits_outside _ _ _ _ hEval]
+        exact h j hj hr (fun ⟨i, hi⟩ => hEval ⟨reportWire L i, hi⟩)
+    have hSpec : d.initialSpectators A packet E hFit (base x) ↔ d.initialSpectators A packet E hFit (base y) := by
+      constructor
+      · intro hx j hj hr
+        rw [← hBase j hj hr, hx j hj hr]
+      · intro hy j hj hr
+        rw [hBase j hj hr, hy j hj hr]
+    dsimp only [ready]
+    rw [hLive, hCompiler, hSpec]
+  refine ⟨ready, hStatic, fun x => ?_⟩
   by_cases hLive : live x
   · have hInstalled := hLive
     obtain ⟨hg, hr, hProg, hRead⟩ := hInstalled
@@ -215,6 +310,23 @@ theorem firstStep_joint_eval (d : RoundBounds) (packet : Str) (hPacket : packet.
       by_contra h
       exact hLive (firstStep_installed M d packet hPacket hTime hCap E hFit hG hRaw x h)
     rw [hZero, if_neg (fun h => hLive h.1.1)]
+
+theorem firstStep_joint_eval (d : RoundBounds) (packet : Str) (hPacket : packet.length ≤ d.packetLength)
+    (hTime : M.time.eval (d.headerCode ++ packet).length ≤ d.pipeline.time)
+    (hCap : (d.headerCode ++ packet).length + d.pipeline.time * pushMax M.tm.m ≤ d.pipeline.cap)
+    (E : EvalCircuit) (hFit : E.N ≤ d.pipeline.data) (hAux : d.source.k ≤ E.N)
+    (hG : E.circ.flatten.length ≤ d.pipeline.gates)
+    (hRaw : f (d.headerCode ++ packet) = rawEvalProgram d.pipeline.data d.pipeline.gates d.pipeline.reports E hFit) :
+    let A := M.toTM2ComputableAux
+    let P := d.firstStep A
+    let e := d.evalInput A E hFit
+    ∃ ready : Qubits (d.width A) → Prop, ∀ x,
+      runLayered P.circ (loadX P.inW (padEnc packet) (zeroState (d.width A))) x =
+        if ready x ∧ (x ∘ d.reportWires A = fun s => ((E.outW[s.val]?).map (x ∘ e)).getD false) then
+          liftRun E.circ (initEval E d.source.k (sourceEPR d.source.k)) (x ∘ e, x ∘ d.reference A)
+        else 0 := by
+  obtain ⟨ready, _, h⟩ := firstStep_joint_eval_static M d packet hPacket hTime hCap E hFit hAux hG hRaw
+  exact ⟨ready, h⟩
 
 end
 
