@@ -39,7 +39,7 @@ theorem ProtocolCCZContinuationSpec.command_onAcceptedPrefix
     cases h : front.output (front.view x tape past) with
     | none => rw [hRun.1 lam C tape tr h] at hAccepted; cases hAccepted
     | some s => rfl
-  obtain ⟨R,_,hHorizon,hAt⟩ := hRun.2.1 lam C tape past hLen hFront
+  obtain ⟨R,_,hHorizon,_,hAt⟩ := hRun.2.1 lam C tape past hLen hFront
   obtain ⟨_,_,hOut,_⟩ := hAt tr rfl
   let pastFour := tr.take start
   let accepted := (beforeCCZ.output (beforeCCZ.view x tape pastFour)).isSome
@@ -95,7 +95,7 @@ theorem ProtocolCCZContinuationSpec.command_beforeTarget
       cases h : front.output (front.view x tape past) with
       | none => rw [hReject lam C tape tr h] at hAccepted; cases hAccepted
       | some s => rfl
-    obtain ⟨R,_,_,hAt⟩ := hRuns lam C tape past hPast hFront
+    obtain ⟨R,_,_,_,hAt⟩ := hRuns lam C tape past hPast hFront
     obtain ⟨_,_,hOut,_⟩ := hAt tr rfl
     have hMiddle : (beforeCCZ.output (beforeCCZ.view x tape middle)).isSome = true := by
       cases h : beforeCCZ.output (beforeCCZ.view x tape middle) with

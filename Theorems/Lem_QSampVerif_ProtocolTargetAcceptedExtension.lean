@@ -46,7 +46,7 @@ theorem targetAcceptedPrior_extension {front beforeCCZ prior V : ClassicalVerifi
       have hBad := hRun.1 lam C tape past hFront
       rw [hBad] at hPass
       contradiction
-  obtain ⟨R,hJobs,hHorizon,hRunAt⟩ := hRun.2.1 lam C tape frontPast hFrontPast hFrontPass
+  obtain ⟨R,hJobs,hHorizon,_,hRunAt⟩ := hRun.2.1 lam C tape frontPast hFrontPast hFrontPass
   have hReached : first+R.horizon = cut := by
     change beforeCCZ.rounds x+R.horizon = _
     have hBefore := hRun.2.2.2.1 lam C

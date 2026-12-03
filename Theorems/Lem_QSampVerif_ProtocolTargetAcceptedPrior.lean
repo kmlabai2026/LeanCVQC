@@ -54,7 +54,7 @@ theorem targetAcceptedPrior_fixed {front beforeCCZ prior V : ClassicalVerifier}
   have hPast : past.length = front.rounds x := by
     dsimp only [past]
     rw [List.length_take,Nat.min_eq_left (hFrontLe.trans hTr)]
-  obtain ⟨R,hJobs,hHorizon,hAt⟩ := hRun.2.1 lam C tape past hPast hPassFront
+  obtain ⟨R,hJobs,hHorizon,_,hAt⟩ := hRun.2.1 lam C tape past hPast hPassFront
   have hReached : first+R.horizon = cut := by
     change beforeCCZ.rounds x+R.horizon = _
     have hBefore : beforeCCZ.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C := hRun.2.2.2.1 lam C

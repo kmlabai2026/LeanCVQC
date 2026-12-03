@@ -55,7 +55,7 @@ theorem ProtocolCCZContinuationSpec.activePath
         have hReject := hRun.1 lam C tape tr hPrep
         rw [hReject] at hPass
         contradiction
-    obtain ⟨R,_,_,hAt⟩ := hRun.2.1 lam C tape past hPast hPrepPass
+    obtain ⟨R,_,_,_,hAt⟩ := hRun.2.1 lam C tape past hPast hPrepPass
     have hAt := (hAt tr rfl).2.2.1
     let earlier := tr.take (beforeCCZ.rounds x)
     have hEarlyPass : (beforeCCZ.output (beforeCCZ.view x tape earlier)).isSome = true := by

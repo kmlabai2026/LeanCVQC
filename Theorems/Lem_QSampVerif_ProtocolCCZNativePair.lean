@@ -12,7 +12,7 @@ namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeEvalProgram NativeRoundSerializer TrapCode TriorthogonalCCZ
 
-attribute [local irreducible] protocolScale
+attribute [local irreducible] protocolScale Fintype.equivFin
 
 /-- The actual preparation geometry and original core are shared by all
 later native stages, including circuits with no CCZ roots. -/
@@ -40,6 +40,7 @@ def ProtocolCCZContinuationSpec (front beforeCCZ V : ClassicalVerifier) (Pprep :
     past.length = front.rounds x → (front.output (front.view x tape past)).isSome = true →
     ∃ R : NativeCCZRun v depth core,
       R.jobs = protocolPreparationJobs lam C ∧ R.horizon = protocolCCZDistillationRounds lam C ∧
+      R.orders = protocolDistillationOrderTable lam C (front.coinLen x-(protocolPreparationCoinWidths lam C).sum) tape ∧
       ∀ tr : List (Str × Str), tr.take (front.rounds x) = past →
         let view := V.view x tape tr
         let start := beforeCCZ.rounds x
@@ -56,6 +57,25 @@ def ProtocolCCZContinuationSpec (front beforeCCZ V : ClassicalVerifier) (Pprep :
     beforeCCZ.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C) ∧
   (∀ x tape (tr : List (Str × Str)), tr.length < beforeCCZ.rounds x →
     V.next (V.view x tape tr) = beforeCCZ.next (beforeCCZ.view x tape tr)) ∧ V.msgBound = beforeCCZ.msgBound
+
+/-- The initial source, pad and mask coins occupy the part of the verifier
+tape preceding the original preparation words. -/
+theorem ProtocolPreparationFrontSpec.preparationOffset_eq_coinLen_sub {S : QFHEScheme} {b : ℕ}
+    {front : ClassicalVerifier} {suffix setup offset config encodeSource : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (lam : ℕ) (C : TargetCircuit) :
+    let x := commonInput lam C
+    front.coinLen x-(protocolPreparationCoinWidths lam C).sum = (offset x).length := by
+  intro x
+  let plans := protocolRosterPlansFromTape lam C (offset x).length []
+  let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+  let boundary := rspFrontPreparationOffset S p plans
+  let rest := (protocolPreparationCoinWidths lam C).sum
+  have hOffset : offset x = unary boundary := (hFront lam C []).2.2.2.2.1
+  have hCoins : front.coinLen x = boundary+rest := (hFront lam C []).2.2.2.2.2.2.2.1
+  have hLength : (offset x).length = boundary := (congrArg List.length hOffset).trans List.length_replicate
+  exact (congrArg (·-rest) hCoins).trans ((Nat.add_sub_cancel boundary rest).trans hLength.symm)
 
 /-- The CCZ replay is determined by the typed preparation bank, the
 later private order tape, and the clipped raw reports after its start. -/
@@ -270,7 +290,11 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
       have hG := hGeometry lam C
       obtain ⟨R,hJobs,hHorizon,hOrder,hOffset,_,hBankAt⟩ := nativeCCZRun_forAcceptedContinuations hFrontSpec hAuth
         (hVMsg.trans hMsg) lam C tape past base core hG.2.2.2.2.1 hG.2.2.2.2.2.1 (hG.2.2.2.2.2.2 tape) hPast hAccept
-      refine ⟨R,hJobs,hHorizon,fun tr htr => ?_⟩
+      have hOrderExact : R.orders = protocolDistillationOrderTable lam C
+          (front.coinLen x-(protocolPreparationCoinWidths lam C).sum) tape := by
+        rw [hFrontSpec.preparationOffset_eq_coinLen_sub lam C]
+        exact hOrder
+      refine ⟨R,hJobs,hHorizon,hOrderExact,fun tr htr => ?_⟩
       have h := hBankAt tr htr
       exact ⟨h,hReplayAt lam C tape tr R hJobs hHorizon hOrder hOffset h⟩
 
