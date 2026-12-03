@@ -78,29 +78,35 @@ theorem replaceUseBank_postUseFresh (i : Fin 14) (f : NodePostUseFresh) (x : Qub
     ((congrFun (congrArg Prod.snd hq) r).trans (ambientPacketBasis_unused q x r))
   exact congrArg packetBit h
 
-/-- All original unopened decoder resources are spectators of any of the
-fourteen injection banks. -/
-theorem decoderFutureAmplitude_replaceUseBank (π : Equiv.Perm (Positions v)) (keys : DecoderPairKeys v)
-    (i : Fin 14) (x : Qubits ambient) (a : RegisterBasis v (Fintype.card UseBankPacket)) :
-    P.decoderFutureAmplitude node π keys 0 (P.replaceUseBank node member i x a) = P.decoderFutureAmplitude node π keys 0 x := by
+/-- The original unopened decoder resource amplitude is fixed by its
+own exact physical packet coordinates. -/
+theorem decoderFutureAmplitude_postUseFresh_congr (π : Equiv.Perm (Positions v)) (keys : DecoderPairKeys v)
+    {x y : Qubits ambient} (h : ∀ f : NodePostUseFresh, P.decoderPacketReport y (.inr (node,nodePostUseFreshPacket f)) =
+      P.decoderPacketReport x (.inr (node,nodePostUseFreshPacket f))) :
+    P.decoderFutureAmplitude node π keys 0 y = P.decoderFutureAmplitude node π keys 0 x := by
   unfold decoderFutureAmplitude
   apply Finset.prod_congr rfl
   intro g _
   unfold decoderFreshAmplitude
   exact congrArg₂ (encryptedHadamardResource v π (keys g).1 (keys g).2)
-    (P.replaceUseBank_postUseFresh node member i (.inr (.inr (g,0))) x a)
-    (P.replaceUseBank_postUseFresh node member i (.inr (.inr (g,1))) x a)
+    (h (.inr (.inr (g,0)))) (h (.inr (.inr (g,1))))
 
-/-- All original syndrome-check inputs are spectators of each invocation
-in the preceding independent fourteen-bank layer. -/
-theorem placedSyndromeFreshColumn_replaceUseBank (π : Equiv.Perm (Positions v)) (keys : RegisterKeys v 78)
+/-- All original unopened decoder resources are spectators of any of the
+fourteen injection banks. -/
+theorem decoderFutureAmplitude_replaceUseBank (π : Equiv.Perm (Positions v)) (keys : DecoderPairKeys v)
     (i : Fin 14) (x : Qubits ambient) (a : RegisterBasis v (Fintype.card UseBankPacket)) :
-    P.placedSyndromeFreshColumn node member π keys (P.replaceUseBank node member i x a) =
-      P.placedSyndromeFreshColumn node member π keys x := by
+    P.decoderFutureAmplitude node π keys 0 (P.replaceUseBank node member i x a) = P.decoderFutureAmplitude node π keys 0 x :=
+  P.decoderFutureAmplitude_postUseFresh_congr node π keys
+    (fun f => P.replaceUseBank_postUseFresh node member i f x a)
+
+/-- The syndrome resource amplitude is fixed by the original checks. -/
+theorem placedSyndromeFreshColumn_postUseFresh_congr (π : Equiv.Perm (Positions v)) (keys : RegisterKeys v 78)
+    {x y : Qubits ambient} (h : ∀ f : NodePostUseFresh, P.decoderPacketReport y (.inr (node,nodePostUseFreshPacket f)) =
+      P.decoderPacketReport x (.inr (node,nodePostUseFreshPacket f))) :
+    P.placedSyndromeFreshColumn node member π keys y = P.placedSyndromeFreshColumn node member π keys x := by
   unfold placedSyndromeFreshColumn
   dsimp only
   let q := P.syndromePlace node member
-  let y := P.replaceUseBank node member i x a
   apply congrArg₂ (syndromeFreshColumn π keys)
   · funext j k p
     change (ambientPacketBasis q y).1 (syndromeXSite j k) p =
@@ -115,7 +121,7 @@ theorem placedSyndromeFreshColumn_replaceUseBank (π : Equiv.Perm (Positions v))
     change packetBit (y (P.place (node.syndromePacket member (syndromeXSite j k),finProdFinEquiv p))) = _
     change _ = packetBit (x (P.place (node.syndromePacket member (syndromeXSite j k),finProdFinEquiv p)))
     rw [hq]
-    exact congrFun (P.replaceUseBank_postUseFresh node member i (.inl (j,k)) x a) p
+    exact congrFun (h (.inl (j,k))) p
   · funext j k p
     change (ambientPacketBasis q y).1 (syndromeZSite j k) p =
       (ambientPacketBasis q x).1 (syndromeZSite j k) p
@@ -129,7 +135,16 @@ theorem placedSyndromeFreshColumn_replaceUseBank (π : Equiv.Perm (Positions v))
     change packetBit (y (P.place (node.syndromePacket member (syndromeZSite j k),finProdFinEquiv p))) = _
     change _ = packetBit (x (P.place (node.syndromePacket member (syndromeZSite j k),finProdFinEquiv p)))
     rw [hq]
-    exact congrFun (P.replaceUseBank_postUseFresh node member i (.inr (.inl (j,k))) x a) p
+    exact congrFun (h (.inr (.inl (j,k)))) p
+
+/-- All original syndrome-check inputs are spectators of each invocation
+in the preceding independent fourteen-bank layer. -/
+theorem placedSyndromeFreshColumn_replaceUseBank (π : Equiv.Perm (Positions v)) (keys : RegisterKeys v 78)
+    (i : Fin 14) (x : Qubits ambient) (a : RegisterBasis v (Fintype.card UseBankPacket)) :
+    P.placedSyndromeFreshColumn node member π keys (P.replaceUseBank node member i x a) =
+      P.placedSyndromeFreshColumn node member π keys x :=
+  P.placedSyndromeFreshColumn_postUseFresh_congr node member π keys
+    (fun f => P.replaceUseBank_postUseFresh node member i f x a)
 
 end CCZGlobalPreparationLayout
 
