@@ -21,21 +21,21 @@ theorem controlProjection_missing_weight {I : Type*} [Fintype I] [DecidableEq I]
       one_smul, neg_one_smul] <;> module
   rw [← h₂, he, bornWeight_answerSign]
 
-/-- Transfer a recorded bit of any verifier check through a rectangular
-intertwiner on the actual encrypted question. -/
-theorem sourceMeasuredProjection_missing_le {n : ℕ} {I : Type*} [Fintype I] [DecidableEq I]
+/-- Transfer the checked records of a verifier comparison through the
+rectangular intertwiner on the actual encrypted question. -/
+theorem sourceMeasuredProjection_missing_restricted_le {n : ℕ} {I : Type*} [Fintype I] [DecidableEq I]
     (S : QFHEScheme) (κ L : ℕ) (first B : RoundStep n) (prep : Layered n) (q : Question 9)
     (msg : Str) (read : Str → Bool) (T : Matrix I I ℂ) (V : Matrix I (Qubits n) ℂ) (hV : Vᴴ *ₘ V = 1)
-    (label : CompiledCHSHRecord S κ L (Question.frameWidth 9) first.outW.length → Bool)
+    (label keep : CompiledCHSHRecord S κ L (Question.frameWidth 9) first.outW.length → Bool)
     (rigidity disagreement : ℝ)
     (hRigid : refMass (sourceQuestionDensity S κ L first prep q) (V *ₘ B.responseSign msg read - T *ₘ V) ≤ rigidity)
     (hDisagree :
       let ℓ := Question.frameWidth 9
       let φ := compiledCHSHFirstState S κ L ℓ first (q.fixedCode ℓ) (runLayered prep (zeroState n))
-      (∑ r, bornWeight ((1 - B.responseEffect msg (fun z => decide (read z = label r))) *ᵥ φ r)) ≤ disagreement) :
+      (∑ r, if keep r then bornWeight ((1 - B.responseEffect msg (fun z => decide (read z = label r))) *ᵥ φ r) else 0) ≤ disagreement) :
     let ℓ := Question.frameWidth 9
     let φ := compiledCHSHFirstState S κ L ℓ first (q.fixedCode ℓ) (runLayered prep (zeroState n))
-    (∑ r, bornWeight (((1 - controlProjection T (label r)) *ₘ V) *ᵥ φ r)) ≤ rigidity / 2 + 2 * disagreement := by
+    (∑ r, if keep r then bornWeight (((1 - controlProjection T (label r)) *ₘ V) *ᵥ φ r) else 0) ≤ rigidity / 2 + 2 * disagreement := by
   let ℓ := Question.frameWidth 9
   let R := CompiledCHSHRecord S κ L ℓ first.outW.length
   let φ := compiledCHSHFirstState S κ L ℓ first (q.fixedCode ℓ) (runLayered prep (zeroState n))
@@ -56,13 +56,36 @@ theorem sourceMeasuredProjection_missing_le {n : ℕ} {I : Type*} [Fintype I] [D
     have hd : bornWeight (U *ᵥ φ r - answerSign (label r) • φ r) = 4 * e r :=
       B.responseSign_bit_branch_defect msg (label r) read (φ r)
     linarith only [ht, hd]
-  have hSum := Finset.sum_le_sum (s := Finset.univ (α := R)) fun r _ => hLocal r
+  have hRestricted (r : R) : 4 * (if keep r then w r else 0) ≤
+      2 * bornWeight (D *ᵥ φ r) + 8 * (if keep r then e r else 0) := by
+    cases hKeep : keep r
+    · simp only [hKeep, Bool.false_eq_true, if_false, mul_zero, add_zero]
+      unfold bornWeight
+      positivity
+    · simpa only [hKeep, if_true] using hLocal r
+  have hSum := Finset.sum_le_sum (s := Finset.univ (α := R)) fun r _ => hRestricted r
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, ← Finset.mul_sum] at hSum
   have hD : (∑ r : R, bornWeight (D *ᵥ φ r)) ≤ rigidity := by
     change refMass (sourceQuestionDensity S κ L first prep q) D ≤ rigidity at hRigid
     exact (le_of_eq (sourceQuestionDensity_mass S κ L first prep q D).symm).trans hRigid
-  have he : (∑ r : R, e r) ≤ disagreement := hDisagree
-  change (∑ r : R, w r) ≤ _
+  have he : (∑ r : R, if keep r then e r else 0) ≤ disagreement := hDisagree
+  change (∑ r : R, if keep r then w r else 0) ≤ _
   linarith only [hSum, hD, he]
+
+theorem sourceMeasuredProjection_missing_le {n : ℕ} {I : Type*} [Fintype I] [DecidableEq I]
+    (S : QFHEScheme) (κ L : ℕ) (first B : RoundStep n) (prep : Layered n) (q : Question 9)
+    (msg : Str) (read : Str → Bool) (T : Matrix I I ℂ) (V : Matrix I (Qubits n) ℂ) (hV : Vᴴ *ₘ V = 1)
+    (label : CompiledCHSHRecord S κ L (Question.frameWidth 9) first.outW.length → Bool)
+    (rigidity disagreement : ℝ)
+    (hRigid : refMass (sourceQuestionDensity S κ L first prep q) (V *ₘ B.responseSign msg read - T *ₘ V) ≤ rigidity)
+    (hDisagree :
+      let ℓ := Question.frameWidth 9
+      let φ := compiledCHSHFirstState S κ L ℓ first (q.fixedCode ℓ) (runLayered prep (zeroState n))
+      (∑ r, bornWeight ((1 - B.responseEffect msg (fun z => decide (read z = label r))) *ᵥ φ r)) ≤ disagreement) :
+    let ℓ := Question.frameWidth 9
+    let φ := compiledCHSHFirstState S κ L ℓ first (q.fixedCode ℓ) (runLayered prep (zeroState n))
+    (∑ r, bornWeight (((1 - controlProjection T (label r)) *ₘ V) *ᵥ φ r)) ≤ rigidity / 2 + 2 * disagreement := by
+  simpa only [if_true] using sourceMeasuredProjection_missing_restricted_le S κ L first B prep q msg read T V hV label
+    (fun _ => true) rigidity disagreement hRigid (by simpa only [if_true] using hDisagree)
 
 end QSampVerif.HNTest
