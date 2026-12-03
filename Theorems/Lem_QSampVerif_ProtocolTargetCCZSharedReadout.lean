@@ -110,6 +110,19 @@ theorem targetCCZReadPlacement_agrees {v ambient : ℕ}
       (cczUseReadRole split tracks 0 s a.1)),a.2)
   rw [h]
 
+/-- One literal native target read with its full padded report, on the
+physical member addresses known at this cut. -/
+noncomputable def targetCCZSharedUseRecord {v ambient gates reports : ℕ}
+    (place : (Fin 6 ⊕ TargetCCZAuxPacket) × Fin (3*7^v) ↪ Fin ambient)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (member : Fin 10 → Fin 3 → Bool)
+    (raw : CCZGlobalPreparationLayout.UseBankReports v)
+    (hCount : ∀ s, (cczUseReadWord s).length*(3*7^v) ≤ reports)
+    (hGates : ∀ s, (cczUseReadGateWord s).length*(3*7^v) ≤ gates)
+    (s : Fin 10) : SharedEvalRecord ambient gates reports :=
+  let E := packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s) (targetCCZReadPlacement split tracks (member s) s place)
+  let reply := paddedOutcome (hCount s) ((nativeRawPacketEquiv v (cczUseReadWord s).length).symm (raw s))
+  ⟨E,le_rfl,(packetCliffordEval_sizes _ _ _).1.le.trans (hGates s),reply⟩
+
 /-- Feed the same ten literal padded records through the placed target
 wires, resolving each member as it is known at the respective cut. -/
 noncomputable def targetCCZSharedUsePrefix {v ambient gates reports : ℕ}
@@ -119,10 +132,30 @@ noncomputable def targetCCZSharedUsePrefix {v ambient gates reports : ℕ}
     (hCount : ∀ s, (cczUseReadWord s).length*(3*7^v) ≤ reports)
     (hGates : ∀ s, (cczUseReadGateWord s).length*(3*7^v) ≤ gates)
     (ψ : QState ambient) (s : Fin 11) : QState ambient :=
-  Fin.induction ψ (fun r φ =>
-    let E := packetCliffordEval (cczUseReadGateWord r) (cczUseReadWord r) (targetCCZReadPlacement split tracks (member r) r place)
-    let reply := paddedOutcome (hCount r) ((nativeRawPacketEquiv v (cczUseReadWord r).length).symm (raw r))
-    sharedEvalCoreStep φ (⟨E,le_rfl,(packetCliffordEval_sizes _ _ _).1.le.trans (hGates r),reply⟩ : SharedEvalRecord ambient gates reports)) s
+  Fin.induction ψ (fun r φ => sharedEvalCoreStep φ (targetCCZSharedUseRecord place split tracks member raw hCount hGates r)) s
+
+/-- The adaptive physical CCZ prefix is the actual chronological fold
+over its complete padded command records, for every starting core state. -/
+theorem targetCCZSharedUsePrefix_foldl {v ambient gates reports : ℕ}
+    (place : (Fin 6 ⊕ TargetCCZAuxPacket) × Fin (3*7^v) ↪ Fin ambient)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (member : Fin 10 → Fin 3 → Bool)
+    (raw : CCZGlobalPreparationLayout.UseBankReports v)
+    (hCount : ∀ s, (cczUseReadWord s).length*(3*7^v) ≤ reports)
+    (hGates : ∀ s, (cczUseReadGateWord s).length*(3*7^v) ≤ gates)
+    (ψ : QState ambient) (s : Fin 11) :
+    targetCCZSharedUsePrefix place split tracks member raw hCount hGates ψ s =
+      ((List.ofFn (targetCCZSharedUseRecord place split tracks member raw hCount hGates)).take s.val).foldl sharedEvalCoreStep ψ := by
+  induction s using Fin.induction with
+  | zero => rfl
+  | succ s ih =>
+    let records := List.ofFn (targetCCZSharedUseRecord place split tracks member raw hCount hGates)
+    have hs : s.val < records.length := by simpa only [records,List.length_ofFn] using s.isLt
+    rw [show List.take s.succ.val records = List.take s.val records ++ [records[s.val]] from List.take_succ_eq_append_getElem hs,
+      List.foldl_append]
+    change sharedEvalCoreStep (targetCCZSharedUsePrefix place split tracks member raw hCount hGates ψ s.castSucc)
+      (targetCCZSharedUseRecord place split tracks member raw hCount hGates s) = _
+    rw [ih]
+    exact congrArg (sharedEvalCoreStep _) (List.getElem_ofFn hs).symm
 
 /-- Every original chronological target projector equals the native
 local-bank prefix. The reported orders may be chosen adaptively. -/
@@ -141,7 +174,6 @@ theorem targetCCZSharedUsePrefix_eq_local {v ambient gates reports : ℕ}
   | succ r ih =>
     unfold targetCCZSharedUsePrefix nativeLocalUsePrefix at ih ⊢
     rw [Fin.induction_succ,Fin.induction_succ,ih]
-    dsimp only
     have hPlace := targetCCZReadPlacement_agrees place split tracks (member r) chosen r (hKnown r)
     let record (p : Fin (cczUseReadRoleCount r) × Fin (3*7^v) ↪ Fin ambient) : SharedEvalRecord ambient gates reports :=
       ⟨packetCliffordEval (cczUseReadGateWord r) (cczUseReadWord r) p,le_rfl,

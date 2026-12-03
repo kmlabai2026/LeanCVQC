@@ -6,7 +6,7 @@ set_option maxRecDepth 7600
 
 namespace QSampVerif
 
-open QAlgorithms QAlgorithms.Complexity HonestSourceEval TrapCode TriorthogonalCCZ CCZInjection Distillation
+open QAlgorithms QAlgorithms.Complexity HonestSourceEval TrapCode TriorthogonalCCZ CCZInjection Distillation PauliBinary
 
 /-- Wires outside both the local injection and the old live register
 carry the same surrounding resource and history state before and after
@@ -15,6 +15,51 @@ abbrev TargetCCZOutside {v logical ambient : ℕ}
     (bank : Fin (Fintype.card UseBankPacket) × Fin (3*7^v) ↪ Fin ambient)
     (before : Fin logical × Fin (3*7^v) ↪ Fin ambient) :=
   {w : Fin ambient // w ∉ Set.range bank ∧ w ∉ Set.range before}
+
+/-- The local physical reference consists of every other live packet and
+the untouched coordinates outside both the live register and the bank. -/
+noncomputable def targetCCZOutsideEquiv {v logical ambient : ℕ}
+    (bank : Fin (Fintype.card UseBankPacket) × Fin (3*7^v) ↪ Fin ambient)
+    (before : Fin logical × Fin (3*7^v) ↪ Fin ambient) (operand : Fin 3 ↪ Fin logical)
+    (hIn : ∀ i j, before (operand i,j) ∈ Set.range bank)
+    (hOutside : ∀ u : OutsideSelection operand, ∀ j, before (u.val,j) ∉ Set.range bank) :
+    AmbientPacketReference bank ≃ (OutsideSelection operand → Report v) × (TargetCCZOutside bank before → Bool) := by
+  let left (p : OutsideSelection operand × Fin (3*7^v)) : {w : Fin ambient // w ∉ Set.range bank} :=
+    ⟨before (p.1.val,p.2),hOutside p.1 p.2⟩
+  let right (w : TargetCCZOutside bank before) : {w : Fin ambient // w ∉ Set.range bank} := ⟨w.val,w.2.1⟩
+  let slots := Sum.elim left right
+  have hInj : Function.Injective slots := by
+    intro s t he
+    rcases s with s | s <;> rcases t with t | t
+    · have h : (s.1.val,s.2) = (t.1.val,t.2) := before.injective (congrArg Subtype.val he)
+      exact congrArg Sum.inl (Prod.ext (Subtype.ext (congrArg Prod.fst h))
+        (congrArg (fun p : Fin logical × Fin (3*7^v) => p.2) h))
+    · exact (t.2.2 ⟨(s.1.val,s.2),congrArg Subtype.val he⟩).elim
+    · exact (s.2.2 ⟨(t.1.val,t.2),(congrArg Subtype.val he).symm⟩).elim
+    · exact congrArg Sum.inr (Subtype.ext (congrArg (fun w : {w : Fin ambient // w ∉ Set.range bank} => w.val) he))
+  have hSurj : Function.Surjective slots := by
+    intro w
+    by_cases h : w.val ∈ Set.range before
+    · obtain ⟨⟨u,j⟩,he⟩ := h
+      have hu : u ∉ Set.range operand := by
+        rintro ⟨i,rfl⟩
+        exact w.2 (he ▸ hIn i j)
+      exact ⟨.inl (⟨u,hu⟩,j),Subtype.ext he⟩
+    · exact ⟨.inr ⟨w.val,w.2,h⟩,rfl⟩
+  let e := Equiv.ofBijective slots ⟨hInj,hSurj⟩
+  let report := (Equiv.curry (OutsideSelection operand) (Fin (3*7^v)) Bool).trans
+    (Equiv.piCongrRight fun _ => (bitsEquiv (3*7^v)).symm.trans ((Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl (ZMod 2)))))
+  exact ((Equiv.arrowCongr e.symm (Equiv.refl Bool)).trans (Equiv.sumArrowEquivProdArrow _ _ Bool)).trans
+    (report.prodCongr (Equiv.refl _))
+
+theorem targetCCZOutsideEquiv_apply {v logical ambient : ℕ}
+    (bank : Fin (Fintype.card UseBankPacket) × Fin (3*7^v) ↪ Fin ambient)
+    (before : Fin logical × Fin (3*7^v) ↪ Fin ambient) (operand : Fin 3 ↪ Fin logical)
+    (hIn : ∀ i j, before (operand i,j) ∈ Set.range bank)
+    (hOutside : ∀ u : OutsideSelection operand, ∀ j, before (u.val,j) ∉ Set.range bank)
+    (r : AmbientPacketReference bank) :
+    targetCCZOutsideEquiv bank before operand hIn hOutside r =
+      (fun u p => packetBit (r ⟨before (u.val,finProdFinEquiv p),hOutside u _⟩),fun w => r ⟨w.val,w.2.1⟩) := rfl
 
 /-- A terminal packet other than a surviving working packet is outside
 the entire subsequent live register, even before the other resources
