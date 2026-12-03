@@ -33,6 +33,8 @@ theorem verifierPreparationMonitored_polytime {front : ClassicalVerifier} (hFron
     ∃ (V : ClassicalVerifier) (pass : Str → Str),
       V.IsPPT ∧ PolyTimeComputable pass ∧ V.msgBound = front.msgBound ∧ V.coinLen = front.coinLen ∧
       (∀ x, V.rounds x = front.rounds x+1+rounds x) ∧
+      (∀ (x tape : Str) (tr : List (Str × Str)),
+        front.output (front.view x tape (tr.take (front.rounds x))) = none → V.output (V.view x tape tr) = none) ∧
       ∀ (x tape : Str) (tr : List (Str × Str)) (accept : ℕ → Bool),
         let view := V.view x tape tr
         let root := front.rounds x+1
@@ -74,7 +76,10 @@ theorem verifierPreparationMonitored_polytime {front : ClassicalVerifier} (hFron
   obtain ⟨V,hV,hMsg,hRound,hReplay⟩ := verifierPreparationHandoff_polytime hFront hReveal hNext
     (stageVerdict_polytime hPass : PolyTimeComputable (fun w => encOpt (finish w))) hRounds hCoins
   refine ⟨V,pass,hV,hPass,hMsg,funext (fun x => by simpa only [Nat.add_zero] using (hRound x).2),
-    fun x => (hRound x).1,?_⟩
+    fun x => (hRound x).1,?_,?_⟩
+  · intro x tape tr hReject
+    rw [(hReplay x tape tr).2,hReject]
+    rfl
   intro x tape tr accept view root localRound completed accepted hAt
   obtain ⟨hPass',hNext'⟩ := hMonitored V x tape tr accept hAt
   obtain ⟨hn,ho⟩ := hReplay x tape tr
@@ -152,7 +157,7 @@ theorem verifierFourDistillationFront_polytime {front : ClassicalVerifier} (hFro
     exact List.length_replicate
   obtain ⟨send,hSend,hs⟩ := fourDistillationSendFromView_polytime hContext hBounds hCommand
   obtain ⟨check,hCheck,hCheckAt⟩ := fourDistillationCheckFromView_polytime hContext hVerify hFirst
-  obtain ⟨V,pass,hV,hPass,hMsg,hCoin,hRound,hReplay⟩ :=
+  obtain ⟨V,pass,hV,hPass,hMsg,hCoin,hRound,_,hReplay⟩ :=
     verifierPreparationMonitored_polytime hFront hRounds hReveal hSend hCheck
   refine ⟨V,send,check,pass,hV,hSend,hCheck,hPass,hMsg,hCoin,?_,?_,hCheckAt,hs⟩
   · intro lam C

@@ -94,7 +94,9 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
           gadgetTerminalProgram v (gadgetTerminalFirstLeaf L hFirst) gates reports) ∧
       (∀ (lam : ℕ) (C : TargetCircuit) (ε : ℝ), 0 ≤ ε →
         S.CorrectWithin ((protocolScale lam C.encode.length)^b) protocolSourceDepth sourceCircuit.size ε →
-        ProtocolPreparationCompleteBound front Pprep lam C ε) ∧ ProtocolSharedEvalFits V Pprep := by
+        ProtocolPreparationCompleteBound front Pprep lam C ε) ∧ ProtocolSharedEvalFits V Pprep ∧
+      (∀ x tape (tr : List (Str × Str)),
+        front.output (front.view x tape (tr.take (front.rounds x))) = none → V.output (V.view x tape tr) = none) := by
   obtain ⟨⟨front,prep,setup,offset,config,source,suffix,geo,base,sizes,reveal,bank,context,bounds,family,
     hFront,hPrep,hFrontSpec,hPrepComplete,hFits,hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,hPublicPrep,hRevealAt,hCtx⟩⟩ :=
     protocolFourDistillationBase hS b
@@ -135,7 +137,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
     change (total (commonInput lam C)).length = _
     rw [hTotalAt]
     exact List.length_replicate
-  obtain ⟨V,pass,hV,hPass,hMsg,hCoin,hRound,hReplay⟩ :=
+  obtain ⟨V,pass,hV,hPass,hMsg,hCoin,hRound,hReject,hReplay⟩ :=
     verifierPreparationMonitored_polytime hFront hRounds hReveal hSend hCheck
   let sizesWithTerminal (w : Str) := tup [dim 0 (sizes w),dim 1 (sizes w),dim 2 (sizes w),total w]
   have hPublic : PolyTimeComputable sizesWithTerminal := by
@@ -173,7 +175,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
   refine ⟨front,V,prep,Q,setup,offset,config,source,suffix,geo,base,family,reveal,bank,context,bounds,
     fourSend,terminalSend,terminalCommand,send,fourCheck,check,decode,M,alphabet,
     hFront,hV,hPrep,hQ,hFrontSpec,hBank,hContext,hBounds,hGeo,hBase,hAuth,hTerminalSend,hTerminalCommand,
-    hMsg,hCoin,hDecode,fun _ _ => rfl,hRevealAt,?_,?_,?_,?_,hTerminalAt,hTerm,hPrepComplete,hFitsV⟩
+    hMsg,hCoin,hDecode,fun _ _ => rfl,hRevealAt,?_,?_,?_,?_,hTerminalAt,hTerm,hPrepComplete,hFitsV,hReject⟩
   · intro lam C x
     have hR : V.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C :=
       (hRound x).trans (congrArg (fun n => front.rounds x+1+n) (hRoundsAt lam C))
