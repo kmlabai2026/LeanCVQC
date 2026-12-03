@@ -11,13 +11,13 @@ namespace QSampVerif
 open QAlgorithms.Complexity NativeEvalProgram HonestSourceEval UnaryTupleArithmetic
 
 def protocolFourGateSlots (lam : ℕ) (C : TargetCircuit) : ℕ :=
-  6*32*(3*7^Nat.clog 3 ((protocolScale lam C.encode.length)^3))
+  195*(3*7^Nat.clog 3 ((protocolScale lam C.encode.length)^3))
 
 def protocolFourReportSlots (lam : ℕ) (C : TargetCircuit) : ℕ :=
   3*32*(3*7^Nat.clog 3 ((protocolScale lam C.encode.length)^3))
 
-/-- The widest four-ary bundle is the 32-endpoint gadget. Use the
-same native slot capacity at every scheduled node. -/
+/-- The widest four-ary bundle is the 32-endpoint gadget. The shared
+capacity also covers the 195 gate groups of the CCZ syndrome round. -/
 theorem protocolFourSlots_fit (lam : ℕ) (C : TargetCircuit) (k : PreparationTreeKind) :
     let v := Nat.clog 3 ((protocolScale lam C.encode.length)^3)
     6*k.resourceRows v ≤ protocolFourGateSlots lam C ∧ 3*k.resourceRows v ≤ protocolFourReportSlots lam C := by
@@ -25,9 +25,11 @@ theorem protocolFourSlots_fit (lam : ℕ) (C : TargetCircuit) (k : PreparationTr
   have h : k.logicalWires ≤ 32 := by cases k <;> decide
   have hw : k.resourceRows v ≤ 32*(3*7^v) := Nat.mul_le_mul_right _ h
   constructor
-  · change 6*k.resourceRows v ≤ 6*32*(3*7^v)
-    rw [Nat.mul_assoc]
-    exact Nat.mul_le_mul_left _ hw
+  · change 6*k.resourceRows v ≤ 195*(3*7^v)
+    calc
+      6*k.resourceRows v ≤ 6*(32*(3*7^v)) := Nat.mul_le_mul_left _ hw
+      _ = (6*32)*(3*7^v) := (Nat.mul_assoc ..).symm
+      _ ≤ _ := Nat.mul_le_mul_right _ (by decide)
   · change 3*k.resourceRows v ≤ 3*32*(3*7^v)
     rw [Nat.mul_assoc]
     exact Nat.mul_le_mul_left _ hw
@@ -45,7 +47,7 @@ theorem protocolFourDistillationSizes_polytime (core : ℕ → TargetCircuit →
   obtain ⟨header,hHeader,hb⟩ := protocolPreparationTapeHeader_polytime
   obtain ⟨block,hBlock,hc⟩ := tupField_polytime (0 : Fin 4)
   obtain ⟨rounds,hRounds,hr⟩ := protocolFourDistillationRounds_polytime
-  obtain ⟨gates,hGates,hg⟩ := mul (constant (6*32)) (mul (constant 3) (argument (0 : Fin 1)))
+  obtain ⟨gates,hGates,hg⟩ := mul (constant 195) (mul (constant 3) (argument (0 : Fin 1)))
   obtain ⟨reports,hReports,hs⟩ := mul (constant (3*32)) (mul (constant 3) (argument (0 : Fin 1)))
   let b := selfDelim ∘ block ∘ header
   have hB : PolyTimeComputable b := StringTransducers.selfDelim_polytime.comp (hBlock.comp hHeader)

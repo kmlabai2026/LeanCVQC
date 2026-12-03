@@ -181,4 +181,40 @@ theorem nativeBellReadReply_polytime (pairs : ℕ) : ∃ f : Str → Str, PolyTi
   funext i
   exact hR i π keys raw padding
 
+/-- The aggregate Bell check succeeds precisely when each original pair
+has an authenticated X/Z result. -/
+theorem nativeBellLabelTableAccepted_polytime (pairs : ℕ) : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ labels : Fin pairs → Option BellLabel,
+      f (tup (List.ofFn fun i => nativeBellLabelCode (labels i))) = [decide (∀ i, (labels i).isSome)] := by
+  obtain ⟨flag,hFlag,hf⟩ := FiniteStateReadout.bounded_polytime 3 (fun w : Str => [w.getD 0 false])
+  obtain ⟨flags,hFlags,hs⟩ := StackMachineComposition.TupleMap.map_polytime hFlag
+  let accept (w : Str) := [w.foldl Bool.and true]
+  have hAccept : PolyTimeComputable accept := FiniteStateReadout.polytime Bool.and (fun b => [b]) true
+  refine ⟨accept ∘ flags,hAccept.comp hFlags,?_⟩
+  intro labels
+  have hAt (b : Option BellLabel) : flag (nativeBellLabelCode b) = [b.isSome] := by
+    rw [hf _ (by cases b <;> simp [nativeBellLabelCode])]
+    cases b <;> rfl
+  have hFlags' : flags (tup (List.ofFn fun i => nativeBellLabelCode (labels i))) =
+      List.ofFn fun i => (labels i).isSome := by
+    rw [hs,List.ofFn_eq_map,List.flatMap_map]
+    simp only [hAt,List.ofFn_eq_map,← List.map_eq_flatMap]
+  have hFold (w : Str) (b : Bool) : w.foldl Bool.and b = (b && w.all id) := by
+    induction w generalizing b with
+    | nil => simp
+    | cons a w ih => simp [ih,Bool.and_assoc]
+  change accept (flags (tup (List.ofFn fun i => nativeBellLabelCode (labels i)))) = _
+  rw [hFlags']
+  change [((List.ofFn fun i => (labels i).isSome).foldl Bool.and true)] = _
+  simp only [hFold,Bool.true_and]
+  apply congrArg (fun b : Bool => [b])
+  apply Bool.eq_iff_iff.mpr
+  rw [decide_eq_true_eq,List.all_eq_true]
+  constructor
+  · intro h i
+    exact h _ (List.mem_ofFn.mpr ⟨i,rfl⟩)
+  · intro h a ha
+    obtain ⟨i,rfl⟩ := List.mem_ofFn.mp ha
+    exact h i
+
 end QSampVerif

@@ -26,31 +26,29 @@ private theorem verifierVerdictBit_polytime {finish : Str → Option Str}
     cases finish w <;> rfl
   exact h ▸ hCount.comp hFinish
 
-/-- Append the real-copy reveal and an authenticated continuation to an
-already implemented preparation verifier. The reveal is gated by the
-verdict on the completed preparation prefix and uses that verifier's
-original private tape. -/
-theorem verifierPreparationHandoff_polytime {front : ClassicalVerifier} (hFront : front.IsPPT)
+private theorem verifierOptionalHandoff_polytime (disclose : Bool) {front : ClassicalVerifier} (hFront : front.IsPPT)
     {reveal next : Str → Str} {finish : Str → Option Str} {extraRounds extraCoins : Str → ℕ}
     (hReveal : PolyTimeComputable reveal) (hNext : PolyTimeComputable next)
     (hFinish : PolyTimeComputable (fun w => encOpt (finish w)))
     (hExtraRounds : PolyTimeComputable (fun x => unary (extraRounds x)))
     (hExtraCoins : PolyTimeComputable (fun x => unary (extraCoins x))) :
     ∃ V : ClassicalVerifier, V.IsPPT ∧ V.msgBound = front.msgBound ∧
-      (∀ x, V.rounds x = front.rounds x+1+extraRounds x ∧ V.coinLen x = front.coinLen x+extraCoins x) ∧
+      (∀ x, V.rounds x = front.rounds x+disclose.toNat+extraRounds x ∧ V.coinLen x = front.coinLen x+extraCoins x) ∧
       ∀ x tape tr,
         let view := V.view x tape tr
         let verdict := front.output (front.view x tape (tr.take (front.rounds x)))
         V.next view = (if tr.length < front.rounds x then front.next (front.view x tape tr)
-          else if verdict.isSome then (if tr.length = front.rounds x then reveal (tup [x,tape]) else next view) else []) ∧
+          else if verdict.isSome then
+            (if disclose = true ∧ tr.length = front.rounds x then reveal (tup [x,tape]) else next view) else []) ∧
         V.output view = if verdict.isSome then finish view else none := by
   obtain ⟨hFrontNext,hFrontFinish,hFrontRounds,hFrontCoins,hFrontCap,_⟩ := hFront
   obtain ⟨count,hCount,hc⟩ := verifierTranscriptLength_polytime
   obtain ⟨prefixView,hPrefix,hp⟩ := verifierPrefixView_polytime
   obtain ⟨pick,hPick,hk⟩ := unaryTupleLookup_polytime
+  let boundary := if disclose then 2 else 3
   obtain ⟨phase,hPhase,hs⟩ := ifLt (argument (0 : Fin 3)) (argument 1) (constant 0)
     (ifLt (argument 2) (constant 1) (constant 1)
-      (ifLt (argument 1) (argument 0) (constant 3) (constant 2)))
+      (ifLt (argument 1) (argument 0) (constant 3) (constant boundary)))
   choose field hField hF using (fun i : Fin 3 => tupField_polytime i)
   let rounds (w : Str) := unary (front.rounds (field 0 w))
   have hRounds : PolyTimeComputable rounds := hFrontRounds.comp (hField 0)
@@ -108,22 +106,22 @@ theorem verifierPreparationHandoff_polytime {front : ClassicalVerifier} (hFront 
     rw [hEncoded]
     exact hPick.comp (hPass.tup2 (hReject.tup2 hFinish))
   let V : ClassicalVerifier :=
-    { rounds := fun x => front.rounds x+1+extraRounds x
+    { rounds := fun x => front.rounds x+disclose.toNat+extraRounds x
       coinLen := fun x => front.coinLen x+extraCoins x
       msgBound := front.msgBound
       next := send
       output := out }
   refine ⟨V,?_,rfl,fun _ => ⟨rfl,rfl⟩,?_⟩
   · have hAppend (a b : ℕ) : unary (a+b) = unary a ++ unary b := List.replicate_add _ _ _
-    have hOne : PolyTimeComputable (fun _ : Str => unary 1) := by
-      have h : StringTransducers.rewriteBits (unary 1) [] (fun _ => []) = fun _ : Str => unary 1 := by
+    have hDisclosure : PolyTimeComputable (fun _ : Str => unary disclose.toNat) := by
+      have h : StringTransducers.rewriteBits (unary disclose.toNat) [] (fun _ => []) = fun _ : Str => unary disclose.toNat := by
         funext w
         have he : w.flatMap (fun _ => ([] : Str)) = [] := List.flatMap_eq_nil_iff.mpr (fun _ _ => rfl)
         simp only [StringTransducers.rewriteBits,he,List.append_nil]
       rw [← h]
       exact StringTransducers.rewriteBits_polytime ..
     have hNewRounds : PolyTimeComputable (fun x => unary (V.rounds x)) := by
-      simpa only [V,hAppend] using (hFrontRounds.append hOne).append hExtraRounds
+      simpa only [V,hAppend] using (hFrontRounds.append hDisclosure).append hExtraRounds
     have hNewCoins : PolyTimeComputable (fun x => unary (V.coinLen x)) := by
       simpa only [V,hAppend] using hFrontCoins.append hExtraCoins
     obtain ⟨r,hr⟩ := hNewRounds.output_length_polynomial
@@ -151,7 +149,7 @@ theorem verifierPreparationHandoff_polytime {front : ClassicalVerifier} (hFront 
       have hOldNext : front.next view = front.next old := congrArg front.next hView
       simp only [choices,expose,hOldNext,hEmptyEq,h0,h1]
     have hPhaseEq : phase (args view) = unary (if tr.length < front.rounds x then 0
-        else if verdict.isSome then (if tr.length = front.rounds x then 2 else 3) else 1) := by
+        else if verdict.isSome then (if disclose = true ∧ tr.length = front.rounds x then 2 else 3) else 1) := by
       change phase (tup [count view,rounds view,unary (pass view).toNat]) = _
       rw [show count view = unary tr.length from hc V x tape tr,hRound,hPassEq]
       rw [show phase (tup [unary tr.length,unary (front.rounds x),unary verdict.isSome.toNat]) = _
@@ -159,7 +157,7 @@ theorem verifierPreparationHandoff_polytime {front : ClassicalVerifier} (hFront 
       by_cases hBefore : tr.length < front.rounds x
       · simp [hBefore]
       · by_cases hEqual : tr.length = front.rounds x
-        · cases verdict.isSome <;> simp [hEqual]
+        · cases disclose <;> cases verdict.isSome <;> simp [hEqual,boundary]
         · have hPast : front.rounds x < tr.length := by omega
           cases verdict.isSome <;> simp [hBefore,hEqual,hPast]
     refine ⟨?_,?_⟩
@@ -174,5 +172,51 @@ theorem verifierPreparationHandoff_polytime {front : ClassicalVerifier} (hFront 
         · exact hk _ 1 (by change 1 < 4; decide)
     · change (if pass view then finish view else none) = _
       rw [hPassEq]
+
+/-- Append the real-copy reveal and an authenticated continuation to an
+already implemented preparation verifier. The reveal is gated by the
+verdict on the completed preparation prefix and uses its original tape. -/
+theorem verifierPreparationHandoff_polytime {front : ClassicalVerifier} (hFront : front.IsPPT)
+    {reveal next : Str → Str} {finish : Str → Option Str} {extraRounds extraCoins : Str → ℕ}
+    (hReveal : PolyTimeComputable reveal) (hNext : PolyTimeComputable next)
+    (hFinish : PolyTimeComputable (fun w => encOpt (finish w)))
+    (hExtraRounds : PolyTimeComputable (fun x => unary (extraRounds x)))
+    (hExtraCoins : PolyTimeComputable (fun x => unary (extraCoins x))) :
+    ∃ V : ClassicalVerifier, V.IsPPT ∧ V.msgBound = front.msgBound ∧
+      (∀ x, V.rounds x = front.rounds x+1+extraRounds x ∧ V.coinLen x = front.coinLen x+extraCoins x) ∧
+      ∀ x tape tr,
+        let view := V.view x tape tr
+        let verdict := front.output (front.view x tape (tr.take (front.rounds x)))
+        V.next view = (if tr.length < front.rounds x then front.next (front.view x tape tr)
+          else if verdict.isSome then (if tr.length = front.rounds x then reveal (tup [x,tape]) else next view) else []) ∧
+        V.output view = if verdict.isSome then finish view else none := by
+  obtain ⟨V,hV,hMsg,hRounds,h⟩ := verifierOptionalHandoff_polytime true hFront hReveal hNext hFinish hExtraRounds hExtraCoins
+  exact ⟨V,hV,hMsg,hRounds,fun x tape tr => by simpa only [true_and] using h x tape tr⟩
+
+/-- Append authenticated rounds directly at the prefix boundary. Both
+stages see the same original clipping and the same private tape. -/
+theorem verifierAppendSuffix_polytime {front : ClassicalVerifier} (hFront : front.IsPPT)
+    {next : Str → Str} {finish : Str → Option Str} {extraRounds : Str → ℕ}
+    (hNext : PolyTimeComputable next) (hFinish : PolyTimeComputable (fun w => encOpt (finish w)))
+    (hExtraRounds : PolyTimeComputable (fun x => unary (extraRounds x))) :
+    ∃ V : ClassicalVerifier, V.IsPPT ∧ V.msgBound = front.msgBound ∧ V.coinLen = front.coinLen ∧
+      (∀ x, V.rounds x = front.rounds x+extraRounds x) ∧
+      ∀ x tape tr,
+        let view := V.view x tape tr
+        let verdict := front.output (front.view x tape (tr.take (front.rounds x)))
+        V.next view = (if tr.length < front.rounds x then front.next (front.view x tape tr)
+          else if verdict.isSome then next view else []) ∧
+        V.output view = if verdict.isSome then finish view else none := by
+  let empty := StringTransducers.rewriteBits [] [] (fun _ => [])
+  have hEmpty : PolyTimeComputable empty := StringTransducers.rewriteBits_polytime ..
+  have hCoin : PolyTimeComputable (fun _ : Str => unary 0) := by
+    have hEq : empty = fun _ => unary 0 := by funext w; simp [empty,StringTransducers.rewriteBits,unary]
+    rw [← hEq]
+    exact hEmpty
+  obtain ⟨V,hV,hMsg,hRounds,h⟩ := verifierOptionalHandoff_polytime false hFront hEmpty hNext hFinish hExtraRounds hCoin
+  refine ⟨V,hV,hMsg,funext (fun x => ?_),fun x => ?_,fun x tape tr => ?_⟩
+  · simpa only [Bool.toNat_false,Nat.add_zero] using (hRounds x).2
+  · simpa only [Bool.toNat_false,Nat.add_zero] using (hRounds x).1
+  · simpa only [Bool.false_eq_true,false_and,if_false] using h x tape tr
 
 end QSampVerif
