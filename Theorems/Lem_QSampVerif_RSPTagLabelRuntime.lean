@@ -105,4 +105,59 @@ theorem rspIndexedTagLabel_polytime {S : QFHEScheme} (hS : S.Efficient) :
   rw [hAxisEq]
   rfl
 
+/-- Serialize all eight private labels of the selected retained bank in
+port order. The leading field is reserved for the computation qubit. -/
+theorem rspIndexedTagBank_polytime {S : QFHEScheme} (hS : S.Efficient) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape code : Str) (reply : Str × Str),
+        1 ≤ C₀ → 0 < d → d ≤ modes.length →
+        let coins := fun j => rspAttemptCoinsAt S κ L bits j tape
+        rspIndexedChoice C₀ modes.length d coins i = true →
+        let record := rspIndexedRetained (sourceFirstDecoder code) C₀ d modes coins (fun _ => reply) i
+        f (rspIndexedVoteInput C₀ d κ L bits i modes tape code reply) =
+          tup ([] :: List.ofFn (fun port : Fin 8 => rspTagLabelCode (record.axes port.succ, record.label port.succ))) := by
+  obtain ⟨label, hLabel, hl⟩ := rspIndexedTagLabel_polytime hS
+  choose field hField hF using (fun j : Fin 2 => tupField_polytime j)
+  let succ := StringTransducers.rewriteBits [true] [] (fun b => [b])
+  have hSucc : PolyTimeComputable succ := StringTransducers.rewriteBits_polytime ..
+  let row (w : Str) := selfDelim (label (tup [field 0 w, succ (field 1 w)]))
+  have hRow : PolyTimeComputable row := StringTransducers.selfDelim_polytime.comp
+    (hLabel.comp ((hField 0).tup2 (hSucc.comp (hField 1))))
+  obtain ⟨emit, hEmit, he⟩ := NativeTemplateStream.indexedRows_polytime hRow
+  let eight := StringTransducers.rewriteBits (unary 8) [] (fun _ => [])
+  have hEight : PolyTimeComputable eight := StringTransducers.rewriteBits_polytime ..
+  have hId : PolyTimeComputable (id : Str → Str) := by
+    have h : StringTransducers.rewriteBits [] [] (fun b => [b]) = (id : Str → Str) := by
+      funext w
+      simp [StringTransducers.rewriteBits]
+    rw [← h]
+    exact StringTransducers.rewriteBits_polytime ..
+  refine ⟨fun w => false :: emit (tup [w, eight w]),
+    (StringTransducers.prepend_polytime [false]).comp (hEmit.comp (hId.tup2 hEight)), ?_⟩
+  intro C₀ d κ L bits i modes tape code reply hC hD hdK coins hKeep
+  let w := rspIndexedVoteInput C₀ d κ L bits i modes tape code reply
+  let record := rspIndexedRetained (sourceFirstDecoder code) C₀ d modes coins (fun _ => reply) i
+  let entry (j : Fin 8) := rspTagLabelCode (record.axes j.succ, record.label j.succ)
+  have hEightSpec : eight w = unary 8 := by
+    have heq : List.flatMap (fun _ : Bool => ([] : Str)) w = [] := List.flatMap_eq_nil_iff.mpr (fun _ _ => rfl)
+    simp [eight, StringTransducers.rewriteBits, heq]
+  have hRowSpec (j : Fin 8) : row (tup [w, unary j.val]) = selfDelim (entry j) := by
+    have h₀ : field 0 (tup [w, unary j.val]) = w := hF 0 ![w, unary j.val]
+    have h₁ : field 1 (tup [w, unary j.val]) = unary j.val := hF 1 ![w, unary j.val]
+    have hSuccEq : succ (unary j.val) = unary j.succ.val := by
+      simp [succ, StringTransducers.rewriteBits, unary, List.replicate_succ]
+    simp only [row, h₀, h₁, hSuccEq]
+    rw [hl C₀ d κ L bits i modes tape code reply j hC hD hdK hKeep]
+  have hItems : (List.range 8).flatMap (fun j => row (tup [w, unary j])) = tup (List.ofFn entry) := by
+    have hrange : List.range 8 = List.ofFn (fun j : Fin 8 => j.val) := by
+      apply List.ext_getElem
+      · simp
+      · intro i hi hj
+        rw [List.getElem_range, List.getElem_ofFn]
+    simp only [hrange, tup, List.flatMap_def, List.map_ofFn, Function.comp_apply]
+    exact congrArg List.flatten (congrArg List.ofFn (funext hRowSpec))
+  change false :: emit (tup [w, eight w]) = tup ([] :: List.ofFn entry)
+  rw [hEightSpec, he, hItems]
+  rfl
+
 end QSampVerif.HNTest

@@ -80,7 +80,7 @@ def decodeFirstReply (S : QFHEScheme) (sk code msg raw : Str) : Str :=
 def sourceFirstDecoder (code : Str) (S : QFHEScheme) (sk _plaintext msg raw : Str) : Str :=
   decodeFirstReply S sk code msg raw
 
-private theorem unaryLength_polytime : PolyTimeComputable (fun w : Str => unary w.length) := by
+theorem unaryLength_polytime : PolyTimeComputable (fun w : Str => unary w.length) := by
   let count := StringTransducers.rewriteBits [] [] (fun _ => [true])
   have hCount : PolyTimeComputable count := StringTransducers.rewriteBits_polytime ..
   have h (w : Str) : count w = unary w.length := by

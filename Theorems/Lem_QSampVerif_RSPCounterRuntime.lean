@@ -13,7 +13,8 @@ def rspVerifierCounterInput (C₀ d κ L bits n : ℕ) (modes : List RSPComputat
     (tape code view : Str) : Str :=
   tup [tup [rspReplayHeader C₀ modes.length d κ L bits tape, rspModeWord modes, code, view], unary n]
 
-private theorem countIndexedBits_polytime {f : Str → Str} (hf : PolyTimeComputable f) :
+/-- Count true outputs from a uniform indexed row program. -/
+theorem countIndexedBits_polytime {f : Str → Str} (hf : PolyTimeComputable f) :
     ∃ count : Str → Str, PolyTimeComputable count ∧
       ∀ (header : Str) (n : ℕ) (p : ℕ → Bool),
         (∀ i < n, f (tup [header, unary i]) = [p i]) →
