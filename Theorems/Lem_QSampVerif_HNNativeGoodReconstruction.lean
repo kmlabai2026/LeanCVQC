@@ -11,7 +11,7 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity ExtendedPauli
 open scoped Matrix Kronecker
 
-private theorem sourceProjector_orthogonal {M : Type*} [Fintype M] [DecidableEq M]
+theorem sourceProjector_orthogonal {M : Type*} [Fintype M] [DecidableEq M]
     (axes : Fin 9 → Axis) (v u : Qubits 9) :
     sourceExtractionProjector axes v M * sourceExtractionProjector axes u M =
       if v = u then sourceExtractionProjector axes v M else 0 := by
