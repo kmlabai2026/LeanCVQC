@@ -73,12 +73,18 @@ private def MeasurementBasis.ordinal : MeasurementBasis → ℕ
   | .z => 0
   | .x => 1
 
+/-- A physical readout request with both original Pauli masks and the
+shared permutation chart. -/
+def nativeTrapReadoutRequest (v : ℕ) (B : MeasurementBasis) (π : Equiv.Perm (Positions v))
+    (pad : Pad (Positions v)) (raw : Report v) : Str :=
+  tup [unary (7^v),unary B.ordinal,wireList (List.ofFn (flatTrapPermutation π)),wordStr (flatTrapReport raw),
+    tup [wordStr (flatTrapReport pad.x),wordStr (flatTrapReport pad.z)]]
+
 /-- Check an original physical report using the complete shared
 permutation chart and the original X and Z Pauli masks. -/
 theorem nativeTrapReportFromPermutation_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ v (B : MeasurementBasis) (π : Equiv.Perm (Positions v)) (pad : Pad (Positions v)) (raw : Report v),
-      f (tup [unary (7^v),unary B.ordinal,wireList (List.ofFn (flatTrapPermutation π)),wordStr (flatTrapReport raw),
-        tup [wordStr (flatTrapReport pad.x),wordStr (flatTrapReport pad.z)]]) = encOptBool (B.decode v π pad raw) := by
+      f (nativeTrapReadoutRequest v B π pad raw) = encOptBool (B.decode v π pad raw) := by
   obtain ⟨bins,hBins,hb⟩ := trapBinAddress_polytime
   obtain ⟨decode,hDecode,hd⟩ := nativeTrapReportReadout_polytime
   obtain ⟨pick,hPick,hk⟩ := unaryTupleLookup_polytime
