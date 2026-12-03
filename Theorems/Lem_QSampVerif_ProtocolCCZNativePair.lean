@@ -11,6 +11,16 @@ open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeEvalProgra
 
 attribute [local irreducible] protocolScale
 
+/-- The actual preparation geometry and original core are shared by all
+later native stages, including circuits with no CCZ roots. -/
+def ProtocolNativePreparationLayoutSpec (Pprep : ℕ → TargetCircuit → Prover)
+    (offset geometry physicalBase : Str → Str) : Prop :=
+  ∀ lam C, let x := commonInput lam C
+    geometry x = tup ((protocolPreparationGeometry lam C).map MBQCDimensions.code) ∧
+    physicalBase x = unary (physicalBase x).length ∧
+    ∀ tape, (physicalBase x).length+
+      mbqcPlanVertices (protocolRosterPlansFromTape lam C (offset x).length tape) ≤ (Pprep lam C).n
+
 /-- A fixed typed CCZ run reads one accepted preparation transcript.
 Every continuation has the same chart and chronological private orders. -/
 def ProtocolCCZContinuationSpec (front beforeCCZ V : ClassicalVerifier) (Pprep : ℕ → TargetCircuit → Prover)
@@ -109,7 +119,8 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
             ∀ (_after : beforeCCZ.rounds x ≤ tr.length) (h : tr.length-beforeCCZ.rounds x < R.horizon),
               V.next view = if accepted then (current.map (R.command split tracks (tr.length-beforeCCZ.rounds x)
                 (protocolFourGateSlots lam C) (protocolFourReportSlots lam C) h)).getD [] else []) ∧
-        ProtocolSharedEvalFits V Pprep ∧ ProtocolCCZContinuationSpec front beforeCCZ V Pprep bank state split tracks := by
+        ProtocolSharedEvalFits V Pprep ∧ ProtocolCCZContinuationSpec front beforeCCZ V Pprep bank state split tracks ∧
+        ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase := by
   obtain ⟨front,W,Pprep,_,setup,offset,config,source,suffix,geometry,physicalBase,family,
       reveal,bank,context,bounds,fourSend,terminalSend,terminalCommand,send,fourCheck,check,decode,M,alphabet,
       hFront,hW,hPrep,_,hFrontSpec,hBank,hContext,hBounds,hGeo,hBase,hAuth,_,_,
@@ -164,7 +175,7 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     exact ⟨hst,hFinish,hSend⟩
   refine ⟨front,W,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,bounds,state,decode,check,family,M,alphabet,
     hFront,hW,hV,hPrep,hP,hState,hBounds,hBank,hGeo,hBase,hFrontSpec,hAuth,hVMsg.trans hMsg,hVCoin.trans hCoin,hDecode,
-    ?_,?_,?_,?_,hPrepComplete,?_,hFitsV,?_⟩
+    ?_,?_,?_,?_,hPrepComplete,?_,hFitsV,?_,fun lam C => (hGeometry lam C).2.2.2.2⟩
   · intro lam C x core
     have hG := hGeometry lam C
     have hSize := hVSize lam C
