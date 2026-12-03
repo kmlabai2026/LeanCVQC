@@ -44,7 +44,7 @@ private theorem mate_inBounds {rows row column mate : ℕ} (hr : row < rows)
       omega
     · contradiction
 
-private theorem horizontalKey_take (L : MBQCCopyLayout) (choice : MBQCCopyChoice) (keys : List Key)
+theorem horizontalKey_take (L : MBQCCopyLayout) (choice : MBQCCopyChoice) (keys : List Key)
     (mask : Str) (V : ClassicalVerifier) (x : Str) (tr : List (Str × Str)) (time row c : ℕ)
     (hr : row < L.rows) (hPast : ∀ r < L.rows, ∀ j < c, L.firstRound + brickworkHorizontalRound L.rows r j < time) :
     (L.replay choice keys mask V x (tr.take time)).horizontalKey row c =
