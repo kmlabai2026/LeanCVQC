@@ -365,4 +365,50 @@ theorem cczUseReadRole_ne_outer (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fi
       have hRole := (resolve_hadamard m i 3 0).symm.trans h
       cases hRole
 
+/-- Each resolved read role uses an incoming packet or one of the exact
+fresh injection auxiliaries at the current use coordinate. -/
+theorem cczUseReadRole_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (member : Fin 14 → Fin 3 → Bool) (i : Fin 14) (P : CCZResolvedUsePacket → Prop)
+    (hIncoming : ∀ r, P (.inl r))
+    (hHadamard : ∀ g e, P (.inr (CCZNodeAuxPacket.useH i g e)))
+    (hGadget : ∀ g e, P (.inr (CCZNodeAuxPacket.gadget i g e)))
+    (hLower : ∀ g r, P (.inr (CCZNodeAuxPacket.lower i g r)))
+    (s : Fin 10) (r : Fin (cczUseReadRoleCount s)) :
+    P (resolveUsePacket member (cczUseReadRole split tracks i s r)) := by
+  have hControlled (g : Fin 3) (j : Fin (cczUseReadRoleCount (controlledStage g))) :
+      P (resolveUsePacket member (cczUseReadRole split tracks i (controlledStage g) j)) := by
+    have hLen : 16 = cczUseReadRoleCount (controlledStage g) := by fin_cases g <;> rfl
+    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (controlledStage g)) := finCongr hLen
+    obtain ⟨k,rfl⟩ := e.surjective j
+    change P (resolveUsePacket member (cczUseReadRole split tracks i (controlledStage g) (Fin.cast hLen k)))
+    rw [readRole_controlled,resolve_controlled]
+    rcases controlledEndpointEquiv split tracks (.inl (bellSlots k)) with x | (x | x)
+    · fin_cases g <;> fin_cases x <;> first | exact hIncoming _ | exact hHadamard _ _ | exact hGadget _ _
+    · exact hGadget _ _
+    · exact hLower _ _
+  fin_cases s
+  · change Fin 6 at r
+    fin_cases r <;> first | exact hIncoming _ | exact (resolve_hadamard member i 0 0) ▸ hHadamard 0 0
+  · change Fin 2 at r
+    fin_cases r <;> first | exact hIncoming _ | exact (resolve_hadamard member i 0 1) ▸ hHadamard 0 1
+  · change Fin 2 at r
+    fin_cases r <;> first | exact hIncoming _ | exact (resolve_hadamard member i 1 0) ▸ hHadamard 1 0
+  · exact hControlled 0 r
+  · change Fin 2 at r
+    fin_cases r
+    · exact (resolve_gadget member i 0 ((false,false,1),1)) ▸ hGadget _ _
+    · exact (resolve_hadamard member i 2 0) ▸ hHadamard 2 0
+  · change Fin 1 at r
+    fin_cases r
+    exact hIncoming _
+  · exact hControlled 1 r
+  · change Fin 1 at r
+    fin_cases r
+    exact hIncoming _
+  · exact hControlled 2 r
+  · change Fin 2 at r
+    fin_cases r
+    · exact (resolve_gadget member i 2 ((false,false,1),1)) ▸ hGadget _ _
+    · exact (resolve_hadamard member i 3 0) ▸ hHadamard 3 0
+
 end QSampVerif.TriorthogonalCCZ
