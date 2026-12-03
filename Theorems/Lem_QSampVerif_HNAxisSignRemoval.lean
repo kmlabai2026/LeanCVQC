@@ -23,6 +23,26 @@ theorem signedAxisWord_square {k : ℕ} {A : Type*} [Fintype A] [DecidableEq A] 
     signedAxisWord (A := A) a * signedAxisWord (A := A) a = 1 :=
   axisSignWord_square _ _ _ a
 
+theorem signedAxisWord_adjoint {k : ℕ} {A : Type*} [Fintype A] [DecidableEq A] (a : Qubits k) :
+    (signedAxisWord (A := A) a)ᴴ = signedAxisWord (A := A) a := axisSignWord_adjoint _ _ _ a
+
+theorem signedAxisWord_xor {k : ℕ} {A : Type*} [Fintype A] [DecidableEq A] (a b : Qubits k) :
+    signedAxisWord (A := A) a * signedAxisWord (A := A) b = signedAxisWord (fun i => xor (a i) (b i)) :=
+  axisSignWord_mul _ _ _ a b
+
+theorem signedAxisWord_commutes {k : ℕ} {A : Type*} [Fintype A] [DecidableEq A]
+    (a : Qubits k) (g : ExtendedPauli k) : Commute (signedAxisWord (A := A) a) (minusSectorAction g) :=
+  axisSignWord_commutes_rep (minusSectorRepresentation (n := k) (A := A))
+    (minusSectorAction_adjoint (n := k) (A := A)) (minusSectorAction_centralTwo (n := k) (A := A)) a g
+
+theorem signedAxisWords_commute {k : ℕ} {A : Type*} [Fintype A] [DecidableEq A] (a b : Qubits k) :
+    Commute (signedAxisWord (A := A) a) (signedAxisWord (A := A) b) := by
+  show signedAxisWord (A := A) a * signedAxisWord b = signedAxisWord b * signedAxisWord a
+  rw [signedAxisWord_xor, signedAxisWord_xor]
+  congr 1
+  funext i
+  exact Bool.xor_comm (a i) (b i)
+
 private theorem signedCoordinateSign_isometry {k : ℕ} {A : Type*} [Fintype A] [DecidableEq A] (i : Fin k) :
     ((signedCoordinateAxes A i).axisSign)ᴴ *ₘ (signedCoordinateAxes A i).axisSign = 1 := by
   rw [ExactCoordinateAxes.axisSign_adjoint]
