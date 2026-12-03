@@ -75,7 +75,10 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
         prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C) ∧
       ∃ context seed : Str → Str, TargetFrontContextSpec prior.rounds bank context ∧
         TargetInitialFromViewSpec context seed ∧
-        ProtocolTargetHonestContinuationSpec M V beforeCCZ prior Pprep offset bank retained seed split tracks := by
+        ProtocolTargetHonestContinuationSpec M V beforeCCZ prior Pprep offset bank retained seed split tracks ∧
+        V.msgBound = prior.msgBound ∧
+        ∀ lam C tape tr, let x := commonInput lam C
+          tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr) := by
   obtain ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     context,seed,_,_,_,decode,M,alphabet,hFront,_,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hWidth,hDecoder,
     hComplete,hActors,hNextPrior,hNext,_,hContext,hSeed,_,hTargets⟩ := protocolNativeTargetPair hS b split tracks
@@ -111,7 +114,7 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     decode,M,alphabet,hFront,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hFourQuotient,hCCZQuotient,
     hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient,hLabels,hFinish,hPostBell,hReplyOnlyPostBell,
-    hOriginalFour,hAcceptFront,(fun lam C => (hActors lam C).1),context,seed,hContext,hSeed,hHonestTarget⟩
+    hOriginalFour,hAcceptFront,(fun lam C => (hActors lam C).1),context,seed,hContext,hSeed,hHonestTarget,hPriorMsg,hNextPrior⟩
   intro lam C x prep gates reports rounds base width bounds honest
   obtain ⟨_,hClock,_,hActor⟩ := hActors lam C
   change V.rounds x = front.rounds x+1+rounds at hClock
