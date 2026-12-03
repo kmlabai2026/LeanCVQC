@@ -84,16 +84,19 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
           bounds x = tup [unary ambient,unary gates,unary reports] →
           terminalSend (tup [view,unary i.val]) =
             terminalCommand (tup [unary ambient,unary gates,unary reports,unary (7^v),roster[job]'h])) ∧
-      ∀ {v base ambient sourceRounds : ℕ} {plans : List MBQCCopyPlan}
+      (∀ {v base ambient sourceRounds : ℕ} {plans : List MBQCCopyPlan}
         (L : PreparationLeafPlacement .cnotPair v base ambient sourceRounds plans)
         (keys : List Str) (hFirst : 0 < L.selected.length) (gates reports : ℕ),
         2*(3*7^v) ≤ gates →
         let copies := mbqcVerifierCopies 0 0 sourceRounds plans
         let selected := preparationSelectedRunBank .cnotPair v base L.first copies keys L.selected
         terminalCommand (tup [unary ambient,unary gates,unary reports,unary (7^v),tup selected]) =
-          gadgetTerminalProgram v (gadgetTerminalFirstLeaf L hFirst) gates reports := by
+          gadgetTerminalProgram v (gadgetTerminalFirstLeaf L hFirst) gates reports) ∧
+      ∀ (lam : ℕ) (C : TargetCircuit) (ε : ℝ), 0 ≤ ε →
+        S.CorrectWithin ((protocolScale lam C.encode.length)^b) protocolSourceDepth sourceCircuit.size ε →
+        ProtocolPreparationCompleteBound front Pprep lam C ε := by
   obtain ⟨⟨front,prep,setup,offset,config,source,suffix,geo,base,sizes,reveal,bank,context,bounds,family,
-    hFront,hPrep,hFrontSpec,hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,hPublicPrep,hRevealAt,hCtx⟩⟩ :=
+    hFront,hPrep,hFrontSpec,hPrepComplete,hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,hPublicPrep,hRevealAt,hCtx⟩⟩ :=
     protocolFourDistillationBase hS b
   let core (lam : ℕ) (C : TargetCircuit) := (prep lam C).n
   have hPrepRounds (lam : ℕ) (C : TargetCircuit) : (prep lam C).steps.length = front.rounds (commonInput lam C) :=
@@ -166,7 +169,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
   refine ⟨front,V,prep,Q,setup,offset,config,source,suffix,geo,base,family,reveal,bank,context,bounds,
     fourSend,terminalSend,terminalCommand,send,fourCheck,check,decode,M,alphabet,
     hFront,hV,hPrep,hQ,hFrontSpec,hBank,hContext,hBounds,hGeo,hBase,hAuth,hTerminalSend,hTerminalCommand,
-    hMsg,hCoin,hDecode,fun _ _ => rfl,hRevealAt,?_,?_,?_,?_,hTerminalAt,hTerm⟩
+    hMsg,hCoin,hDecode,fun _ _ => rfl,hRevealAt,?_,?_,?_,?_,hTerminalAt,hTerm,hPrepComplete⟩
   · intro lam C x
     have hR : V.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C :=
       (hRound x).trans (congrArg (fun n => front.rounds x+1+n) (hRoundsAt lam C))

@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolFourDistillationPair
+import Theorems.Lem_QSampVerif_ProtocolPreparationFrontComplete
 
 set_option autoImplicit false
 set_option maxHeartbeats 2400000
@@ -31,6 +32,9 @@ structure ProtocolFourDistillationBaseData (S : QFHEScheme) (b : ℕ) where
   frontPPT : front.IsPPT
   prepQPT : IsQPTProver Pprep
   frontSpec : ProtocolPreparationFrontSpec S b suffix front setup offset config source family
+  prepComplete : ∀ (lam : ℕ) (C : TargetCircuit) (ε : ℝ), 0 ≤ ε →
+    S.CorrectWithin ((protocolScale lam C.encode.length)^b) protocolSourceDepth sourceCircuit.size ε →
+    ProtocolPreparationCompleteBound front Pprep lam C ε
   geometryPPT : PolyTimeComputable geometry
   basePPT : PolyTimeComputable physicalBase
   sizesPPT : PolyTimeComputable sizes
@@ -68,7 +72,7 @@ theorem protocolFourDistillationBase {S : QFHEScheme} (hS : S.Efficient) (b : �
   obtain ⟨family,source,hSource,hs⟩ := protocolSourcePublicFamily hS b
   have hCircuit (lam : ℕ) (C : TargetCircuit) : (family lam C).circuit = sourceCircuit := (hs lam C).2.1
   have hSerialize (lam : ℕ) (C : TargetCircuit) : source (commonInput lam C) = (family lam C).serialInput := (hs lam C).1
-  obtain ⟨sourceFn,tagFn,B,T,sourceAlphabet,tagAlphabet,_,_,hPrep⟩ :=
+  obtain ⟨sourceFn,tagFn,B,T,sourceAlphabet,tagAlphabet,hCompiler,hTag,hPrep⟩ :=
     protocolPreparationFrontProver_exists hS family hCircuit hSource hSerialize
   let _ : ∀ k, Fintype (B.tm.Γ k) := sourceAlphabet
   let _ : ∀ k, Fintype (T.tm.Γ k) := tagAlphabet
@@ -123,7 +127,8 @@ theorem protocolFourDistillationBase {S : QFHEScheme} (hS : S.Efficient) (b : �
     have h := protocolPreparationFrontProver_rounds B T family hCircuit b lam C (suffix x).length plans hGeo'
     exact h.trans ((hFrontSpec lam C []).2.2.2.2.2.2.1).symm
   refine ⟨⟨front,prep,setup,offset,config,source,suffix,geo,base,sizes,reveal,bank,context,bounds,family,
-    hFront,hPrep,hFrontSpec,hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,?_,?_,?_⟩⟩
+    hFront,hPrep,hFrontSpec,protocolPreparationFront_complete hFrontSpec B T hCircuit hCompiler hTag,
+    hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,?_,?_,?_⟩⟩
   · intro lam C x
     refine ⟨hPrepRounds lam C,hSizesAt lam C,hBoundsAt lam C,hGeoAt lam C,?_,?_⟩
     · rw [hBaseAt lam C]

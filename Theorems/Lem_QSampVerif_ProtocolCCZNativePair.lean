@@ -42,6 +42,9 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
           let x := commonInput lam C
           let view := V.view x tape tr
           tr.length < beforeCCZ.rounds x → V.next view = beforeCCZ.next (beforeCCZ.view x tape tr)) ∧
+        (∀ lam C tape tr,
+          let x := commonInput lam C
+          tr.length < front.rounds x → V.next (V.view x tape tr) = front.next (front.view x tape tr)) ∧
         (∀ lam C tape tr (accept : ℕ → Bool),
           let x := commonInput lam C
           let view := beforeCCZ.view x tape tr
@@ -50,6 +53,9 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
           let accepted := (front.output (front.view x tape (tr.take (front.rounds x)))).isSome
           (∀ i < completed, check (tup [view,unary i]) = [accept i]) →
           beforeCCZ.output view = if accepted && ((List.range completed).map accept).all id then some [] else none) ∧
+        (∀ (lam : ℕ) (C : TargetCircuit) (ε : ℝ), 0 ≤ ε →
+          S.CorrectWithin ((protocolScale lam C.encode.length)^b) protocolSourceDepth sourceCircuit.size ε →
+          ProtocolPreparationCompleteBound front Pprep lam C ε) ∧
         ∀ lam C tape (tr : List (Str × Str)),
           let x := commonInput lam C
           let μ := protocolScale lam C.encode.length
@@ -73,7 +79,7 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
   obtain ⟨front,W,Pprep,_,setup,offset,config,source,suffix,geometry,physicalBase,family,
       reveal,bank,context,bounds,fourSend,terminalSend,terminalCommand,send,fourCheck,check,decode,M,alphabet,
       hFront,hW,hPrep,_,hFrontSpec,hBank,hContext,hBounds,hGeo,hBase,hAuth,_,_,
-      hMsg,hCoin,hDecode,_,hReveal,hGeometry,hMonitor,_,hContextAt,_,_⟩ := protocolFourAndGadgetPair hS b
+      hMsg,hCoin,hDecode,_,hReveal,hGeometry,hMonitor,_,hContextAt,_,_,hPrepComplete⟩ := protocolFourAndGadgetPair hS b
   let _ := alphabet
   have hBoundsAt (lam : ℕ) (C : TargetCircuit) := (hGeometry lam C).2.2.2.1
   have hEarlier (lam : ℕ) (C : TargetCircuit) : W.rounds (commonInput lam C) =
@@ -82,7 +88,8 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
   obtain ⟨V,P,state,hV,hP,hState,hVMsg,hVCoin,hVSize,hVBefore,hR⟩ := protocolAppendCCZRuntimePair Pprep hW hPrep M
     hBounds hContext hBoundsAt hEarlier split tracks
   refine ⟨front,W,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,bounds,state,decode,check,family,M,alphabet,
-    hFront,hW,hV,hPrep,hP,hState,hBounds,hBank,hGeo,hBase,hFrontSpec,hAuth,hVMsg.trans hMsg,hVCoin.trans hCoin,hDecode,?_,?_,?_,?_⟩
+    hFront,hW,hV,hPrep,hP,hState,hBounds,hBank,hGeo,hBase,hFrontSpec,hAuth,hVMsg.trans hMsg,hVCoin.trans hCoin,hDecode,
+    ?_,?_,?_,?_,hPrepComplete,?_⟩
   · intro lam C x core
     have hG := hGeometry lam C
     have hSize := hVSize lam C
@@ -92,6 +99,18 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     omega
   · intro lam C tape tr x view hBefore
     exact hVBefore x tape tr hBefore
+  · intro lam C tape tr x hBefore
+    have hWCount : W.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C := (hGeometry lam C).1
+    have hCompleted : min (tr.length-(front.rounds x+1)) (protocolFourAndGadgetRounds lam C) = 0 := by
+      rw [Nat.sub_eq_zero_of_le (by omega),Nat.zero_min]
+    have hWNext := (hMonitor lam C tape tr (fun _ => true) (by
+      intro i hi
+      change i < min (tr.length-(front.rounds x+1)) (protocolFourAndGadgetRounds lam C) at hi
+      rw [hCompleted] at hi
+      omega)).1
+    change W.next (W.view x tape tr) = (if tr.length < front.rounds x then _ else _) at hWNext
+    rw [if_pos hBefore] at hWNext
+    exact (hVBefore x tape tr (by omega)).trans hWNext
   · intro lam C tape tr accept x view localRound completed accepted hChecks
     exact (hMonitor lam C tape tr accept hChecks).2
   · intro lam C tape tr x μ v depth boundary core view accepted hFull hAccept

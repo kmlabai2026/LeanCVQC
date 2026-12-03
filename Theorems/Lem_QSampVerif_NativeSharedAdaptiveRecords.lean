@@ -1,52 +1,8 @@
 import Theorems.Lem_QSampVerif_NativeSharedAdaptiveOutput
+import Theorems.Lem_QSampVerif_NativeAdaptiveRecordIndices
 
 set_option autoImplicit false
 set_option maxHeartbeats 1700000
-
-namespace QSampVerif.NativeFixedTranscript
-
-open QAlgorithms QAlgorithms.Complexity
-open scoped Classical
-
-theorem adaptiveRecords_length (P : Prover) (next : Transcript → Str) (start count : ℕ)
-    (path : Path P start count) (history : Transcript) : (adaptiveRecords P next start count path history).length = count := by
-  induction count generalizing start history with
-  | zero => rfl
-  | succ k ih =>
-    obtain ⟨a,tail⟩ := path
-    simp only [adaptiveRecords,List.length_cons,ih]
-
-private theorem reply_length {n : ℕ} (step : Option (RoundStep n)) (a : Outcome step) :
-    (reply step a).length = (step.map fun s => s.outW.length).getD 0 := by
-  cases step with
-  | none => rfl
-  | some s => exact List.length_ofFn
-
-/-- Every recorded reply has the actual output-register length of the
-same original prover round in the adaptive trajectory. -/
-theorem adaptiveRecords_stepAt (P : Prover) (next : Transcript → Str) (start count : ℕ)
-    (path : Path P start count) (history : Transcript) (j : Fin count) :
-    let row := (adaptiveRecords P next start count path history)[j.val]'(by rw [adaptiveRecords_length]; exact j.isLt)
-    row.1 = P.steps[start+j.val]? ∧ row.2.2.length = (row.1.map (fun step => step.outW.length)).getD 0 := by
-  induction count generalizing start history with
-  | zero => exact j.elim0
-  | succ k ih =>
-    obtain ⟨a,tail⟩ := path
-    let step := P.steps[start]?
-    let word := (next history,reply step a)
-    cases j using Fin.cases with
-    | zero =>
-      change step = P.steps[start+0]? ∧ (reply step a).length = (step.map fun s => s.outW.length).getD 0
-      constructor
-      · simp [step]
-      · exact reply_length step a
-    | succ j =>
-      have h := ih (start+1) tail (history++[word]) j
-      have hIndex : start+1+j.val = start+j.succ.val := by simp only [Fin.val_succ]; omega
-      rw [hIndex] at h
-      exact h
-
-end QSampVerif.NativeFixedTranscript
 
 namespace QSampVerif.NativeEvalProgram
 
@@ -96,7 +52,8 @@ theorem sharedEvalRecordsOfAdaptivePath (next : Transcript → Str) (first count
   let row (i : Fin count) := rows[i.val]'(by rw [hLength]; exact i.isLt)
   let ordinal (i : Fin count) : Fin rounds := ⟨first+i.val,by have := i.isLt; omega⟩
   have hStep (i : Fin count) : (row i).1 = Q.steps[P.steps.length+(ordinal i).val]? ∧ (row i).2.2.length = reports := by
-    obtain ⟨hStep,hLen⟩ := adaptiveRecords_stepAt Q next (P.steps.length+first) count path history i
+    have hRow : rows[i.val]? = some (row i) := List.getElem?_eq_getElem (by rw [hLength]; exact i.isLt)
+    obtain ⟨hStep,_,hLen⟩ := adaptiveRecords_at Q next (P.steps.length+first) count path history i.val (row i) hRow
     have hEq : P.steps.length+first+i.val = P.steps.length+(ordinal i).val := by dsimp only [ordinal]; omega
     change (row i).1 = Q.steps[P.steps.length+first+i.val]? at hStep
     change (row i).2.2.length = ((row i).1.map fun s => s.outW.length).getD 0 at hLen
