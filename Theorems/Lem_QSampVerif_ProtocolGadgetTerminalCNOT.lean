@@ -116,12 +116,12 @@ first-leaf chart. It leaves the common permutation and private order bit alone. 
 def gadgetTerminalLayer (v : ℕ) : CNOTLayer (cnotRows v) :=
   gadgetTerminalLowerCNOT (gadgetTerminalLayout v) 0 1 (by decide)
 
-private def columnPull {ι : Type*} {n : ℕ} (c t : ι → Fin n) (a : ι) (x : Qubits n) : Qubits n :=
+def alignedCnotPullback {ι : Type*} {n : ℕ} (c t : ι → Fin n) (a : ι) (x : Qubits n) : Qubits n :=
   Function.update x (t a) (xor (x (t a)) (x (c a)))
 
-private theorem run_columns {ι : Type*} {n : ℕ} (c t : ι → Fin n) (h : ∀ a, c a ≠ t a)
+theorem runAlignedCnotColumns {ι : Type*} {n : ℕ} (c t : ι → Fin n) (h : ∀ a, c a ≠ t a)
     (ls : List ι) (ψ : QState n) (x : Qubits n) :
-    runLayered (ls.map fun a => [.cnot (c a) (t a) (h a)]) ψ x = ψ (ls.foldr (columnPull c t) x) := by
+    runLayered (ls.map fun a => [.cnot (c a) (t a) (h a)]) ψ x = ψ (ls.foldr (alignedCnotPullback c t) x) := by
   induction ls generalizing ψ with
   | nil => rfl
   | cons a rest ih =>
@@ -129,26 +129,26 @@ private theorem run_columns {ι : Type*} {n : ℕ} (c t : ι → Fin n) (h : ∀
     rw [← runLayered,ih]
     rfl
 
-private theorem columns_off {ι : Type*} {n : ℕ} (c t : ι → Fin n) (ls : List ι) (x : Qubits n)
-    (j : Fin n) (hj : ∀ a ∈ ls, j ≠ t a) : ls.foldr (columnPull c t) x j = x j := by
+theorem alignedCnotColumns_preserve {ι : Type*} {n : ℕ} (c t : ι → Fin n) (ls : List ι) (x : Qubits n)
+    (j : Fin n) (hj : ∀ a ∈ ls, j ≠ t a) : ls.foldr (alignedCnotPullback c t) x j = x j := by
   induction ls with
   | nil => rfl
   | cons a rest ih =>
-    rw [List.foldr_cons,columnPull,Function.update_of_ne (hj a List.mem_cons_self)]
+    rw [List.foldr_cons,alignedCnotPullback,Function.update_of_ne (hj a List.mem_cons_self)]
     exact ih (fun b hb => hj b (List.mem_cons_of_mem a hb))
 
-private theorem columns_at {ι : Type*} {n : ℕ} (c t : ι → Fin n) (ht : Function.Injective t)
+theorem alignedCnotColumns_target {ι : Type*} {n : ℕ} (c t : ι → Fin n) (ht : Function.Injective t)
     (hs : ∀ a b, c a ≠ t b) (ls : List ι) (hls : ls.Nodup) (x : Qubits n) (a : ι) (ha : a ∈ ls) :
-    ls.foldr (columnPull c t) x (t a) = xor (x (t a)) (x (c a)) := by
+    ls.foldr (alignedCnotPullback c t) x (t a) = xor (x (t a)) (x (c a)) := by
   classical
   induction ls with
   | nil => simp at ha
   | cons b rest ih =>
-    rw [List.foldr_cons,columnPull]
+    rw [List.foldr_cons,alignedCnotPullback]
     by_cases h : a = b
     · subst b
-      rw [Function.update_self,columns_off c t rest x (c a) (fun b _ => hs a b)]
-      rw [columns_off c t rest x (t a)
+      rw [Function.update_self,alignedCnotColumns_preserve c t rest x (c a) (fun b _ => hs a b)]
+      rw [alignedCnotColumns_preserve c t rest x (t a)
         (fun b hb he => (List.nodup_cons.mp hls).1 (ht he ▸ hb))]
     · rw [Function.update_of_ne (fun he => h (ht he))]
       exact ih (List.nodup_cons.mp hls).2 ((List.mem_cons.mp ha).resolve_left h)
@@ -164,7 +164,7 @@ theorem gadgetTerminalCircuit_run {ambient : ℕ} (v : ℕ) (place : Fin (cnotRo
   let t (a : Bool × Fin (blockSize v)) := place (gadgetTerminalRow v a.1 1 a.2)
   have hSep (a b : Bool × Fin (blockSize v)) : c a ≠ t b := fun h => column_separated v a b (place.injective h)
   change runLayered ((terminalColumns v).map (fun a => [.cnot (c a) (t a) (hSep a a)])) ψ x = _
-  rw [run_columns]
+  rw [runAlignedCnotColumns]
   apply congrArg ψ
   funext j
   by_cases hj : j ∈ Set.range place
@@ -182,9 +182,9 @@ theorem gadgetTerminalCircuit_run {ambient : ℕ} (v : ℕ) (place : Fin (cnotRo
       let a : Bool × Fin (blockSize v) := ⟨b,k⟩
       change _ = decide ((if _ then _ else _) = (1 : ZMod 2))
       rw [if_pos (by decide : true && true && decide ((1 : Fin 2) = 1) && decide ((1 : Fin 2) = 1))]
-      have hAt := columns_at c t (place.injective.comp (column_target_injective v)) hSep
+      have hAt := alignedCnotColumns_target c t (place.injective.comp (column_target_injective v)) hSep
         (terminalColumns v) (terminalColumns_nodup v) x a (terminalColumns_mem v a)
-      change (terminalColumns v).foldr (columnPull c t) x (t a) = _
+      change (terminalColumns v).foldr (alignedCnotPullback c t) x (t a) = _
       rw [hAt]
       change xor (x (t a)) (x (c a)) =
         decide (((if x (t a) then 1 else 0) : ZMod 2)+(if x (c a) then 1 else 0) = 1)
@@ -199,10 +199,10 @@ theorem gadgetTerminalCircuit_run {ambient : ℕ} (v : ℕ) (place : Fin (cnotRo
         have hs : side = 1 := congrArg (fun z => z.1.2) hChart
         have hp : port = 1 := congrArg (fun z => z.1.1.2.2.2) hChart
         exact hOn (by simp [hi,hl,hs,hp])
-      rw [columns_off c t (terminalColumns v) x (place i) hOff]
+      rw [alignedCnotColumns_preserve c t (terminalColumns v) x (place i) hOff]
       exact congrFun ((bitsEquiv _).apply_symm_apply (x ∘ place)).symm i
   · rw [Steane.replaceBits_outside _ _ _ _ hj]
-    exact columns_off c t (terminalColumns v) x j (fun a _ he => hj ⟨gadgetTerminalRow v a.1 1 a.2,he.symm⟩)
+    exact alignedCnotColumns_preserve c t (terminalColumns v) x j (fun a _ he => hj ⟨gadgetTerminalRow v a.1 1 a.2,he.symm⟩)
 
 /-- The exact physical root pad update is conjugation by the same lower-track
 gate, with no reordering of the encrypted gadget members or their endpoints. -/
