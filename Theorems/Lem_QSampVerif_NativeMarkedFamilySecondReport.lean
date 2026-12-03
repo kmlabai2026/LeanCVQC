@@ -17,7 +17,8 @@ noncomputable def resetMarkedReport {n : ℕ} (v : Qubits 9) (ψ : QState (regul
   fun y => if y ∘ (retainedLabelLayout n).report = (fun _ => false) then
     reportSlice (retainedLabelLayout n) v ψ y else 0
 
-private theorem markedReportReset_dyad {n : ℕ} (v : Qubits 9) (ψ φ : QState (regularTagWidth n)) :
+/-- Selecting and clearing the copied label takes a pure cross term to its exact reset branch. -/
+theorem markedReportReset_dyad {n : ℕ} (v : Qubits 9) (ψ φ : QState (regularTagWidth n)) :
     let e := retainedLayoutBasis n
     (markedAnswerRead (n := n) v (Matrix.vecMulVec ψ (star φ))).submatrix e e =
       Matrix.vecMulVec (resetMarkedReport v ψ) (star (resetMarkedReport v φ)) := by
