@@ -43,6 +43,15 @@ theorem responseKraus_isKrausContraction {n : ℕ} (s : Option (RoundStep n)) (m
   | none => simp [responseKraus,IsKrausContraction]
   | some s => exact answerOperator_isKrausContraction s msg a
 
+/-- Every original raw response is included in the complete instrument. -/
+theorem responseKraus_gram {n : ℕ} (s : Option (RoundStep n)) (msg : Str) :
+    (∑ a : Outcome s, (responseKraus s msg a)ᴴ * responseKraus s msg a) = 1 := by
+  cases s with
+  | none =>
+    change (∑ _ : Unit, (1 : Matrix (Qubits n) (Qubits n) ℂ)ᴴ * 1) = 1
+    simp
+  | some s => exact answerOperator_gram s msg
+
 /-- Insert a public unitary layer before an arbitrary prover response.
 The compensating contraction depends on the public command and actual
 response. The literal Kraus operator, including its report, is unchanged. -/
@@ -57,6 +66,22 @@ theorem responseKraus_factorPublicUnitary {n : ℕ} (s : Option (RoundStep n)) (
   refine ⟨IsKrausContraction.mul _ _ (responseKraus_isKrausContraction s msg a) hAdj,?_⟩
   change (responseKraus s msg a * Uᴴ) * U = _
   rw [Matrix.mul_assoc,hU',Matrix.mul_one]
+
+/-- All raw report operators share the same public unitary. The compensated
+family preserves the entire incoming reference mass before selection. -/
+theorem responseKraus_factorPublicFamily {n : ℕ} (s : Option (RoundStep n)) (msg : Str)
+    (U : Matrix (Qubits n) (Qubits n) ℂ) (hU : U * Uᴴ = 1) (hU' : Uᴴ * U = 1) :
+    let K := fun a : Outcome s => responseKraus s msg a * Uᴴ
+    (∑ a, (K a)ᴴ * K a) = 1 ∧ ∀ a, K a * U = responseKraus s msg a := by
+  intro K
+  refine ⟨?_,fun a => (responseKraus_factorPublicUnitary s msg a U hU hU').2⟩
+  calc
+    _ = U * (∑ a : Outcome s, (responseKraus s msg a)ᴴ * responseKraus s msg a) * Uᴴ := by
+      rw [Finset.mul_sum,Finset.sum_mul]
+      apply Finset.sum_congr rfl
+      intro a _
+      simp only [K,Matrix.conjTranspose_mul,Matrix.conjTranspose_conjTranspose,Matrix.mul_assoc]
+    _ = _ := by rw [responseKraus_gram,Matrix.mul_one,hU]
 
 /-- The adaptive Kraus product uses the same clipped message policy and
 chronological raw report cells as the original projected path. -/
@@ -84,6 +109,54 @@ theorem adaptivePathKraus_isKrausContraction (P : Prover) (next : Transcript →
   | succ k ih =>
     obtain ⟨a,tail⟩ := path
     exact IsKrausContraction.mul _ _ (ih _ tail _) (responseKraus_isKrausContraction _ _ a)
+
+/-- The full adaptive Gram sum is normalized even when the next public
+message depends on all earlier raw reports. -/
+theorem adaptivePathKraus_gram (P : Prover) (next : Transcript → Str) (start count : ℕ) (history : Transcript) :
+    (∑ a : Path P start count, (adaptivePathKraus P next start count a history)ᴴ *
+      adaptivePathKraus P next start count a history) = 1 := by
+  induction count generalizing start history with
+  | zero =>
+    change (∑ _ : Unit, (1 : Matrix (Qubits P.n) (Qubits P.n) ℂ)ᴴ * 1) = 1
+    simp
+  | succ k ih =>
+    let s := P.steps[start]?
+    let K := responseKraus s (next history)
+    let tail (a : Outcome s) (rest : Path P (start+1) k) :=
+      adaptivePathKraus P next (start+1) k rest (history++[(next history,reply s a)])
+    change (∑ a : Outcome s × Path P (start+1) k, (tail a.1 a.2 * K a.1)ᴴ * (tail a.1 a.2 * K a.1)) = 1
+    rw [Fintype.sum_prod_type,← responseKraus_gram s (next history)]
+    apply Finset.sum_congr rfl
+    intro a _
+    calc
+      _ = (K a)ᴴ * (∑ rest, (tail a rest)ᴴ * tail a rest) * K a := by
+        rw [Finset.mul_sum,Finset.sum_mul]
+        apply Finset.sum_congr rfl
+        intro rest _
+        simp only [Matrix.conjTranspose_mul,Matrix.mul_assoc]
+      _ = _ := by rw [show (∑ rest, (tail a rest)ᴴ * tail a rest) = 1 from ih _ _,Matrix.mul_one]
+
+/-- Store the original adaptive branch in an orthogonal classical record.
+The construction includes absent steps and repeated report wires. -/
+def adaptivePathRecorder (P : Prover) (next : Transcript → Str) (start count : ℕ) (history : Transcript) :
+    Matrix (Path P start count × Qubits P.n) (Qubits P.n) ℂ :=
+  Matrix.of fun (a,x) y => adaptivePathKraus P next start count a history x y
+
+theorem adaptivePathRecorder_isometry (P : Prover) (next : Transcript → Str) (start count : ℕ) (history : Transcript) :
+    let R := adaptivePathRecorder P next start count history
+    Rᴴ * R = 1 := by
+  intro R
+  ext x y
+  rw [← adaptivePathKraus_gram P next start count history]
+  simp only [R,adaptivePathRecorder,Matrix.mul_apply,Matrix.conjTranspose_apply,Matrix.of_apply,Matrix.sum_apply]
+  exact Fintype.sum_prod_type _
+
+theorem adaptivePathRecorder_mulVec (P : Prover) (next : Transcript → Str) (start count : ℕ) (history : Transcript)
+    (ψ : QState P.n) (a : Path P start count) (x : Qubits P.n) :
+    (adaptivePathRecorder P next start count history *ᵥ ψ) (a,x) =
+      (adaptivePath P next start count a history ψ).2 x := by
+  rw [← adaptivePathKraus_apply]
+  rfl
 
 end
 
