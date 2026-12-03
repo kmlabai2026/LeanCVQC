@@ -87,6 +87,43 @@ theorem runFrom_ignore_zeroPaths (P : Prover) (next : Transcript → Str)
     rw [hZero a heq]
     simp [bornWeight]
 
+/-- Split a fixed-tape adaptive experiment at an actual round boundary,
+passing the original transcript and projected vector to each continuation. -/
+theorem runFrom_adaptive_splice (P : Prover) (next : Transcript → Str) (decision : Transcript → Option Str)
+    (z : Option Str) (start count remaining : ℕ) (history : Transcript) (ψ : QState P.n) :
+    runFrom (adaptiveParty next decision) P z start (count+remaining) history ψ =
+      ∑ path : Path P start count,
+        let leaf := adaptivePath P next start count path history ψ
+        runFrom (adaptiveParty next decision) P z (start+count) remaining leaf.1 leaf.2 := by
+  induction count generalizing start history ψ with
+  | zero =>
+    change _ = ∑ _ : Unit, runFrom (adaptiveParty next decision) P z start remaining history ψ
+    simp
+  | succ k ih =>
+    let cont (s : Option (RoundStep P.n)) (a : Outcome s) :=
+      runFrom (adaptiveParty next decision) P z (start+1) (k+remaining)
+        (history++[(next history,reply s a)]) (response s (next history) ψ a)
+    have hFirst : runFrom (adaptiveParty next decision) P z start ((k+1)+remaining) history ψ =
+        ∑ a : Outcome P.steps[start]?, cont P.steps[start]? a := by
+      rw [Nat.succ_add]
+      simp only [runFrom,adaptiveParty,pow_zero,inv_one,one_mul]
+      generalize h : P.steps[start]? = s
+      cases s with
+      | none =>
+        change (∑ _ : Qubits 0, cont none ()) = ∑ _ : Unit, cont none ()
+        simp
+      | some s =>
+        change (∑ _ : Qubits 0, ∑ a : Outcome (some s), cont (some s) a) =
+          ∑ a : Outcome (some s), cont (some s) a
+        simp
+    rw [hFirst]
+    change _ = ∑ a : Outcome P.steps[start]? × Path P (start+1) k, _
+    rw [Fintype.sum_prod_type]
+    apply Finset.sum_congr rfl
+    intro a _
+    simpa only [cont,adaptivePath,show start+1+k = start+(k+1) by omega] using
+      ih (start+1) (history++[(next history,reply P.steps[start]? a)]) (response P.steps[start]? (next history) ψ a)
+
 end
 
 end QSampVerif.NativeFixedTranscript

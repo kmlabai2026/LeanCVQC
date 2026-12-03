@@ -231,14 +231,14 @@ theorem appendSharedPipeline_workspace_before (P : Prover) (d : PipelineBounds) 
     erw [hAt]
     exact sharedPipelineAt_preserves_later_workspace A P d hData rounds i j hij msg raw ψ hClean
 
-/-- From the actual initialized prover, every adaptive path starts its
-scheduled Eval round with that round's private interval still zero. -/
-theorem appendSharedPipeline_workspace_on_path (P : Prover) (d : PipelineBounds) (hData : d.data = P.n)
-    (rounds : ℕ) (j : Fin rounds) (next : Transcript → Str)
-    (a : Path (appendSharedPipeline A P d hData rounds) 0 (P.steps.length+j.val)) :
+/-- Every prefix ending by a scheduled Eval round leaves that round's
+private interval zero when started from the actual initialized prover. -/
+theorem appendSharedPipeline_workspace_after_prefix (P : Prover) (d : PipelineBounds) (hData : d.data = P.n)
+    (rounds : ℕ) (j : Fin rounds) (next : Transcript → Str) (k : ℕ) (hBefore : k ≤ P.steps.length+j.val)
+    (a : Path (appendSharedPipeline A P d hData rounds) 0 k) :
     let Q := appendSharedPipeline A P d hData rounds
     let R := sharedPipelineAt A P d hData rounds j
-    R.WorkspaceZero A (adaptivePath Q next 0 (P.steps.length+j.val) a [] (zeroState Q.n)).2 := by
+    R.WorkspaceZero A (adaptivePath Q next 0 k a [] (zeroState Q.n)).2 := by
   intro Q R
   have hRun (i k : ℕ) (hCut : i+k ≤ P.steps.length+j.val) (a : Path Q i k) (tr : Transcript) (ψ : QState Q.n)
       (hReady : R.WorkspaceZero A ψ) : R.WorkspaceZero A (adaptivePath Q next i k a tr ψ).2 := by
@@ -253,11 +253,20 @@ theorem appendSharedPipeline_workspace_on_path (P : Prover) (d : PipelineBounds)
       change R.WorkspaceZero A (rawResponse step msg raw ψ) at hSupported
       erw [rawResponse_reply step msg q ψ] at hSupported
       exact ih (i+1) (by omega) rest (tr++[(msg,raw)]) (response step msg ψ q) hSupported
-  apply hRun 0 (P.steps.length+j.val) (by omega) a [] (zeroState Q.n)
+  apply hRun 0 k (by omega) a [] (zeroState Q.n)
   intro y hy l hlo hhi
   by_contra hn
   apply hy
   exact if_neg (fun hz => hn (congrFun hz l))
+
+/-- The scheduled workspace is still zero when its Eval round begins. -/
+theorem appendSharedPipeline_workspace_on_path (P : Prover) (d : PipelineBounds) (hData : d.data = P.n)
+    (rounds : ℕ) (j : Fin rounds) (next : Transcript → Str)
+    (a : Path (appendSharedPipeline A P d hData rounds) 0 (P.steps.length+j.val)) :
+    let Q := appendSharedPipeline A P d hData rounds
+    let R := sharedPipelineAt A P d hData rounds j
+    R.WorkspaceZero A (adaptivePath Q next 0 (P.steps.length+j.val) a [] (zeroState Q.n)).2 :=
+  appendSharedPipeline_workspace_after_prefix A P d hData rounds j next _ le_rfl a
 
 end
 
