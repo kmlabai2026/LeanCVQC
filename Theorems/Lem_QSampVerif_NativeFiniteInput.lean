@@ -42,6 +42,23 @@ private theorem prefix_off_clean (n k : ℕ) (i j : Fin k) :
   have hi := i.isLt
   omega
 
+theorem selector_body_clean_cover (n k : ℕ) (i : Fin (width n k)) :
+    (∃ j, selectorWire n k j = i) ∨ (∃ j, bodyWire n k j = i) ∨ (∃ j, cleanWire n k j = i) := by
+  by_cases hSel : i.val < k
+  · exact Or.inl ⟨⟨i.val, hSel⟩, Fin.ext rfl⟩
+  · by_cases hBody : i.val < k + n
+    · let j : Fin n := ⟨i.val - k, by omega⟩
+      refine Or.inr (Or.inl ⟨j, ?_⟩)
+      apply Fin.ext
+      change k + (i.val - k) = i.val
+      omega
+    · have hp : i.val < k + n + k := i.isLt.trans_le (width_count n k).le
+      let j : Fin k := ⟨i.val - (k + n), by omega⟩
+      refine Or.inr (Or.inr ⟨j, ?_⟩)
+      apply Fin.ext
+      change k + n + (i.val - (k + n)) = i.val
+      omega
+
 /-- The existing coherent selector state, expressed in the ordered physical
 coordinates used to receive the verifier's literal message. -/
 theorem state_apply {n : ℕ} (k : ℕ) (v : Qubits k → QState n) (x : Qubits (width n k)) :
@@ -202,8 +219,7 @@ theorem exists_blank_state {n : ℕ} (k : ℕ) (φ : QState (width n k))
               change k + (i.val - k) = i.val
               omega
             exact hi ⟨j, he⟩
-          have hp := i.isLt
-          rw [width_count] at hp
+          have hp : i.val < k + n + k := i.isLt.trans_le (width_count n k).le
           let j : Fin k := ⟨i.val - (k + n), by omega⟩
           have he : cleanWire n k j = i := by
             apply Fin.ext

@@ -22,7 +22,7 @@ private theorem apply1_identity {n : ℕ} (i : Fin n) (ψ : QState n) : apply1 1
 private theorem runLayer_append {n : ℕ} (u v : List (Instr n)) (ψ : QState n) :
     runLayer (u ++ v) ψ = runLayer v (runLayer u ψ) := List.foldl_append
 
-private theorem repeatedOneWire {n : ℕ} (g : Instr n) (M : Matrix Bool Bool ℂ)
+theorem repeatedOneWire {n : ℕ} (g : Instr n) (M : Matrix Bool Bool ℂ)
     (i : Fin n) (h : g.apply = apply1 M i) (k : ℕ) (ψ : QState n) :
     runLayer (List.replicate k g) ψ = apply1 (M ^ k) i ψ := by
   induction k generalizing ψ with
