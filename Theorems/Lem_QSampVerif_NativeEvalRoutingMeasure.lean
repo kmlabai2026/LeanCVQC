@@ -65,8 +65,25 @@ private theorem installed_data_replace (L : Layout m n gates reports) (word : Li
     have hl := i.isLt
     omega
 
-private def desiredReport (report : List (Fin n)) (b : Qubits n) : Qubits reports :=
+def desiredReport (report : List (Fin n)) (b : Qubits n) : Qubits reports :=
   fun i => ((report[i.val]?).map b).getD false
+
+/-- The public interpreter word consists of the ordered native report and
+one zero bit for each unused slot. -/
+theorem desiredReport_word (report : List (Fin n)) (b : Qubits n) (hLen : report.length ≤ reports) :
+    List.ofFn (desiredReport (reports := reports) report b) =
+      report.map b ++ List.replicate (reports-report.length) false := by
+  apply List.ext_getElem
+  · simp only [List.length_ofFn,List.length_append,List.length_map,List.length_replicate]
+    omega
+  · intro i hi hj
+    simp only [List.getElem_ofFn,desiredReport]
+    by_cases h : i < report.length
+    · rw [List.getElem?_eq_getElem h,List.getElem_append_left (by simpa only [List.length_map] using h),List.getElem_map]
+      rfl
+    · rw [List.getElem?_eq_none (Nat.le_of_not_gt h),List.getElem_append_right (by simpa only [List.length_map] using Nat.le_of_not_gt h),
+        List.getElem_replicate]
+      rfl
 
 /-- Copy the simulated data's ordered reply into its report bank by XOR. -/
 def routeBasis (L : Layout m n gates reports) (report : List (Fin n)) (x : Qubits m) : Qubits m :=
@@ -175,20 +192,14 @@ theorem reportXorBasis_data (L : Layout m n gates reports) (a : Qubits reports) 
 
 /-- On a projected report branch, coherent copying is the fixed XOR of
 that observed word and a projection on the original data addresses. -/
-theorem routeBasis_select_report (L : Layout m n gates reports) (report : List (Fin n))
-    (hR : report.length = reports) (ρ : QState m)
+theorem routeBasis_select_padded_report (L : Layout m n gates reports) (report : List (Fin n))
+    (ρ : QState m)
     (hClean : ∀ x, ρ x ≠ 0 → x ∘ reportWire L = fun _ => false)
     (a : Qubits reports) (x : Qubits m) :
     (if x ∘ reportWire L = a then ρ (routeBasis L report x) else 0) =
-      if report.map (x ∘ dataWire L) = List.ofFn a then ρ (reportXorBasis L a x) else 0 := by
+      if desiredReport report (x ∘ dataWire L) = a then ρ (reportXorBasis L a x) else 0 := by
   let dataReport : Qubits reports := desiredReport report (x ∘ dataWire L)
-  have hList := HonestSourceEval.take_report (fullEval ([] : Layered n) report)
-    reports hR.le (x ∘ dataWire L)
-  rw [List.take_of_length_le (by simpa only [List.length_ofFn] using hR.symm.le)] at hList
-  change List.ofFn dataReport = report.map (x ∘ dataWire L) at hList
-  have hWord : report.map (x ∘ dataWire L) = List.ofFn a ↔ dataReport = a := by
-    rw [← hList]
-    exact List.ofFn_injective.eq_iff
+  change (if _ then _ else _) = if dataReport = a then _ else _
   have hXor (u v : Qubits reports) (h : ∀ i, xor (u i) (v i) = false) : u = v := by
     funext i
     have hi := h i
@@ -202,8 +213,8 @@ theorem routeBasis_select_report (L : Layout m n gates reports) (report : List (
         congr 1
         funext i
         rw [← hData]
-      simp only [hx, if_true, hWord, hData, hw]
-    · rw [if_pos hx, if_neg (hWord.not.mpr hData)]
+      simp only [hx, if_true, hData, hw]
+    · rw [if_pos hx, if_neg hData]
       by_contra h
       have hZero := hClean _ h
       have hh : x ∘ reportWire L = dataReport := hXor _ _ fun i => by
@@ -221,6 +232,25 @@ theorem routeBasis_select_report (L : Layout m n gates reports) (report : List (
         change reportXorBasis L a x (reportWire L i) = false at hBit
         simpa only [hFlip, Function.comp_apply] using hBit
     simp only [hZero, ite_self]
+
+/-- On a projected report branch, coherent copying is the fixed XOR of
+that observed word and a projection on the original data addresses. -/
+theorem routeBasis_select_report (L : Layout m n gates reports) (report : List (Fin n))
+    (hR : report.length = reports) (ρ : QState m)
+    (hClean : ∀ x, ρ x ≠ 0 → x ∘ reportWire L = fun _ => false)
+    (a : Qubits reports) (x : Qubits m) :
+    (if x ∘ reportWire L = a then ρ (routeBasis L report x) else 0) =
+      if report.map (x ∘ dataWire L) = List.ofFn a then ρ (reportXorBasis L a x) else 0 := by
+  let dataReport : Qubits reports := desiredReport report (x ∘ dataWire L)
+  have hList := HonestSourceEval.take_report (fullEval ([] : Layered n) report)
+    reports hR.le (x ∘ dataWire L)
+  rw [List.take_of_length_le (by simpa only [List.length_ofFn] using hR.symm.le)] at hList
+  change List.ofFn dataReport = report.map (x ∘ dataWire L) at hList
+  have hWord : report.map (x ∘ dataWire L) = List.ofFn a ↔ dataReport = a := by
+    rw [← hList]
+    exact List.ofFn_injective.eq_iff
+  rw [routeBasis_select_padded_report L report ρ hClean a x]
+  exact if_congr hWord.symm rfl rfl
 
 /-- Native execution on the data register preserves the clean report bank
 until the explicit report copy is applied. -/

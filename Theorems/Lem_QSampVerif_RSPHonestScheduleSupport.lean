@@ -91,13 +91,14 @@ private theorem clean_after_data {n slots bits : ℕ} (x : Qubits (NativeProgram
     exists_false, not_false_eq_true]
 
 /-- Outside-data zero support supplies every clean register required by the
-actual compiler-driven tag round. -/
-theorem HonestRSPSchedule.tagInterpreterReady (ψ : QState (d.tag.width A)) (hs : d.outsideDataZero A ψ) :
-    TagInterpreterReady (d.tag.pipeline.compilerWires A) (fun _ => false) ψ := by
-  let L := d.tag.pipeline.layout A
-  let W := d.tag.pipeline.compilerWires A
+compiler-driven Eval round. -/
+theorem _root_.QSampVerif.NativeEvalProgram.PipelineBounds.ready_of_outsideDataZero (p : PipelineBounds) (ψ : QState (p.width A))
+    (hs : ∀ x, ψ x ≠ 0 → ∀ j, (¬∃ k, dataWire (p.layout A) k = j) → x j = false) :
+    TagInterpreterReady (p.compilerWires A) (fun _ => false) ψ := by
+  let L := p.layout A
+  let W := p.compilerWires A
   intro x hx
-  have hG (i : Fin (NativeProgramCode.width d.tag.pipeline.data d.tag.pipeline.gates)) (hi : d.tag.pipeline.data ≤ i.val) :
+  have hG (i : Fin (NativeProgramCode.width p.data p.gates)) (hi : p.data ≤ i.val) :
       x (L.program i) = false := by
     apply hs x hx
     rintro ⟨j, h⟩
@@ -105,8 +106,8 @@ theorem HonestRSPSchedule.tagInterpreterReady (ψ : QState (d.tag.width A)) (hs 
     change j.val = i.val at he
     have hj := j.isLt
     omega
-  have hR (i : Fin (NativeProgrammableReadout.width d.tag.pipeline.data d.tag.pipeline.reports))
-      (hi : d.tag.pipeline.data ≤ i.val) : x (L.readout i) = false := by
+  have hR (i : Fin (NativeProgrammableReadout.width p.data p.reports))
+      (hi : p.data ≤ i.val) : x (L.readout i) = false := by
     apply hs x hx
     rintro ⟨j, h⟩
     have he := congrArg Fin.val (L.readout.injective ((L.dataAgreement j).symm.trans h))
@@ -123,16 +124,20 @@ theorem HonestRSPSchedule.tagInterpreterReady (ψ : QState (d.tag.width A)) (hs 
   · apply clean_after_data (x ∘ L.readout)
     exact fun i hi => hR i (Nat.le_trans (Nat.le_add_right ..) hi)
   · rintro ⟨i, hi⟩
-    exact Bool.false_ne_true ((hR (NativeProgrammableReadout.report d.tag.pipeline.data d.tag.pipeline.reports i)
+    exact Bool.false_ne_true ((hR (NativeProgrammableReadout.report p.data p.reports i)
       (Nat.le_add_right ..)).symm.trans hi)
   · intro i
     apply hG
-    change d.tag.pipeline.data ≤ d.tag.pipeline.data + _ + _
+    change p.data ≤ p.data + _ + _
     omega
   · intro i
     apply hR
-    change d.tag.pipeline.data ≤ d.tag.pipeline.data + d.tag.pipeline.reports + _ + _
+    change p.data ≤ p.data + p.reports + _ + _
     omega
+
+theorem HonestRSPSchedule.tagInterpreterReady (ψ : QState (d.tag.width A)) (hs : d.outsideDataZero A ψ) :
+    TagInterpreterReady (d.tag.pipeline.compilerWires A) (fun _ => false) ψ :=
+  d.tag.pipeline.ready_of_outsideDataZero A ψ hs
 
 /-- Each actual source-only path of the scheduled prover begins the tag
 round with the required clean workspace. -/

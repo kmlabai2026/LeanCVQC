@@ -105,29 +105,29 @@ theorem replace_xor_mask {m n : ℕ} (data : Fin n ↪ Fin m) (x mask : Qubits m
     rw [Steane.replaceBits_inside, Steane.replaceBits_inside, hMask, Bool.xor_false]
   · rw [Steane.replaceBits_outside _ _ _ _ h, Steane.replaceBits_outside _ _ _ _ h]
 
-theorem TagRoundBounds.loaded_ready (d : TagRoundBounds r) (w : Str) (ψ : QState (d.width A))
-    (hReady : TagInterpreterReady (d.pipeline.compilerWires A) (fun _ => false) ψ) :
-    TagInterpreterReady (d.pipeline.compilerWires A) (Padded.initialBasis A d.pipeline.cap d.pipeline.time w)
-      (loadX (List.ofFn (d.pipeline.inputWire A)) (padEnc w) ψ) := by
-  let L := d.pipeline.layout A
-  let W := d.pipeline.compilerWires A
-  let mask := xmask (List.ofFn (d.pipeline.inputWire A)) (padEnc w)
+theorem _root_.QSampVerif.NativeEvalProgram.PipelineBounds.loaded_ready (d : PipelineBounds) (w : Str) (ψ : QState (d.width A))
+    (hReady : TagInterpreterReady (d.compilerWires A) (fun _ => false) ψ) :
+    TagInterpreterReady (d.compilerWires A) (Padded.initialBasis A d.cap d.time w)
+      (loadX (List.ofFn (d.inputWire A)) (padEnc w) ψ) := by
+  let L := d.layout A
+  let W := d.compilerWires A
+  let mask := xmask (List.ofFn (d.inputWire A)) (padEnc w)
   intro x hx
   let z (i : Fin (d.width A)) := xor (x i) (mask i)
   change ψ z ≠ 0 at hx
   obtain ⟨hLocal, hG, hR, hO, hGP, hRP⟩ := hReady z hx
-  have hGate (i : Fin (NativeProgramCode.width d.pipeline.data d.pipeline.gates)) :
+  have hGate (i : Fin (NativeProgramCode.width d.data d.gates)) :
       z (L.program i) = x (L.program i) := by
     unfold z
-    have hOff : ¬∃ j, d.pipeline.inputWire A j = L.program i :=
-      fun ⟨j, hj⟩ => W.offGate (Padded.inputWire A d.pipeline.cap d.pipeline.time j) i hj
+    have hOff : ¬∃ j, d.inputWire A j = L.program i :=
+      fun ⟨j, hj⟩ => W.offGate (Padded.inputWire A d.cap d.time j) i hj
     change xor (x (L.program i)) (xmask _ _ (L.program i)) = _
     rw [Padded.xmask_ofFn, Steane.replaceBits_outside _ _ _ _ hOff, Bool.xor_false]
-  have hRead (i : Fin (NativeProgrammableReadout.width d.pipeline.data d.pipeline.reports)) :
+  have hRead (i : Fin (NativeProgrammableReadout.width d.data d.reports)) :
       z (L.readout i) = x (L.readout i) := by
     unfold z
-    have hOff : ¬∃ j, d.pipeline.inputWire A j = L.readout i :=
-      fun ⟨j, hj⟩ => W.offReadout (Padded.inputWire A d.pipeline.cap d.pipeline.time j) i hj
+    have hOff : ¬∃ j, d.inputWire A j = L.readout i :=
+      fun ⟨j, hj⟩ => W.offReadout (Padded.inputWire A d.cap d.time j) i hj
     change xor (x (L.readout i)) (xmask _ _ (L.readout i)) = _
     rw [Padded.xmask_ofFn, Steane.replaceBits_outside _ _ _ _ hOff, Bool.xor_false]
   change ¬gateDirty L z at hG
@@ -137,12 +137,12 @@ theorem TagRoundBounds.loaded_ready (d : TagRoundBounds r) (w : Str) (ψ : QStat
   change (∀ j, z (readoutProgramWires L j) = false) at hRP
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · funext i
-    have hMask : mask (W.localBank i) = Padded.initialBasis A d.pipeline.cap d.pipeline.time w i := by
-      let input := Padded.inputWire A d.pipeline.cap d.pipeline.time
+    have hMask : mask (W.localBank i) = Padded.initialBasis A d.cap d.time w i := by
+      let input := Padded.inputWire A d.cap d.time
       unfold mask
       rw [Padded.xmask_ofFn]
-      change Steane.replaceBits (input.trans W.localBank) (fun _ => false) (paddedBank d.pipeline.cap w)
-        (W.localBank i) = Steane.replaceBits input (fun _ => false) (paddedBank d.pipeline.cap w) i
+      change Steane.replaceBits (input.trans W.localBank) (fun _ => false) (paddedBank d.cap w)
+        (W.localBank i) = Steane.replaceBits input (fun _ => false) (paddedBank d.cap w) i
       by_cases h : ∃ j, input j = i
       · obtain ⟨j, rfl⟩ := h
         exact (Steane.replaceBits_inside (input.trans W.localBank) _ _ j).trans
@@ -159,11 +159,17 @@ theorem TagRoundBounds.loaded_ready (d : TagRoundBounds r) (w : Str) (ψ : QStat
   · simpa only [gateDirty, show z ∘ L.program = x ∘ L.program from funext hGate] using hG
   · simpa only [readoutDirty, show z ∘ L.readout = x ∘ L.readout from funext hRead] using hR
   · simpa only [reportDirty, show ∀ i, z (reportWire L i) = x (reportWire L i) from
-      fun i => hRead (NativeProgrammableReadout.report d.pipeline.data d.pipeline.reports i)] using hO
+      fun i => hRead (NativeProgrammableReadout.report d.data d.reports i)] using hO
   · intro j
     exact (hGate _).symm.trans (hGP j)
   · intro j
     exact (hRead _).symm.trans (hRP j)
+
+theorem TagRoundBounds.loaded_ready (d : TagRoundBounds r) (w : Str) (ψ : QState (d.width A))
+    (hReady : TagInterpreterReady (d.pipeline.compilerWires A) (fun _ => false) ψ) :
+    TagInterpreterReady (d.pipeline.compilerWires A) (Padded.initialBasis A d.pipeline.cap d.pipeline.time w)
+      (loadX (List.ofFn (d.pipeline.inputWire A)) (padEnc w) ψ) :=
+  d.pipeline.loaded_ready A w ψ hReady
 
 variable [NeZero r]
 

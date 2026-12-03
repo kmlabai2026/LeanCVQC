@@ -41,6 +41,27 @@ private theorem replace_compiler_data (W : CompilerWires L localWidth cap) (x : 
   funext i
   exact Steane.replaceBits_outside _ _ _ _ (fun ⟨j, h⟩ => compiler_data_disjoint W j i h)
 
+/-- The classical preparation of the interpreter workspace carries each
+data-dependent amplitude factor on the same original data coordinate. -/
+theorem CompilerWires.preparation_data_mul (W : CompilerWires L localWidth cap)
+    (hCap : gates * NativeProgramCode.recordWidth n + reports * n ≤ cap)
+    (p : Layered localWidth) (a b : Qubits localWidth)
+    (hp : runLayered p (basisAmplitudes a) = basisAmplitudes b)
+    (ψ : QState m) (hψ : ∀ x, x ∘ W.localBank ≠ a → ψ x = 0) (f : QState n) (x : Qubits m) :
+    runLayered (W.preparation hCap p) (fun y => f (y ∘ dataWire L) * ψ y) x =
+      f (x ∘ dataWire L) * runLayered (W.preparation hCap p) ψ x := by
+  let z := (W.loader hCap).before x
+  let y := Steane.replaceBits W.localBank z a
+  have hData : y ∘ dataWire L = x ∘ dataWire L :=
+    (replace_compiler_data W z a).trans (data_before (W.loader hCap) x)
+  have h := W.preparation_run hCap p a b hp (fun y => f (y ∘ dataWire L) * ψ y)
+    (fun y hy => by rw [hψ y hy,mul_zero]) x
+  change _ = (if z ∘ W.localBank = b then f (y ∘ dataWire L) * ψ y else 0) at h
+  rw [h,W.preparation_run hCap p a b hp ψ hψ,hData]
+  change (if z ∘ W.localBank = b then f (x ∘ dataWire L) * ψ y else 0) =
+    f (x ∘ dataWire L) * (if z ∘ W.localBank = b then ψ y else 0)
+  split <;> simp
+
 theorem CompilerWires.embedded_preserves_local_basis (W : CompilerWires L localWidth cap) (c : Layered n)
     (a : Qubits localWidth) (ψ : QState m) (hψ : ∀ x, x ∘ W.localBank ≠ a → ψ x = 0) :
     ∀ x, x ∘ W.localBank ≠ a → runLayered (Steane.embedCircuit (dataWire L) c) ψ x = 0 := by
@@ -153,6 +174,52 @@ theorem CompilerWires.circuit_eq_prepared_data (W : CompilerWires L localWidth c
 /-- Conditioning on one physical reply keeps the exact native data
 projection. The remaining transformations are classical workspace
 preparation and writing the fixed reply into its separate report bank. -/
+theorem CompilerWires.circuit_selected_padded_state (W : CompilerWires L localWidth cap)
+    (hCap : gates * NativeProgramCode.recordWidth n + reports * n ≤ cap)
+    (p : Layered localWidth) (a b : Qubits localWidth)
+    (hp : runLayered p (basisAmplitudes a) = basisAmplitudes b)
+    (c : Layered n) (report : List (Fin n)) (hG : c.flatten.length ≤ gates)
+    (hOutput : b ∘ W.paddedOutput = paddedBank cap (rawEvalProgram n gates reports (fullEval c report) (le_refl n)))
+    (ψ : QState m) (hReady : ∀ x, ψ x ≠ 0 → x ∘ W.localBank = a ∧
+      ¬gateDirty L x ∧ ¬readoutDirty L x ∧ ¬reportDirty L x ∧
+      (∀ j, x (gateProgramWires L j) = false) ∧ (∀ j, x (readoutProgramWires L j) = false))
+    (reply : Qubits reports) (x : Qubits m) :
+    (if x ∘ reportWire L = reply then runLayered (W.circuit hCap p) ψ x else 0) =
+      runLayered (W.preparation hCap p)
+        (fun y => if desiredReport report (y ∘ dataWire L) = reply then
+          runLayered (Steane.embedCircuit (dataWire L) c) ψ y else 0)
+        (reportXorBasis L reply x) := by
+  let E := fullEval c report
+  let ζ := runLayered (W.preparation hCap p) ψ
+  let η := runLayered (Steane.embedCircuit (dataWire L) c) ψ
+  let ρ := runLayered (W.preparation hCap p) η
+  let P (v : Qubits n) := decide (desiredReport report v = reply)
+  have hψ (y : Qubits m) (hy : y ∘ W.localBank ≠ a) : ψ y = 0 := by
+    by_contra h
+    exact hy (hReady y h).1
+  have hη := W.embedded_preserves_local_basis c a ψ hψ
+  have hζ (y : Qubits m) (hy : ζ y ≠ 0) : ¬reportDirty L y :=
+    (W.preparation_support hCap E (le_refl n) p a b hp hOutput ψ hReady y hy).2.2.1
+  have hρ (y : Qubits m) (hy : ρ y ≠ 0) : y ∘ reportWire L = fun _ => false := by
+    have he : runLayered (Steane.embedCircuit (dataWire L) c) ζ = ρ :=
+      W.preparation_commutes_data hCap p a b hp c ψ hψ
+    apply embedded_report_clean L c ζ hζ y
+    rw [he]
+    exact hy
+  rw [W.circuit_eq_prepared_data hCap p a b hp c report hG hOutput ψ hReady]
+  change (if x ∘ reportWire L = reply then ρ (routeBasis L report x) else 0) = _
+  rw [routeBasis_select_padded_report L report ρ hρ reply x]
+  have hSelected : keepData L P η = fun y => if desiredReport report (y ∘ dataWire L) = reply then
+      runLayered (Steane.embedCircuit (dataWire L) c) ψ y else 0 := by
+    funext y
+    simp only [keepData, P, decide_eq_true_eq, η]
+  have hFilter := congrFun (preparation_keeps_filter W hCap p a b hp η hη P) (reportXorBasis L reply x)
+  rw [hSelected] at hFilter
+  simpa only [keepData, P, decide_eq_true_eq, reportXorBasis_data, ρ] using hFilter
+
+/-- Conditioning on one physical reply keeps the exact native data
+projection. The remaining transformations are classical workspace
+preparation and writing the fixed reply into its separate report bank. -/
 theorem CompilerWires.circuit_selected_state (W : CompilerWires L localWidth cap)
     (hCap : gates * NativeProgramCode.recordWidth n + reports * n ≤ cap)
     (p : Layered localWidth) (a b : Qubits localWidth)
@@ -168,33 +235,12 @@ theorem CompilerWires.circuit_selected_state (W : CompilerWires L localWidth cap
         (fun y => if report.map (y ∘ dataWire L) = List.ofFn reply then
           runLayered (Steane.embedCircuit (dataWire L) c) ψ y else 0)
         (reportXorBasis L reply x) := by
-  let E := fullEval c report
-  let ζ := runLayered (W.preparation hCap p) ψ
-  let η := runLayered (Steane.embedCircuit (dataWire L) c) ψ
-  let ρ := runLayered (W.preparation hCap p) η
-  let P (v : Qubits n) := decide (report.map v = List.ofFn reply)
-  have hψ (y : Qubits m) (hy : y ∘ W.localBank ≠ a) : ψ y = 0 := by
-    by_contra h
-    exact hy (hReady y h).1
-  have hη := W.embedded_preserves_local_basis c a ψ hψ
-  have hζ (y : Qubits m) (hy : ζ y ≠ 0) : ¬reportDirty L y :=
-    (W.preparation_support hCap E (le_refl n) p a b hp hOutput ψ hReady y hy).2.2.1
-  have hρ (y : Qubits m) (hy : ρ y ≠ 0) : y ∘ reportWire L = fun _ => false := by
-    have he : runLayered (Steane.embedCircuit (dataWire L) c) ζ = ρ :=
-      W.preparation_commutes_data hCap p a b hp c ψ hψ
-    apply embedded_report_clean L c ζ hζ y
-    rw [he]
-    exact hy
-  rw [W.circuit_eq_prepared_data hCap p a b hp c report hG hOutput ψ hReady]
-  change (if x ∘ reportWire L = reply then ρ (routeBasis L report x) else 0) = _
-  rw [routeBasis_select_report L report hR ρ hρ reply x]
-  have hSelected : keepData L P η = fun y => if report.map (y ∘ dataWire L) = List.ofFn reply then
-      runLayered (Steane.embedCircuit (dataWire L) c) ψ y else 0 := by
-    funext y
-    simp only [keepData, P, decide_eq_true_eq, η]
-  have hFilter := congrFun (preparation_keeps_filter W hCap p a b hp η hη P) (reportXorBasis L reply x)
-  rw [hSelected] at hFilter
-  simpa only [keepData, P, decide_eq_true_eq, reportXorBasis_data, ρ] using hFilter
+  rw [W.circuit_selected_padded_state hCap p a b hp c report hG hOutput ψ hReady reply x]
+  congr 1
+  funext y
+  have hReport := desiredReport_word (reports := reports) report (y ∘ dataWire L) hR.le
+  rw [hR,Nat.sub_self,List.replicate_zero,List.append_nil] at hReport
+  exact if_congr ((List.ofFn_injective.eq_iff).symm.trans (by rw [hReport])) rfl rfl
 
 /-- A runtime program compiler that emits the exact installed records yields
 exactly the same accepted Born mass as direct execution of the original
