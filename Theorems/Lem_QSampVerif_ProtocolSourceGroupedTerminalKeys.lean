@@ -1,6 +1,8 @@
 import Theorems.Lem_QSampVerif_ProtocolCCZAcceptedLayout
 import Theorems.Lem_QSampVerif_RSPNativeWindowFrontReplay
 
+import Theorems.Lem_QSampVerif_RSPLoggedLabelCongruence
+
 set_option autoImplicit false
 set_option maxRecDepth 5500
 set_option maxHeartbeats 700000
@@ -41,9 +43,9 @@ theorem protocolRosterPlansFromTape_eq_of_drop (lam : ℕ) (C : TargetCircuit)
   rw [hPermutation,hSegments]
 
 /-- The literal original terminal key bank depends on the source prefix
-only through its verifier log. The remaining private tape and raw sweep
+through its retained axes and labels. The remaining private tape and raw sweep
 records determine every terminal pad and its location. -/
-theorem protocolCCZRecordedKeys_eq_of_sourceLog (S : QFHEScheme) (V : ClassicalVerifier)
+theorem protocolCCZRecordedKeys_eq_of_retainedLabels (S : QFHEScheme) (V : ClassicalVerifier)
     (lam : ℕ) (C : TargetCircuit) (boundary : ℕ) (leftTape rightTape : Str)
     (left right : Transcript) (p : RSPPublicSetup) :
     let x := commonInput lam C
@@ -55,7 +57,7 @@ theorem protocolCCZRecordedKeys_eq_of_sourceLog (S : QFHEScheme) (V : ClassicalV
         (sourceFirstDecoder p.evalCode) tape ((tr.take sourceRounds).map fun row => row.2.take (V.msgBound x))
     sourceBits ≤ boundary →
     leftTape.drop sourceBits = rightTape.drop sourceBits →
-    log leftTape left = log rightTape right →
+    (log leftTape left).retainedLabels = (log rightTape right).retainedLabels →
     (∀ j, sourceRounds ≤ j → ((left.getD j ([],[])).2.take (V.msgBound x)).getD 0 false =
       ((right.getD j ([],[])).2.take (V.msgBound x)).getD 0 false) →
     protocolCCZRecordedKeys S V lam C boundary leftTape left p =
@@ -82,7 +84,33 @@ theorem protocolCCZRecordedKeys_eq_of_sourceLog (S : QFHEScheme) (V : ClassicalV
     ((List.range _).map (mbqcTerminalKeyAt _ _
           (rspMBQCKeyList (log rightTape right) m (mbqcKeyTape rightTape sourceBits m))
           (mbqcMaskTape rightTape sourceBits m) V x right))
-  rw [← hLog,← hKeys,← hMasks]
+  rw [← hKeys,← hMasks]
+  rw [← rspMBQCKeyList_eq_of_retainedLabels (log leftTape left) (log rightTape right) m
+    (mbqcKeyTape leftTape sourceBits m) hLog]
   exact mbqcTerminalKeyLog_eq_of_sourceLog sourceRounds plans _ _ V x left right hRaw
+
+/-- The literal original terminal key bank depends on the source prefix
+only through its verifier log. The remaining private tape and raw sweep
+records determine every terminal pad and its location. -/
+theorem protocolCCZRecordedKeys_eq_of_sourceLog (S : QFHEScheme) (V : ClassicalVerifier)
+    (lam : ℕ) (C : TargetCircuit) (boundary : ℕ) (leftTape rightTape : Str)
+    (left right : Transcript) (p : RSPPublicSetup) :
+    let x := commonInput lam C
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let sourceBits := N*rspAttemptCoinWidth S p.security p.depth p.bits
+    let sourceRounds := 2*N+1
+    let log (tape : Str) (tr : Transcript) :=
+      rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+        (sourceFirstDecoder p.evalCode) tape ((tr.take sourceRounds).map fun row => row.2.take (V.msgBound x))
+    sourceBits ≤ boundary →
+    leftTape.drop sourceBits = rightTape.drop sourceBits →
+    log leftTape left = log rightTape right →
+    (∀ j, sourceRounds ≤ j → ((left.getD j ([],[])).2.take (V.msgBound x)).getD 0 false =
+      ((right.getD j ([],[])).2.take (V.msgBound x)).getD 0 false) →
+    protocolCCZRecordedKeys S V lam C boundary leftTape left p =
+      protocolCCZRecordedKeys S V lam C boundary rightTape right p := by
+  intro x N sourceBits sourceRounds log hBoundary hTape hLog hRaw
+  exact protocolCCZRecordedKeys_eq_of_retainedLabels S V lam C boundary leftTape rightTape left right p
+    hBoundary hTape (congrArg RSPAttemptLog.retainedLabels hLog) hRaw
 
 end QSampVerif.TriorthogonalCCZ
