@@ -40,17 +40,18 @@ part of the literal test has an explicit polynomial-size CPA adversary. -/
 theorem sampledCliffordScore_of_indcpa {S : QFHEScheme} (hS : S.Efficient) :
     ∃ keyCap cipherCap : Polynomial ℕ,
       ∀ {n : ℕ} (κ L bits : ℕ) (first second : RoundStep n) (hIn : first.inW.Nodup)
-        (wire : Fin n) (hHead : second.outW.head? = some wire) (prep : Layered n) (σ η : ℝ),
+        (wire : Fin n) (hHead : second.outW.head? = some wire) (prep : Layered n) (σ η : ℝ)
+        (decode : RSPFirstDecoder),
         let K := keyCap.eval (κ + L)
         let C := cipherCap.eval (κ + L)
         (↑(2 * chshAdversaryWidth first K C + 2 * (K + C) + chshChallengeWidth +
             numInstr prep + chshDetectorGateBound first second K C + 1) : ℝ) ≤ σ →
         (∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) →
-        sampledCliffordScore S κ L (bits + 120) first second (runLayered prep (zeroState n)) ≤
+        sampledCliffordScore S κ L (bits + 120) first second (runLayered prep (zeroState n)) decode ≤
           (22 + Real.sqrt 2) / 24 + η / (24 * Real.sqrt 2) + ((2 : ℝ) ^ bits)⁻¹ := by
   obtain ⟨keyCap, cipherCap, hCaps⟩ := chshPacketLengths_polynomial hS
   refine ⟨keyCap, cipherCap, ?_⟩
-  intro n κ L bits first second hIn wire hHead prep σ η
+  intro n κ L bits first second hIn wire hHead prep σ η decode
   dsimp only
   intro hSize hSecure
   let K := keyCap.eval (κ + L)
@@ -64,6 +65,6 @@ theorem sampledCliffordScore_of_indcpa {S : QFHEScheme} (hS : S.Efficient) :
   have hCast := hNat.trans hSize
   have hHide := cliffordChshHiding_native S κ L first second hIn wire hHead prep K C
     (hCaps κ L) σ η hCast hSecure
-  exact sampledCliffordScore_le S κ L bits first second ψ hMass η hHide
+  exact sampledCliffordScore_le S κ L bits first second ψ hMass η hHide decode
 
 end QSampVerif.HNTest

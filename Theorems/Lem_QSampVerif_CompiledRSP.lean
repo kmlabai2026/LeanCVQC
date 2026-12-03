@@ -7,6 +7,12 @@ namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity
 
+/-- Decode a first report using the secret key, fixed plaintext question,
+and original public packet, in addition to the raw measured report. -/
+abbrev RSPFirstDecoder := QFHEScheme → Str → Str → Str → Str → Str
+
+def rspDefaultDecoder : RSPFirstDecoder := fun S sk _ _ raw => S.dec sk raw
+
 /-- The classical question sampler, preparation embedding and acceptance predicate of
 the compiled test used in Section 12. The concrete HN game supplies these algorithms. -/
 structure RSPQuestionSet where
@@ -14,6 +20,7 @@ structure RSPQuestionSet where
   sampleTest : Qubits testCoins → Str × Str
   preparationQuestion : (Fin 9 → Fin 5) → Str
   accepts : Str → Str → Str → Str → Bool
+  decodeFirst : RSPFirstDecoder := rspDefaultDecoder
 
 /-- A test's first message includes a fresh encryption of the first question and the
 public evaluation key. The second question is sent in the clear. -/
@@ -22,7 +29,7 @@ def RSPQuestionSet.testParty (Q : RSPQuestionSet) (S : QFHEScheme) (κ : ℕ)
   coins := fun tr => if tr.isEmpty then S.encCoins κ a.length else 0
   msg := fun tr e => if tr.isEmpty then tup [ek, S.enc κ sk a (List.ofFn e)] else b
   out := fun
-    | [(_, α), (_, γ)] => some [Q.accepts a b (S.dec sk α) γ]
+    | [(packet, α), (_, γ)] => some [Q.accepts a b (Q.decodeFirst S sk a packet α) γ]
     | _ => none
 
 /-- A preparation ends after the identical first exchange and stores the decoded answer
@@ -32,7 +39,7 @@ def RSPQuestionSet.preparationParty (Q : RSPQuestionSet) (S : QFHEScheme) (κ : 
   coins := fun _ => S.encCoins κ (Q.preparationQuestion W).length
   msg := fun _ e => tup [ek, S.enc κ sk (Q.preparationQuestion W) (List.ofFn e)]
   out := fun
-    | [(_, α)] => some (S.dec sk α)
+    | [(packet, α)] => some (Q.decodeFirst S sk (Q.preparationQuestion W) packet α)
     | _ => none
 
 theorem RSPQuestionSet.test_prepare_first_coins (Q : RSPQuestionSet) (S : QFHEScheme) (κ : ℕ)
@@ -71,7 +78,7 @@ noncomputable def RSPQuestionSet.preparationBranch {n : ℕ} (Q : RSPQuestionSet
       let ct := S.enc κ sk a (List.ofFn e)
       let left := runLayered first.circ (loadX first.inW (padEnc (tup [ek, ct])) ψ)
       ∑ α : Qubits first.outW.length,
-        if publicFilter ek ct (List.ofFn α) = true ∧ S.dec sk (List.ofFn α) = v then
+        if publicFilter ek ct (List.ofFn α) = true ∧ Q.decodeFirst S sk a (tup [ek, ct]) (List.ofFn α) = v then
           let state := project first.outW α left
           Matrix.vecMulVec state (star state)
         else 0

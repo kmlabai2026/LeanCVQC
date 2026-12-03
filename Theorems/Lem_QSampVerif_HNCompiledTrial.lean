@@ -22,15 +22,17 @@ theorem Question.fixedCode_length {n : ℕ} (q : Question n) (width : ℕ)
 
 /-- The sampling record and score rule stay with the verifier. The compiled
 messages carry the measurement questions alone. -/
-def Trial.questionSet (t : Trial 9) (width : ℕ) : RSPQuestionSet where
+def Trial.questionSet (t : Trial 9) (width : ℕ) (decode : RSPFirstDecoder := rspDefaultDecoder) : RSPQuestionSet where
   testCoins := 0
   sampleTest := fun _ => (t.first.fixedCode width, t.second.code)
   preparationQuestion := fun w => (preparationQuestion 9 w).fixedCode width
-  accepts := fun _ _ a b => t.accepts a b
+  accepts := fun _ _ a b => t.acceptsReport a b
+  decodeFirst := decode
 
-def Trial.compiledTestParty (t : Trial 9) (S : QFHEScheme) (κ width : ℕ) (sk ek : Str) :
+def Trial.compiledTestParty (t : Trial 9) (S : QFHEScheme) (κ width : ℕ) (sk ek : Str)
+    (decode : RSPFirstDecoder := rspDefaultDecoder) :
     ClassicalParty :=
-  (t.questionSet width).testParty S κ sk ek (t.first.fixedCode width) t.second.code
+  (t.questionSet width decode).testParty S κ sk ek (t.first.fixedCode width) t.second.code
 
 /-- For every chosen HN subtest the encrypted first question has the shared
 length. Key generation and encryption therefore use the same public input sizes
@@ -45,8 +47,9 @@ theorem Trial.compiledTestParty_second_msg (t : Trial 9) (S : QFHEScheme) (κ wi
     (t.compiledTestParty S κ width sk ek).msg [(a, b)] coins = t.second.code := rfl
 
 theorem Trial.compiledTestParty_score (t : Trial 9) (S : QFHEScheme) (κ width : ℕ)
-    (sk ek m a m' b : Str) :
-    (t.compiledTestParty S κ width sk ek).out [(m, a), (m', b)] = some [t.accepts (S.dec sk a) b] := rfl
+    (sk ek m a m' b : Str) (decode : RSPFirstDecoder := rspDefaultDecoder) :
+    (t.compiledTestParty S κ width sk ek decode).out [(m, a), (m', b)] =
+      some [t.acceptsReport (decode S sk (t.first.fixedCode width) m a) b] := rfl
 
 theorem Trial.compiledTestParty_prepare_first_coins (t : Trial 9) (S : QFHEScheme) (κ width : ℕ)
     (sk ek : Str) (w : Fin 9 → Axis) (h : t.first = preparationQuestion 9 w) :
@@ -80,8 +83,8 @@ theorem sourcePrepare_code_length (w : Fin 9 → Axis) :
 /-- The ideal question distribution is the exact uniform product of the
 protocol choices. Every trial averages over its fresh keys and ciphertext coins. -/
 noncomputable def idealCliffordScore {n : ℕ} (S : QFHEScheme) (κ L width : ℕ)
-    (first second : RoundStep n) (ψ : QState n) : ℝ :=
+    (first second : RoundStep n) (ψ : QState n) (decode : RSPFirstDecoder := rspDefaultDecoder) : ℝ :=
   (Fintype.card SourceTestCoins : ℝ)⁻¹ * ∑ c : SourceTestCoins,
-    ((sourceTrial c).questionSet width).testScore S κ L first second ψ
+    ((sourceTrial c).questionSet width decode).testScore S κ L first second ψ
 
 end QSampVerif.HNTest

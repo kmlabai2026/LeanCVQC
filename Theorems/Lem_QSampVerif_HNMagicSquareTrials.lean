@@ -81,24 +81,24 @@ private theorem magicLineParity_perm (e : Equiv.Perm (Fin 3)) (x : Fin 3 → Boo
     xor (xor (x (e 0)) (x (e 1))) (x (e 2)) = xor (xor (x 0) (x 1)) (x 2) := by decide +revert
 
 theorem magicLine_cell_mismatch_le {n : ℕ} (S : QFHEScheme) (κ L width : ℕ)
-    (first second : RoundStep n) (ψ : QState n) (a b : Small 9) (column : Bool) (line slot : Fin 3) :
+    (first second : RoundStep n) (ψ : QState n) (a b : Small 9) (column : Bool) (line slot : Fin 3) (decode : RSPFirstDecoder) :
     let T := magicLineTrial a b column line
     let ℓ := ((T 0).first.fixedCode width).length
     (∑ r : CompiledCHSHRecord S κ L ℓ first.outW.length,
       bornWeight ((1 - second.responseEffect (T slot).second.code (fun v =>
-        decide (reportBit v = (decodedLabel S κ L ℓ r).getD slot.val false))) *ᵥ
+        decide (reportBit v = (decodedLabel S κ L ℓ r ((T 0).first.fixedCode width) decode).getD slot.val false))) *ᵥ
         fixedFirstState (T 0) S κ L width first ψ r)) ≤
-      bornWeight ψ - ((T slot).questionSet width).testScore S κ L first second ψ := by
+      bornWeight ψ - ((T slot).questionSet width decode).testScore S κ L first second ψ := by
   let T := magicLineTrial a b column line
   let err (q : Question 9) : ℝ :=
     let ℓ := (q.fixedCode width).length
     ∑ r : CompiledCHSHRecord S κ L ℓ first.outW.length,
       bornWeight ((1 - second.responseEffect (T slot).second.code
-        (fun v => decide (reportBit v = (decodedLabel S κ L ℓ r).getD slot.val false))) *ᵥ
+        (fun v => decide (reportBit v = (decodedLabel S κ L ℓ r (q.fixedCode width) decode).getD slot.val false))) *ᵥ
         compiledCHSHFirstState S κ L ℓ first (q.fixedCode width) ψ r)
-  have h := fixedTrial_mismatch_defect_le (T slot) S κ L width first second ψ
+  have h := fixedTrial_mismatch_defect_le (T slot) S κ L width first second ψ decode
     (fun u v => decide (reportBit v = u.getD slot.val false))
-    (fun u v h => decide_eq_true (magicLineTrial_checks a b column line slot u v h).1)
+    (fun u v h => decide_eq_true (magicLineTrial_reportChecks a b column line slot u v h).1)
   change err (T slot).first ≤ _ at h
   rw [show (T slot).first = (T 0).first from magicLineTrial_first a b column line slot] at h
   exact h
@@ -107,32 +107,32 @@ theorem magicLine_cell_mismatch_le {n : ℕ} (S : QFHEScheme) (κ L width : ℕ)
 word constraint in every order, with the original decrypted report weights. -/
 theorem magicLine_constraint_le {n : ℕ} (S : QFHEScheme) (κ L width : ℕ)
     (first second : RoundStep n) (ψ : QState n) (a b : Small 9) (column : Bool) (line : Fin 3)
-    (e : Equiv.Perm (Fin 3)) :
+    (e : Equiv.Perm (Fin 3)) (decode : RSPFirstDecoder) :
     let T := magicLineTrial a b column line
     let d := column && (line == 2)
     let U (j : Fin 3) := smallAnswerMatrix second (T j).second
     let φ := fixedFirstState (T 0) S κ L width first ψ
     (∑ r, bornWeight ((U (e 0) * U (e 1) - answerSign d • U (e 2)) *ᵥ φ r)) ≤
-      16 * (∑ j, (bornWeight ψ - ((T j).questionSet width).testScore S κ L first second ψ)) +
-      4 * (bornWeight ψ - ((T 0).questionSet width).testScore S κ L first second ψ) := by
+      16 * (∑ j, (bornWeight ψ - ((T j).questionSet width decode).testScore S κ L first second ψ)) +
+      4 * (bornWeight ψ - ((T 0).questionSet width decode).testScore S κ L first second ψ) := by
   let T := magicLineTrial a b column line
   let d := column && (line == 2)
   let U (j : Fin 3) := smallAnswerMatrix second (T j).second
   let ℓ := ((T 0).first.fixedCode width).length
   let R := CompiledCHSHRecord S κ L ℓ first.outW.length
   let φ : R → QState n := fixedFirstState (T 0) S κ L width first ψ
-  let lab : R → Str := decodedLabel S κ L ℓ
+  let lab (r : R) : Str := decodedLabel S κ L ℓ r ((T 0).first.fixedCode width) decode
   let bit (r : R) (j : Fin 3) := (lab r).getD j.val false
   let miss (j : Fin 3) (r : R) := bornWeight ((1 - second.responseEffect (T j).second.code
     (fun out => decide (reportBit out = bit r j))) *ᵥ φ r)
-  let loss (j : Fin 3) := bornWeight ψ - ((T j).questionSet width).testScore S κ L first second ψ
+  let loss (j : Fin 3) := bornWeight ψ - ((T j).questionSet width decode).testScore S κ L first second ψ
   let wrong (r : R) := if magicLineParity (lab r) = d then 0 else bornWeight (φ r)
   have hMiss (j : Fin 3) : (∑ r, miss j r) ≤ loss j :=
-    magicLine_cell_mismatch_le S κ L width first second ψ a b column line j
+    magicLine_cell_mismatch_le S κ L width first second ψ a b column line j decode
   have hWrong : (∑ r, wrong r) ≤ loss 0 := by
-    have h := fixedTrial_mismatch_defect_le (T 0) S κ L width first second ψ
+    have h := fixedTrial_mismatch_defect_le (T 0) S κ L width first second ψ decode
       (fun u _ => decide (magicLineParity u = d))
-      (fun u v h => decide_eq_true (magicLineTrial_checks a b column line 0 u v h).2)
+      (fun u v h => decide_eq_true (magicLineTrial_reportChecks a b column line 0 u v h).2)
     simpa only [constant_mismatch, decide_eq_true_eq] using h
   have hIso (j : Fin 3) : (U j)ᴴ * U j = 1 := smallAnswerMatrix_isometry _ _
   have hEigen (j : Fin 3) (r : R) : bornWeight (U j *ᵥ φ r - answerSign (bit r j) • φ r) =
@@ -167,16 +167,16 @@ theorem magicLine_constraint_le {n : ℕ} (S : QFHEScheme) (κ L width : ℕ)
 
 theorem magicLine_native_constraint_le {n : ℕ} (S : QFHEScheme) (κ L width : ℕ)
     (first second : RoundStep n) (prep : Layered n) (a b : Small 9) (column : Bool) (line : Fin 3)
-    (e : Equiv.Perm (Fin 3)) (i : Fin n) (h : 0 < second.outW.length) :
+    (e : Equiv.Perm (Fin 3)) (i : Fin n) (h : 0 < second.outW.length) (decode : RSPFirstDecoder) :
     let T := magicLineTrial a b column line
     let d := column && (line == 2)
     let u := magicConstraintWords second (fun j => (T j).second) e d i h
     let q := (T 0).first.fixedCode width
     let ψ := runLayered prep (zeroState n)
     encryptedDifferenceMass S κ L q.length first prep u.1 u.2 q ≤
-      16 * (∑ j, (bornWeight ψ - ((T j).questionSet width).testScore S κ L first second ψ)) +
-      4 * (bornWeight ψ - ((T 0).questionSet width).testScore S κ L first second ψ) := by
+      16 * (∑ j, (bornWeight ψ - ((T j).questionSet width decode).testScore S κ L first second ψ)) +
+      4 * (bornWeight ψ - ((T 0).questionSet width decode).testScore S κ L first second ψ) := by
   simp only [framedDifferenceMass_eq, magicConstraintWords_run]
-  exact magicLine_constraint_le S κ L width first second _ a b column line e
+  exact magicLine_constraint_le S κ L width first second _ a b column line e decode
 
 end QSampVerif.HNTest

@@ -24,11 +24,17 @@ noncomputable def compiledCHSHFirstState {n : ℕ} (S : QFHEScheme) (κ L width 
   Complex.ofReal (Real.sqrt c) •
     project first.outW α (runLayered first.circ (loadX first.inW (padEnc (tup [ek, ct])) ψ))
 
-/-- The sign bit for Alice's CHSH outcome comes from decrypting the measured ciphertext. -/
+def compiledCHSHFirstLabel {answers : ℕ} (S : QFHEScheme) (κ L width : ℕ)
+    (record : CompiledCHSHRecord S κ L width answers) (question : Str) (decode : RSPFirstDecoder) : Str :=
+  let (sk, ek) := S.gen κ L (List.ofFn record.1)
+  let ct := S.enc κ sk question (List.ofFn record.2.1)
+  decode S sk question (tup [ek, ct]) (List.ofFn record.2.2)
+
+/-- The sign bit for Alice's CHSH outcome is a function of the verifier's decoded report. -/
 def compiledCHSHFirstBit {answers : ℕ} (S : QFHEScheme) (κ L width : ℕ)
-    (decodeBit : Str → Bool) (record : CompiledCHSHRecord S κ L width answers) : Bool :=
-  let sk := (S.gen κ L (List.ofFn record.1)).1
-  decodeBit (S.dec sk (List.ofFn record.2.2))
+    (decodeBit : Str → Bool) (record : CompiledCHSHRecord S κ L width answers)
+    (question : Str := []) (decode : RSPFirstDecoder := rspDefaultDecoder) : Bool :=
+  decodeBit (compiledCHSHFirstLabel S κ L width record question decode)
 
 theorem bornWeight_scaleSqrt {A : Type*} [Fintype A]
     (c : ℝ) (hc : 0 ≤ c) (ψ : A → ℂ) :
@@ -65,15 +71,16 @@ theorem compiledCHSH_keyExperiment_le {n : ℕ} (S : QFHEScheme) (κ L width : �
       let ρ (x : Bool) := ∑ r : CompiledCHSHRecord S κ L width first.outW.length,
         let φ := compiledCHSHFirstState S κ L width first (a x) ψ r
         Matrix.vecMulVec φ (star φ)
-      |chshExpect E (ρ false) - chshExpect E (ρ true)| ≤ η) :
+      |chshExpect E (ρ false) - chshExpect E (ρ true)| ≤ η)
+    (decode : RSPFirstDecoder := rspDefaultDecoder) :
     compiledCHSHReportWin second b reportBit
-      (fun _ => compiledCHSHFirstBit S κ L width decodeBit)
+      (fun x r => compiledCHSHFirstBit S κ L width decodeBit r (a x) decode)
       (fun x => compiledCHSHFirstState S κ L width first (a x) ψ) ≤
         1 / 2 + Real.sqrt 2 / 4 + η / (4 * Real.sqrt 2) := by
   let φ (x : Bool) := compiledCHSHFirstState S κ L width first (a x) ψ
   have hTotal (x : Bool) : (∑ r, bornWeight (φ x r)) = 1 :=
     (compiledCHSHFirstState_sum S κ L width first (a x) ψ).trans hψ
   exact compiledCHSHReportWin_le second b reportBit
-    (fun _ => compiledCHSHFirstBit S κ L width decodeBit) φ hTotal η hHide
+    (fun x r => compiledCHSHFirstBit S κ L width decodeBit r (a x) decode) φ hTotal η hHide
 
 end QSampVerif

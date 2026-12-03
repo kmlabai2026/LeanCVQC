@@ -22,7 +22,7 @@ theorem RSPQuestionSet.preparationBranch_refMass {n : ℕ} {B : Type*} [Fintype 
           let ct := S.enc κ sk a (List.ofFn e)
           let left := runLayered first.circ (loadX first.inW (padEnc (tup [ek, ct])) ψ)
           ∑ α : Qubits first.outW.length,
-            if filter ek ct (List.ofFn α) = true ∧ S.dec sk (List.ofFn α) = v then
+            if filter ek ct (List.ofFn α) = true ∧ Q.decodeFirst S sk a (tup [ek, ct]) (List.ofFn α) = v then
               bornWeight (E *ᵥ project first.outW α left)
             else 0 := by
   have hScale (d : ℕ) : ((2 : ℂ) ^ d)⁻¹ = Complex.ofReal (((2 : ℝ) ^ d)⁻¹) := by

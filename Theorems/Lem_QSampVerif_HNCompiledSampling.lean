@@ -28,25 +28,25 @@ theorem decodeFixedQuestion_fixedCode {n : ℕ} (width : ℕ) (q : Question n) :
 /-- The executable finite-coin test uses the exact same private test record and
 compiled interactions after sampling its question. -/
 noncomputable def sampledCliffordScore {n : ℕ} (S : QFHEScheme) (κ L k : ℕ)
-    (first second : RoundStep n) (ψ : QState n) : ℝ :=
+    (first second : RoundStep n) (ψ : QState n) (decode : RSPFirstDecoder := rspDefaultDecoder) : ℝ :=
   ((2 : ℝ) ^ k)⁻¹ * ∑ u : Qubits k,
-    ((sourceTrial (sampleSourceCoins k u)).questionSet (Question.frameWidth 9)).testScore S κ L first second ψ
+    ((sourceTrial (sampleSourceCoins k u)).questionSet (Question.frameWidth 9) decode).testScore S κ L first second ψ
 
 /-- The use of a bounded fair-bit sampler contributes a separate exponentially
 small error to the actual compiled score, for every incoming prover state. -/
 theorem sampledCliffordScore_error {n : ℕ} (S : QFHEScheme) (κ L k : ℕ)
-    (first second : RoundStep n) (ψ : QState n) :
-    |sampledCliffordScore S κ L k first second ψ -
-      idealCliffordScore S κ L (Question.frameWidth 9) first second ψ| ≤
+    (first second : RoundStep n) (ψ : QState n) (decode : RSPFirstDecoder := rspDefaultDecoder) :
+    |sampledCliffordScore S κ L k first second ψ decode -
+      idealCliffordScore S κ L (Question.frameWidth 9) first second ψ decode| ≤
       (sourceCoinCount : ℝ) / 2 ^ k * bornWeight ψ := by
   classical
   let score (c : SourceTestCoins) : ℝ :=
-    ((sourceTrial c).questionSet (Question.frameWidth 9)).testScore S κ L first second ψ
+    ((sourceTrial c).questionSet (Question.frameWidth 9) decode).testScore S κ L first second ψ
   let weight (c : SourceTestCoins) : ℝ :=
     (Fintype.card {u : Qubits k // sampleSourceCoins k u = c} : ℝ) / (2 ^ k : ℕ)
   let idealWeight : ℝ := 1 / Fintype.card SourceTestCoins
   have hBound (c : SourceTestCoins) : |score c| ≤ bornWeight ψ := by
-    have h := ((sourceTrial c).questionSet (Question.frameWidth 9)).testScore_bounds S κ L first second ψ
+    have h := ((sourceTrial c).questionSet (Question.frameWidth 9) decode).testScore_bounds S κ L first second ψ
     rw [abs_of_nonneg h.1]
     exact h.2
   have hFibers : (∑ u : Qubits k, score (sampleSourceCoins k u)) =
@@ -86,11 +86,11 @@ theorem sampledCliffordScore_error {n : ℕ} (S : QFHEScheme) (κ L k : ℕ)
 /-- A fixed overhead of 120 bits suffices for the nine-qubit source alphabet.
 Each additional bit halves the worst-case score error. -/
 theorem sampledCliffordScore_precision_error {n : ℕ} (S : QFHEScheme) (κ L bits : ℕ)
-    (first second : RoundStep n) (ψ : QState n) :
-    |sampledCliffordScore S κ L (bits + 120) first second ψ -
-      idealCliffordScore S κ L (Question.frameWidth 9) first second ψ| ≤
+    (first second : RoundStep n) (ψ : QState n) (decode : RSPFirstDecoder := rspDefaultDecoder) :
+    |sampledCliffordScore S κ L (bits + 120) first second ψ decode -
+      idealCliffordScore S κ L (Question.frameWidth 9) first second ψ decode| ≤
       ((2 : ℝ) ^ bits)⁻¹ * bornWeight ψ := by
-  refine (sampledCliffordScore_error S κ L _ first second ψ).trans ?_
+  refine (sampledCliffordScore_error S κ L _ first second ψ decode).trans ?_
   apply mul_le_mul_of_nonneg_right _ (Finset.sum_nonneg fun _ _ => sq_nonneg _)
   have h : (sourceCoinCount : ℝ) ≤ 2 ^ 120 := by exact_mod_cast sourceCoinCount_le
   calc

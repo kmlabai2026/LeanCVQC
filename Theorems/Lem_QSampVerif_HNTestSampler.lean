@@ -98,6 +98,9 @@ theorem distinctIndex_ne (i : Fin 3) (j : Fin 2) : distinctIndex i j ≠ i := by
   unfold distinctIndex at hEq
   split at hEq <;> simp only at hEq <;> omega
 
+private theorem distinctIndex_onto (i j : Fin 3) (h : j ≠ i) : ∃ p, distinctIndex i p = j := by
+  decide +revert
+
 /-- All random choices required by Protocol 11 and its named subtests.
 Uniform independent coordinates give the ideal test distribution. -/
 structure CliffordCoins (n : ℕ) where
@@ -194,6 +197,52 @@ def cliffordTrial {n : ℕ} (c : CliffordCoins n) : Trial (n + 1) :=
 abbrev SourceTestCoins := CliffordCoins 8
 
 def sourceTrial (c : SourceTestCoins) : Trial 9 := cliffordTrial c
+
+def sourceAxes (group : Bool) : Fin 3 → Axis :=
+  if group then ![Z, F, G] else ![X, Y, Z]
+
+/-- Every ordered pair of distinct bases and both parity masks occur with
+the literal selected (anti)commutation leaf and its consistency branches. -/
+theorem sourceTrial_relation (c₀ : SourceTestCoins) (group : Bool) (i j : Fin 3) (h : j ≠ i)
+    (a b : Qubits 9) (cc : CommutationCoins) :
+    ∃ c : SourceTestCoins, c.item = 0 ∧
+      sourceTrial c =
+        let A := Small.parity (.pure (sourceAxes group i), a)
+        let B := Small.parity (.pure (sourceAxes group j), b)
+        wrapConsistency (if dotBits a b then anticommutation A B cc.row cc.column cc.useColumn
+          else commutation A B cc.takeSecond) cc.consistent cc.secondMarginal := by
+  obtain ⟨p, hp⟩ := distinctIndex_onto i j h
+  let c : SourceTestCoins := { c₀ with
+    item := 0
+    groupItem := if group then 1 else 0
+    relationBit := true
+    ax₁ := i
+    ax₂ := p
+    mask := a
+    otherMask := b
+    commutation := cc }
+  refine ⟨c, rfl, ?_⟩
+  cases group <;> cases hDot : dotBits a b <;>
+    simp [c, sourceTrial, cliffordTrial, cliffordGroup, commutationRelation, sourceAxes, hp, hDot,
+      CommutationCoins.anti, CommutationCoins.comm, CommutationCoins.wrap, parity]
+
+/-- The small/large consistency comparison for every pure mask and axis in
+either of the two source triples has positive sampler probability. -/
+theorem sourceTrial_smallLarge (c₀ : SourceTestCoins) (group : Bool) (i : Fin 3) (a : Qubits 9)
+    (consistent secondMarginal : Bool) :
+    ∃ c : SourceTestCoins, c.item = 0 ∧
+      sourceTrial c = wrapConsistency (smallLarge (.pure (sourceAxes group i)) a) consistent secondMarginal := by
+  let c : SourceTestCoins := { c₀ with
+    item := 0
+    groupItem := if group then 1 else 0
+    relationBit := false
+    ax₁ := i
+    mask := a
+    consistent := consistent
+    secondMarginal := secondMarginal }
+  refine ⟨c, rfl, ?_⟩
+  cases group <;>
+    simp [c, sourceTrial, cliffordTrial, cliffordGroup, commutationRelation, CliffordCoins.wrap, sourceAxes]
 
 /-- The preparation question for every requested bank occurs in the first
 question set via the Bob-marginal branch of the final mixed-basis test. -/

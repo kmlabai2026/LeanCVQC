@@ -228,6 +228,20 @@ def Trial.WithinFrame {n : ℕ} (t : Trial n) : Prop :=
 def Trial.accepts {n : ℕ} (t : Trial n) (a b : Str) : Bool :=
   decide (a.length = t.first.answerBits ∧ b.length = t.second.answerBits) && t.check a b
 
+/-- The native prover measures a fixed register in its second round.
+The public question specifies the prefix that constitutes its game answer. -/
+def Trial.acceptsReport {n : ℕ} (t : Trial n) (a raw : Str) : Bool :=
+  t.accepts a (raw.take t.second.answerBits)
+
+theorem Trial.acceptsReport_append {n : ℕ} (t : Trial n) (a b padding : Str)
+    (h : b.length = t.second.answerBits) :
+    t.acceptsReport a (b ++ padding) = t.accepts a b := by
+  simp only [Trial.acceptsReport, ← h, List.take_append_of_le_length le_rfl, List.take_length]
+
+theorem reportPrefix_getD (raw : Str) (i width : ℕ) (h : i < width) :
+    (raw.take width).getD i false = raw.getD i false := by
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt h]
+
 private def bit (a : Str) (i : ℕ) : Bool := a.getD i false
 
 private def bits {n : ℕ} (a : Str) : Qubits n := fun i => bit a i.val
@@ -264,6 +278,12 @@ theorem commutation_check {n : ℕ} (a b : Small n) (takeSecond : Bool) (u v : S
     v.getD 0 false = u.getD takeSecond.toNat false := by
   rw [Trial.accepts, Bool.and_eq_true] at h
   exact (beq_iff_eq.mp h.2).symm
+
+theorem commutation_report_check {n : ℕ} (a b : Small n) (takeSecond : Bool) (u raw : Str)
+    (h : (commutation a b takeSecond).acceptsReport u raw = true) :
+    raw.getD 0 false = u.getD takeSecond.toNat false := by
+  have he := commutation_check a b takeSecond u (raw.take 1) h
+  rwa [reportPrefix_getD raw 0 1 (by decide)] at he
 
 private def cell {n : ℕ} (a b : Small n) (r c : Fin 3) : Observable n :=
   if r = 0 ∧ c = 1 then .small a else
@@ -305,6 +325,16 @@ theorem magicLineTrial_checks {n : ℕ} (a b : Small n) (column : Bool) (line sl
     cases column <;> exact h.2
   rw [Bool.and_eq_true] at he
   exact ⟨(beq_iff_eq.mp he.1).symm, beq_iff_eq.mp he.2⟩
+
+theorem magicLineTrial_reportChecks {n : ℕ} (a b : Small n) (column : Bool) (line slot : Fin 3) (u raw : Str)
+    (h : (magicLineTrial a b column line slot).acceptsReport u raw = true) :
+    raw.getD 0 false = u.getD slot.val false ∧
+      xor (xor (u.getD 0 false) (u.getD 1 false)) (u.getD 2 false) = (column && (line == 2)) := by
+  have hWidth : (magicLineTrial a b column line slot).second.answerBits = 1 := by
+    cases column <;> rfl
+  have he := magicLineTrial_checks a b column line slot u _ h
+  rw [hWidth, reportPrefix_getD raw 0 1 (by decide)] at he
+  exact he
 
 private def PAR {n : ℕ} (q : Basis n) (a : Qubits n) : Small n := .parity (q, a)
 

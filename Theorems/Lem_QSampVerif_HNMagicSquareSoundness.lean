@@ -32,8 +32,8 @@ private theorem sourceQuestionError_neg {n : ℕ} (S : QFHEScheme) (κ L : ℕ) 
 of the two source observables on every framed first question. -/
 theorem magicSquare_anticommutator_of_hiding {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first B : RoundStep n)
     (prep : Layered n) (a b : Small 9) (i : Fin n) (hOut : 0 < B.outW.length) (q : Question 9)
-    (hFit : q.jointSize ≤ 3) (ε η : ℝ)
-    (hLoss : ∀ c l j, magicTrialLoss S κ L first B prep a b c l j ≤ ε)
+    (hFit : q.jointSize ≤ 3) (decode : RSPFirstDecoder) (ε η : ℝ)
+    (hLoss : ∀ c l j, magicTrialLoss S κ L first B prep a b c l j decode ≤ ε)
     (hHide : SourceDifferenceHiding S κ L first prep (magicSquareGateBudget B) η) :
     let U := smallAnswerMatrix B (.small (.small a))
     let V := smallAnswerMatrix B (.small (.small b))
@@ -49,15 +49,15 @@ theorem magicSquare_anticommutator_of_hiding {n : ℕ} (S : QFHEScheme) (κ L : 
   have ht₀ : t 0 = 2 := by decide
   have ht₁ : t 1 = 1 := by decide
   have ht₂ : t 2 = 0 := by decide
-  have h₁ := magicLine_error_insert_le S κ L first B prep a b false false 0 1 0 s i hOut q hFit ε η
+  have h₁ := magicLine_error_insert_le S κ L first B prep a b false false 0 1 0 s i hOut q hFit decode ε η
     (hLoss false 0) (hLoss false 1 0) hHide
-  have h₂ := magicLine_error_le S κ L first B prep a b false 1 t i hOut q hFit ε η (hLoss false 1) hHide
-  have h₃ := magicLine_error_insert_le S κ L first B prep a b true false 2 1 1 r i hOut q hFit ε η
+  have h₂ := magicLine_error_le S κ L first B prep a b false 1 t i hOut q hFit decode ε η (hLoss false 1) hHide
+  have h₃ := magicLine_error_insert_le S κ L first B prep a b true false 2 1 1 r i hOut q hFit decode ε η
     (hLoss true 2) (hLoss false 1 1) hHide
-  have h₄ := magicLine_error_insert_le S κ L first B prep a b true false 0 0 1 s i hOut q hFit ε η
+  have h₄ := magicLine_error_insert_le S κ L first B prep a b true false 0 0 1 s i hOut q hFit decode ε η
     (hLoss true 0) (hLoss false 0 1) hHide
-  have h₅ := magicLine_error_le S κ L first B prep a b true 1 t i hOut q hFit ε η (hLoss true 1) hHide
-  have h₆ := magicLine_error_insert_le S κ L first B prep a b false false 2 1 1 r i hOut q hFit ε η
+  have h₅ := magicLine_error_le S κ L first B prep a b true 1 t i hOut q hFit decode ε η (hLoss true 1) hHide
+  have h₆ := magicLine_error_insert_le S κ L first B prep a b false false 2 1 1 r i hOut q hFit decode ε η
     (hLoss false 2) (hLoss false 1 1) hHide
   rw [magicLineMatrix_row, hs₀, hs₁, hs₂] at h₁
   rw [magicLineMatrix_row, ht₀, ht₁, ht₂] at h₂
@@ -105,22 +105,22 @@ theorem nativeMagicSquare_anticommutator {S : QFHEScheme} (hS : S.Efficient) :
     ∃ keyCap cipherCap : Polynomial ℕ,
       ∀ {n : ℕ} (κ L : ℕ) (first B : RoundStep n) (hIn : first.inW.Nodup) (prep : Layered n)
         (a b : Small 9) (i : Fin n) (hOut : 0 < B.outW.length)
-        (q : Question 9) (hFit : q.jointSize ≤ 3) (ε σ η : ℝ),
+        (q : Question 9) (hFit : q.jointSize ≤ 3) (decode : RSPFirstDecoder) (ε σ η : ℝ),
         let ℓ := Question.frameWidth 9
         let K := keyCap.eval (κ + L)
         let C := cipherCap.eval (κ + L)
         (forgottenDifferencePacketSizeBound first K C (2 * ℓ + 1) (numInstr prep) (magicSquareGateBudget B) : ℝ) ≤ σ →
         (∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) →
-        (∀ c l j, magicTrialLoss S κ L first B prep a b c l j ≤ ε) →
+        (∀ c l j, magicTrialLoss S κ L first B prep a b c l j decode ≤ ε) →
         let U := smallAnswerMatrix B (.small (.small a))
         let V := smallAnswerMatrix B (.small (.small b))
         sourceQuestionError S κ L first prep q (U * V + V * U) ≤ 5184 * ε + 704 * η := by
   obtain ⟨keyCap, cipherCap, hHide⟩ := nativeSourceQuestion_hiding hS
   refine ⟨keyCap, cipherCap, ?_⟩
-  intro n κ L first B hIn prep a b i hOut q hFit ε σ η
+  intro n κ L first B hIn prep a b i hOut q hFit decode ε σ η
   dsimp only
   intro hSize hSecure hLoss
-  exact magicSquare_anticommutator_of_hiding S κ L first B prep a b i hOut q hFit ε η hLoss
+  exact magicSquare_anticommutator_of_hiding S κ L first B prep a b i hOut q hFit decode ε η hLoss
     (hHide κ L first hIn prep (magicSquareGateBudget B) σ η hSize hSecure)
 
 end QSampVerif.HNTest
