@@ -153,4 +153,17 @@ theorem priorityShuffleFromTape_tv_le (n width : ℕ) :
       Fintype.card (Qubits (n*width))) = priorityLaw (Fin (2^width)) n from funext hLaw]
   simpa only [Fintype.card_perm,Fintype.card_fin,Nat.cast_pow,Nat.cast_ofNat] using hTV
 
+/-- A linear word width leaves at most `2⁻ᵖ` statistical error even
+after allowing for every pair of positions in the priority table. -/
+theorem priorityTapeWidth_error (n precision : ℕ) :
+    (n : ℝ)^2 / (2 : ℝ)^(2*n+precision) ≤ ((2 : ℝ)^precision)⁻¹ := by
+  have hn : n ≤ 2^n := by simpa only [Nat.choose_one_right] using Nat.choose_le_two_pow n 1
+  have hR : (n : ℝ) ≤ (2 : ℝ)^n := by exact_mod_cast hn
+  have hs : (n : ℝ)^2 ≤ (2 : ℝ)^(2*n) := by
+    rw [Nat.mul_comm 2 n,pow_mul]
+    gcongr
+  calc
+    _ ≤ (2 : ℝ)^(2*n)/(2 : ℝ)^(2*n+precision) := div_le_div_of_nonneg_right hs (by positivity)
+    _ = _ := by rw [pow_add]; field_simp
+
 end QSampVerif

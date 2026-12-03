@@ -1,4 +1,5 @@
 import Mathlib.Data.List.Sort
+import Mathlib.Data.List.FinRange
 import Mathlib.Tactic.Linarith
 
 set_option autoImplicit false
@@ -126,5 +127,105 @@ theorem runFixedAdjacentSwitches {α : Type*} [LinearOrder α] (xs : List α) :
     change runAdjacentSwitches (insertionSwitches sorted.length _) (a::sorted) = _
     rw [runInsertionSwitches a sorted _ hLen,hCount,List.insertionSort_cons]
     exact (orderedInsert_eq_position a sorted hOrder).symm
+
+theorem fixedAdjacentPositions_inBounds (n i : ℕ) (hi : i ∈ fixedAdjacentPositions n) : i+1 < n := by
+  induction n generalizing i with
+  | zero => simp [fixedAdjacentPositions] at hi
+  | succ n ih =>
+    simp only [fixedAdjacentPositions,List.mem_append,List.mem_map,List.mem_range] at hi
+    rcases hi with ⟨j,hj,rfl⟩ | hi
+    · have h := ih j hj
+      omega
+    · omega
+
+private theorem adjacentSwitch_map {α β : Type*} (f : α → β) (i : ℕ) (xs : List α) :
+    (adjacentSwitch i xs).map f = adjacentSwitch i (xs.map f) := by
+  induction i generalizing xs with
+  | zero => cases xs with
+    | nil => rfl
+    | cons a xs => cases xs <;> rfl
+  | succ i ih => cases xs with
+    | nil => rfl
+    | cons a xs => simp only [adjacentSwitch,List.map_cons,ih]
+
+theorem runAdjacentSwitches_map {α β : Type*} (f : α → β) (steps : List (ℕ × Bool)) (xs : List α) :
+    (runAdjacentSwitches steps xs).map f = runAdjacentSwitches steps (xs.map f) := by
+  induction steps generalizing xs with
+  | nil => rfl
+  | cons s rest ih =>
+    by_cases h : s.2 = true
+    · simp only [runAdjacentSwitches,List.foldl_cons,h,if_true] at ih ⊢
+      rw [← adjacentSwitch_map]
+      exact ih _
+    · simp only [runAdjacentSwitches,List.foldl_cons,h] at ih ⊢
+      exact ih _
+
+/-- The fixed switch settings move the original wire `i` to physical
+position `π i`. Thus reading the final register uses `π.symm`. -/
+theorem runFixedAdjacentPermutation {n : ℕ} (π : Equiv.Perm (Fin n)) :
+    runAdjacentSwitches (fixedAdjacentSwitches (List.ofFn π)) (List.finRange n) = List.ofFn π.symm := by
+  let src := List.finRange n
+  let settings := fixedAdjacentSwitches (List.ofFn π)
+  have hSrc : src.map π = List.ofFn π := List.ofFn_eq_map.symm
+  have hSorted : (List.ofFn π).insertionSort (· ≤ ·) = src := by
+    have hp : ((List.ofFn π).insertionSort (· ≤ ·)).Perm src :=
+      (List.perm_insertionSort (· ≤ ·) _).trans (hSrc ▸ π.map_finRange_perm)
+    exact List.Perm.eq_of_pairwise' (List.pairwise_insertionSort (· ≤ ·) _) (List.sortedLT_finRange n).sortedLE.pairwise hp
+  have hApplied : (runAdjacentSwitches settings src).map π = src := by
+    rw [runAdjacentSwitches_map,hSrc]
+    exact (runFixedAdjacentSwitches (List.ofFn π)).trans hSorted
+  have hBack := congrArg (List.map π.symm) hApplied
+  have hId : (π.symm : Fin n → Fin n) ∘ π = id := funext π.symm_apply_apply
+  change ((runAdjacentSwitches settings src).map π).map π.symm = src.map π.symm at hBack
+  rw [List.map_map,hId,List.map_id] at hBack
+  exact hBack.trans List.ofFn_eq_map.symm
+
+private theorem insertionSwitches_mask (n k : ℕ) (hk : k ≤ n) :
+    (insertionSwitches n k).map Prod.snd = List.replicate k true ++ List.replicate (n-k) false := by
+  have hN : List.range n = List.range k ++ (List.range (n-k)).map (k+·) := by
+    conv_lhs => rw [show n = k+(n-k) by omega]
+    rw [List.range_add]
+  unfold insertionSwitches
+  rw [hN]
+  simp only [List.map_map,List.map_append,Function.comp_def]
+  congr 1
+  · apply List.ext_getElem
+    · simp
+    · intro i hi _
+      have hk' : i < k := by simpa using hi
+      simp only [List.getElem_map,List.getElem_range,List.getElem_replicate,decide_eq_true_eq]
+      exact hk'
+  · apply List.ext_getElem
+    · simp
+    · intro i _ _
+      simp only [List.getElem_map,List.getElem_range,List.getElem_replicate,decide_eq_false_iff_not]
+      omega
+
+def fixedAdjacentMaskPass (ranks : List ℕ) (i : ℕ) : List Bool :=
+  let rest := ranks.drop (i+1)
+  let left := (rest.filter fun r => decide (r < ranks.getD i 0)).length
+  List.replicate left true ++ List.replicate (rest.length-left) false
+
+/-- Compute the chronological control list directly from the unmodified
+rank table. Each pass counts smaller destinations in its original suffix. -/
+def fixedAdjacentMaskWord (ranks : List ℕ) : List Bool :=
+  (List.range ranks.length).reverse.flatMap (fixedAdjacentMaskPass ranks)
+
+theorem fixedAdjacentMaskWord_eq (ranks : List ℕ) :
+    fixedAdjacentMaskWord ranks = (fixedAdjacentSwitches ranks).map Prod.snd := by
+  induction ranks with
+  | nil => rfl
+  | cons r rs ih =>
+    have hShift (j : ℕ) : fixedAdjacentMaskPass (r::rs) (j+1) = fixedAdjacentMaskPass rs j := by
+      simp only [fixedAdjacentMaskPass,List.drop_succ_cons]
+      rfl
+    have atHead : fixedAdjacentMaskPass (r::rs) 0 = (insertionSwitches rs.length (rs.filter fun t => decide (t < r)).length).map Prod.snd := by
+      rw [insertionSwitches_mask _ _ (List.length_filter_le _ _)]
+      rfl
+    simp only [fixedAdjacentMaskWord,List.length_cons,List.range_succ_eq_map,List.reverse_cons,← List.map_reverse,
+      List.flatMap_append,List.flatMap_map,List.flatMap_singleton,Function.comp_def,hShift,atHead,fixedAdjacentSwitches,List.map_append,
+      List.map_map,shiftSwitch]
+    change fixedAdjacentMaskWord rs ++ _ = _
+    rw [ih]
 
 end QSampVerif

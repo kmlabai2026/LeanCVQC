@@ -42,6 +42,10 @@ private theorem run_phaseGatePow {n : ℕ} (i : Fin n) (k : ℕ) (ψ : QState n)
     rw [ih, phaseGate_apply]
     cases x i <;> simp [pow_succ, mul_assoc]
 
+theorem runFourPhaseGates {n : ℕ} (i : Fin n) (ψ : QState n) (x : Qubits n) :
+    runLayer (List.replicate 4 (Instr.t i)) ψ x = (if x i then -1 else 1) * ψ x := by
+  rw [run_phaseGatePow,eighthPhase_pow_four]
+
 private def parityPair {n : ℕ} (i j : Fin n) (hij : i ≠ j) (k : ℕ) : List (Instr n) :=
   [.cnot i j hij] ++ List.replicate k (.t j) ++ [.cnot i j hij]
 
