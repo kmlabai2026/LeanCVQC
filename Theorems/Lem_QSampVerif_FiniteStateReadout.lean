@@ -96,4 +96,45 @@ theorem polytime (advance : S → Bool → S) (answer : S → Str) (start : S) :
   rw [he] at hf
   exact hf
 
+private abbrev Prefix (cap : ℕ) := {p : Str // p.length ≤ cap}
+
+private noncomputable instance (cap : ℕ) : Fintype (Prefix cap) := by
+  let pack (p : Prefix cap) (i : Fin cap) := p.val[i.val]?
+  refine Fintype.ofInjective pack ?_
+  intro left right he
+  apply Subtype.ext
+  apply List.ext_getElem?
+  intro j
+  by_cases h : j < cap
+  · exact congrFun he (⟨j, h⟩ : Fin cap)
+  · rw [List.getElem?_eq_none (left.property.trans (Nat.le_of_not_gt h)),
+      List.getElem?_eq_none (right.property.trans (Nat.le_of_not_gt h))]
+
+private def addPrefix {cap : ℕ} (p : Prefix cap) (b : Bool) : Prefix cap :=
+  if h : (p.val ++ [b]).length ≤ cap then ⟨p.val ++ [b], h⟩ else p
+
+private theorem fold_addPrefix {cap : ℕ} (p : Prefix cap) (input : Str)
+    (h : p.val.length + input.length ≤ cap) :
+    (input.foldl addPrefix p).val = p.val ++ input := by
+  induction input generalizing p with
+  | nil => simp
+  | cons bit input ih =>
+    have hHead : (p.val ++ [bit]).length ≤ cap := by simp at h ⊢; omega
+    rw [List.foldl_cons, addPrefix, dif_pos hHead, ih]
+    · simp
+    · simp only [List.length_append, List.length_singleton] at *
+      simp only [List.length_cons] at h
+      omega
+
+/-- An arbitrary function on strings of a fixed bounded length has a
+polynomial-time realization on that domain. -/
+theorem bounded_polytime (cap : ℕ) (answer : Str → Str) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ w, w.length ≤ cap → f w = answer w := by
+  let start : Prefix cap := ⟨[], Nat.zero_le cap⟩
+  refine ⟨fun w => answer (w.foldl addPrefix start).val, polytime addPrefix (fun p => answer p.val) start, ?_⟩
+  intro w hw
+  change answer (w.foldl addPrefix start).val = answer w
+  rw [fold_addPrefix start w (by simpa [start] using hw)]
+  rfl
+
 end QSampVerif.FiniteStateReadout

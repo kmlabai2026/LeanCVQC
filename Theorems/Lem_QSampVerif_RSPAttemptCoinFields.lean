@@ -10,9 +10,19 @@ open HonestSourceEval UnaryTupleArithmetic
 
 /-- Turn the six private tape regions into self-delimiting fields without
 transmitting them. The order is keep/test, test, tags, equator, keygen, encryption. -/
+def RSPAttemptCoins.fields {S : QFHEScheme} {κ L bits : ℕ} (r : RSPAttemptCoins S κ L bits) : Fin 6 → Str :=
+  ![List.ofFn r.keep, List.ofFn r.test, List.ofFn r.tags, List.ofFn r.equatorial,
+    List.ofFn r.keygen, List.ofFn r.encrypt]
+
 def RSPAttemptCoins.encode {S : QFHEScheme} {κ L bits : ℕ} (r : RSPAttemptCoins S κ L bits) : Str :=
   tup [List.ofFn r.keep, List.ofFn r.test, List.ofFn r.tags, List.ofFn r.equatorial,
     List.ofFn r.keygen, List.ofFn r.encrypt]
+
+set_option maxRecDepth 4096 in
+theorem RSPAttemptCoins.encode_fields {S : QFHEScheme} {κ L bits : ℕ} (r : RSPAttemptCoins S κ L bits) :
+    r.encode = tup (List.ofFn r.fields) := by
+  simp only [RSPAttemptCoins.fields, List.ofFn_succ, List.ofFn_zero, RSPAttemptCoins.encode]
+  rfl
 
 private def widths (S : QFHEScheme) (a : Fin 4 → ℕ) : Fin 6 → ℕ :=
   ![a 2, a 2 + 120, tagSampleBits (a 2), 2, S.genCoins (a 0) (a 1), S.encCoins (a 0) (Question.frameWidth 9)]
