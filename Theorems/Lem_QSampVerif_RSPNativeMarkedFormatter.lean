@@ -94,17 +94,17 @@ theorem formatter_keeps_tail {n rounds extra : ℕ} (S : MarkedFormatterPorts ex
   apply arenaTail_off_attempt n rounds extra i j
   exact ⟨target n (finSumFinEquiv.symm k), hk⟩
 
-theorem circuit_basis {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin rounds)
+theorem gathered_records {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin rounds)
     (x : Qubits (arenaWidth n rounds extra)) (measured : DefectSetting) (cont : MarkedContinuationSetting)
     (hZero : ∀ j, x ((S.layout (n := n) i).output j) = false)
     (hDefect : x ∘ arenaTail n rounds extra ∘ S.defect = markedDefectPayloadBits measured)
     (hCont : x ∘ arenaTail n rounds extra ∘ S.continuation = cont.record) :
-    ∃ y, runLayered (S.circuit i) (basisAmplitudes x) = basisAmplitudes y ∧
-      (∀ q : (Fin 9 × Fin 3) ⊕ Fin 9,
+    let y := NativeWireGather.gatherBasis (S.layout (n := n) i) x
+    (∀ q : (Fin 9 × Fin 3) ⊕ Fin 9,
         y (attemptPlacement n rounds extra i ((NativeMarkedKeepLayout.defect n).record (.inr q))) = defectRecordBit measured (.inr q)) ∧
       (y ∘ attemptPlacement n rounds extra i ∘ (NativeMarkedKeepLayout.continuation n).record = cont.record) := by
   let L := S.layout (n := n) i
-  refine ⟨NativeWireGather.gatherBasis L x, NativeWireGather.run_basis L x, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · intro q
     let j := finSumFinEquiv (.inl (markedDefectPayloadIndex q) : Fin 36 ⊕ Fin 54)
     have hElem := NativeWireGather.gatherBasis_output L x j
@@ -145,6 +145,18 @@ theorem circuit_basis {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i
     change x (arenaTail n rounds extra (S.continuation q)) = _ at hRead
     change NativeWireGather.gatherBasis L x (L.output j) = x (L.input j) at hElem
     rwa [hDst, hSrc, hRead] at hElem
+
+theorem circuit_basis {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin rounds)
+    (x : Qubits (arenaWidth n rounds extra)) (measured : DefectSetting) (cont : MarkedContinuationSetting)
+    (hZero : ∀ j, x ((S.layout (n := n) i).output j) = false)
+    (hDefect : x ∘ arenaTail n rounds extra ∘ S.defect = markedDefectPayloadBits measured)
+    (hCont : x ∘ arenaTail n rounds extra ∘ S.continuation = cont.record) :
+    ∃ y, runLayered (S.circuit i) (basisAmplitudes x) = basisAmplitudes y ∧
+      (∀ q : (Fin 9 × Fin 3) ⊕ Fin 9,
+        y (attemptPlacement n rounds extra i ((NativeMarkedKeepLayout.defect n).record (.inr q))) = defectRecordBit measured (.inr q)) ∧
+      (y ∘ attemptPlacement n rounds extra i ∘ (NativeMarkedKeepLayout.continuation n).record = cont.record) := by
+  obtain ⟨hd, hc⟩ := S.gathered_records i x measured cont hZero hDefect hCont
+  exact ⟨_, NativeWireGather.run_basis _ _, hd, hc⟩
 
 end MarkedFormatterPorts
 
