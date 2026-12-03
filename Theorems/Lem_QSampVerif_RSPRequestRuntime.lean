@@ -14,15 +14,22 @@ and the ordered public computation modes. -/
 def rspIndexedRequestInput (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape : Str) : Str :=
   tup [tup [rspReplayHeader C₀ modes.length d κ L bits tape, unary i], rspModeWord modes]
 
-/-- Emit the original plaintext and second-round questions directly from
-one indexed tape record and the public computation modes. -/
-theorem rspIndexedRequestCodes_polytime {S : QFHEScheme} (hS : S.Efficient) :
+/-- Index of the request sampler used at a literal attempt. -/
+def rspIndexedCodeIndex {S : QFHEScheme} {κ L bits : ℕ} (C₀ d : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (i : ℕ) : Fin 9 :=
+  let choose := rspIndexedChoice C₀ modes.length d coins
+  let retained := (rspKeptIndices choose modes.length i).length
+  rspRequestCodeIndex (choose i) (modes.getD retained .computational) (bitsEquivFin 2 (coins i).equatorial)
+
+private theorem rspIndexedOrdinalAndCodes_polytime {S : QFHEScheme} (hS : S.Efficient) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
       ∀ (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape : Str),
         1 ≤ C₀ → 0 < d → d ≤ modes.length →
-        let A := rspIndexedRequest C₀ d modes (fun j => rspAttemptCoinsAt S κ L bits j tape) i
+        let coins := fun j => rspAttemptCoinsAt S κ L bits j tape
+        let A := rspIndexedRequest C₀ d modes coins i
         f (rspIndexedRequestInput C₀ d κ L bits i modes tape) =
-          tup [A.first.fixedCode (Question.frameWidth 9), A.secondMessage] := by
+          tup [unary (rspIndexedCodeIndex C₀ d modes coins i).val,
+            tup [A.first.fixedCode (Question.frameWidth 9), A.secondMessage]] := by
   obtain ⟨readCoins, hCoins, hc⟩ := rspIndexedCoinFields_polytime hS
   obtain ⟨choose, hChoose, hCh⟩ := rspIndexedKeepBit_polytime hS
   obtain ⟨count, hCount, hN⟩ := rspIndexedKeepCount_polytime hS
@@ -54,7 +61,7 @@ theorem rspIndexedRequestCodes_polytime {S : QFHEScheme} (hS : S.Efficient) :
   let ordinal := makeIndex ∘ ordInput
   let packed (w : Str) := tup [ordinal w, tup [coins 2 w, coins 1 w]]
   have hPacked : PolyTimeComputable packed := (hMakeIndex.comp hOrdInput).tup2 ((hField 2).tup2 (hField 1))
-  refine ⟨questions ∘ packed, hQuestions.comp hPacked, ?_⟩
+  refine ⟨fun w => tup [ordinal w, questions (packed w)], (hMakeIndex.comp hOrdInput).tup2 (hQuestions.comp hPacked), ?_⟩
   intro C₀ d κ L bits i modes tape hC hd hdK
   let r := rspAttemptCoinsAt S κ L bits i tape
   let K := modes.length
@@ -87,9 +94,42 @@ theorem rspIndexedRequestCodes_polytime {S : QFHEScheme} (hS : S.Efficient) :
     dsimp only [ordinal, ordInput, Function.comp_apply]
     rw [hBranchSpec, hModeSpec, hEquatorSpec, rspRequestCodeIndex_value]
     exact hi ![branchBit.toNat, nextMode.codeBit.toNat, equatorial.val]
-  change questions (packed w) = _
+  change tup [ordinal w, questions (packed w)] = _
+  rw [hOrdinalSpec]
+  apply congrArg (fun output => tup [unary (rspRequestCodeIndex branchBit nextMode equatorial).val, output])
   simp only [packed, hOrdinalSpec, hCoinFieldSpec]
   exact hq C₀ d modes retained r
+
+theorem rspIndexedCodeIndex_polytime {S : QFHEScheme} (hS : S.Efficient) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape : Str),
+        1 ≤ C₀ → 0 < d → d ≤ modes.length →
+        f (rspIndexedRequestInput C₀ d κ L bits i modes tape) =
+          unary (rspIndexedCodeIndex C₀ d modes (fun j => rspAttemptCoinsAt S κ L bits j tape) i).val := by
+  obtain ⟨both, hBoth, hSpec⟩ := rspIndexedOrdinalAndCodes_polytime hS
+  obtain ⟨get, hGet, hg⟩ := tupField_polytime (0 : Fin 2)
+  refine ⟨get ∘ both, hGet.comp hBoth, ?_⟩
+  intro C₀ d κ L bits i modes tape hc hd hdK
+  change get (both (rspIndexedRequestInput C₀ d κ L bits i modes tape)) = _
+  rw [hSpec _ _ _ _ _ _ _ _ hc hd hdK]
+  exact hg ![_,_]
+
+/-- Emit the original plaintext and second-round questions directly from
+one indexed tape record and the public computation modes. -/
+theorem rspIndexedRequestCodes_polytime {S : QFHEScheme} (hS : S.Efficient) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape : Str),
+        1 ≤ C₀ → 0 < d → d ≤ modes.length →
+        let A := rspIndexedRequest C₀ d modes (fun j => rspAttemptCoinsAt S κ L bits j tape) i
+        f (rspIndexedRequestInput C₀ d κ L bits i modes tape) =
+          tup [A.first.fixedCode (Question.frameWidth 9), A.secondMessage] := by
+  obtain ⟨both, hBoth, hSpec⟩ := rspIndexedOrdinalAndCodes_polytime hS
+  obtain ⟨get, hGet, hg⟩ := tupField_polytime (1 : Fin 2)
+  refine ⟨get ∘ both, hGet.comp hBoth, ?_⟩
+  intro C₀ d κ L bits i modes tape hc hd hdK
+  change get (both (rspIndexedRequestInput C₀ d κ L bits i modes tape)) = _
+  rw [hSpec _ _ _ _ _ _ _ _ hc hd hdK]
+  exact hg ![_,_]
 
 /-- Compute the literal encrypted first packet, the corresponding secret
 key, and the literal second question using the same indexed tape fields. -/
