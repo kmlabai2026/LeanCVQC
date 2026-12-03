@@ -154,7 +154,7 @@ private theorem rawResponse_remapStep_zero_outside {n m : ℕ} (e : Fin n ↪ Fi
   rw [Steane.runLayered_zero]
   exact ite_self _
 
-private theorem rawResponse_widenPipelinePrefixStep {n m : ℕ} (h : n ≤ m) (s : RoundStep n)
+theorem rawResponse_widenPipelinePrefixStep {n m : ℕ} (h : n ≤ m) (s : RoundStep n)
     (msg raw : Str) (ψ : QState m) :
     rawResponse (some (widenPipelinePrefixStep h s)) msg raw ψ =
       rawResponse (some (remapStep (Fin.castLEEmb h) s)) msg raw ψ := by
