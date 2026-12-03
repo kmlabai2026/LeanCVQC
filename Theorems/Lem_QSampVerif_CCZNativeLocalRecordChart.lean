@@ -15,7 +15,7 @@ abbrev LocalUseRawSlot := Σ s : Fin 10, Fin (cczUseReadWord s).length
 
 abbrev LocalUseRecordSlot := LocalUseRawSlot ⊕ (Fin 3 × Fin 2)
 
-private theorem nativeLocalUseRawRole_time (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+theorem nativeLocalUseRawRole_time (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (selected : Fin 3 → Bool) (i : Fin 14) (a : LocalUseRawSlot) :
     cczUsePacketReadTime (nativeLocalBankResolve i (nativeLocalUseRole split tracks selected i a.1
       ((cczUseReadWord a.1).get a.2))) = some a.1 := by
