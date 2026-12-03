@@ -199,9 +199,8 @@ def SharedPipelinePlacement.evalBranch (R : SharedPipelinePlacement M.toTM2Compu
     runLayered (embedCircuit (R.core M.toTM2ComputableAux) c) ψ x else 0
 
 /-- Conditioning on the literal shared Eval report differs from direct native
-evaluation by a basis permutation supported in the current fresh interval.
-The permutation is independent of the incoming state. -/
-theorem SharedPipelinePlacement.rawResponse_eval_equiv (R : SharedPipelinePlacement M.toTM2ComputableAux)
+evaluation by a fixed XOR mask supported in the current fresh interval. -/
+theorem SharedPipelinePlacement.rawResponse_eval_xor (R : SharedPipelinePlacement M.toTM2ComputableAux)
     (c : Layered R.bounds.data) (reports : List (Fin R.bounds.data)) (hGates : c.flatten.length ≤ R.bounds.gates)
     (hDecoder : f (evalProgram R.bounds.data R.bounds.gates R.bounds.reports (fullEval c reports) le_rfl) =
       rawEvalProgram R.bounds.data R.bounds.gates R.bounds.reports (fullEval c reports) le_rfl)
@@ -210,10 +209,10 @@ theorem SharedPipelinePlacement.rawResponse_eval_equiv (R : SharedPipelinePlacem
       R.bounds.time*pushMax M.tm.m ≤ R.bounds.cap) (reply : Qubits R.bounds.reports) :
     let A := M.toTM2ComputableAux
     let msg := evalProgram R.bounds.data R.bounds.gates R.bounds.reports (fullEval c reports) le_rfl
-    ∃ flip : Equiv.Perm (Qubits R.ambient),
-      (∀ x j, j.val < R.fresh ∨ R.fresh+(R.bounds.width A-R.bounds.data) ≤ j.val → flip x j = x j) ∧
+    ∃ mask : Qubits R.ambient,
+      (∀ j, j.val < R.fresh ∨ R.fresh+(R.bounds.width A-R.bounds.data) ≤ j.val → mask j = false) ∧
       ∀ ψ, R.WorkspaceZero A ψ → ∀ x,
-        rawResponse (some (R.step A)) msg (List.ofFn reply) ψ (flip x) =
+        rawResponse (some (R.step A)) msg (List.ofFn reply) ψ (fun j => xor (x j) (mask j)) =
           R.evalBranch M c reports ψ reply x := by
   intro A msg
   let e := dataWire (R.bounds.layout A)
@@ -223,11 +222,6 @@ theorem SharedPipelinePlacement.rawResponse_eval_equiv (R : SharedPipelinePlacem
   let mask (j : Fin R.ambient) : Bool :=
     if h : ∃ i ∉ Set.range e, g i = j then w h.choose else false
   let toggle (x : Qubits R.ambient) : Qubits R.ambient := fun j => xor (x j) (mask j)
-  have hInv : Function.Involutive toggle := by
-    intro x
-    funext j
-    change xor (xor (x j) (mask j)) (mask j) = x j
-    cases x j <;> cases mask j <;> rfl
   have hMask (i : Fin (R.bounds.width A)) (hi : i ∉ Set.range e) : mask (g i) = w i := by
     let h : ∃ j ∉ Set.range e, g j = g i := ⟨i,hi,rfl⟩
     unfold mask
@@ -238,10 +232,9 @@ theorem SharedPipelinePlacement.rawResponse_eval_equiv (R : SharedPipelinePlacem
     funext j
     change xor (x (g (e j))) (mask (g (e j))) = x (g (e j))
     rw [hOff _ (fun ⟨i,hi,hj⟩ => hi ⟨j,(g.injective hj).symm⟩),Bool.xor_false]
-  refine ⟨hInv.toPerm,?_ ,?_⟩
-  · intro x j hj
-    change xor (x j) (mask j) = x j
-    rw [hOff, Bool.xor_false]
+  refine ⟨mask,?_ ,?_⟩
+  · intro j hj
+    apply hOff
     rintro ⟨i,hi,rfl⟩
     obtain ⟨hlo,hhi⟩ := R.workspace_bounds A i hi
     exact hj.elim (Nat.not_lt_of_ge hlo) (Nat.not_le_of_gt hhi)
@@ -300,6 +293,37 @@ theorem SharedPipelinePlacement.rawResponse_eval_equiv (R : SharedPipelinePlacem
         rw [hZero]
         exact congrFun (runLayered_zero c) _
       simp only [hClean,if_false,mul_zero,hRun,ite_self]
+
+/-- Pointwise XOR by a fixed classical mask gives a reversible basis permutation. -/
+theorem xorMask_involutive {n : ℕ} (mask : Qubits n) :
+    Function.Involutive (fun x : Qubits n => fun j => xor (x j) (mask j)) := by
+  intro x
+  funext j
+  change xor (xor (x j) (mask j)) (mask j) = x j
+  cases x j <;> cases mask j <;> rfl
+
+/-- The corresponding basis permutation is independent of the incoming state
+and fixes every wire outside the current private interval. -/
+theorem SharedPipelinePlacement.rawResponse_eval_equiv (R : SharedPipelinePlacement M.toTM2ComputableAux)
+    (c : Layered R.bounds.data) (reports : List (Fin R.bounds.data)) (hGates : c.flatten.length ≤ R.bounds.gates)
+    (hDecoder : f (evalProgram R.bounds.data R.bounds.gates R.bounds.reports (fullEval c reports) le_rfl) =
+      rawEvalProgram R.bounds.data R.bounds.gates R.bounds.reports (fullEval c reports) le_rfl)
+    (hTime : M.time.eval (evalProgram R.bounds.data R.bounds.gates R.bounds.reports (fullEval c reports) le_rfl).length ≤ R.bounds.time)
+    (hBound : (evalProgram R.bounds.data R.bounds.gates R.bounds.reports (fullEval c reports) le_rfl).length +
+      R.bounds.time*pushMax M.tm.m ≤ R.bounds.cap) (reply : Qubits R.bounds.reports) :
+    let A := M.toTM2ComputableAux
+    let msg := evalProgram R.bounds.data R.bounds.gates R.bounds.reports (fullEval c reports) le_rfl
+    ∃ flip : Equiv.Perm (Qubits R.ambient),
+      (∀ x j, j.val < R.fresh ∨ R.fresh+(R.bounds.width A-R.bounds.data) ≤ j.val → flip x j = x j) ∧
+      ∀ ψ, R.WorkspaceZero A ψ → ∀ x,
+        rawResponse (some (R.step A)) msg (List.ofFn reply) ψ (flip x) =
+          R.evalBranch M c reports ψ reply x := by
+  intro A msg
+  obtain ⟨mask,hMask,hLaw⟩ := R.rawResponse_eval_xor M c reports hGates hDecoder hTime hBound reply
+  refine ⟨(xorMask_involutive mask).toPerm,?_ ,hLaw⟩
+  intro x j hj
+  change xor (x j) (mask j) = x j
+  rw [hMask j hj,Bool.xor_false]
 
 /-- The padded physical round has the exact Born weight of the corresponding
 direct native projection, on every previous measured history. -/

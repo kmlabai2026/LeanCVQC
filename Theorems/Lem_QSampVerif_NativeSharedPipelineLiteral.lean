@@ -80,7 +80,7 @@ private theorem evalBranch_widen (R : SharedPipelinePlacement M.toTM2ComputableA
   unfold SharedPipelinePlacement.evalBranch SharedPipelinePlacement.evalCircuitBranch
   rw [hReport,embedCircuit_twice]
 
-theorem SharedPipelinePlacement.rawResponse_literal_eval_equiv (R : SharedPipelinePlacement M.toTM2ComputableAux)
+theorem SharedPipelinePlacement.rawResponse_literal_eval_xor (R : SharedPipelinePlacement M.toTM2ComputableAux)
     (E : EvalCircuit) (hFit : E.N ≤ R.bounds.data) (hGates : E.circ.flatten.length ≤ R.bounds.gates)
     (hDecoder : ∀ (n gates reports : ℕ) (E : EvalCircuit) (hFit : E.N ≤ n),
       f (evalProgram n gates reports E hFit) = rawEvalProgram n gates reports E hFit)
@@ -88,10 +88,10 @@ theorem SharedPipelinePlacement.rawResponse_literal_eval_equiv (R : SharedPipeli
     (reply : Qubits R.bounds.reports) :
     let A := M.toTM2ComputableAux
     let msg := evalProgram R.bounds.data R.bounds.gates R.bounds.reports E hFit
-    ∃ flip : Equiv.Perm (Qubits R.ambient),
-      (∀ x j, j.val < R.fresh ∨ R.fresh+(R.bounds.width A-R.bounds.data) ≤ j.val → flip x j = x j) ∧
+    ∃ mask : Qubits R.ambient,
+      (∀ j, j.val < R.fresh ∨ R.fresh+(R.bounds.width A-R.bounds.data) ≤ j.val → mask j = false) ∧
       ∀ ψ, R.WorkspaceZero A ψ → ∀ x,
-        rawResponse (some (R.step A)) msg (List.ofFn reply) ψ (flip x) =
+        rawResponse (some (R.step A)) msg (List.ofFn reply) ψ (fun j => xor (x j) (mask j)) =
           R.evalCircuitBranch M E hFit ψ reply x := by
   intro A msg
   let d := R.bounds
@@ -107,13 +107,33 @@ theorem SharedPipelinePlacement.rawResponse_literal_eval_equiv (R : SharedPipeli
     rw [show d.time = (sharedEvalBounds M d.data d.gates d.reports).time from congrArg PipelineBounds.time hBounds,
       show d.cap = (sharedEvalBounds M d.data d.gates d.reports).cap from congrArg PipelineBounds.cap hBounds]
     exact (sharedEvalBounds_compiler_fits M d.data d.gates d.reports E' le_rfl).2
-  obtain ⟨flip,hOutside,hFlip⟩ := R.rawResponse_eval_equiv M c r hGates'
+  obtain ⟨mask,hOutside,hFlip⟩ := R.rawResponse_eval_xor M c r hGates'
     (hDecoder d.data d.gates d.reports E' le_rfl) hClock hCap reply
-  refine ⟨flip,hOutside,?_⟩
+  refine ⟨mask,hOutside,?_⟩
   intro ψ hReady x
   have h := hFlip ψ hReady x
   erw [(evalProgram_widen d.gates d.reports E hFit).1,evalBranch_widen] at h
   exact h
+
+theorem SharedPipelinePlacement.rawResponse_literal_eval_equiv (R : SharedPipelinePlacement M.toTM2ComputableAux)
+    (E : EvalCircuit) (hFit : E.N ≤ R.bounds.data) (hGates : E.circ.flatten.length ≤ R.bounds.gates)
+    (hDecoder : ∀ (n gates reports : ℕ) (E : EvalCircuit) (hFit : E.N ≤ n),
+      f (evalProgram n gates reports E hFit) = rawEvalProgram n gates reports E hFit)
+    (hBounds : R.bounds = sharedEvalBounds M R.bounds.data R.bounds.gates R.bounds.reports)
+    (reply : Qubits R.bounds.reports) :
+    let A := M.toTM2ComputableAux
+    let msg := evalProgram R.bounds.data R.bounds.gates R.bounds.reports E hFit
+    ∃ flip : Equiv.Perm (Qubits R.ambient),
+      (∀ x j, j.val < R.fresh ∨ R.fresh+(R.bounds.width A-R.bounds.data) ≤ j.val → flip x j = x j) ∧
+      ∀ ψ, R.WorkspaceZero A ψ → ∀ x,
+        rawResponse (some (R.step A)) msg (List.ofFn reply) ψ (flip x) =
+          R.evalCircuitBranch M E hFit ψ reply x := by
+  intro A msg
+  obtain ⟨mask,hMask,hLaw⟩ := R.rawResponse_literal_eval_xor M E hFit hGates hDecoder hBounds reply
+  refine ⟨(xorMask_involutive mask).toPerm,?_ ,hLaw⟩
+  intro x j hj
+  change xor (x j) (mask j) = x j
+  rw [hMask j hj,Bool.xor_false]
 
 /-- At a literal appended round, every preceding transcript branch starts
 with a fresh interval. Its raw report weight is exactly the direct Eval
