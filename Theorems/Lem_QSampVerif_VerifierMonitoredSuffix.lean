@@ -25,6 +25,12 @@ private theorem oneBitIndex_polytime : ∃ f : Str → Str, PolyTimeComputable f
   rw [h _ (by simp)]
   rfl
 
+theorem verifierCheckWords_eq (completed : ℕ) (check : ℕ → Str) (accept : ℕ → Bool)
+    (h : ∀ i < completed, check i = [accept i]) :
+    (List.range completed).flatMap check = (List.range completed).map accept := by
+  rw [List.flatMap_congr (fun i hi => h i (List.mem_range.mp hi))]
+  simpa only [List.flatMap_map,Function.comp_def] using List.flatMap_singleton' ((List.range completed).map accept)
+
 /-- Replay the completed rounds of a prescribed verifier suffix. A failed
 check blocks later commands. A command uses only the original clipped
 view and the local round index. -/
@@ -33,14 +39,13 @@ theorem verifierMonitoredSuffix_polytime
     (hRounds : PolyTimeComputable (fun x => unary (rounds x)))
     {command check : Str → Str} (hCommand : PolyTimeComputable command) (hCheck : PolyTimeComputable check) :
     ∃ send pass : Str → Str, PolyTimeComputable send ∧ PolyTimeComputable pass ∧
-      ∀ (V : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)) (accept : ℕ → Bool),
+      ∀ (V : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)),
         let view := V.view x tape tr
         let localRound := tr.length-start x
         let completed := min localRound (rounds x)
-        (∀ i < completed, check (tup [view,unary i]) = [accept i]) →
-        pass view = [((List.range completed).map accept).all id] ∧
-        send view = (if start x ≤ tr.length ∧ localRound < rounds x ∧
-          ((List.range completed).map accept).all id = true then
+        let passed := ((List.range completed).flatMap (fun i => check (tup [view,unary i]))).all id
+        pass view = [passed] ∧
+        send view = (if start x ≤ tr.length ∧ localRound < rounds x ∧ passed = true then
             command (tup [view,unary localRound]) else []) := by
   obtain ⟨count,hCount,hc⟩ := verifierTranscriptLength_polytime
   obtain ⟨loop,hLoop,hl⟩ := NativeTemplateStream.indexedRows_polytime hCheck
@@ -83,7 +88,7 @@ theorem verifierMonitoredSuffix_polytime
   let send (w : Str) := pick (tup [enabled w,tup [empty w,cmd w]])
   have hSend : PolyTimeComputable send := hPick.comp (hEnabled.tup2 (hEmpty.tup2 hCmd))
   refine ⟨send,checkPrefix,hSend,hCheckPrefix,?_⟩
-  intro V x tape tr accept view localRound completed hCheckAt
+  intro V x tape tr view localRound completed pass
   let trans := tup (tr.flatMap fun row => [row.1.take (V.msgBound x),row.2.take (V.msgBound x)])
   have hX : common view = x := hc0 ![x,tape,trans]
   have hCount' : count view = unary tr.length := hc V x tape tr
@@ -104,12 +109,9 @@ theorem verifierMonitoredSuffix_polytime
     by_cases hh : localRound < rounds x
     · rw [if_pos hh,show completed = localRound from Nat.min_eq_left hh.le]
     · rw [if_neg hh,show completed = rounds x from Nat.min_eq_right (Nat.le_of_not_gt hh)]
-  have hPrefix' : checkPrefix view = [((List.range completed).map accept).all id] := by
+  have hPrefix' : checkPrefix view = [pass] := by
     change [(loop (tup [identity view,seen view])).all id] = _
-    rw [hId,hSeen',hl,List.flatMap_congr (fun i hi => hCheckAt i (List.mem_range.mp hi))]
-    simpa only [List.flatMap_map,Function.comp_def] using congrArg (fun w : Str => [w.all id])
-      (List.flatMap_singleton' ((List.range completed).map accept))
-  let pass := ((List.range completed).map accept).all id
+    rw [hId,hSeen',hl]
   have hValid : enabled view = unary (if tr.length < start x then 0 else if localRound < rounds x then pass.toNat else 0) := by
     change allowed (tup [count view,first view,pos view,used view,asIndex (checkPrefix view)]) = _
     rw [hCount',hFirst',hPos',hUsed',hPrefix',hi]

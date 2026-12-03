@@ -22,6 +22,65 @@ private abbrev commonNext (V : ClassicalVerifier) (x tape : Str) (tr : Transcrip
 private abbrev commonDecision (V : ClassicalVerifier) (x tape : Str) (tr : Transcript) : Option Str :=
   V.output (V.view x tape tr)
 
+/-- Each prefix of an actual accepting terminal history names the Eval
+circuit run at that position. Preparation and disclosure precede this interval. -/
+def ProtocolEvalCommandSpec (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit)
+    (first core gates reports : ℕ) : Prop :=
+  ∀ tape (tr : Transcript) k,
+    let x := commonInput lam C
+    tr.length = V.rounds x → first ≤ k → k < tr.length →
+    (V.output (V.view x tape tr)).isSome = true →
+    ∃ cmd : SharedEvalCommand core gates, cmd.circuit.outW.length ≤ reports ∧
+      (V.next (V.view x tape (tr.take k))).take (V.msgBound x) =
+        evalProgram core gates reports cmd.circuit cmd.dataFits
+
+private theorem adaptivePath_length (Q : Prover) (next : Transcript → Str) (i count : ℕ)
+    (path : Path Q i count) (history : Transcript) (ψ : QState Q.n) :
+    (adaptivePath Q next i count path history ψ).1.length = history.length+count := by
+  have h := congrArg (fun z : Transcript × QState Q.n => z.1.length) (adaptivePath_eq_replay Q next i count path history ψ)
+  rw [h,List.length_append,List.length_map,adaptiveRecords_length]
+
+/-- Derive the per-path circuit premises from the final verifier's
+command correctness on complete accepted transcripts. -/
+theorem sharedEvalPhysicalCommands_of_terminalSpec (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (symbol : Str)
+    (hRounds : V.rounds (commonInput lam C) = P.steps.length+rounds)
+    (hSpec : ProtocolEvalCommandSpec V lam C P.steps.length P.n gates reports)
+    (tape : Qubits (V.coinLen (commonInput lam C)))
+    (a : Path (fullProver M P gates reports rounds) 0 P.steps.length)
+    (b : Path (fullProver M P gates reports rounds) P.steps.length rounds) :
+    let x := commonInput lam C
+    let Q := fullProver M P gates reports rounds
+    let next := commonNext V x (List.ofFn tape)
+    let decide := commonDecision V x (List.ofFn tape)
+    let initial := adaptivePath Q next 0 P.steps.length a [] (zeroState Q.n)
+    let leaf := adaptivePath Q next P.steps.length rounds b initial.1 initial.2
+    decide leaf.1 = some symbol →
+    ∀ i : Fin rounds,
+      let rows := adaptiveRecords Q next P.steps.length rounds b initial.1
+      let prior := (initial.1 ++ rows.map Prod.snd).take (initial.1.length+i.val)
+      ∃ cmd : SharedEvalCommand P.n gates,
+        next prior = evalProgram P.n gates reports cmd.circuit cmd.dataFits := by
+  intro x Q next decide initial leaf hOutput i rows prior
+  have hInitial : initial.1.length = P.steps.length := by
+    simpa only [List.length_nil,Nat.zero_add] using adaptivePath_length Q next 0 P.steps.length a [] (zeroState Q.n)
+  have hLeaf : leaf.1 = initial.1 ++ rows.map Prod.snd :=
+    congrArg Prod.fst (adaptivePath_eq_replay Q next P.steps.length rounds b initial.1 initial.2)
+  have hLen : leaf.1.length = V.rounds x := by
+    change V.rounds x = P.steps.length+rounds at hRounds
+    rw [hLeaf,List.length_append,List.length_map,show rows.length = rounds from adaptiveRecords_length ..,hInitial,hRounds]
+  have hOrdinal : P.steps.length+i.val < leaf.1.length := by
+    rw [hLen,show V.rounds x = P.steps.length+rounds from hRounds]
+    exact Nat.add_lt_add_left i.isLt _
+  have hAccepted : (V.output (V.view x (List.ofFn tape) leaf.1)).isSome = true := by
+    change (decide leaf.1).isSome = true
+    rw [hOutput]
+    rfl
+  obtain ⟨cmd,_,hCmd⟩ := hSpec (List.ofFn tape) leaf.1 (P.steps.length+i.val) hLen (Nat.le_add_right ..) hOrdinal hAccepted
+  refine ⟨cmd,?_⟩
+  change next ((initial.1 ++ rows.map Prod.snd).take (initial.1.length+i.val)) = _
+  rw [← hLeaf,hInitial]
+  exact hCmd
+
 /-- The measured preparation state enters the actual shared Eval suffix.
 On every accepted path the witness command can be read at the original
 transcript prefix, so the entire suffix can be evaluated by its native

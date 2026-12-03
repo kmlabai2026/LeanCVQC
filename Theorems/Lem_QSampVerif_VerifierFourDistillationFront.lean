@@ -35,22 +35,22 @@ theorem verifierPreparationMonitored_polytime {front : ClassicalVerifier} (hFron
       (∀ x, V.rounds x = front.rounds x+1+rounds x) ∧
       (∀ (x tape : Str) (tr : List (Str × Str)),
         front.output (front.view x tape (tr.take (front.rounds x))) = none → V.output (V.view x tape tr) = none) ∧
-      ∀ (x tape : Str) (tr : List (Str × Str)) (accept : ℕ → Bool),
+      ∀ (x tape : Str) (tr : List (Str × Str)),
         let view := V.view x tape tr
         let root := front.rounds x+1
         let localRound := tr.length-root
         let completed := min localRound (rounds x)
         let accepted := (front.output (front.view x tape (tr.take (front.rounds x)))).isSome
-        (∀ i < completed, check (tup [view,unary i]) = [accept i]) →
-        pass view = [((List.range completed).map accept).all id] ∧
+        let passed := ((List.range completed).flatMap (fun i => check (tup [view,unary i]))).all id
+        pass view = [passed] ∧
         V.next view = (if tr.length < front.rounds x then front.next (front.view x tape tr)
           else if accepted then
             if tr.length = front.rounds x then reveal (tup [x,tape])
             else if root ≤ tr.length ∧ localRound < rounds x ∧
-              ((List.range completed).map accept).all id = true then send (tup [view,unary localRound])
+              passed = true then send (tup [view,unary localRound])
             else []
           else []) ∧
-        V.output view = if accepted && ((List.range completed).map accept).all id then some [] else none := by
+        V.output view = if accepted && passed then some [] else none := by
   let first (x : Str) := front.rounds x+1
   have hOne : PolyTimeComputable (fun _ : Str => unary 1) := by
     let one := StringTransducers.rewriteBits (unary 1) [] (fun _ => [])
@@ -80,8 +80,8 @@ theorem verifierPreparationMonitored_polytime {front : ClassicalVerifier} (hFron
   · intro x tape tr hReject
     rw [(hReplay x tape tr).2,hReject]
     rfl
-  intro x tape tr accept view root localRound completed accepted hAt
-  obtain ⟨hPass',hNext'⟩ := hMonitored V x tape tr accept hAt
+  intro x tape tr view root localRound completed accepted passed
+  obtain ⟨hPass',hNext'⟩ := hMonitored V x tape tr
   obtain ⟨hn,ho⟩ := hReplay x tape tr
   refine ⟨hPass',?_,?_⟩
   · rw [hn,hNext']
@@ -164,8 +164,13 @@ theorem verifierFourDistillationFront_polytime {front : ClassicalVerifier} (hFro
     rw [hRound,hCount']
   · intro lam C tape tr accept x view root localRound completed accepted hAt
     have hBound : rounds x = protocolFourDistillationRounds lam C := hCount' lam C
-    have hm := hReplay x tape tr accept
+    have hm := hReplay x tape tr
+    dsimp only at hm
     rw [hBound] at hm
-    exact hm hAt
+    have hWord := verifierCheckWords_eq completed (fun i => check (tup [view,unary i])) accept hAt
+    change (List.range (min (tr.length-(front.rounds x+1)) (protocolFourDistillationRounds lam C))).flatMap
+      (fun i => check (tup [V.view x tape tr,unary i])) = _ at hWord
+    rw [hWord] at hm
+    exact hm
 
 end QSampVerif

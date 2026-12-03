@@ -1,5 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolFourDistillationBase
 import Theorems.Lem_QSampVerif_ProtocolGadgetTerminalCallbacks
+import Theorems.Lem_QSampVerif_ProtocolFourGadgetPhysicalCommands
+import Theorems.Lem_QSampVerif_ProtocolCCZFrontAcceptedLayout
 
 set_option autoImplicit false
 set_option maxHeartbeats 3700000
@@ -8,8 +10,22 @@ set_option maxRecDepth 12000
 namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeEvalProgram UnaryTupleArithmetic
+open Distillation TriorthogonalCCZ
 
 attribute [local irreducible] protocolScale protocolPreparationJobs protocolPreparationRunTapes
+
+/-- The disclosure and four-ary stage sends literal commands on each
+earlier accepted continuation of the original preparation. -/
+def ProtocolFourGadgetPathSpec (front V : ClassicalVerifier) (Pprep : ℕ → TargetCircuit → Prover) : Prop :=
+  ∀ lam C tape (tr : List (Str × Str)) k,
+    let x := commonInput lam C
+    let gates := protocolFourGateSlots lam C
+    let reports := protocolFourReportSlots lam C
+    front.rounds x+1 ≤ k → k < V.rounds x → k ≤ tr.length →
+    (V.output (V.view x tape tr)).isSome = true →
+    ∃ cmd : SharedEvalCommand (Pprep lam C).n gates, cmd.circuit.outW.length ≤ reports ∧
+      (V.next (V.view x tape (tr.take k))).take (V.msgBound x) =
+        NativeProgramEncoding.evalProgram (Pprep lam C).n gates reports cmd.circuit cmd.dataFits
 
 /-- The actual preparation, disclosure, four-ary tree nodes, and terminal
 gadget decorations share one uniform prover core and verifier transcript. -/
@@ -96,7 +112,8 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
         S.CorrectWithin ((protocolScale lam C.encode.length)^b) protocolSourceDepth sourceCircuit.size ε →
         ProtocolPreparationCompleteBound front Pprep lam C ε) ∧ ProtocolSharedEvalFits V Pprep ∧
       (∀ x tape (tr : List (Str × Str)),
-        front.output (front.view x tape (tr.take (front.rounds x))) = none → V.output (V.view x tape tr) = none) := by
+        front.output (front.view x tape (tr.take (front.rounds x))) = none → V.output (V.view x tape tr) = none) ∧
+      ProtocolFourGadgetPathSpec front V Pprep := by
   obtain ⟨⟨front,prep,setup,offset,config,source,suffix,geo,base,sizes,reveal,bank,context,bounds,family,
     hFront,hPrep,hFrontSpec,hPrepComplete,hFits,hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,hPublicPrep,hRevealAt,hCtx⟩⟩ :=
     protocolFourDistillationBase hS b
@@ -106,7 +123,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
   have hSizesAt (lam : ℕ) (C : TargetCircuit) : sizes (commonInput lam C) =
       input (![core lam C,protocolFourGateSlots lam C,protocolFourReportSlots lam C,
         protocolFourDistillationRounds lam C] : Fin 4 → ℕ) := (hPublicPrep lam C).2.1
-  obtain ⟨command,hCommand,_⟩ := fourDistillationRosterCommand_polytime
+  obtain ⟨command,hCommand,hCommandAt⟩ := fourDistillationRosterCircuit_polytime
   obtain ⟨verdict,hVerdict,_⟩ := fourDistillationVerdict_polytime
   obtain ⟨verify,hVerify,_⟩ := fourDistillationReply_polytime hVerdict
   choose dim hDim hD using (fun j : Fin 4 => tupField_polytime j)
@@ -122,8 +139,8 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
       funext fun x => List.replicate_add (front.rounds x) 1 true
     rw [h]
     exact hFront.2.2.1.append hOne
-  obtain ⟨fourSend,hFourSend,_⟩ := fourDistillationSendFromView_polytime hContext hBounds hCommand
-  obtain ⟨fourCheck,hFourCheck,_⟩ := fourDistillationCheckFromView_polytime hContext hVerify hFirst
+  obtain ⟨fourSend,hFourSend,hFourSendAt⟩ := fourDistillationSendFromView_polytime hContext hBounds hCommand
+  obtain ⟨fourCheck,hFourCheck,hFourCheckAt⟩ := fourDistillationCheckFromView_polytime hContext hVerify hFirst
   obtain ⟨terminalCommand,hTerminalCommand,hTerm⟩ := gadgetTerminalFirstLeafProgram_polytime
   obtain ⟨terminalSend,hTerminalSend,hTerminalAt⟩ := gadgetTerminalSendFromView_polytime hContext hBounds hTerminalCommand
   obtain ⟨fourCount,hFourCount,hCount⟩ := protocolFourDistillationRounds_polytime
@@ -175,7 +192,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
   refine ⟨front,V,prep,Q,setup,offset,config,source,suffix,geo,base,family,reveal,bank,context,bounds,
     fourSend,terminalSend,terminalCommand,send,fourCheck,check,decode,M,alphabet,
     hFront,hV,hPrep,hQ,hFrontSpec,hBank,hContext,hBounds,hGeo,hBase,hAuth,hTerminalSend,hTerminalCommand,
-    hMsg,hCoin,hDecode,fun _ _ => rfl,hRevealAt,?_,?_,?_,?_,hTerminalAt,hTerm,hPrepComplete,hFitsV,hReject⟩
+    hMsg,hCoin,hDecode,fun _ _ => rfl,hRevealAt,?_,?_,?_,?_,hTerminalAt,hTerm,hPrepComplete,hFitsV,hReject,?_⟩
   · intro lam C x
     have hR : V.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C :=
       (hRound x).trans (congrArg (fun n => front.rounds x+1+n) (hRoundsAt lam C))
@@ -190,12 +207,149 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
           rw [Prover.appendDisclosure_rounds,hPrepRounds]
         _ = _ := hR.symm
   · intro lam C tape tr accept x view root localRound completed accepted hAt
-    have h := hReplay x tape tr accept
+    have h := hReplay x tape tr
+    dsimp only at h
     rw [hRoundsAt lam C] at h
-    exact (h hAt).2
+    have hWord := verifierCheckWords_eq completed (fun i => check (tup [view,unary i])) accept hAt
+    change (List.range (min (tr.length-(front.rounds x+1)) (protocolFourAndGadgetRounds lam C))).flatMap
+      (fun i => check (tup [V.view x tape tr,unary i])) = _ at hWord
+    rw [hWord] at h
+    exact h.2
   · intro lam C tape tr i x view r
     exact ⟨hSendAt V x tape tr r i (hCount lam C),hCheckAt V x tape tr r i (hCount lam C)⟩
   · intro lam C tape tr perm roster x μ v depth first view hOff hBank'
     exact hCtx V lam C tape tr perm roster hOff hBank'
+  · intro lam C tape tr k x gates reports hStart hBefore hEnd hAccepted
+    let root := front.rounds x+1
+    let q := tr.take k
+    let pos := k-root
+    let allRounds := protocolFourAndGadgetRounds lam C
+    let fourRounds := protocolFourDistillationRounds lam C
+    let passed (u : List (Str × Str)) (n : ℕ) :=
+      ((List.range n).flatMap fun i => check (tup [V.view x tape u,unary i])).all id
+    have hRoundV : V.rounds x = root+allRounds :=
+      (hRound x).trans (congrArg (fun n => root+n) (hRoundsAt lam C))
+    have hPos : pos < allRounds := by omega
+    have hQLen : q.length = k := by
+      change (tr.take k).length = k
+      rw [List.length_take,Nat.min_eq_left hEnd]
+    let cut := front.rounds x
+    have hQTake : q.take cut = tr.take cut := by
+      change (tr.take k).take cut = _
+      rw [List.take_take,Nat.min_eq_left (by omega)]
+    let accepted := (front.output (front.view x tape (tr.take cut))).isSome
+    let completed := min (tr.length-root) allRounds
+    obtain ⟨_,_,hOut⟩ := hReplay x tape tr
+    rw [hRoundsAt lam C] at hOut
+    change V.output (V.view x tape tr) = (if accepted && passed tr completed then some [] else none) at hOut
+    have hPass : accepted = true ∧ passed tr completed = true := by
+      rw [hOut] at hAccepted
+      cases ha : accepted <;> simp [ha] at hAccepted ⊢
+      exact hAccepted
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let bits := protocolCoinPrecision μ
+    let boundary := (offset x).length
+    let location := (base x).length
+    let jobs := protocolPreparationJobs lam C
+    let π := protocolPrivatePermutation lam C boundary tape
+    let tapes := protocolPreparationRunTapes lam C boundary tape
+    let plans := protocolRosterPlansFromTape lam C boundary tape
+    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+    let sourceRounds := 2*rspAttemptCount p.calibration p.modes.length p.defect+1
+    let keys := protocolCCZRecordedKeys S V lam C boundary tape tr p
+    let copies := mbqcVerifierCopies 0 0 sourceRounds plans
+    let reveals := protocolPreparationRevealRows lam C boundary tape
+    let roster := preparationSelectedRosterBank v location jobs reveals copies keys
+    let perm := wireList (List.ofFn π)
+    let order := tup ((protocolDistillationOrderTable lam C boundary tape).map fun bit => [bit])
+    let ctx := tup [preparationJobsCode jobs,unary (4^depth),unary (7^v),tup roster,perm,order]
+    have hPub := hPublicPrep lam C
+    have hGeoAt : geo x = tup ((protocolPreparationGeometry lam C).map MBQCDimensions.code) := hPub.2.2.2.1
+    have hBaseAt : base x = unary location := hPub.2.2.2.2.1
+    have hWires : location+mbqcPlanVertices plans ≤ core lam C := hPub.2.2.2.2.2 tape
+    have hLimits : bounds x = tup [unary (core lam C),unary gates,unary reports] := hPub.2.2.1
+    have hCut : cut ≤ tr.length := by omega
+    obtain ⟨hOffset,hWholeBank⟩ := protocolCCZBank_fromAcceptedFront hFrontSpec hAuth hMsg lam C tape tr location (core lam C)
+      hGeoAt hBaseAt hWires hCut hPass.1
+    have hBankQ : bank (V.view x tape q) = bank (V.view x tape tr) := by
+      have h₁ := protocolCCZBank_takeFront hFrontSpec hAuth hMsg lam C tape tr location (core lam C) hGeoAt hBaseAt hWires hCut hPass.1
+      have hLenQ : cut ≤ q.length := by rw [hQLen]; omega
+      have hPassQ : (front.output (front.view x tape (q.take cut))).isSome = true := by rw [hQTake]; exact hPass.1
+      have h₂ := protocolCCZBank_takeFront hFrontSpec hAuth hMsg lam C tape q location (core lam C) hGeoAt hBaseAt hWires hLenQ hPassQ
+      change bank (V.view x tape (q.take cut)) = bank (V.view x tape q) at h₂
+      rw [hQTake] at h₂
+      exact h₂.symm.trans h₁
+    have hCtxFull : context (V.view x tape tr) = ctx := hCtx V lam C tape tr perm roster hOffset hWholeBank
+    have hCtxQ : context (V.view x tape q) = ctx :=
+      hCtx V lam C tape q perm roster hOffset (hBankQ.trans hWholeBank)
+    have hChecks (i : ℕ) (hi : i < pos) :
+        check (tup [V.view x tape q,unary i]) = check (tup [V.view x tape tr,unary i]) := by
+      rw [hCheckAt V x tape q fourRounds i (hCount lam C),hCheckAt V x tape tr fourRounds i (hCount lam C)]
+      by_cases hEarly : i < fourRounds
+      · rw [if_pos hEarly,if_pos hEarly]
+        have hAtQ : first x+i < q.length := by rw [hQLen]; change root+i < k; omega
+        have hAtTr : first x+i < tr.length := by rw [hQLen] at hAtQ; omega
+        rw [hFourCheckAt V x tape q i hAtQ,hFourCheckAt V x tape tr i hAtTr,hCtxQ,hCtxFull]
+        change verify (tup [ctx,unary i,((tr.take k)[first x+i]'hAtQ).2.take (V.msgBound x)]) = _
+        rw [List.getElem_take]
+      · rw [if_neg hEarly,if_neg hEarly]
+    have hFold : passed q pos = true := by
+      apply List.all_eq_true.mpr
+      intro digit hd
+      obtain ⟨i,hi,hd⟩ := List.mem_flatMap.mp hd
+      have hi' : i < pos := List.mem_range.mp hi
+      rw [hChecks i hi'] at hd
+      have hDone : i < completed := by dsimp only [completed]; omega
+      exact List.all_eq_true.mp hPass.2 digit (List.mem_flatMap.mpr ⟨i,List.mem_range.mpr hDone,hd⟩)
+    obtain ⟨_,hNext,_⟩ := hReplay x tape q
+    rw [hRoundsAt lam C] at hNext
+    change V.next (V.view x tape q) =
+      (if q.length < cut then _ else if (front.output (front.view x tape (q.take cut))).isSome then
+        if q.length = cut then _ else if root ≤ q.length ∧ q.length-root < allRounds ∧
+          passed q (min (q.length-root) allRounds) = true then send (tup [V.view x tape q,unary (q.length-root)]) else [] else []) at hNext
+    rw [hQTake,hQLen,if_neg (by omega),if_pos hPass.1,if_neg (by omega),show k-root = pos from rfl,
+      Nat.min_eq_left hPos.le,if_pos ⟨hStart,hPos,hFold⟩] at hNext
+    have hSend : V.next (V.view x tape q) = send (tup [V.view x tape q,unary pos]) := hNext
+    rw [hSendAt V x tape q fourRounds pos (hCount lam C)] at hSend
+    have hLen : jobs.length = tapes.length := (protocolPreparationRunTapes_length lam C boundary tape).symm
+    have hKeyFit : (copies.map MBQCVerifierCopy.terminalRounds).sum ≤ keys.length :=
+      (protocolCCZRecordedKeys_length S V lam C boundary tape tr p).ge
+    have hFit (kind : PreparationTreeKind) : 6*kind.resourceRows v ≤ gates ∧ 3*kind.resourceRows v ≤ reports :=
+      protocolFourSlots_fit lam C kind
+    have hCert : ∃ cmd : SharedEvalCommand (core lam C) gates, cmd.circuit.outW.length ≤ reports ∧
+        V.next (V.view x tape q) = NativeProgramEncoding.evalProgram (core lam C) gates reports cmd.circuit cmd.dataFits := by
+      by_cases hIn : pos < fourRounds
+      · rw [if_pos hIn,hFourSendAt V x tape q pos depth v (core lam C) gates reports jobs roster perm order hCtxQ hLimits] at hSend
+        have hRange : pos < (fourPreparationJobIndices jobs).length*distillationRounds depth := by
+          rw [fourPreparationJobIndices_length]
+          exact hIn
+        obtain ⟨cmd,hRead,hActual⟩ := hCommandAt v depth bits location (core lam C) sourceRounds gates reports pos π jobs tapes keys
+          hLen hWires hKeyFit hRange (fun kind _ => hFit kind)
+        exact ⟨cmd,hRead,hSend.trans hActual⟩
+      · rw [if_neg hIn] at hSend
+        have hTerminal : pos-fourRounds < (gadgetTerminalJobIndices jobs).length := by
+          have h : allRounds = fourRounds+(gadgetTerminalJobIndices jobs).length := rfl
+          omega
+        let i : Fin (gadgetTerminalJobIndices jobs).length := ⟨pos-fourRounds,hTerminal⟩
+        let job := (gadgetTerminalJobIndices jobs)[i]
+        let L := preparationRosterGadgetPlacement v depth bits location (core lam C) sourceRounds π jobs tapes keys hLen hWires hKeyFit i
+        obtain ⟨hLeaves,hRecord⟩ := preparationRosterGadgetPlacement_record v depth bits location (core lam C) sourceRounds π jobs tapes keys
+          hLen hWires hKeyFit i
+        have hSelected : 0 < L.selected.length := by rw [show L.selected.length = 4^depth from hLeaves]; positivity
+        have hSlot : job < roster.length := by
+          change job < (preparationSelectedRosterBank v location jobs reveals copies keys).length
+          simp only [preparationSelectedRosterBank,List.length_map,List.length_range]
+          exact (gadgetTerminalJobIndices_valid jobs job (List.getElem_mem i.isLt)).1
+        have hRecordAt : roster[job]'hSlot = tup (preparationSelectedRunBank .cnotPair v location L.first copies keys L.selected) :=
+          Option.some.inj ((List.getElem?_eq_getElem hSlot).symm.trans hRecord)
+        have hGate : 2*(3*7^v) ≤ gates := Nat.mul_le_mul_right _ (by decide : 2 ≤ 195)
+        change V.next (V.view x tape q) = terminalSend (tup [V.view x tape q,unary i.val]) at hSend
+        rw [hTerminalAt V x tape q depth v (core lam C) gates reports jobs roster perm order i hSlot hCtxQ hLimits,hRecordAt] at hSend
+        obtain ⟨cmd,hRead,hActual⟩ := gadgetTerminalProgram_hasNativeCircuit v (gadgetTerminalFirstLeaf L hSelected) gates reports hGate
+        exact ⟨cmd,hRead.trans_le (Nat.zero_le _),hSend.trans ((hTerm L keys hSelected gates reports hGate).trans hActual)⟩
+    obtain ⟨cmd,hRead,hActual⟩ := hCert
+    exact ⟨cmd,hRead,by rw [hActual]; exact hFitsV.takeProgram lam C cmd.circuit cmd.dataFits⟩
 
 end QSampVerif.HNTest.NativeMeasurement

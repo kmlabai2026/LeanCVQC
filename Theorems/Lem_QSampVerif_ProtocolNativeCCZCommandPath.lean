@@ -38,7 +38,7 @@ theorem ProtocolCCZContinuationSpec.command_onAcceptedPrefix
     cases h : front.output (front.view x tape past) with
     | none => rw [hRun.1 lam C tape tr h] at hAccepted; cases hAccepted
     | some s => rfl
-  obtain ⟨R,_,hHorizon,hAt⟩ := hRun.2 lam C tape past hLen hFront
+  obtain ⟨R,_,hHorizon,hAt⟩ := hRun.2.1 lam C tape past hLen hFront
   obtain ⟨_,_,hOut,_⟩ := hAt tr rfl
   let pastFour := tr.take start
   let accepted := (beforeCCZ.output (beforeCCZ.view x tape pastFour)).isSome
@@ -61,5 +61,64 @@ theorem ProtocolCCZContinuationSpec.command_onAcceptedPrefix
     (if (beforeCCZ.output (beforeCCZ.view x tape ((tr.take k).take start))).isSome then _ else []) at hSend
   rw [hKeep,if_pos hData.1,hCommand] at hSend
   exact ⟨cmd,hRead,by rw [hSend]; exact hCap.takeProgram lam C cmd.circuit cmd.dataFits⟩
+
+/-- One accepted Section 10 prefix certifies every Eval command from
+the first four-ary node through the last CCZ decoder round. -/
+theorem ProtocolCCZContinuationSpec.command_beforeTarget
+    {front beforeCCZ V : ClassicalVerifier} {Pprep : ℕ → TargetCircuit → Prover} {bank state : Str → Str}
+    {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
+    (hRun : ProtocolCCZContinuationSpec front beforeCCZ V Pprep bank state split tracks)
+    (hCap : ProtocolSharedEvalFits V Pprep) (lam : ℕ) (C : TargetCircuit) (tape : Str)
+    (tr : List (Str × Str)) (k : ℕ) :
+    let x := commonInput lam C
+    let gates := protocolFourGateSlots lam C
+    let reports := protocolFourReportSlots lam C
+    let core := (Pprep lam C).n
+    let start := beforeCCZ.rounds x
+    front.rounds x+1 ≤ k → k < start+protocolCCZDistillationRounds lam C →
+    start ≤ tr.length → k ≤ tr.length → (V.output (V.view x tape tr)).isSome = true →
+    ∃ cmd : SharedEvalCommand core gates, cmd.circuit.outW.length ≤ reports ∧
+      (V.next (V.view x tape (tr.take k))).take (V.msgBound x) =
+        NativeProgramEncoding.evalProgram core gates reports cmd.circuit cmd.dataFits := by
+  intro x gates reports core start hFirst hK hFull hLen hAccepted
+  obtain ⟨hReject,hRuns,hFour,hClock,hNext,hMessage⟩ := hRun
+  have hStart : start = front.rounds x+1+protocolFourAndGadgetRounds lam C := hClock lam C
+  by_cases hEarly : k < start
+  · let cut := front.rounds x
+    let past := tr.take cut
+    let middle := tr.take start
+    have hPast : past.length = cut := by
+      change (tr.take cut).length = cut
+      rw [List.length_take,Nat.min_eq_left (by omega)]
+    have hFront : (front.output (front.view x tape past)).isSome = true := by
+      cases h : front.output (front.view x tape past) with
+      | none => rw [hReject lam C tape tr h] at hAccepted; cases hAccepted
+      | some s => rfl
+    obtain ⟨R,_,_,hAt⟩ := hRuns lam C tape past hPast hFront
+    obtain ⟨_,_,hOut,_⟩ := hAt tr rfl
+    have hMiddle : (beforeCCZ.output (beforeCCZ.view x tape middle)).isSome = true := by
+      cases h : beforeCCZ.output (beforeCCZ.view x tape middle) with
+      | none =>
+        change V.output (V.view x tape tr) = (if (beforeCCZ.output (beforeCCZ.view x tape middle)).isSome then _ else none) at hOut
+        rw [hOut,h] at hAccepted
+        cases hAccepted
+      | some s => rfl
+    have hMiddleLen : middle.length = start := by
+      change (tr.take start).length = start
+      rw [List.length_take,Nat.min_eq_left hFull]
+    obtain ⟨cmd,hRead,hCmd⟩ := hFour lam C tape middle k hFirst hEarly (by rw [hMiddleLen]; omega) hMiddle
+    have hBefore : (tr.take k).length < beforeCCZ.rounds x := by
+      rw [List.length_take,Nat.min_eq_left hLen]
+      exact hEarly
+    have hTake : middle.take k = tr.take k := by
+      change (tr.take start).take k = _
+      rw [List.take_take,Nat.min_eq_left hEarly.le]
+    rw [hTake] at hCmd
+    exact ⟨cmd,hRead,by rw [hNext x tape (tr.take k) hBefore,hMessage]; exact hCmd⟩
+  · have hEarlier : front.rounds x ≤ start := by omega
+    have hStartK : start ≤ k := Nat.le_of_not_gt hEarly
+    have hRound : k-start < protocolCCZDistillationRounds lam C := by omega
+    exact ProtocolCCZContinuationSpec.command_onAcceptedPrefix ⟨hReject,hRuns,hFour,hClock,hNext,hMessage⟩
+      hCap lam C tape tr k hEarlier hStartK hLen hRound hAccepted
 
 end QSampVerif.HNTest.NativeMeasurement
