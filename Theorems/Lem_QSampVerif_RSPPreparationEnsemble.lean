@@ -126,6 +126,10 @@ theorem sourcePreparationEnsemble_evaluate {n : ℕ} (S : QFHEScheme) (κ L : �
 def idealPreparationEnsemble (w : Fin 9 → Axis) : Ensemble (Qubits 9) Str (Qubits 9) :=
   ⟨List.ofFn, fun a => coinAmplitude 9 0 • sourceBankAmplitude w a⟩
 
+theorem idealPreparationEnsemble_vec (w : Fin 9 → Axis) (a : Qubits 9) :
+    (idealPreparationEnsemble w).vec a = (Real.sqrt (((2 : ℝ) ^ 9)⁻¹) : ℂ) • sourceBankAmplitude w a := by
+  simp [idealPreparationEnsemble, coinAmplitude, coinWeight]
+
 theorem idealPreparationEnsemble_evaluate (w : Fin 9 → Axis) (test : Str → Matrix (Qubits 9) (Qubits 9) ℂ) :
     (idealPreparationEnsemble w).evaluate test = idealSourceBankExpectation w test := by
   unfold Ensemble.evaluate idealPreparationEnsemble
@@ -233,10 +237,10 @@ theorem sourcePreparationEnsemble_correct {S : QFHEScheme} {f : Str → Str}
   rw [identityNine_eq] at hPos
   exact hPos
 
-private def prepCode (w : Fin 9 → Axis) : Str :=
+def prepCode (w : Fin 9 → Axis) : Str :=
   (preparationQuestion 9 w).fixedCode (Question.frameWidth 9)
 
-private theorem prepCode_length (w : Fin 9 → Axis) : (prepCode w).length = Question.frameWidth 9 :=
+theorem prepCode_length (w : Fin 9 → Axis) : (prepCode w).length = Question.frameWidth 9 :=
   (preparationQuestion 9 w).fixedCode_length _ ((preparationQuestion 9 w).code_fits_of_jointSize (by
     change 0 ≤ 3; decide))
 
@@ -246,6 +250,38 @@ def framedPreparationEnsemble {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : R
     Ensemble (Qubits 9) Str (PreparationBranchAtLength S κ L first ref (Question.frameWidth 9)) :=
   (sourcePreparationEnsemble S κ L first ref sourceCircuit.code (prepCode w)).reindex
     (Equiv.cast (congrArg (PreparationBranchAtLength S κ L first ref) (prepCode_length w).symm))
+
+/-- The exact native first response, labeled by its contextual decryption
+and restricted to one environment basis slice. -/
+def sourcePreparationBranchData {n width : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first : RoundStep n) (ref : Fin 11 ↪ Fin n) (x : Str)
+    (b : PreparationBranchAtLength S κ L first ref width) : Str × QState 9 :=
+  let key := S.gen κ L (List.ofFn b.1)
+  let packet := tup [key.2, S.enc κ key.1 x (List.ofFn b.2.1)]
+  let state := project first.outW b.2.2.1 (runLayered first.circ (loadX first.inW (padEnc packet) (zeroState n)))
+  (decodeFirstReply S key.1 sourceCircuit.code packet (List.ofFn b.2.2.1),
+    coinAmplitude (S.genCoins κ L) (S.encCoins κ width) •
+      (fun u => state ((wireSubsetBasisEquiv ref).symm (sourceAuxSplit.symm (u, b.2.2.2.1), b.2.2.2.2))))
+
+/-- Reindexing the question width preserves the literal packet and branch data. -/
+theorem sourcePreparationEnsemble_reindex_data {n width : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first : RoundStep n) (ref : Fin 11 ↪ Fin n) (x : Str) (h : x.length = width)
+    (b : PreparationBranchAtLength S κ L first ref width) :
+    let E := (sourcePreparationEnsemble S κ L first ref sourceCircuit.code x).reindex
+      (Equiv.cast (congrArg (PreparationBranchAtLength S κ L first ref) h.symm))
+    (E.label b, E.vec b) = sourcePreparationBranchData S κ L first ref x b := by
+  subst width
+  rfl
+
+theorem sourcePreparationBranchData_amp {n width : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first : RoundStep n) (ref : Fin 11 ↪ Fin n) (x : Str)
+    (b : PreparationBranchAtLength S κ L first ref width) :
+    let key := S.gen κ L (List.ofFn b.1)
+    let packet := tup [key.2, S.enc κ key.1 x (List.ofFn b.2.1)]
+    let state := project first.outW b.2.2.1 (runLayered first.circ (loadX first.inW (padEnc packet) (zeroState n)))
+    (sourcePreparationBranchData S κ L first ref x b).2 =
+      (Real.sqrt (((2 : ℝ) ^ S.genCoins κ L)⁻¹ * ((2 : ℝ) ^ S.encCoins κ width)⁻¹) : ℂ) •
+        (fun u => state ((wireSubsetBasisEquiv ref).symm (sourceAuxSplit.symm (u, b.2.2.2.1), b.2.2.2.2))) := rfl
 
 /-- Under any bounded collective test of the decoded preparation labels and
 retained qubits, the physical preparations lose at most one QFHE error each. -/

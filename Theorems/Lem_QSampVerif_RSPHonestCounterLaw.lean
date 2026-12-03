@@ -91,8 +91,20 @@ variable {r : ℕ} (d : HonestRSPSchedule r)
 private def localReply (reports : Fin d.attempts → d.AttemptOutcome) (i : Fin d.attempts) : Str × Str :=
   (List.ofFn (reports i).1, List.ofFn (reports i).2)
 
-private def rawAttemptReplies (reports : Fin d.attempts → d.AttemptOutcome) : List (Str × Str) :=
+/-- The chronological literal reply pairs of the honest attempts. -/
+def rawAttemptReplies (reports : Fin d.attempts → d.AttemptOutcome) : List (Str × Str) :=
   (List.finRange d.attempts).map (localReply d reports)
+
+theorem rawAttemptReplies_get (reports : Fin d.attempts → d.AttemptOutcome) (i : Fin d.attempts) :
+    (rawAttemptReplies d reports).getD i.val ([], []) = (List.ofFn (reports i).1, List.ofFn (reports i).2) := by
+  have hi : i.val < (rawAttemptReplies d reports).length := by
+    simpa only [rawAttemptReplies, List.length_map, List.length_finRange] using i.isLt
+  rw [List.getD_eq_getElem _ _ hi]
+  have hEntry : ((List.finRange d.attempts).map (localReply d reports))[i.val]'(by
+    simpa only [List.length_map, List.length_finRange] using i.isLt) = localReply d reports i := by
+    rw [List.getElem_map, List.getElem_finRange]
+    exact congrArg (localReply d reports) (Fin.ext rfl)
+  exact hEntry
 
 private theorem pair_flatten {J : Type*} (l : List J) (read : J → Str × Str) :
     rspCompletedReplies (l.flatMap fun i => [(read i).1, (read i).2]) = l.map read := by
@@ -163,15 +175,7 @@ private theorem localClass_eq (C₀ depth : ℕ) (modes : List RSPComputationMod
     (coins : ℕ → RSPAttemptCoins S κ L bits) (reports : Fin d.attempts → d.AttemptOutcome) (i : Fin d.attempts) :
     rspOutcomeClass C₀ depth modes decode coins (fun j => (rawAttemptReplies d reports).getD j ([], [])) i.val =
       observedClass d C₀ depth modes decode coins i (reports i) := by
-  have hi : i.val < (rawAttemptReplies d reports).length := by
-    simpa only [rawAttemptReplies, List.length_map, List.length_finRange] using i.isLt
-  have hPair : (rawAttemptReplies d reports).getD i.val ([], []) = (List.ofFn (reports i).1, List.ofFn (reports i).2) := by
-    rw [List.getD_eq_getElem _ _ hi]
-    have hEntry : ((List.finRange d.attempts).map (localReply d reports))[i.val]'(by
-      simpa only [List.length_map, List.length_finRange] using i.isLt) = localReply d reports i := by
-      rw [List.getElem_map, List.getElem_finRange]
-      exact congrArg (localReply d reports) (Fin.ext rfl)
-    exact hEntry
+  have hPair := rawAttemptReplies_get d reports i
   unfold observedClass rspOutcomeClass rspIndexedWin
   simp only [hPair]
 
