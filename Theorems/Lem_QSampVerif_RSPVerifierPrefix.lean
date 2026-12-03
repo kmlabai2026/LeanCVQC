@@ -35,6 +35,19 @@ theorem rspAttemptCoinsAt_encrypt_index (S : QFHEScheme) (κ L bits attempt : �
         (bits + (bits + 120) + tagSampleBits bits + 2 + S.genCoins κ L) + i.val) false := by
   simp only [rspAttemptCoinsAt, rspCoinField, add_assoc]
 
+/-- Extra private randomness after a complete source prefix leaves every one
+of its attempt coins exactly the same. -/
+theorem rspAttemptCoinsAt_append (S : QFHEScheme) (κ L bits N attempt : ℕ)
+    (pre suffix : Str) (hLength : pre.length = N*rspAttemptCoinWidth S κ L bits) (hAttempt : attempt < N) :
+    rspAttemptCoinsAt S κ L bits attempt (pre ++ suffix) = rspAttemptCoinsAt S κ L bits attempt pre := by
+  have hFit : attempt*rspAttemptCoinWidth S κ L bits + rspAttemptCoinWidth S κ L bits ≤ pre.length := by
+    rw [hLength,← Nat.succ_mul]
+    exact Nat.mul_le_mul_right _ hAttempt
+  unfold rspAttemptCoinsAt rspCoinField
+  dsimp only
+  congr 1 <;> funext j <;> apply List.getD_append <;>
+    have hj := j.isLt <;> unfold rspAttemptCoinWidth at hFit ⊢ <;> omega
+
 /-- The fixed tape is exactly one independent block of multipurpose coins
 per attempt. This equivalence keeps the same packing as the verifier. -/
 def rspCoinTapeBlocks (N width : ℕ) : Qubits (N * width) ≃ (Fin N → Qubits width) where

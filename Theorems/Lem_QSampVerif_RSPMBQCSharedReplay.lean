@@ -94,35 +94,46 @@ private theorem absolute_edge_index (plans : List MBQCCopyPlan) (start j : ℕ) 
   rw [copy_first]
   omega
 
+/-- Dispatch the native copy messages from the ordered plans and replayed
+keys at a specified point in the transcript. -/
+def CopyReplayDispatch (plans : List MBQCCopyPlan) (keys : List Key) (maskTape : Str)
+    (V : ClassicalVerifier) (x : Str) (past : Transcript) (start : ℕ) (msg : Str) : Prop :=
+  let verify := mbqcVerifierCopies 0 0 start plans
+  let terminalFirst := start+mbqcPlanEdgeRounds plans
+  (start ≤ past.length → past.length < terminalFirst →
+    let sizes := verify.map MBQCVerifierCopy.rounds
+    ∃ (i : Fin verify.length) (e : BrickworkEdge),
+      (mbqcCopyAtRound sizes (past.length-start)).1 = i.val ∧
+      (brickworkEdges verify[i].layout.rows verify[i].layout.columns)[(mbqcCopyAtRound sizes (past.length-start)).2]? = some e ∧
+      msg = (verify[i].layout.replay verify[i].choice keys maskTape V x past).edgeMessage e) ∧
+  (terminalFirst ≤ past.length → past.length-terminalFirst < (verify.map MBQCVerifierCopy.terminalRounds).sum →
+    ∃ (i : Fin verify.length) (row : ℕ),
+      mbqcCopyAtRound (verify.map MBQCVerifierCopy.terminalRounds) (past.length-terminalFirst) = (i.val,row) ∧
+      let q := verify[i]
+      let k := (q.layout.replay q.choice keys maskTape V x past).outputKey q.layout.columns row
+      msg = List.ofFn ((bitsEquivFin 2).symm ((ZMod.finEquiv 4).symm (downgradeCommand k.1 k.2))))
+
 set_option maxHeartbeats 600000 in
-/-- The MBQC front stage and the honest placed native schedule give the
-same record consumed by every local copy replay. The source transcript prefix is
-frozen, while the edge reports are read from this very native path. -/
-theorem adaptiveRecords_eq (S : QFHEScheme) (setup : Str → Str) (V : ClassicalVerifier)
-    (x tape keyTape maskTape : Str) (p : RSPPublicSetup) (plans : List MBQCCopyPlan)
-    (P : Prover) (next : Transcript → Str) (start : ℕ) (sourceTrace : Transcript) (data work : ℕ)
+/-- The ordered dispatcher and native schedule determine each recorded
+copy replay, including on paths with arbitrary physical reports. -/
+theorem adaptiveRecords_eq_of_dispatch (plans : List MBQCCopyPlan) (keys : List Key) (maskTape : Str)
+    (V : ClassicalVerifier) (x : Str) (P : Prover) (next : Transcript → Str) (start : ℕ)
+    (sourceTrace : Transcript) (data work : ℕ)
     (hData : data + mbqcVertexCount (dimensions plans) ≤ work)
     (hWork : work + mbqcVertexCount (dimensions plans)*7 ≤ P.n)
     (hCols : ∀ i : Fin (dimensions plans).length, 0 < (dimensions plans)[i].2)
-    (hSetup : setup (V.view x tape sourceTrace) = p.encode) (hValid : p.Valid)
-    (hPlans : ∀ q ∈ plans, q.Valid)
-    (hModes : p.modes = rspPaddedModes p.defect (rspCopyModes (plans.map MBQCCopyPlan.shape)))
     (hCap : 1 ≤ V.msgBound x)
-    (hNext : ∀ tr, RSPMBQCFrontNextSpec S setup V x tape keyTape maskTape tr sourceTrace.length p plans (next tr))
-    (hKept : p.modes.length ≤ (rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
-      (sourceFirstDecoder p.evalCode) tape (sourceTrace.map fun row => row.2.take (V.msgBound x))).retained.length)
+    (hNext : ∀ past, past.take sourceTrace.length = sourceTrace →
+      CopyReplayDispatch plans keys maskTape V x past sourceTrace.length (next past))
     (a : Path P start (mbqcPlanEdgeRounds plans + ((dimensions plans).map Prod.fst).sum))
     (hSteps : let placed := placedMBQCSteps data work (dimensions plans) hData hWork
       ∀ j < mbqcPlanEdgeRounds plans + ((dimensions plans).map Prod.fst).sum,
         ((placed.1 ++ placed.2).map some)[j]? = some P.steps[start+j]?) :
     let records := adaptiveRecords P next start _ a sourceTrace
     let full := sourceTrace ++ records.map Prod.snd
-    let log := rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
-      (sourceFirstDecoder p.evalCode) tape (sourceTrace.map fun row => row.2.take (V.msgBound x))
-    let keys := rspMBQCKeyList log (mbqcPlanVertices plans) keyTape
     records = placedRecords (MBQCCopyBanks.bank data work (dimensions plans) hData hWork)
       (jobs (dimensions plans) (replay plans sourceTrace.length keys maskTape V x full)) := by
-  intro records full log keys
+  intro records full
   let copies := dimensions plans
   let verify := mbqcVerifierCopies 0 0 sourceTrace.length plans
   let bank := MBQCCopyBanks.bank data work copies hData hWork
@@ -159,9 +170,8 @@ theorem adaptiveRecords_eq (S : QFHEScheme) (setup : Str → Str) (V : Classical
     rw [List.getElem?_append_right (by omega),show sourceTrace.length+j-sourceTrace.length = j by omega,
       List.getElem?_map,hAct]
     rfl
-  have hFront := (hNext past hValid).2
-  rw [hFrozen] at hFront
-  have hDispatch := hFront hSetup hKept hModes hPlans
+  have hDispatch := hNext past hFrozen
+  unfold CopyReplayDispatch at hDispatch
   by_cases hEdge : j < E
   · obtain ⟨v,e,hIndex,hEdgeAt,hSend⟩ := hDispatch.1 (by omega) (by omega)
     let i : Fin copies.length := ⟨v.val,by simpa only [verify,mbqcVerifierCopies_length,copies,dimensions,List.length_map] using v.isLt⟩
@@ -249,6 +259,42 @@ theorem adaptiveRecords_eq (S : QFHEScheme) (setup : Str → Str) (V : Classical
     rw [hWantEq]
     change act.2 = (packet kFull,[])
     exact Prod.ext ((hMessage.trans hSent).trans (congrArg packet hPastFull)) hEmpty
+
+
+set_option maxHeartbeats 600000 in
+/-- The MBQC front stage and the honest placed native schedule give the
+same record consumed by every local copy replay. The source transcript prefix is
+frozen, while the edge reports are read from this very native path. -/
+theorem adaptiveRecords_eq (S : QFHEScheme) (setup : Str → Str) (V : ClassicalVerifier)
+    (x tape keyTape maskTape : Str) (p : RSPPublicSetup) (plans : List MBQCCopyPlan)
+    (P : Prover) (next : Transcript → Str) (start : ℕ) (sourceTrace : Transcript) (data work : ℕ)
+    (hData : data + mbqcVertexCount (dimensions plans) ≤ work)
+    (hWork : work + mbqcVertexCount (dimensions plans)*7 ≤ P.n)
+    (hCols : ∀ i : Fin (dimensions plans).length, 0 < (dimensions plans)[i].2)
+    (hSetup : setup (V.view x tape sourceTrace) = p.encode) (hValid : p.Valid)
+    (hPlans : ∀ q ∈ plans, q.Valid)
+    (hModes : p.modes = rspPaddedModes p.defect (rspCopyModes (plans.map MBQCCopyPlan.shape)))
+    (hCap : 1 ≤ V.msgBound x)
+    (hNext : ∀ tr, RSPMBQCFrontNextSpec S setup V x tape keyTape maskTape tr sourceTrace.length p plans (next tr))
+    (hKept : p.modes.length ≤ (rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+      (sourceFirstDecoder p.evalCode) tape (sourceTrace.map fun row => row.2.take (V.msgBound x))).retained.length)
+    (a : Path P start (mbqcPlanEdgeRounds plans + ((dimensions plans).map Prod.fst).sum))
+    (hSteps : let placed := placedMBQCSteps data work (dimensions plans) hData hWork
+      ∀ j < mbqcPlanEdgeRounds plans + ((dimensions plans).map Prod.fst).sum,
+        ((placed.1 ++ placed.2).map some)[j]? = some P.steps[start+j]?) :
+    let records := adaptiveRecords P next start _ a sourceTrace
+    let full := sourceTrace ++ records.map Prod.snd
+    let log := rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+      (sourceFirstDecoder p.evalCode) tape (sourceTrace.map fun row => row.2.take (V.msgBound x))
+    let keys := rspMBQCKeyList log (mbqcPlanVertices plans) keyTape
+    records = placedRecords (MBQCCopyBanks.bank data work (dimensions plans) hData hWork)
+      (jobs (dimensions plans) (replay plans sourceTrace.length keys maskTape V x full)) := by
+  intro records full log keys
+  apply adaptiveRecords_eq_of_dispatch plans keys maskTape V x P next start sourceTrace data work hData hWork hCols hCap _ a hSteps
+  intro past hFrozen
+  have hFront := (hNext past hValid).2
+  rw [hFrozen] at hFront
+  exact hFront hSetup hKept hModes hPlans
 
 end
 
