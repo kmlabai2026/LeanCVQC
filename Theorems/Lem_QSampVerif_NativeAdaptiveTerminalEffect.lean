@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeAdaptiveResponseKraus
 import Theorems.Lem_QSampVerif_NativeAdaptiveRecordedPath
+import Theorems.Lem_QSampVerif_NativeAdaptivePrefixCongruence
 import Theorems.Lem_QSampVerif_RSPRetainedHandoff
 
 set_option autoImplicit false
@@ -55,6 +56,36 @@ theorem adaptiveTerminalEffect_quad (P : Prover) (next : Transcript → Str)
     congrArg Prod.fst (adaptivePath_eq_replay P next start count a past ψ)
   rw [hTranscript,← adaptivePathKraus_apply]
   simp only [Matrix.star_mulVec,Matrix.dotProduct_mulVec,Matrix.vecMul_vecMul]
+
+/-- Two earlier prefixes induce the same adaptive continuation
+operator when their subsequent outgoing commands and final effects
+agree on the same chronological raw reports. -/
+theorem adaptiveTerminalEffect_congr_prefix (P : Prover) (A B : Transcript → Str)
+    (finishA finishB : Transcript → Matrix (Qubits P.n) (Qubits P.n) ℂ)
+    (i k : ℕ) (p q : Transcript)
+    (hSend : ∀ tail : Transcript, tail.length < k → A (p ++ tail) = B (q ++ tail))
+    (hFinish : ∀ tail : Transcript, tail.length = k → finishA (p ++ tail) = finishB (q ++ tail)) :
+    adaptiveTerminalEffect P A finishA i k p = adaptiveTerminalEffect P B finishB i k q := by
+  unfold adaptiveTerminalEffect
+  apply Finset.sum_congr rfl
+  intro a _
+  have hK : adaptivePathKraus P A i k a p = adaptivePathKraus P B i k a q := by
+    apply Matrix.ext_iff_mulVec.mpr
+    intro ψ
+    obtain ⟨tail,φ,_,hA,hB⟩ := adaptivePath_sharedSuffix P A B i k p q a ψ hSend
+    rw [adaptivePathKraus_apply,adaptivePathKraus_apply,hA,hB]
+  let zero := zeroState P.n
+  obtain ⟨tail,φ,hLen,hA,hB⟩ := adaptivePath_sharedSuffix P A B i k p q a zero hSend
+  have hTrA : p ++ (adaptiveRecords P A i k a p).map Prod.snd = p ++ tail := by
+    have h := congrArg Prod.fst (adaptivePath_eq_replay P A i k a p zero)
+    rw [hA] at h
+    exact h.symm
+  have hTrB : q ++ (adaptiveRecords P B i k a q).map Prod.snd = q ++ tail := by
+    have h := congrArg Prod.fst (adaptivePath_eq_replay P B i k a q zero)
+    rw [hB] at h
+    exact h.symm
+  dsimp only
+  rw [hK,hTrA,hTrB,hFinish tail hLen]
 
 /-- Applying one ordered continuation input marginal after the literal
 adaptive rounds remains a single linear expectation on the prior marginal. -/

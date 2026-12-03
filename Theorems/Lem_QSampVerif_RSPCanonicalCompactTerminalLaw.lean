@@ -14,6 +14,29 @@ noncomputable section
 
 variable {r : ℕ} [NeZero r]
 
+theorem CanonicalMBQC.tag_reportLength (copies : List MBQCDimensions) :
+    (CanonicalMBQC.tag r copies).outW.length = 8*r^2 := by
+  unfold CanonicalMBQC.tag rspTagRoutedStep
+  exact rspTagNativeStep_report_length r _
+
+/-- The protected label log used by the retained effect gives back the
+same complete axis and result banks as the ideal ensemble. -/
+theorem retainedTagLog_banks (axes : Fin (r*r) → Fin 9 → Axis) (bits : Fin (r*r) → Qubits 9) :
+    let log := rspTagLabelLog r axes (fun i => List.ofFn (bits i))
+    let hKeep := tagLabelLog_keep axes (fun i => List.ofFn (bits i))
+    RetainedContinuation.axes log hKeep = axes ∧ RetainedContinuation.labels log hKeep = bits := by
+  intro log hKeep
+  constructor
+  · funext i
+    unfold RetainedContinuation.axes
+    rw [tagLabelLog_entry,Equiv.apply_symm_apply]
+  · funext i j
+    unfold RetainedContinuation.labels
+    rw [tagLabelLog_entry,Equiv.apply_symm_apply]
+    change (List.ofFn (bits i)).getD j.val false = bits i j
+    rw [List.getD_eq_getElem?_getD,List.getElem?_ofFn,dif_pos j.isLt]
+    rfl
+
 /-- The keyed Bell output is the per-wire input of the original compact
 copy programs, including their fresh scratch. -/
 theorem retainedTagLog_compactInput (plans : List MBQCCopyPlan) (hM : mbqcPlanVertices plans ≤ r*r)
@@ -77,16 +100,14 @@ theorem retainedController_ideal_compactTerminal (plans : List MBQCCopyPlan) (hM
     let e (i : Fin (r*r)) := idealPreparationEnsemble (axes i)
     (∀ (bits : Fin (r*r) → Qubits 9) (raw : Str),
       let log := rspTagLabelLog r axes (fun i => List.ofFn (bits i))
-      let hKeep := tagLabelLog_keep axes (fun i => List.ofFn (bits i))
-      let w := RetainedContinuation.axes log hKeep
-      let b := RetainedContinuation.labels log hKeep
       let keys := rspMBQCKeyList log (mbqcPlanVertices plans) keyTape
       let initial := appendZeroState (rspMBQCPaddedInput log (mbqcPlanVertices plans) keyTape) (mbqcPlanVertices plans*7)
       ∀ a : Path P 0 P.steps.length,
         let branch := adaptivePath P (retainedNext plans keys maskTape V x) 0 P.steps.length a [] initial
+        raw.length = (CanonicalMBQC.tag r copies).outW.length →
         rspTagReplyAccepted r log raw = true →
         validateCopies plans 0 keys maskTape V x branch.1 = true →
-        (finish w b (([],raw)::branch.1) * Matrix.vecMulVec branch.2 (star branch.2)).trace.re =
+        (finish axes bits (([],raw)::branch.1) * Matrix.vecMulVec branch.2 (star branch.2)).trace.re =
           probability * bornWeight branch.2) →
     (Ensemble.sequence (r*r) e).evaluate
       (rspRetainedTest (T.effectWithFinal (CanonicalMBQC.compactPlacement copies hM) finish) axes) = probability := by
@@ -154,7 +175,12 @@ theorem retainedController_ideal_compactTerminal (plans : List MBQCCopyPlan) (hM
         Matrix.vecMulVec (adaptivePath P next 0 P.steps.length q [] initial).2
           (star (adaptivePath P next 0 P.steps.length q [] initial).2)).trace.re =
         probability * bornWeight (adaptivePath P next 0 P.steps.length q [] initial).2 :=
-    hCompact bits raw q hAccept.1 hChecked
+    by
+      obtain ⟨hAxes,hBits⟩ := retainedTagLog_banks axes bits
+      change w = axes at hAxes
+      change b = bits at hBits
+      rw [hAxes,hBits]
+      exact hCompact bits raw q List.length_ofFn hAccept.1 hChecked
   rw [hTo,List.nil_append] at hResult
   change
     (finish w b branch.1 * referenceMarginal (CanonicalMBQC.compactPlacement copies hM)

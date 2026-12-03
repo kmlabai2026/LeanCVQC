@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_RSPRetainedTagHandoff
 import Theorems.Lem_QSampVerif_NativeQPIPAcceptedOutput
+import Theorems.Lem_QSampVerif_NativeAdaptiveTerminalEffect
 
 set_option autoImplicit false
 
@@ -19,6 +20,30 @@ private theorem retainedNext_length_le (plans : List MBQCCopyPlan) (keys : List 
   split
   · exact hEdge _ _
   · simpa only [List.length_ofFn] using (by decide : 2 ≤ 3)
+
+/-- After the original Bell reply, the clipped verifier message is the
+same command as the compact retained controller on the same raw suffix. -/
+theorem frontNext_afterBell_clipped (S : QFHEScheme) (setup : Str → Str) (V : ClassicalVerifier)
+    (x tape keyTape maskTape : Str) (p : RSPPublicSetup) [NeZero p.side] (plans : List MBQCCopyPlan)
+    (prior tail : Transcript) (log : RSPAttemptLog)
+    (hCols : ∀ i : Fin (dimensions plans).length, 0 < (dimensions plans)[i].2)
+    (hCap : 3 ≤ V.msgBound x) (hSetup : setup (V.view x tape prior) = p.encode) (hValid : p.Valid)
+    (hPlans : ∀ q ∈ plans, q.Valid)
+    (hModes : p.modes = rspPaddedModes p.defect (rspCopyModes (plans.map MBQCCopyPlan.shape)))
+    (hLog : log = rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+      (sourceFirstDecoder p.evalCode) tape (prior.map fun row => row.2.take (V.msgBound x)))
+    (hKept : p.modes.length ≤ log.retained.length)
+    (hTime : tail.length < mbqcPlanEdgeRounds plans+((dimensions plans).map Prod.fst).sum)
+    (hNext : RSPMBQCFrontNextSpec S setup V x tape keyTape maskTape (prior ++ tail) prior.length p plans
+      (V.next (V.view x tape (prior ++ tail)))) :
+    (V.next (V.view x tape (prior ++ tail))).take (V.msgBound x) =
+      retainedNext plans (rspMBQCKeyList log (mbqcPlanVertices plans) keyTape) maskTape V x tail := by
+  have hMessage := frontNext_afterSource S setup V x tape keyTape maskTape p plans
+    (fun tr => V.next (V.view x tape tr)) prior tail hCols hSetup hValid hPlans hModes hNext (hLog ▸ hKept) hTime
+  dsimp only at hMessage
+  rw [← hLog] at hMessage
+  rw [hMessage,List.take_of_length_le]
+  exact (retainedNext_length_le plans _ maskTape V x tail).trans hCap
 
 /-- The clipped callback of the actual verifier induces the canonical
 post-Bell effect on every compact incoming quantum state. The source
@@ -56,14 +81,8 @@ theorem frontEffect_afterBell_clipped (S : QFHEScheme) (setup : Str → Str) (V 
   · rw [if_pos hPass]
     apply adaptiveEffect_congr_prefix
     · intro tail hLen
-      have hMessage := frontNext_afterSource S setup V x tape keyTape maskTape p plans
-        (fun tr => V.next (V.view x tape tr)) prior tail hCols hSetup hValid hPlans hModes (hNext tail)
-        (hLog ▸ hKept) (hLen.trans_le hTime)
-      dsimp only at hMessage
-      rw [← hLog] at hMessage
-      change (V.next (V.view x tape (prior ++ tail))).take (V.msgBound x) = retainedNext plans keys maskTape V x tail
-      rw [hMessage,List.take_of_length_le]
-      exact (retainedNext_length_le plans keys maskTape V x tail).trans hCap
+      exact frontNext_afterBell_clipped S setup V x tape keyTape maskTape p plans prior tail log
+        hCols hCap hSetup hValid hPlans hModes hLog hKept (hLen.trans_le hTime) (hNext tail)
     · intro tail hLen
       rw [hOut tail hLen,hPass,Bool.true_and,validateCopies_append]
       rfl
@@ -71,6 +90,47 @@ theorem frontEffect_afterBell_clipped (S : QFHEScheme) (setup : Str → Str) (V 
     apply adaptiveEffect_zero_of_terminal_rejection
     intro tail hLen
     rw [hOut tail hLen,Bool.eq_false_iff.mpr hPass,Bool.false_and]
+
+/-- The real post-Bell copy commands and a retained terminal effect
+can be evaluated entirely on the compact original reply paths. -/
+theorem frontTerminalEffect_afterBell_clipped (S : QFHEScheme) (setup : Str → Str) (V : ClassicalVerifier)
+    (x tape keyTape maskTape : Str) (p : RSPPublicSetup) [NeZero p.side] (plans : List MBQCCopyPlan)
+    (prior : Transcript) (raw : Str) (log : RSPAttemptLog)
+    (hCols : ∀ i : Fin (dimensions plans).length, 0 < (dimensions plans)[i].2)
+    (hCap : 3 ≤ V.msgBound x) (hSetup : setup (V.view x tape prior) = p.encode) (hValid : p.Valid)
+    (hPlans : ∀ q ∈ plans, q.Valid)
+    (hModes : p.modes = rspPaddedModes p.defect (rspCopyModes (plans.map MBQCCopyPlan.shape)))
+    (hLog : log = rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+      (sourceFirstDecoder p.evalCode) tape (prior.map fun row => row.2.take (V.msgBound x)))
+    (hKept : p.modes.length ≤ log.retained.length) (hKeep : p.side*p.side ≤ log.retained.length)
+    (hM : mbqcPlanVertices plans ≤ p.side*p.side)
+    (k : ℕ) (hTime : k ≤ mbqcPlanEdgeRounds plans+((dimensions plans).map Prod.fst).sum)
+    (hNext : ∀ tail, RSPMBQCFrontNextSpec S setup V x tape keyTape maskTape (prior ++ tail) prior.length p plans
+      (V.next (V.view x tape (prior ++ tail)))) :
+    let keys := rspMBQCKeyList log (mbqcPlanVertices plans) keyTape
+    let T := mbqcRetainedContinuation plans hM V x keyTape maskTape
+    let P := compactMBQCProver (dimensions plans)
+    let axes := RetainedContinuation.axes log hKeep
+    let labels := RetainedContinuation.labels log hKeep
+    let next := fun tr => (V.next (V.view x tape tr)).take (V.msgBound x)
+    ∀ finish : Transcript → Matrix (Qubits P.n) (Qubits P.n) ℂ,
+      let physical (tr : Transcript) := if rspTagReplyAccepted p.side log raw &&
+          validateCopies plans prior.length keys maskTape V x tr then finish (([],raw)::tr.drop prior.length) else 0
+      let canonical (tr : Transcript) := if T.accept axes labels tr then finish tr else 0
+      adaptiveTerminalEffect P next physical 0 k prior =
+        adaptiveTerminalEffect P (T.next axes labels) canonical 0 k [([],raw)] := by
+  intro keys T P axes labels next finish physical canonical
+  apply adaptiveTerminalEffect_congr_prefix
+  · intro tail hLen
+    have hPhysical := frontNext_afterBell_clipped S setup V x tape keyTape maskTape p plans prior tail log
+      hCols hCap hSetup hValid hPlans hModes hLog hKept (hLen.trans_le hTime) (hNext tail)
+    have hCanonical := retainedNext_afterBell plans hM V x keyTape maskTape log hKeep raw tail
+    exact hPhysical.trans hCanonical.symm
+  · intro tail _
+    change (if rspTagReplyAccepted p.side log raw && validateCopies plans prior.length keys maskTape V x
+        (prior++tail) then finish (([],raw)::(prior++tail).drop prior.length) else 0) =
+      if T.accept axes labels (([],raw)::tail) then finish (([],raw)::tail) else 0
+    rw [List.drop_append_length,validateCopies_append,retainedAccept_afterBell]
 
 /-- Relabeling the fixed successful verifier string as the Boolean true
 outcome preserves exactly its mass, with literal capped transport. -/
