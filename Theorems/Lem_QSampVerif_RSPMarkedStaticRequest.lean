@@ -144,21 +144,25 @@ def rspIndexedMarkedStaticInput (C₀ d κ L bits round : ℕ) (modes : List RSP
   tup [rspIndexedRequestInput C₀ d κ L bits (round / 2) modes originalTape, aux.markWord,
     tup aux.familyWords, unary modes.length, unary d, unary (round % 2)]
 
-/-- Every public request in the marked experiment can be generated before
-the first prover response. The compiler uses the original keep count, a
-prefix count of presampled marks, and the actual selected family. -/
-theorem rspIndexedMarkedStaticMessage_polytime {S : QFHEScheme} (hS : S.Efficient) (reference : Question 9) :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
+/-- Prepare the indexed request and its policy word entirely from the
+protected tape. This packing is shared by the original runtime message
+program and the one with independently sampled forced axes. -/
+theorem rspIndexedMarkedStaticPacking_polytime {S : QFHEScheme} (hS : S.Efficient) :
+    ∃ pack : Str → Str, PolyTimeComputable pack ∧
       ∀ (C₀ d κ L bits round : ℕ) (modes : List RSPComputationMode) (originalTape : Str)
         (aux : RSPMarkedTape modes.length), 1 ≤ C₀ → 0 < d → d ≤ modes.length →
-        f (rspIndexedMarkedStaticInput C₀ d κ L bits round modes originalTape aux) =
-          rspIndexedMarkedMessage S κ L bits C₀ d round modes originalTape reference aux := by
+        let i := round / 2
+        let nKeep := rspIndexedMarkedKept C₀ modes.length d
+          (fun j => rspAttemptCoinsAt S κ L bits j originalTape) i
+        let prior := if nKeep < modes.length then SourceCounters.tapeCount aux.marks nKeep else d
+        pack (rspIndexedMarkedStaticInput C₀ d κ L bits round modes originalTape aux) =
+          tup [unary (round % 2), rspMarkedRuntimeInput C₀ d κ L bits i prior modes originalTape
+            (SourceCounters.nextTapeMark aux.marks nKeep) (aux.familyAt nKeep)] := by
   obtain ⟨count, hCount, hCountEq⟩ := rspIndexedKeepCount_polytime hS
   obtain ⟨take, hTake, hTakeEq⟩ := takePrefix_polytime
   obtain ⟨budget, hBudget, hBudgetEq⟩ := crossedBudget_program
   obtain ⟨slot, hSlot, hSlotEq⟩ := rspMarkedSlot_polytime hCount
   obtain ⟨read, hRead, hReadEq⟩ := RSPTapeField.read_polytime
-  obtain ⟨emit, hEmit, hEmitEq⟩ := rspMarkedRuntimeMessage_polytime hS reference
   let readBool (w : Str) := [w.getD 0 false]
   obtain ⟨bit, hBit, hBitEq⟩ := FiniteStateReadout.bounded_polytime 1 readBool
   choose field hField hF using (fun j : Fin 6 => tupField_polytime j)
@@ -199,7 +203,7 @@ theorem rspIndexedMarkedStaticMessage_polytime {S : QFHEScheme} (hS : S.Efficien
   have hControls := (hLive.append hNext).append hNextFamily
   let packed (w : Str) := tup [field 5 w, tup [field 0 w, controls w]]
   have hPack := (hField 5).tup2 ((hField 0).tup2 hControls)
-  refine ⟨emit ∘ packed, hEmit.comp hPack, ?_⟩
+  refine ⟨packed, hPack, ?_⟩
   intro C₀ d κ L bits round modes originalTape aux hC hd hK
   let i := round / 2
   let r := tup [rspReplayHeader C₀ modes.length d κ L bits originalTape, unary i]
@@ -263,13 +267,31 @@ theorem rspIndexedMarkedStaticMessage_polytime {S : QFHEScheme} (hS : S.Efficien
   have hIn : packed w = tup [unary (round % 2), rspMarkedRuntimeInput C₀ d κ L bits i virtualPrior modes originalTape mark selected] := by
     simp only [packed, hGet, hFlags, rspMarkedRuntimeInput]
     rfl
-  change emit (packed w) = _
-  rw [hIn, hEmitEq _ _ _ _ _ _ _ _ _ _ _ hC hd hK]
-  unfold rspMarkedRuntimeMessage rspIndexedMarkedMessage
-  dsimp only
-  have hPolicy : sourceSubstitution virtualPrior d mark selected = aux.substitution d nKeep := by
-    by_cases h : nKeep < modes.length <;>
-      simp [RSPMarkedTape.substitution, virtualPrior, h, sourceSubstitution, mark, selected, prior]
-  rw [hPolicy]
+  exact hIn
+
+/-- The padded policy for the complete fixed source run participates in
+exactly the original marked substitution, even after the bank is full. -/
+theorem RSPMarkedTape.substitution_eq_static {K : ℕ} (aux : RSPMarkedTape K) (d kept : ℕ) :
+    let prior := if kept < K then SourceCounters.tapeCount aux.marks kept else d
+    sourceSubstitution prior d (SourceCounters.nextTapeMark aux.marks kept) (aux.familyAt kept) =
+      aux.substitution d kept := by
+  intro prior
+  by_cases h : kept < K <;> simp [RSPMarkedTape.substitution,prior,h,sourceSubstitution]
+
+/-- Every public request in the original marked experiment can be
+computed from the tape before the first prover response. -/
+theorem rspIndexedMarkedStaticMessage_polytime {S : QFHEScheme} (hS : S.Efficient) (reference : Question 9) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (C₀ d κ L bits round : ℕ) (modes : List RSPComputationMode) (originalTape : Str)
+        (aux : RSPMarkedTape modes.length), 1 ≤ C₀ → 0 < d → d ≤ modes.length →
+        f (rspIndexedMarkedStaticInput C₀ d κ L bits round modes originalTape aux) =
+          rspIndexedMarkedMessage S κ L bits C₀ d round modes originalTape reference aux := by
+  obtain ⟨pack,hPack,hPacked⟩ := rspIndexedMarkedStaticPacking_polytime hS
+  obtain ⟨emit,hEmit,hEmitEq⟩ := rspMarkedRuntimeMessage_polytime hS reference
+  refine ⟨emit ∘ pack,hEmit.comp hPack,?_⟩
+  intro C₀ d κ L bits round modes originalTape aux hC hd hK
+  change emit (pack (rspIndexedMarkedStaticInput C₀ d κ L bits round modes originalTape aux)) = _
+  rw [hPacked C₀ d κ L bits round modes originalTape aux hC hd hK,hEmitEq _ _ _ _ _ _ _ _ _ _ _ hC hd hK]
+  simp only [rspMarkedRuntimeMessage,rspIndexedMarkedMessage,aux.substitution_eq_static]
 
 end QSampVerif.HNTest
