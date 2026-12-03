@@ -201,6 +201,16 @@ def runSyndromeCipher {Ref : Type*} {v : ℕ} (f : RegisterBasis v 78 → Ref �
     RegisterBasis v 78 → Ref → ℂ :=
   runAddressedCnotCipher zGate (checkGates zCheck) (runAddressedCnotCipher xGate (checkGates xCheck) f)
 
+/-- Packet addresses of the physical sequence of syndrome CNOTs, in the
+same order as the exact ciphertext semantics. -/
+def syndromeCNOTWord : List (Fin 2 ↪ Fin 78) :=
+  (checkGates xCheck).map xGate ++ (checkGates zCheck).map zGate
+
+theorem runSyndromeCipher_eq_word {Ref : Type*} {v : ℕ} (f : RegisterBasis v 78 → Ref → ℂ) :
+    runSyndromeCipher f = runAddressedCnotCipher id syndromeCNOTWord f := by
+  simp only [runSyndromeCipher, syndromeCNOTWord, runAddressedCnotCipher,
+    List.foldl_append, List.foldl_map, id_eq]
+
 private def addressCnotPackets {v n : ℕ} (address : Fin 2 ↪ Fin n) (a : RegisterBasis v n) :
     RegisterBasis v n := Function.update a (address 1) (a (address 1) + a (address 0))
 

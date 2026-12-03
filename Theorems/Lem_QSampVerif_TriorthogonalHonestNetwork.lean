@@ -93,6 +93,16 @@ def runThreeBlockCnot {Ref : Type*} {v : ℕ} (gs : List OuterCnot)
     (f : RegisterBasis v 42 → Ref → ℂ) : RegisterBasis v 42 → Ref → ℂ :=
   blockCnotPhysical 2 gs (blockCnotPhysical 1 gs (blockCnotPhysical 0 gs f))
 
+/-- Packet addresses of the three-block CNOT word, in block-major order. -/
+def threeBlockCNOTWord (gs : List OuterCnot) : List (Fin 2 ↪ Fin 42) :=
+  gs.map (chooseOuterCnot 0) ++ gs.map (chooseOuterCnot 1) ++ gs.map (chooseOuterCnot 2)
+
+theorem runThreeBlockCnot_eq_word {Ref : Type*} {v : ℕ} (gs : List OuterCnot)
+    (f : RegisterBasis v 42 → Ref → ℂ) :
+    runThreeBlockCnot gs f = runAddressedCnotCipher id (threeBlockCNOTWord gs) f := by
+  simp only [runThreeBlockCnot, threeBlockCNOTWord, blockCnotPhysical,
+    runAddressedCnotCipher, List.foldl_append, List.foldl_map, id_eq]
+
 noncomputable def runThreeBlockCnotKeys {v : ℕ} (gs : List OuterCnot)
     (k : RegisterKeys v 42) : RegisterKeys v 42 :=
   blockCnotKeys 2 gs (blockCnotKeys 1 gs (blockCnotKeys 0 gs k))
