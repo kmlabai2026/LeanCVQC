@@ -74,7 +74,8 @@ private theorem chooseFramedCopy_polytime : ∃ f : Str → Str, PolyTimeComputa
 the updated Pauli key, at the correct terminal slot of the common sweep. -/
 theorem mbqcTerminalRecord_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ (first : ℕ) (copies : List MBQCVerifierCopy) (keys : List Key) (maskTape : Str)
-      (V : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)) (i : Fin copies.length) (row : ℕ),
+      (V : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)) (modes : List Str)
+      (i : Fin copies.length) (row : ℕ),
       let sizes := copies.map MBQCVerifierCopy.terminalRounds
       let p := copies[i]
       let L := p.layout
@@ -82,7 +83,7 @@ theorem mbqcTerminalRecord_polytime : ∃ f : Str → Str, PolyTimeComputable f 
       0 < L.columns → row < L.rows → L.firstRound + p.rounds ≤ first →
       L.firstVertex + L.columns*L.rows ≤ keys.length →
       let k := (L.replay p.choice keys maskTape V x tr).outputKey L.columns row
-      f (mbqcSweepInput first copies keys maskTape (V.view x tape tr) []) =
+      f (mbqcSweepInput first copies keys maskTape (V.view x tape tr) modes) =
         List.ofFn ((bitsEquivFin 2).symm ((ZMod.finEquiv 4).symm (downgradeCommand k.1 k.2))) ++
           [decide (k.1 = 1),decide (downgradePhase k.1 k.2 = 1)] := by
   obtain ⟨counts,hCounts,hc⟩ := MBQCVerifierCopy.orderedTerminalRounds_polytime
@@ -139,9 +140,9 @@ theorem mbqcTerminalRecord_polytime : ∃ f : Str → Str, PolyTimeComputable f 
     · exact hField 4
     · exact (hPair 1).comp hCopy
   refine ⟨finish ∘ packet,hFinish.comp hPacket,?_⟩
-  intro first copies keys maskTape V x tape tr i r sizes p L hFirst hWhere hCols hR hDone hKeys k
+  intro first copies keys maskTape V x tape tr modes i r sizes p L hFirst hWhere hCols hR hDone hKeys k
   let view := V.view x tape tr
-  let a : Fin 6 → Str := ![unary first,tup (copies.map MBQCVerifierCopy.code),tup (keys.map word),maskTape,view,tup []]
+  let a : Fin 6 → Str := ![unary first,tup (copies.map MBQCVerifierCopy.code),tup (keys.map word),maskTape,view,tup modes]
   let w := tup (List.ofFn a)
   have hF' (j : Fin 6) : field j w = a j := hF j a
   have hPass : passed w = unary (tr.length-first) := by
