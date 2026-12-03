@@ -193,7 +193,7 @@ private theorem columnsThrough_congr (left right : History v depth jobs) (k : â„
       show R.columnsThrough right (k+1) = _ from R.columnsThrough_succ right i,
       ih (by omega) (fun r hr => hAt r (by omega)),hAt i (by exact Nat.lt_succ_self k)]
 
-private theorem columnsThrough_extend (raw : History v depth jobs) (i : Fin (rounds jobs depth))
+theorem columnsThrough_extend (raw : History v depth jobs) (i : Fin (rounds jobs depth))
     (a : Reports (jobs[job i].resourceRows v)) :
     âˆƒ later : History v depth jobs, R.advance i a (R.columnsThrough raw i.val) = R.columnsThrough later (i.val+1) := by
   let later : History v depth jobs :=

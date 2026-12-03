@@ -11,12 +11,6 @@ open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeRoundSeria
 open Distillation NativeFixedTranscript QSampVerif.NativeEvalProgram
 open scoped Classical
 
-def ProtocolFourTerminalRoute (V : ClassicalVerifier) (send terminalSend : Str → Str) : Prop :=
-  ∀ lam C tape tr i, let x := commonInput lam C
-    let view := V.view x tape tr
-    let first := protocolFourDistillationRounds lam C
-    send (tup [view,unary (first+i)]) = terminalSend (tup [view,unary i])
-
 namespace FourRosterReplay
 
 /-- The literal ordered terminal gates preserve the full accepted Four

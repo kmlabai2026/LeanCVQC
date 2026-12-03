@@ -10,13 +10,6 @@ open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeRoundSerializer N
 open Distillation TrapCode NativeFixedTranscript
 open scoped Classical
 
-def ProtocolFourRosterRouteSpec (V : ClassicalVerifier) (send fourSend check fourCheck : Str → Str) : Prop :=
-  ∀ lam C tape tr i, let x := commonInput lam C
-    let view := V.view x tape tr
-    let r := protocolFourDistillationRounds lam C
-    (i < r → send (tup [view,unary i]) = fourSend (tup [view,unary i])) ∧
-    check (tup [view,unary i]) = if i < r then fourCheck (tup [view,unary i]) else [true]
-
 namespace FourRosterReplay
 
 /-- This is exactly the horizon used by the original verifier's dispatch

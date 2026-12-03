@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolFourOriginalPath
+import Theorems.Lem_QSampVerif_ProtocolOriginalFourSuffix
 
 set_option autoImplicit false
 set_option maxRecDepth 6800
@@ -11,20 +12,6 @@ open NativeFixedTranscript
 open scoped Classical
 
 attribute [local irreducible] protocolScale protocolPreparationJobs protocolPreparationRunTapes
-
-/-- The controller's context is assembled from the literal accepted bank
-and order bits read from the same verifier tape. -/
-def ProtocolFourRosterContextSpec (V : ClassicalVerifier) (offset bank context : Str → Str) : Prop :=
-  ∀ lam C tape tr (perm : Str) (roster : List Str),
-    let x := commonInput lam C
-    let μ := protocolScale lam C.encode.length
-    let v := Nat.clog 3 (μ^3)
-    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
-    let first := (offset x).length
-    let view := V.view x tape tr
-    offset x = unary first → bank view = tup [perm,tup roster] →
-    context view = tup [preparationJobsCode (protocolPreparationJobs lam C),unary (4^depth),unary (7^v),
-      tup roster,perm,tup ((protocolDistillationOrderTable lam C first tape).map fun bit => [bit])]
 
 /-- All post-disclosure prefixes use one immutable roster and the
 original chronological terminal pad log, including for zero CCZ roots. -/

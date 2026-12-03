@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_ProtocolCCZRuntimePair
 import Theorems.Lem_QSampVerif_ProtocolCCZRunFromFront
 import Theorems.Lem_QSampVerif_ProtocolCCZCompactCommands
 import Theorems.Lem_QSampVerif_ProtocolCCZStaticNodeCommands
+import Theorems.Lem_QSampVerif_ProtocolOriginalFourSuffix
 
 set_option autoImplicit false
 set_option maxHeartbeats 3300000
@@ -163,12 +164,13 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
         ProtocolFourGadgetSuffixQuotient front beforeCCZ offset bank ∧
         ProtocolCCZSuffixQuotient front beforeCCZ V offset bank state ∧
         ProtocolFourGadgetActivePathSpec front beforeCCZ Pprep offset physicalBase ∧
-        ProtocolCCZActivePathSpec front beforeCCZ V Pprep offset physicalBase := by
+        ProtocolCCZActivePathSpec front beforeCCZ V Pprep offset physicalBase ∧
+        ProtocolOriginalFourSuffix front beforeCCZ Pprep offset bank := by
   obtain ⟨front,W,Pprep,_,setup,offset,config,source,suffix,geometry,physicalBase,family,
       reveal,bank,context,bounds,fourSend,terminalSend,terminalCommand,send,fourCheck,check,decode,M,alphabet,
       hFront,hW,hPrep,_,hFrontSpec,hBank,hContext,hBounds,hGeo,hBase,hAuth,_,_,
-      hMsg,hCoin,hDecode,_,hReveal,hGeometry,hMonitor,_,hContextAt,_,_,hPrepComplete,hFits,hBeforeReject,hFourPath,hImpl,hFourQuotient,
-      _⟩ := protocolFourAndGadgetPair hS b
+      hMsg,hCoin,hDecode,_,hReveal,hGeometry,hMonitor,hFourDispatch,hContextAt,hTerminalSend,hTerminalCommand,
+      hPrepComplete,hFits,hBeforeReject,hFourPath,hImpl,hFourQuotient,hFourTyped⟩ := protocolFourAndGadgetPair hS b
   let _ := alphabet
   have hBoundsAt (lam : ℕ) (C : TargetCircuit) := (hGeometry lam C).2.2.2.1
   have hEarlier (lam : ℕ) (C : TargetCircuit) : W.rounds (commonInput lam C) =
@@ -219,7 +221,7 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     exact ⟨hst,hFinish,hSend⟩
   refine ⟨front,W,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,bounds,state,decode,check,family,M,alphabet,
     hFront,hW,hV,hPrep,hP,hState,hBounds,hBank,hGeo,hBase,hFrontSpec,hAuth,hVMsg.trans hMsg,hVCoin.trans hCoin,hDecode,
-    ?_,?_,?_,?_,hPrepComplete,?_,hFitsV,?_,fun lam C => (hGeometry lam C).2.2.2.2,hImpl,hFourQuotient,?_,hFourPath,?_⟩
+    ?_,?_,?_,?_,hPrepComplete,?_,hFitsV,?_,fun lam C => (hGeometry lam C).2.2.2.2,hImpl,hFourQuotient,?_,hFourPath,?_,?_⟩
   · intro lam C x core
     have hG := hGeometry lam C
     have hSize := hVSize lam C
@@ -401,5 +403,9 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     change V.next (V.view x tape q) = (if (W.output (W.view x tape (q.take start))).isSome then _ else []) at hSend
     rw [hQStart,if_pos hPass.1,hCommand] at hSend
     exact ⟨cmd,hRead,by rw [hSend]; exact hFitsV.takeProgram lam C cmd.circuit cmd.dataFits,hFit,hCompact⟩
+  · obtain ⟨hRoute,hTail⟩ := protocolFourRoute_of_dispatch hFourDispatch
+    exact ⟨reveal,context,bounds,send,check,fourSend,fourCheck,terminalSend,terminalCommand,
+      hFourTyped,hMonitor,hRoute,⟨hTerminalSend,hTerminalCommand⟩,hTail,hContextAt,hFits,
+      fun lam C => ⟨(hGeometry lam C).1,(hGeometry lam C).2.1,hBoundsAt lam C⟩,hReveal⟩
 
 end QSampVerif.HNTest.NativeMeasurement

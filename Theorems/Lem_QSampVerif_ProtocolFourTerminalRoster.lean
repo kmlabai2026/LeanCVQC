@@ -11,28 +11,6 @@ open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeRoundSerializer N
 open Distillation NativeFixedTranscript QSampVerif.NativeEvalProgram
 open scoped Classical
 
-/-- The terminal callback uses the original selected record and its
-literal padded program on the original surviving leaf. -/
-def ProtocolFourTerminalCallbacks (context bounds terminalSend terminalCommand : Str → Str) : Prop :=
-  (∀ (W : ClassicalVerifier) (x tape : Str) (tr : Transcript)
-    (depth v ambient gates reports : ℕ) (jobs : List PreparationTreeKind) (roster : List Str) (perm order : Str)
-    (i : Fin (gadgetTerminalJobIndices jobs).length),
-    let view := W.view x tape tr
-    let job := (gadgetTerminalJobIndices jobs)[i]
-    ∀ h : job < roster.length,
-      context view = tup [preparationJobsCode jobs,unary (4^depth),unary (7^v),tup roster,perm,order] →
-      bounds x = tup [unary ambient,unary gates,unary reports] →
-      terminalSend (tup [view,unary i.val]) =
-        terminalCommand (tup [unary ambient,unary gates,unary reports,unary (7^v),roster[job]'h])) ∧
-  (∀ {v base ambient sourceRounds : ℕ} {plans : List MBQCCopyPlan}
-    (L : PreparationLeafPlacement .cnotPair v base ambient sourceRounds plans)
-    (keys : List Str) (hFirst : 0 < L.selected.length) (gates reports : ℕ),
-    2*(3*7^v) ≤ gates →
-    let copies := mbqcVerifierCopies 0 0 sourceRounds plans
-    let selected := preparationSelectedRunBank .cnotPair v base L.first copies keys L.selected
-    terminalCommand (tup [unary ambient,unary gates,unary reports,unary (7^v),tup selected]) =
-      gadgetTerminalProgram v (gadgetTerminalFirstLeaf L hFirst) gates reports)
-
 namespace FourRosterReplay
 
 variable {v depth bits base ambient sourceRounds gates reports : ℕ}
