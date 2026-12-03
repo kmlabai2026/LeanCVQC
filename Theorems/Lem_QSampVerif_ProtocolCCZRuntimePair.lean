@@ -30,6 +30,8 @@ theorem protocolAppendCCZRuntimePair {front : ClassicalVerifier} (Pprep : ℕ �
         P lam C = appendSharedPipeline M.toTM2ComputableAux (Pprep lam C).appendDisclosure
           (sharedEvalBounds M (Pprep lam C).n (protocolFourGateSlots lam C) (protocolFourReportSlots lam C)) rfl
           (protocolThroughCCZRounds lam C)) ∧
+      (∀ x tape (tr : List (Str × Str)), tr.length < front.rounds x →
+        V.next (V.view x tape tr) = front.next (front.view x tape tr)) ∧
       ∀ lam C tape (tr : List (Str × Str)),
         let x := commonInput lam C
         let μ := protocolScale lam C.encode.length
@@ -61,7 +63,9 @@ theorem protocolAppendCCZRuntimePair {front : ClassicalVerifier} (Pprep : ℕ �
   obtain ⟨state,next,finish,hState,hNext,hFinish,hAt⟩ := nativeCCZViewCallbacks_polytime split tracks hStart hExtra hContext hBounds
   obtain ⟨V,P,hV,hP,hMsg,hCoin,hRounds',hPair⟩ := protocolAppendCCZSharedPrefix Pprep hPrefix hPrep M hBounds hBoundsAt
     hPrefixRounds hNext hFinish
-  refine ⟨V,P,state,hV,hP,hState,hMsg,hCoin,hRounds',?_⟩
+  refine ⟨V,P,state,hV,hP,hState,hMsg,hCoin,hRounds',?_,?_⟩
+  · intro x tape tr before
+    rw [(hPair x tape tr).1,if_pos before]
   intro lam C tape tr x μ v depth ambient view accepted R perm order hJobs hHorizon hRuntime hOld current
   have hView : V.view x tape tr = front.view x tape tr := by
     unfold ClassicalVerifier.view
