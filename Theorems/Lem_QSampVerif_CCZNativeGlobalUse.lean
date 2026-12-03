@@ -19,18 +19,18 @@ def resolveUseAddress (node : CCZTreeNode depth) (member : CCZPublicMembers dept
   | .inl r => node.useInputPacket member i r
   | .inr a => .inr (node,a)
 
-private theorem readRole_injective (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
-    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (i : Fin 14) (s : Fin 10) :
-    Function.Injective (fun r => node.resolveUseAddress member i
-      (resolveUsePacket (member node) (cczUseReadRole split tracks i s r))) := by
+/-- A resolved bank stays injective after substituting the six real
+incoming packets, provided no separate auxiliary identifies the node's
+already active outer data at this same coordinate. -/
+theorem resolveUseAddress_injective {A : Type*} (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+    (i : Fin 14) (roles : A → CCZResolvedUsePacket) (hRoles : Function.Injective roles)
+    (hFresh : ∀ a r, roles a ≠ .inr (CCZNodeAuxPacket.outer r i)) :
+    Function.Injective (node.resolveUseAddress member i ∘ roles) := by
   intro a b h
-  apply cczUseReadRole_injective split tracks (member node) i s
-  change resolveUsePacket (member node) (cczUseReadRole split tracks i s a) =
-    resolveUsePacket (member node) (cczUseReadRole split tracks i s b)
-  change node.resolveUseAddress member i (resolveUsePacket (member node) (cczUseReadRole split tracks i s a)) =
-    node.resolveUseAddress member i (resolveUsePacket (member node) (cczUseReadRole split tracks i s b)) at h
-  generalize hA : resolveUsePacket (member node) (cczUseReadRole split tracks i s a) = A at h ⊢
-  generalize hB : resolveUsePacket (member node) (cczUseReadRole split tracks i s b) = B at h ⊢
+  apply hRoles
+  change node.resolveUseAddress member i (roles a) = node.resolveUseAddress member i (roles b) at h
+  generalize hA : roles a = x at h ⊢
+  generalize hB : roles b = y at h ⊢
   let E : Fin 3 ⊕ Fin 3 ≃ Fin 6 := finSumFinEquiv
   have hSeparate (x : Fin 6) (p : CCZNodeAuxPacket)
       (hp : ∀ r : Fin 3, p ≠ CCZNodeAuxPacket.outer r i) : node.useInputPacket member i x ≠ .inr (node,p) := by
@@ -43,14 +43,12 @@ private theorem readRole_injective (node : CCZTreeNode depth) (member : CCZPubli
     | inr r =>
       rw [hx] at he
       exact hp r (congrArg Prod.snd (Sum.inr.inj he)).symm
-  cases A <;> cases B
+  cases x <;> cases y
   · exact congrArg Sum.inl ((node.useInputPacket member i).injective h)
   · rename_i x p
-    exact (hSeparate x p (fun r hp => cczUseReadRole_ne_outer split tracks (member node) i s b r i
-      (hB.trans (congrArg Sum.inr hp))) h).elim
+    exact (hSeparate x p (fun r hp => hFresh b r (hB.trans (congrArg Sum.inr hp))) h).elim
   · rename_i p x
-    exact (hSeparate x p (fun r hp => cczUseReadRole_ne_outer split tracks (member node) i s a r i
-      (hA.trans (congrArg Sum.inr hp))) h.symm).elim
+    exact (hSeparate x p (fun r hp => hFresh a r (hA.trans (congrArg Sum.inr hp))) h.symm).elim
   · exact congrArg Sum.inr (congrArg Prod.snd (Sum.inr.inj h))
 
 /-- Exact node and packet address for every operand of a native
@@ -59,7 +57,8 @@ def readRole (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (i : Fin 14) (s : Fin 10) :
     Fin (cczUseReadRoleCount s) ↪ CCZTreePacket depth :=
   ⟨fun r => node.resolveUseAddress member i (resolveUsePacket (member node) (cczUseReadRole split tracks i s r)),
-    node.readRole_injective member split tracks i s⟩
+    node.resolveUseAddress_injective member i _ (cczUseReadRole_injective split tracks (member node) i s)
+      (fun a r => cczUseReadRole_ne_outer split tracks (member node) i s a r i)⟩
 
 end CCZTreeNode
 

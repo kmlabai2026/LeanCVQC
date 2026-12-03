@@ -132,6 +132,15 @@ def cczDecoderBellPacketChoice (g : Fin 11) (r : Fin 2) : CCZPacketChoice :=
   let a := decoderHadamardWire g
   ![liveChoice a.2 a.1,CCZPacketChoice.fixed (CCZNodeAuxPacket.decoderH g 0)] r
 
+theorem cczDecoderBellPacketChoice_data (member : Fin 14 → Fin 3 → Bool) (g : Fin 11) :
+    let a := decoderHadamardWire g
+    (cczDecoderBellPacketChoice g 0).selected member = CCZNodeAuxPacket.useOutput (member a.2) a.2 a.1 :=
+  liveChoice_selected (decoderHadamardWire g).2 (decoderHadamardWire g).1 member
+
+theorem cczDecoderBellPacketChoice_first (member : Fin 14 → Fin 3 → Bool) (g : Fin 11) :
+    (cczDecoderBellPacketChoice g 1).selected member = CCZNodeAuxPacket.decoderH g 0 :=
+  fixed_selected _ member
+
 private theorem cczDecoderBellPacket_ne (member : Fin 14 → Fin 3 → Bool) (g : Fin 11) :
     (cczDecoderBellPacketChoice g 0).selected member ≠ (cczDecoderBellPacketChoice g 1).selected member := by
   let a := decoderHadamardWire g
