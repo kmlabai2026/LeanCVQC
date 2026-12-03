@@ -39,7 +39,7 @@ theorem distillationBank_encode (keys : List Str) :
     simp only [distillationBank,List.getElem_ofFn]
     exact (L.record_eq keys j).symm
 
-private theorem distillationBank_enough (keys : List Str)
+theorem distillationBank_enough (keys : List Str)
     (hKeys : ∀ j : Fin L.selected.length,
       mbqcTerminalKeyIndex (mbqcVerifierCopies 0 0 sourceRounds plans) (L.copyIndex j).val 0+k.resourceRows v ≤ keys.length) :
     ∀ leaf ∈ L.distillationBank keys, k.resourceRows v ≤ leaf.2.length := by
@@ -50,7 +50,7 @@ private theorem distillationBank_enough (keys : List Str)
   rw [List.length_take,List.length_drop,Nat.min_eq_left]
   exact Nat.le_sub_of_add_le' (hKeys j)
 
-private theorem distillationBank_digits (keys : List Str) (hKeys : ∀ w ∈ keys, w.length ≤ 2) :
+theorem distillationBank_digits (keys : List Str) (hKeys : ∀ w ∈ keys, w.length ≤ 2) :
     ∀ leaf ∈ L.distillationBank keys, ∀ w ∈ leaf.2, w.length ≤ 2 := by
   intro leaf hLeaf
   obtain ⟨j,rfl⟩ := List.mem_ofFn.mp hLeaf
@@ -82,3 +82,55 @@ theorem distillationKeyColumnFromRecords_polytime : ∃ f : Str → Str, PolyTim
     (L.distillationBank_enough keys hKeys) (L.distillationBank_digits keys hDigits)
 
 end QSampVerif.PreparationLeafPlacement
+
+namespace QSampVerif
+
+open QAlgorithms QAlgorithms.Complexity
+
+/-- Every real copy has all resource key rows inside the matching
+terminal slice of the accepted preparation log. -/
+theorem preparationRosterLeafPlacement_keyWidth (v depth bits base ambient sourceRounds : ℕ)
+    (π : Equiv.Perm (Fin (3*7^v))) (jobs : List PreparationTreeKind) (tapes : List Str) (keys : List Str)
+    (hLen : jobs.length = tapes.length)
+    (hData : base+mbqcPlanVertices (preparationRosterPlans v depth bits π jobs tapes) ≤ ambient)
+    (hKeys : ((mbqcVerifierCopies 0 0 sourceRounds (preparationRosterPlans v depth bits π jobs tapes)).map
+      MBQCVerifierCopy.terminalRounds).sum ≤ keys.length) (i : Fin jobs.length) :
+    let L := preparationRosterLeafPlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys i
+    ∀ j : Fin L.selected.length,
+      mbqcTerminalKeyIndex (mbqcVerifierCopies 0 0 sourceRounds (preparationRosterPlans v depth bits π jobs tapes))
+        (L.copyIndex j).val 0+jobs[i].resourceRows v ≤ keys.length := by
+  intro L j
+  have hSelected : L.selected[j] ∈ ((preparationRosterRevealRows v depth bits π jobs tapes).getD i.val ([],[])).2 :=
+    List.getElem_mem j.isLt
+  obtain ⟨hPos,hShape,_,hSize⟩ :=
+    preparationRosterSelected_fits v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys i _ hSelected
+  have hWidth := (jobs[i].resourceRows_le v).trans_eq (congrArg Prod.fst hShape).symm
+  exact (Nat.add_le_add_left hWidth _).trans hSize
+
+/-- The selected wire and key record appears at that same job index in
+the original accepted preparation roster. -/
+theorem preparationRosterLeafPlacement_at (v depth bits base ambient sourceRounds : ℕ)
+    (π : Equiv.Perm (Fin (3*7^v))) (jobs : List PreparationTreeKind) (tapes : List Str) (keys : List Str)
+    (hLen : jobs.length = tapes.length)
+    (hData : base+mbqcPlanVertices (preparationRosterPlans v depth bits π jobs tapes) ≤ ambient)
+    (hKeys : ((mbqcVerifierCopies 0 0 sourceRounds (preparationRosterPlans v depth bits π jobs tapes)).map
+      MBQCVerifierCopy.terminalRounds).sum ≤ keys.length) (i : Fin jobs.length) :
+    let L := preparationRosterLeafPlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys i
+    let copies := mbqcVerifierCopies 0 0 sourceRounds (preparationRosterPlans v depth bits π jobs tapes)
+    let reveals := preparationRosterRevealRows v depth bits π jobs tapes
+    (preparationSelectedRosterBank v base jobs reveals copies keys)[i.val]? =
+      some (tup (preparationSelectedRunBank jobs[i] v base L.first copies keys L.selected)) := by
+  intro L copies reveals
+  change ((List.range jobs.length).map _)[i.val]? = _
+  rw [List.getElem?_map,List.getElem?_eq_getElem (by simpa only [List.length_range] using i.isLt),
+    List.getElem_range]
+  change some (tup (preparationSelectedRunBank (jobs.getD i.val .zero) v base
+    (preparationRevealCopyOffset reveals i.val) copies keys (reveals.getD i.val ([],[])).2)) = _
+  rw [List.getD_eq_getElem _ _ i.isLt]
+  rfl
+
+theorem PreparationTreeKind.realCopies_of_four (k : PreparationTreeKind) (depth : ℕ) (h : k ≠ .ccz) :
+    k.realCopies depth = 4^depth := by
+  cases k <;> simp_all [PreparationTreeKind.realCopies,PreparationTreeKind.arity]
+
+end QSampVerif
