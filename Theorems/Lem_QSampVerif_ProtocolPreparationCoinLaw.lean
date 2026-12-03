@@ -392,6 +392,26 @@ theorem protocolPreparationCoinSlots_expectation_le (lam : ℕ) (C : TargetCircu
     simp only [slots,protocolPreparationCoinSlots,List.length_cons,List.length_map]
   simpa only [hCount,Nat.cast_add,Nat.cast_one] using h
 
+/-- Switch the independent ranks of the literal original private tape
+for a bounded continued protocol experiment. The error counts the one
+code-permutation word and the words of all original preparation jobs. -/
+theorem protocolPreparationCoinSlots_originalTape_expectation_le {E : Type*} [Fintype E] [Nonempty E]
+    (lam : ℕ) (C : TargetCircuit) :
+    let bits := protocolCoinPrecision (protocolScale lam C.encode.length)
+    let slots := protocolPreparationCoinSlots lam C
+    let Tape := E × Qubits (slots.map (fun s => s.width bits)).sum
+    let Perms := PreparationPermutations slots
+    ∀ (test : Tape → ℝ), (∀ w, 0 ≤ test w) → (∀ w, test w ≤ 1) →
+      |(Fintype.card Tape : ℝ)⁻¹ * (∑ w : Tape, test w) - (Fintype.card Tape : ℝ)⁻¹ *
+        ∑ w : Tape, (Fintype.card Perms : ℝ)⁻¹ * ∑ π : Perms,
+          test (w.1,preparationCoinSlotsSetRanks slots bits w.2 π)| ≤
+        ((protocolPreparationJobs lam C).length+1 : ℝ)*((2 : ℝ)^bits)⁻¹ := by
+  intro bits slots Tape Perms test hLower hUpper
+  have h := preparationCoinSlots_originalTape_expectation_le slots bits test hLower hUpper
+  have hCount : slots.length = (protocolPreparationJobs lam C).length+1 := by
+    simp only [slots,protocolPreparationCoinSlots,List.length_cons,List.length_map]
+  simpa only [hCount,Nat.cast_add,Nat.cast_one] using h
+
 end
 
 end QSampVerif
