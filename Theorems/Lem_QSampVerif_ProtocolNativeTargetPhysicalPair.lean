@@ -67,7 +67,10 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
       ProtocolNativePreparedFinishSpec S b front V suffix offset physicalBase family Pprep M ∧
       ProtocolPostBellSuffixCallbacks S b V suffix offset family ∧
       ProtocolPostBellSuffixCallbacksWith S b V suffix offset family true ∧
-      ProtocolOriginalFourSuffix front beforeCCZ Pprep offset bank := by
+      ProtocolOriginalFourSuffix front beforeCCZ Pprep offset bank ∧
+      (∀ lam C tape tr, let x := commonInput lam C
+        (V.output (V.view x tape tr)).isSome = true →
+        (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true) := by
   obtain ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     _,_,_,_,_,decode,M,alphabet,hFront,_,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hWidth,hDecoder,
     hComplete,hActors,hNextPrior,hNext,_,_,_,_,hTargets⟩ := protocolNativeTargetPair hS b split tracks
@@ -82,9 +85,28 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
     omega
   have hFinish := protocolNativePreparedFinishSpec_of_compact hFrontSpec hLabels M hPrepLength
     (fun lam C => (hActors lam C).2.1) hCompact hDecoder
+  have hAcceptFront (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : List (Str × Str)) :
+      let x := commonInput lam C
+      (V.output (V.view x tape tr)).isSome = true →
+      (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true := by
+    intro x hPass
+    have hLive := hAcceptPrior lam C tape tr hPass
+    cases hFrontOut : front.output (front.view x tape (tr.take (front.rounds x))) with
+    | some a => rfl
+    | none =>
+      have hOrder : front.rounds x ≤ prior.rounds x := by
+        have hClock : prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C := (hActors lam C).1
+        omega
+      have hFail := hTransitions.1 lam C tape (tr.take (prior.rounds x)) (by
+        rw [List.take_take,Nat.min_eq_left hOrder]
+        exact hFrontOut)
+      change (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true at hLive
+      rw [hFail] at hLive
+      contradiction
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     decode,M,alphabet,hFront,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hFourQuotient,hCCZQuotient,
-    hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient,hLabels,hFinish,hPostBell,hReplyOnlyPostBell,hOriginalFour⟩
+    hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient,hLabels,hFinish,hPostBell,hReplyOnlyPostBell,
+    hOriginalFour,hAcceptFront⟩
   intro lam C x prep gates reports rounds base width bounds honest
   obtain ⟨_,hClock,_,hActor⟩ := hActors lam C
   change V.rounds x = front.rounds x+1+rounds at hClock
