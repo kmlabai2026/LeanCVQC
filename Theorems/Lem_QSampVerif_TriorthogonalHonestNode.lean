@@ -81,7 +81,7 @@ private theorem runSyndromeRead_smul {Ref : Type*} {v : ℕ} (π : Equiv.Perm (P
   intro x _
   ring
 
-private theorem honestSyndromeStep_smul {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))
+theorem honestSyndromeStep_smul {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))
     (aux : SyndromeRegisters (Pad (Positions v))) (key : RegisterKeys v 42)
     (f : RegisterBasis v 42 → Ref → ℂ) (raw : SyndromeRegisters (Report v)) (c : ℂ) :
     honestSyndromeStep π aux key (c • f) raw =
@@ -93,7 +93,7 @@ private theorem honestSyndromeStep_smul {Ref : Type*} {v : ℕ} (π : Equiv.Perm
     rfl
   · rfl
 
-private theorem runThreeBlockCipher_smul {Ref : Type*} {v : ℕ} (gs : List OuterCnot)
+theorem runThreeBlockCipher_smul {Ref : Type*} {v : ℕ} (gs : List OuterCnot)
     (c : ℂ) (f : RegisterBasis v 42 → Ref → ℂ) :
     runThreeBlockCnot gs (c • f) = c • runThreeBlockCnot gs f := by
   let address (r : Fin 3) (g : OuterCnot) := CCZInjection.useAddressPair

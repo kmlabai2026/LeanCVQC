@@ -16,7 +16,8 @@ inductive HonestGateResources (v n : ℕ) : RealInstr n → Type
       (aux : UseAuxiliaryPads (Pad (Positions v))) (keys : NativeUseKeys v) :
       HonestGateResources v n (.ccz a b c)
 
-private def cczAddresses {n : ℕ} (a b c : Fin n) (ab : a ≠ b) (ac : a ≠ c) (bc : b ≠ c) : Fin 3 ↪ Fin n where
+/-- The three original physical addresses of a native CCZ instruction. -/
+def cczAddresses {n : ℕ} (a b c : Fin n) (ab : a ≠ b) (ac : a ≠ c) (bc : b ≠ c) : Fin 3 ↪ Fin n where
   toFun := ![a,b,c]
   inj' i j h := by
     fin_cases i <;> fin_cases j

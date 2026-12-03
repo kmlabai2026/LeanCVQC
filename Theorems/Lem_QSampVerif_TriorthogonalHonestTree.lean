@@ -42,7 +42,8 @@ theorem useChildMagicKeys_at {v : ℕ} (S : HonestNodeResources v) (children : F
     (useChildMagicKeys S children).transversal.pads i (useWire (Fin.castAdd 3 j)) = children i j := by
   exact dif_pos j.isLt
 
-private noncomputable def collectPresent {I A : Type*} (f : I → Option A) : Option (I → A) :=
+/-- Collect the branch results only when every child accepted. -/
+noncomputable def collectPresent {I A : Type*} (f : I → Option A) : Option (I → A) :=
   if h : ∀ i, (f i).isSome then some (fun i => (f i).get (h i)) else none
 
 /-- Exact chronological report trace of the honest iterative schedule.

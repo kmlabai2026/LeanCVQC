@@ -16,7 +16,8 @@ private theorem transversalAddress_injective (i : Fin 14) : Function.Injective (
   intro a b e
   exact congrArg Prod.fst (finProdFinEquiv.injective e)
 
-private def transversalCCZInstruction (i : Fin 14) : RealInstr 42 :=
+/-- The native CCZ call at outer-code coordinate `i`. -/
+def transversalCCZInstruction (i : Fin 14) : RealInstr 42 :=
   .ccz (transversalAddress i 0) (transversalAddress i 1) (transversalAddress i 2)
 
 /-- Native injection once at each of the fourteen physical coordinates, in
@@ -79,7 +80,8 @@ private noncomputable def coordinateResources {v : ℕ} (S : TransversalResource
     ((transversalAddress_injective i).ne (by decide : (1 : Fin 3) ≠ 2))
     (S.split i) (S.tracks i) (S.aux i) (S.pads i)
 
-private noncomputable def transversalResourceWord {v : ℕ} (S : TransversalResources v) :
+/-- Instantiate the resource assignment in the given coordinate order. -/
+noncomputable def transversalResourceWord {v : ℕ} (S : TransversalResources v) :
     (is : List (Fin 14)) → HonestCircuitResources v 42 (is.map transversalCCZInstruction)
   | [] => .nil
   | i :: is => .cons (coordinateResources S i) (transversalResourceWord S is)
