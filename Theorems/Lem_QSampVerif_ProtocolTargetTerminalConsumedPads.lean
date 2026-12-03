@@ -199,6 +199,29 @@ private theorem terminalAttackedDecodedDensity_factor {R : Type*} {v n : ℕ}
         ‖terminalAttackedCipherBasis v π (errors i) (keys i) (b i) (raw i)‖ ^ 2 else (0 : ℝ)) = 0 := if_neg hi
     rw [terminalAttackedDecodedDensity,if_neg h,Finset.prod_eq_zero (Finset.mem_univ i) hz,Complex.ofReal_zero,zero_smul]
 
+/-- A map on the surviving reference commutes with reading and decoding
+a terminal physical packet. This includes a joint map on compiler work
+wires and unrelated ciphertext systems. -/
+theorem terminalAttackedDecodedDensity_map {R S : Type*} [Fintype R] {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (errors keys : RegisterKeys v n)
+    (ψ : Qubits n → R → ℂ) (raw : RegisterBasis v n) (b : Qubits n) (L : Matrix S R ℂ) :
+    terminalAttackedDecodedDensity π errors keys (fun y => L *ᵥ ψ y) raw b =
+      L * terminalAttackedDecodedDensity π errors keys ψ raw b * Lᴴ := by
+  have h (s : S) : terminalAttackedRegister π errors keys (fun y => L *ᵥ ψ y) raw s =
+      (L *ᵥ terminalAttackedRegister π errors keys ψ raw) s := by
+    simp only [terminalAttackedRegister,Matrix.mulVec,dotProduct,Finset.mul_sum]
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro r _
+    apply Finset.sum_congr rfl
+    intro y _
+    ring
+  have hh := funext h
+  unfold terminalAttackedDecodedDensity
+  by_cases hd : decodeRegisterZ v n π keys raw = some b
+  · rw [if_pos hd,if_pos hd,hh,Matrix.mul_vecMulVec,Matrix.vecMulVec_mul,← Matrix.star_mulVec]
+  · simp only [if_neg hd,Matrix.mul_zero,Matrix.zero_mul]
+
 /-- Average the actual output pad variables with every original terminal
 report fixed. A passing low-weight history leaves the ideal reference dyad
 times the uniform raw-report probability. No reference dimension or
