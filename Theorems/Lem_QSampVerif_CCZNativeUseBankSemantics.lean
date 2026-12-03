@@ -27,6 +27,23 @@ private theorem packetCliffordEval_relocate {n m width ambient : ℕ} (e : Fin n
   simp only [packetCliffordEval,List.flatMap_map]
   rfl
 
+/-- Lift the original grouped cipher gates to an arbitrary wider bank. -/
+def cczUseCipherWordPlaced {m : ℕ} (s : Fin 10) (e : Fin (cczUseReadRoleCount s) ↪ Fin m) :
+    List (CipherPacketGate m) :=
+  (cczUseCipherWord s).map (CipherPacketGate.relocate e)
+
+theorem cczUseEval_relabel {m width ambient : ℕ} (s : Fin 10) (e : Fin (cczUseReadRoleCount s) ↪ Fin m)
+    (q : Fin m × Fin width ↪ Fin ambient) :
+    packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s) ((e.prodMap (Function.Embedding.refl _)).trans q) =
+      packetCliffordEval ((cczUseCipherWordPlaced s e).map CipherPacketGate.placed) ((cczUseReadWord s).map e) q := by
+  rw [packetCliffordEval_relocate]
+  congr 1
+  unfold cczUseCipherWordPlaced
+  rw [List.map_map,← cczUseCipherWord_placed s,List.map_map]
+  apply List.map_congr_left
+  intro g _
+  exact (relocate_placed e g).symm
+
 private noncomputable def bankPacketNumber : UseBankPacket ≃ Fin (Fintype.card UseBankPacket) := Fintype.equivFin _
 
 /-- Coordinates of original incoming and auxiliary packets in the full
@@ -87,19 +104,14 @@ theorem useReadPlace_eq_bank (s : Fin 10) : P.useReadPlace node member split tra
 
 /-- The compiler's read word, lifted to the fixed original bank chart. -/
 noncomputable def useBankCipherWord (s : Fin 10) : List (CipherPacketGate (Fintype.card UseBankPacket)) :=
-  (cczUseCipherWord s).map (CipherPacketGate.relocate (useReadBankWires node member split tracks i s))
+  cczUseCipherWordPlaced s (useReadBankWires node member split tracks i s)
 
 theorem useEval_eq_bankEval (s : Fin 10) :
     packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s) (P.useReadPlace node member split tracks i s) =
       packetCliffordEval ((useBankCipherWord node member split tracks i s).map CipherPacketGate.placed)
         ((cczUseReadWord s).map (useReadBankWires node member split tracks i s)) (P.useBankPlace node member i) := by
-  rw [P.useReadPlace_eq_bank node member split tracks i s,packetCliffordEval_relocate]
-  congr 1
-  unfold useBankCipherWord
-  rw [List.map_map,← cczUseCipherWord_placed s,List.map_map]
-  apply List.map_congr_left
-  intro g _
-  exact (relocate_placed (useReadBankWires node member split tracks i s) g).symm
+  rw [P.useReadPlace_eq_bank node member split tracks i s]
+  exact cczUseEval_relabel s (useReadBankWires node member split tracks i s) (P.useBankPlace node member i)
 
 /-- The clock's actual invocation command agrees with its full-bank circuit. -/
 theorem roundEval_use_eq_bankEval (s : Fin 10) (k : Fin cczDistillationNodeRounds)
