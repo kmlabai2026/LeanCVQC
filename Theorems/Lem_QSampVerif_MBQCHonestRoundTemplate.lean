@@ -136,7 +136,7 @@ def downgradePlacement {rows cols n : ℕ} (L : MBQCQuantumGrid rows cols n) (r 
     all_goals first | exact False.elim (L.separate _ _ h) | exact False.elim (L.separate _ _ h.symm) | skip
     all_goals
       have he := congrArg Prod.snd (L.work.injective h)
-      exact False.elim (by revert he; decide)
+      simp at he
 
 theorem downgradePlacement_step {rows cols n : ℕ} (L : MBQCQuantumGrid rows cols n) (r : Fin rows) (c : Fin cols) :
     remapStep (L.downgradePlacement r c) MBQCDowngradePorts.standard.step = (L.downgradePorts r c).step := by
