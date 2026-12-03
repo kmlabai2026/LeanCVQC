@@ -50,6 +50,32 @@ theorem preservesUseMultiplier_priorLower
     P.PreservesUseMultiplier node member split tracks i s (fun x => f (P.priorUseLowerBasis node member i s x)) :=
   fun ψ => P.runUseGroup_mul_priorLower node member split tracks i s ψ f
 
+private theorem markedHistoryFiber_mul {T : Type*} [DecidableEq T]
+    (read : Qubits ambient → T) (out : T) (ψ factor : QState ambient) :
+    markedHistoryFiber read out (fun x => ψ x * factor x) =
+      fun x => markedHistoryFiber read out ψ x * factor x := by
+  funext x
+  by_cases h : read x = out <;> simp [markedHistoryFiber,h]
+
+/-- A factor supported outside every command in a prefix remains
+multiplicative even after retaining all physical raw output projectors. -/
+theorem useProjectedPrefix_mul (raw : UseBankReports v) (n : Fin 11) (ψ factor : QState ambient)
+    (h : ∀ t : Fin 10, t.val < n.val → P.PreservesUseMultiplier node member split tracks i t factor) :
+    P.useProjectedPrefix node member split tracks i raw (fun x => ψ x * factor x) n =
+      fun x => P.useProjectedPrefix node member split tracks i raw ψ n x * factor x := by
+  induction n using Fin.induction with
+  | zero => rfl
+  | succ t ih =>
+    let A := P.useProjectedPrefix node member split tracks i raw
+    let C := P.useProjectedCommand node member split tracks i raw t
+    change C (A (fun x => ψ x * factor x) t.castSucc) = fun x => C (A ψ t.castSucc) x * factor x
+    have hPrevious := ih (fun s hs => h s (Nat.lt_succ_of_lt hs))
+    have hCurrent := h t (Nat.lt_succ_self t.val) (A ψ t.castSucc)
+    change A (fun x => ψ x * factor x) t.castSucc = fun x => A ψ t.castSucc x * factor x at hPrevious
+    rw [hPrevious]
+    unfold C
+    rw [P.useProjectedCommand_history,P.useProjectedCommand_history,hCurrent,markedHistoryFiber_mul]
+
 /-- Promote any exact guarded command law to the complete chronological
 state that still includes spectator resources and earlier coefficients. -/
 theorem useProjectedPrefix_factor_next_mul (raw : UseBankReports v)
