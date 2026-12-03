@@ -27,7 +27,7 @@ def mixedDistillationPadUpdate {n : ℕ} (pattern : Fin n → Bool) : Equiv.Perm
 private theorem distillationPadUpdate_apply {n : ℕ} (p : FourKeys n) :
     distillationPadUpdate n p = (propagateXLabels p.1, propagateZLabels p.2) := rfl
 
-private theorem mixedDistillationPadUpdate_shift {n : ℕ} (pattern : Fin n → Bool)
+theorem mixedDistillationPadUpdate_shift {n : ℕ} (pattern : Fin n → Bool)
     (p : FourKeys n) (i : Fin 4) (j : Fin n) :
     (mixedDistillationPadUpdate pattern p).1 i j =
       if pattern j then propagateZLabels p.1 i j else propagateXLabels p.1 i j := by
@@ -35,7 +35,7 @@ private theorem mixedDistillationPadUpdate_shift {n : ℕ} (pattern : Fin n → 
     simp [mixedDistillationPadUpdate, swapCopyKeys, transposeKeys, measurementPadEquiv,
       distillationPadUpdate_apply, propagateZLabels, propagateXLabels, h]
 
-private theorem mixedDistillationPadUpdate_phase {n : ℕ} (pattern : Fin n → Bool)
+theorem mixedDistillationPadUpdate_phase {n : ℕ} (pattern : Fin n → Bool)
     (p : FourKeys n) (i : Fin 4) (j : Fin n) :
     (mixedDistillationPadUpdate pattern p).2 i j =
       if pattern j then propagateXLabels p.2 i j else propagateZLabels p.2 i j := by

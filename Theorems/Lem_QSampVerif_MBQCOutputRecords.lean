@@ -7,7 +7,8 @@ namespace QSampVerif
 
 open QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic NativeRoundSerializer
 
-private theorem mbqcTerminalKeysSlice_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+/-- Read a consecutive group of entries from a framed bank. -/
+theorem framedListSlice_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ (keys : List Str) (start count : ℕ), start+count ≤ keys.length →
       f (tup [tup [tup keys,unary start],unary count]) = tup ((keys.drop start).take count) := by
   obtain ⟨lookup,hLookup,hl⟩ := unaryTupleLookup_polytime
@@ -70,7 +71,7 @@ theorem mbqcOutputRecord_polytime : ∃ f : Str → Str, PolyTimeComputable f �
         f (tup [input (![base,p.layout.firstVertex,p.layout.rows,p.layout.columns] : Fin 4 → ℕ),unary firstKey,tup keys]) =
           tup [wireList (List.ofFn (mbqcOutputWire base p hColumns hWires)),tup ((keys.drop firstKey).take p.layout.rows)] := by
   obtain ⟨wires,hWires,hw⟩ := mbqcOutputWireList_polytime
-  obtain ⟨keys,hKeys,hk⟩ := mbqcTerminalKeysSlice_polytime
+  obtain ⟨keys,hKeys,hk⟩ := framedListSlice_polytime
   choose field hField hF using (fun j : Fin 3 => tupField_polytime j)
   obtain ⟨rows,hRows,hr⟩ := tupField_polytime (2 : Fin 4)
   let wireBank := wires ∘ field 0
