@@ -68,7 +68,7 @@ theorem rspPublicRoutedSchedule_tagCopy_terminalEffect (params : PublicSource) (
     let φ := appendZeroState ψ (mbqcVertexCount copies*7)
     let actual (q : Transcript) :=
       let rel := q.drop tr.length
-      let raw := (rel.headD ([],[])).2
+      let raw := (rel.headD ([],[])).2.take (V.msgBound x)
       if rspTagReplyAccepted p.side log raw &&
         validateCopies plans (tr.length+1) (rspMBQCKeyList log (mbqcPlanVertices plans) keyTape) maskTape V x q
       then finish (([],raw)::rel.drop 1) else 0
@@ -162,7 +162,7 @@ theorem rspPublicRoutedSchedule_tagCopy_terminalEffect (params : PublicSource) (
       rw [List.append_assoc,List.drop_append_length]
       rfl
     have hPriorLen : prior.length = tr.length+1 := by simp only [prior,List.length_append,List.length_singleton]
-    simp only [actual,hDrop,hPriorLen,List.headD_cons,List.drop_succ_cons,List.drop_zero]
+    simp only [actual,hDrop,hPriorLen,List.headD_cons,List.drop_succ_cons,List.drop_zero,List.take_of_length_le hRawLen]
     have hTail : (prior++tail).drop (tr.length+1) = tail := by rw [← hPriorLen,List.drop_append_length]
     rw [hTail]
   have hTag := rspPublicRoutedSchedule_tag_marginal M B params hK hCompiler N log hCount hKeep hb hn ψ hReady raw

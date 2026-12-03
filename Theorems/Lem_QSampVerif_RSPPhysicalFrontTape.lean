@@ -44,7 +44,7 @@ variable {f g : Str → Str}
 variable (B : TM2ComputableInPolyTime (id : Str → Str) id g) [∀ k, Fintype (B.tm.Γ k)]
 variable (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ k, Fintype (M.tm.Γ k)]
 
-private theorem bankState_tagReady {r : ℕ} (A : TM2ComputableAux Bool Bool) [∀ k, Fintype (A.tm.Γ k)]
+theorem bankState_tagReady {r : ℕ} (A : TM2ComputableAux Bool Bool) [∀ k, Fintype (A.tm.Γ k)]
     (d : HonestRSPSchedule r) (states : Fin d.attempts → QState d.attempt.n) :
     TagInterpreterReady (d.tag.pipeline.compilerWires A) (fun _ => false) (d.bankState A states) := by
   apply d.tagInterpreterReady A
