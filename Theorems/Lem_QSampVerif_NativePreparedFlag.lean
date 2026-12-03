@@ -60,6 +60,48 @@ noncomputable def programFlagCircuit (cap t : ℕ)
     (L : NativeLiteralMatch.Layout m) (w : Template tape) : Layered m :=
   programCircuit M cap t P w ++ NativeLiteralMatch.circuit L
 
+private theorem programFlagCircuit_basis_with_local (cap t : ℕ)
+    (P : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
+    (L : NativeLiteralMatch.Layout m) (w : Template tape) (goalWord msg : Str) (x : Qubits m)
+    (z : Qubits (Padded.width M.toTM2ComputableAux cap t))
+    (hz : runLayered (programCircuit M cap t P w) (basisAmplitudes x) =
+      basisAmplitudes (Steane.replaceBits P.work x z))
+    (hOut : z ∘ Padded.outputWire M.toTM2ComputableAux cap t = paddedBank cap (f msg))
+    (hPattern : L.pattern = List.ofFn (fun i =>
+      (P.work (Padded.outputWire M.toTM2ComputableAux cap t i), paddedBank cap goalWord i)))
+    (hClean : ¬NativeLiteralMatch.dirty L x) (hFlag : x L.target = false)
+    (hZeroOff : L.zero ∉ Set.range P.work) (hFlagsOff : ∀ j, L.flags j ∉ Set.range P.work)
+    (hTargetOff : L.target ∉ Set.range P.work) :
+    runLayered (programFlagCircuit M cap t P L w) (basisAmplitudes x) =
+      basisAmplitudes (Function.update (Steane.replaceBits P.work x z) L.target
+        (decide (paddedBank cap (f msg) = paddedBank cap goalWord))) := by
+  let before := Steane.replaceBits P.work x z
+  have hReady : ¬ NativeLiteralMatch.dirty L before := by
+    intro h
+    apply hClean
+    rcases h with h | ⟨j,h⟩
+    · exact Or.inl ((Steane.replaceBits_outside _ _ _ _ hZeroOff).symm.trans h)
+    · exact Or.inr ⟨j, (Steane.replaceBits_outside _ _ _ _ (hFlagsOff j)).symm.trans h⟩
+  let found := f msg
+  have hMatches : NativeLiteralMatch.patternMatches L before = decide (paddedBank cap found = paddedBank cap goalWord) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [NativeLiteralMatch.patternMatches, hPattern, List.all_eq_true, beq_iff_eq]
+    have hRead (i : Fin (2 * cap)) : before (P.work (Padded.outputWire M.toTM2ComputableAux cap t i)) =
+        paddedBank cap found i := (Steane.replaceBits_inside _ _ _ _).trans (congrFun hOut i)
+    constructor
+    · intro h
+      apply decide_eq_true
+      funext i
+      exact (hRead i).symm.trans (h _ (List.mem_ofFn.mpr ⟨i, rfl⟩))
+    · intro h t ht
+      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ht
+      exact (hRead i).trans (congrFun (of_decide_eq_true h) i)
+  have hAppend {n : ℕ} (v u : Layered n) (ψ : QState n) :
+      runLayered (v ++ u) ψ = runLayered u (runLayered v ψ) := List.foldl_append
+  rw [programFlagCircuit, hAppend, hz, literalCompare_basis L before hReady, hMatches]
+  have hBefore : before L.target = false := (Steane.replaceBits_outside _ _ _ _ hTargetOff).trans hFlag
+  rw [hBefore, Bool.false_xor]
+
 theorem programFlagCircuit_basis (cap t : ℕ)
     (P : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
     (L : NativeLiteralMatch.Layout m) (w : Template tape) (goalWord : Str) (x : Qubits m)
@@ -74,37 +116,12 @@ theorem programFlagCircuit_basis (cap t : ℕ)
       y L.target = decide (paddedBank cap (f (instantiate (x ∘ P.source) w)) = paddedBank cap goalWord) ∧
       (∀ j, j ∉ Set.range P.work → j ≠ L.target → y j = x j) := by
   obtain ⟨z, hz, hOut⟩ := programCircuit_basis M cap t P w x hZero hTime hCap
+  let bit := decide (paddedBank cap (f (instantiate (x ∘ P.source) w)) = paddedBank cap goalWord)
   let before := Steane.replaceBits P.work x z
-  have hReady : ¬ NativeLiteralMatch.dirty L before := by
-    intro h
-    apply hClean
-    rcases h with h | ⟨j,h⟩
-    · exact Or.inl ((Steane.replaceBits_outside _ _ _ _ hZeroOff).symm.trans h)
-    · exact Or.inr ⟨j, (Steane.replaceBits_outside _ _ _ _ (hFlagsOff j)).symm.trans h⟩
-  let found := f (instantiate (x ∘ P.source) w)
-  have hMatches : NativeLiteralMatch.patternMatches L before = decide (paddedBank cap found = paddedBank cap goalWord) := by
-    apply Bool.eq_iff_iff.mpr
-    simp only [NativeLiteralMatch.patternMatches, hPattern, List.all_eq_true, beq_iff_eq]
-    have hRead (i : Fin (2 * cap)) : before (P.work (Padded.outputWire M.toTM2ComputableAux cap t i)) =
-        paddedBank cap found i := (Steane.replaceBits_inside _ _ _ _).trans (congrFun hOut i)
-    constructor
-    · intro h
-      apply decide_eq_true
-      funext i
-      exact (hRead i).symm.trans (h _ (List.mem_ofFn.mpr ⟨i, rfl⟩))
-    · intro h t ht
-      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ht
-      exact (hRead i).trans (congrFun (of_decide_eq_true h) i)
-  let bit := decide (paddedBank cap found = paddedBank cap goalWord)
   let after := Function.update before L.target bit
-  refine ⟨after, ?_, Function.update_self .., ?_⟩
-  · have hAppend {n : ℕ} (v u : Layered n) (ψ : QState n) :
-        runLayered (v ++ u) ψ = runLayered u (runLayered v ψ) := List.foldl_append
-    rw [programFlagCircuit, hAppend, hz, literalCompare_basis L before hReady, hMatches]
-    have hBefore : before L.target = false := (Steane.replaceBits_outside _ _ _ _ hTargetOff).trans hFlag
-    rw [hBefore, Bool.false_xor]
-  · intro j hj ht
-    exact (Function.update_of_ne ht bit before).trans (Steane.replaceBits_outside _ _ _ _ hj)
+  exact ⟨after, programFlagCircuit_basis_with_local M cap t P L w goalWord _ x z hz hOut
+    hPattern hClean hFlag hZeroOff hFlagsOff hTargetOff, Function.update_self .., fun j hj ht =>
+      (Function.update_of_ne ht bit before).trans (Steane.replaceBits_outside _ _ _ _ hj)⟩
 
 
 private theorem basisExtension_amplitude {m k : ℕ} (source : Fin k ↪ Fin m) (circ : Layered m)
@@ -280,5 +297,110 @@ theorem basisFlag_effect {m n k : ℕ} (source : Fin n ↪ Fin m) (payload : Fin
     apply Finset.sum_congr rfl
     intro a _
     simp
+
+
+/-- When the private input template reads only history coordinates, computing
+its flag preserves every conditional local payload effect. Computing the
+same private history yields the same classical workspace even for entangled
+payloads. -/
+theorem programFlagCircuit_effect {k : ℕ} (cap t : ℕ)
+    (P : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
+    (L : NativeLiteralMatch.Layout m) (w : Template tape) (goalWord : Str) (payload : Fin k ↪ Fin tape)
+    (hPayload : ∀ a v, instantiate (Steane.replaceBits payload a v) w = instantiate a w)
+    (hPattern : L.pattern = List.ofFn (fun i =>
+      (P.work (Padded.outputWire M.toTM2ComputableAux cap t i), paddedBank cap goalWord i)))
+    (hZeroOff : L.zero ∉ Set.range P.work) (hFlagsOff : ∀ j, L.flags j ∉ Set.range P.work)
+    (hTargetOff : L.target ∉ Set.range P.work)
+    (hZeroSource : L.zero ∉ Set.range P.source) (hFlagsSource : ∀ j, L.flags j ∉ Set.range P.source)
+    (hTargetSource : L.target ∉ Set.range P.source)
+    (hTime : M.time.eval w.length ≤ t) (hCap : w.length + t * pushMax M.tm.m ≤ cap)
+    (ψ : QState tape) (effect : Matrix (Qubits k) (Qubits k) ℂ) :
+    let out := runLayered (programFlagCircuit M cap t P L w) (Steane.onRegister P.source ψ)
+    (∑ x : Qubits m, if x L.target then star (out x) * (embedOp effect (payload.trans P.source) *ᵥ out) x else 0) =
+      ∑ a : Qubits tape, if paddedBank cap (f (instantiate a w)) = paddedBank cap goalWord then
+        star (ψ a) * (embedOp effect payload *ᵥ ψ) a else 0 := by
+  let seed (a : Qubits tape) := Steane.replaceBits P.source (fun _ => false) a
+  let key (a : Qubits tape) : {s : Str // s.length = w.length} := ⟨instantiate a w, List.length_map _⟩
+  let flag (a : Qubits tape) := decide (paddedBank cap (f (instantiate a w)) = paddedBank cap goalWord)
+  choose workspace hOut hRun using (fun s : {s : Str // s.length = w.length} =>
+    programCircuit_basis_family M cap t P w s.val s.property hTime hCap)
+  let output (a : Qubits tape) :=
+    Function.update (Steane.replaceBits P.work (seed a) (workspace (key a))) L.target (flag a)
+  have hBasis (a : Qubits tape) :
+      runLayered (programFlagCircuit M cap t P L w) (basisAmplitudes (seed a)) = basisAmplitudes (output a) := by
+    have hZero (i : Fin (Padded.width M.toTM2ComputableAux cap t)) : seed a (P.work i) = false :=
+      Steane.replaceBits_outside _ _ _ _ (fun ⟨j, hj⟩ => P.disjoint j i hj)
+    have hClean : ¬ NativeLiteralMatch.dirty L (seed a) := by
+      rintro (hz | ⟨j, hj⟩)
+      · exact Bool.false_ne_true ((Steane.replaceBits_outside P.source (fun _ => false) a _ hZeroSource).symm.trans hz)
+      · exact Bool.false_ne_true ((Steane.replaceBits_outside P.source (fun _ => false) a _ (hFlagsSource j)).symm.trans hj)
+    have hInit : seed a L.target = false := Steane.replaceBits_outside _ _ _ _ hTargetSource
+    have hRead : seed a ∘ P.source = a := funext (Steane.replaceBits_inside P.source (fun _ => false) a)
+    have hLocal := hRun (key a) (seed a) hZero (congrArg (fun x => instantiate x w) hRead)
+    exact programFlagCircuit_basis_with_local M cap t P L w goalWord (instantiate a w) (seed a) (workspace (key a))
+      hLocal (hOut (key a)) hPattern hClean hInit hZeroOff hFlagsOff hTargetOff
+  have hSource (a : Qubits tape) : output a ∘ P.source = a := by
+    funext i
+    change Function.update (Steane.replaceBits P.work (seed a) (workspace (key a))) L.target (flag a)
+      (P.source i) = a i
+    rw [Function.update_of_ne (fun h => hTargetSource ⟨i, h⟩)]
+    exact (Steane.replaceBits_outside _ _ _ _ (fun ⟨j, hj⟩ => P.disjoint i j hj.symm)).trans
+      (Steane.replaceBits_inside P.source (fun _ => false) a i)
+  have hFlag (a : Qubits tape) : output a L.target = flag a := Function.update_self ..
+  have hReplace (a : Qubits tape) (v : Qubits k) :
+      output (Steane.replaceBits payload a v) = Steane.replaceBits (payload.trans P.source) (output a) v := by
+    let a' := Steane.replaceBits payload a v
+    let wire := payload.trans P.source
+    have hKey : key a' = key a := Subtype.ext (hPayload a v)
+    have hBit : flag a' = flag a := congrArg (fun s => decide (paddedBank cap (f s) = paddedBank cap goalWord)) (hPayload a v)
+    funext j
+    by_cases hj : j ∈ Set.range wire
+    · obtain ⟨i, rfl⟩ := hj
+      exact ((congrFun (hSource a') (payload i)).trans (Steane.replaceBits_inside payload a v i)).trans
+        (Steane.replaceBits_inside wire (output a) v i).symm
+    · have hSeed : seed a' j = seed a j := by
+        by_cases h : j ∈ Set.range P.source
+        · obtain ⟨i, rfl⟩ := h
+          have hi : i ∉ Set.range payload := fun ⟨u, hu⟩ => hj ⟨u, congrArg P.source hu⟩
+          exact ((Steane.replaceBits_inside P.source (fun _ => false) a' i).trans
+            (Steane.replaceBits_outside payload a v i hi)).trans
+              (Steane.replaceBits_inside P.source (fun _ => false) a i).symm
+        · exact (Steane.replaceBits_outside P.source (fun _ => false) a' j h).trans
+            (Steane.replaceBits_outside P.source (fun _ => false) a j h).symm
+      rw [Steane.replaceBits_outside wire (output a) v j hj]
+      change output a' j = output a j
+      unfold output
+      rw [hKey, hBit]
+      by_cases hf : j = L.target
+      · subst j
+        rw [Function.update_self, Function.update_self]
+      · rw [Function.update_of_ne hf, Function.update_of_ne hf]
+        by_cases hw : j ∈ Set.range P.work
+        · obtain ⟨i, rfl⟩ := hw
+          rw [Steane.replaceBits_inside, Steane.replaceBits_inside]
+        · rw [Steane.replaceBits_outside _ _ _ _ hw, Steane.replaceBits_outside _ _ _ _ hw]
+          exact hSeed
+  have he := basisFlag_effect P.source payload (programFlagCircuit M cap t P L w)
+    output L.target flag hBasis hSource hFlag hReplace ψ effect
+  simpa only [flag, decide_eq_true_eq] using he
+
+theorem programFlagCircuit_numInstr_le (cap t : ℕ)
+    (P : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
+    (L : NativeLiteralMatch.Layout m) (w : Template tape) :
+    numInstr (programFlagCircuit M cap t P L w) ≤
+      4 * cap + numInstr (Padded.circuit M.toTM2ComputableAux cap t) +
+        (2 + 35 * (126 * (L.pattern.length + 1) + 92)) := by
+  have hAppend {n : ℕ} (a b : Layered n) : numInstr (a ++ b) = numInstr a + numInstr b := by simp [numInstr]
+  rw [programFlagCircuit, hAppend]
+  exact Nat.add_le_add (programCircuit_numInstr_le M cap t P w) (NativeLiteralMatch.circuit_numInstr_le L)
+
+theorem programFlagCircuit_valid (cap t : ℕ)
+    (P : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
+    (L : NativeLiteralMatch.Layout m) (w : Template tape) :
+    ∀ l ∈ programFlagCircuit M cap t P L w, LayerOk l := by
+  intro l hl
+  rcases List.mem_append.mp hl with h | h
+  · exact programCircuit_valid M cap t P w l h
+  · exact NativeLiteralMatch.circuit_valid L l h
 
 end QSampVerif.NativeTapeTemplate

@@ -452,4 +452,29 @@ theorem coherentReportWires_read (P : Prover) (message : ℕ → Str) (i k : ℕ
     congr 1
     simpa only [List.map_map, Function.comp_def, tail, rhs] using ih (i + 1) (z ∘ core)
 
+
+/-- Physical report copies and the original persistent quantum data occupy
+disjoint coordinates. Later private classifiers can read the report without
+touching arbitrary core amplitudes. -/
+theorem coherentReportWires_offData (P : Prover) (i k : ℕ) :
+    ∀ row ∈ coherentReportWires P i k, ∀ j ∈ row, ∀ b : Fin P.n, j ≠ coherentDataWire P i k b := by
+  induction k generalizing i with
+  | zero => simp [coherentReportWires]
+  | succ k ih =>
+    let m := coherentWidth P (i + 1) k
+    let r := (reportList P.steps[i]?).length
+    let core := coreWire m r
+    let report := packetWire m r
+    let tail := coherentReportWires P (i + 1) k
+    let data := coherentDataWire P (i + 1) k
+    change ∀ row ∈ List.ofFn (report : Fin r → Fin (m + r)) :: tail.map (fun row => row.map core),
+      ∀ j ∈ row, ∀ b : Fin P.n, j ≠ core (data b)
+    intro row hRow j hJ b
+    rcases List.mem_cons.mp hRow with rfl | hRow
+    · obtain ⟨a, rfl⟩ := List.mem_ofFn.mp hJ
+      exact packet_ne_core m r a (data b)
+    · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hRow
+      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hJ
+      exact fun h => ih (i + 1) w hw j hj b (core.injective h)
+
 end QSampVerif.NativeFixedTranscript

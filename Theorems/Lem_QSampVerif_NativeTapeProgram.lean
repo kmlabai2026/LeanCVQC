@@ -35,20 +35,29 @@ noncomputable def programCircuit (cap t : ℕ) (L : ProgramLayout m tape (Padded
   circuit (inputLayout M cap t L) w ++
     Steane.embedCircuit L.work (Padded.circuit M.toTM2ComputableAux cap t)
 
-theorem programCircuit_basis (cap t : ℕ) (L : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
-    (w : Template tape) (x : Qubits m) (hZero : ∀ j, x (L.work j) = false)
-    (hTime : M.time.eval w.length ≤ t)
-    (hCap : w.length + t * pushMax M.tm.m ≤ cap) :
-    ∃ z, runLayered (programCircuit M cap t L w) (basisAmplitudes x) =
-      basisAmplitudes (Steane.replaceBits L.work x z) ∧
-      z ∘ Padded.outputWire M.toTM2ComputableAux cap t = paddedBank cap (f (instantiate (x ∘ L.source) w)) := by
+/-- All executions with the same instantiated input word produce identical
+classical workspace, regardless of their preserved spectator wires. -/
+theorem programCircuit_basis_family (cap t : ℕ) (L : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
+    (w : Template tape) (msg : Str) (hLength : msg.length = w.length)
+    (hTime : M.time.eval w.length ≤ t) (hCap : w.length + t * pushMax M.tm.m ≤ cap) :
+    ∃ z, z ∘ Padded.outputWire M.toTM2ComputableAux cap t = paddedBank cap (f msg) ∧
+      ∀ x : Qubits m, (∀ j, x (L.work j) = false) → instantiate (x ∘ L.source) w = msg →
+      runLayered (programCircuit M cap t L w) (basisAmplitudes x) =
+        basisAmplitudes (Steane.replaceBits L.work x z) := by
+  obtain ⟨z, hz, hOutput⟩ := Padded.circuit_padded_correct M msg t cap
+    (by rwa [hLength]) (by rwa [hLength])
+  refine ⟨z, hOutput, ?_⟩
+  intro x hZero hMsg
   let A := M.toTM2ComputableAux
   let input := Padded.inputWire A cap t
   let I := inputLayout M cap t L
-  let msg := instantiate (x ∘ L.source) w
   let ready := Steane.replaceBits I.destination x (paddedBank cap msg)
-  have hInput : runLayered (circuit I w) (basisAmplitudes x) = basisAmplitudes ready :=
-    circuit_basis I w x (fun j => hZero (input j))
+  have hInput : runLayered (circuit I w) (basisAmplitudes x) = basisAmplitudes ready := by
+    have h := circuit_basis I w x (fun j => hZero (input j))
+    change runLayered (circuit I w) (basisAmplitudes x) =
+      basisAmplitudes (Steane.replaceBits I.destination x (paddedBank cap (instantiate (x ∘ L.source) w))) at h
+    rw [hMsg] at h
+    exact h
   have hRead : ready ∘ L.work = Padded.initialBasis A cap t msg := by
     funext j
     by_cases hin : j ∈ Set.range input
@@ -61,10 +70,6 @@ theorem programCircuit_basis (cap t : ℕ) (L : ProgramLayout m tape (Padded.wid
       exact (Steane.replaceBits_outside I.destination x (paddedBank cap msg) (L.work j) hWork).trans
         ((hZero j).trans
           (Steane.replaceBits_outside input (fun _ => false) (paddedBank cap msg) j hin).symm)
-  have hLength : msg.length = w.length := List.length_map _
-  obtain ⟨z, hz, hOutput⟩ := Padded.circuit_padded_correct M msg t cap
-    (by rwa [hLength]) (by rwa [hLength])
-  refine ⟨z, ?_, hOutput⟩
   have hAppend {n : ℕ} (a b : Layered n) (ψ : QState n) :
       runLayered (a ++ b) ψ = runLayered b (runLayered a ψ) := List.foldl_append
   rw [programCircuit, hAppend, hInput]
@@ -78,6 +83,18 @@ theorem programCircuit_basis (cap t : ℕ) (L : ProgramLayout m tape (Padded.wid
   · have hOff : j ∉ Set.range I.destination := fun ⟨a, he⟩ => hj ⟨input a, he⟩
     rw [Steane.replaceBits_outside _ _ _ _ hj, Steane.replaceBits_outside _ _ _ _ hj]
     exact Steane.replaceBits_outside I.destination x (paddedBank cap msg) j hOff
+
+theorem programCircuit_basis (cap t : ℕ) (L : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
+    (w : Template tape) (x : Qubits m) (hZero : ∀ j, x (L.work j) = false)
+    (hTime : M.time.eval w.length ≤ t)
+    (hCap : w.length + t * pushMax M.tm.m ≤ cap) :
+    ∃ z, runLayered (programCircuit M cap t L w) (basisAmplitudes x) =
+      basisAmplitudes (Steane.replaceBits L.work x z) ∧
+      z ∘ Padded.outputWire M.toTM2ComputableAux cap t = paddedBank cap (f (instantiate (x ∘ L.source) w)) := by
+  let msg := instantiate (x ∘ L.source) w
+  have hLength : msg.length = w.length := List.length_map _
+  obtain ⟨z, hOut, hRun⟩ := programCircuit_basis_family M cap t L w msg hLength hTime hCap
+  exact ⟨z, hRun x hZero rfl, hOut⟩
 
 theorem programCircuit_valid (cap t : ℕ) (L : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
     (w : Template tape) : ∀ l ∈ programCircuit M cap t L w, LayerOk l := by

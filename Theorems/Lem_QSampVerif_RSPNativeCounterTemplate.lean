@@ -78,4 +78,32 @@ theorem rspCounterTemplate_polytime {S : QFHEScheme} (hS : S.Efficient) :
   rw [rspVerifierPrefixLog_eq_indexed, hN]
   exact he
 
+
+/-- The source counter program is insensitive to arbitrary changes of the
+retained quantum payload when its template reads disjoint history wires. -/
+theorem rspCounterTemplate_payload_free {width size payloadWidth : ℕ} (source : Fin size ↪ Fin width)
+    (rows : List (List (Fin width))) (clip C₀ d κ L bits n : ℕ)
+    (modes : List RSPComputationMode) (code input : Str) (V : ClassicalVerifier) (hClip : V.msgBound input = clip)
+    (payload : Fin payloadWidth ↪ Fin width)
+    (hTape : ∀ i j, source i ≠ payload j)
+    (hReports : ∀ row ∈ rows, ∀ wire ∈ row, ∀ j, wire ≠ payload j)
+    (x : Qubits width) (v : Qubits payloadWidth) :
+    instantiate (Steane.replaceBits payload x v) (rspCounterTemplate source rows clip C₀ d κ L bits n modes code input) =
+      instantiate x (rspCounterTemplate source rows clip C₀ d κ L bits n modes code input) := by
+  let y := Steane.replaceBits payload x v
+  have hRawTape : y ∘ source = x ∘ source := by
+    funext i
+    exact Steane.replaceBits_outside _ _ _ _ (fun ⟨j, h⟩ => hTape i j h.symm)
+  have hRows : (rows.map fun row => (([] : Str), row.map y)) =
+      (rows.map fun row => (([] : Str), row.map x)) := by
+    apply List.map_congr_left
+    intro row hRow
+    congr 1
+    apply List.map_congr_left
+    intro wire hWire
+    exact Steane.replaceBits_outside _ _ _ _ (fun ⟨j, h⟩ => hReports row hRow wire hWire j h.symm)
+  change instantiate y _ = _
+  rw [rspCounterTemplate_instantiate source rows clip C₀ d κ L bits n modes code input y V hClip,
+    rspCounterTemplate_instantiate source rows clip C₀ d κ L bits n modes code input x V hClip, hRawTape, hRows]
+
 end QSampVerif.HNTest
