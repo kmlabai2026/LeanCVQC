@@ -50,4 +50,19 @@ theorem targetCompletedLogicalGates_atBoundary (lam : ℕ) (C : TargetCircuit)
       rw [targetReadRounds_length_eq]
       omega
 
+/-- All terminal readouts see the full compiled live table, including
+after the last report and when the output list is empty. -/
+theorem targetCompletedLogicalGates_terminal (lam : ℕ) (C : TargetCircuit) (relative : ℕ)
+    (h : targetReadGateStart lam C (compiledTargetWord lam C).length ≤ relative) :
+    targetCompletedLogicalGates lam C relative = (compiledTargetWord lam C).length := by
+  by_cases hEnd : (targetReadRounds lam C).length ≤ relative
+  · exact targetCompletedLogicalGates_after lam C relative hEnd
+  · have hLength := targetReadRounds_length_eq lam C
+    let j : Fin (targetTerminalWires lam C).length :=
+      ⟨relative-targetReadGateStart lam C (compiledTargetWord lam C).length,by omega⟩
+    have hAt := targetReadRound_terminal lam C j
+    rw [show targetReadGateStart lam C (compiledTargetWord lam C).length+j.val = relative from Nat.add_sub_of_le h] at hAt
+    unfold targetCompletedLogicalGates
+    rw [hAt]
+
 end QSampVerif

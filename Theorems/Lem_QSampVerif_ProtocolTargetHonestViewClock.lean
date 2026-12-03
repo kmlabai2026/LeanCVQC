@@ -91,4 +91,67 @@ theorem targetActualTypedReplay_honestStep
   · exact hSucc
   · simp only [instructions,targetLiveCompiledInstructions,List.length_map,List.length_range,le_rfl]
 
+/-- After the last compiled gate, every extension through terminal
+readout retains the live table from the exact terminal boundary. -/
+theorem targetActualTypedReplay_terminalFixed
+    {context bank seed retained roots offset prepare feedback bounds hStep cStep hFeedback : Str → Str}
+    {clock : Str → ℕ}
+    (hContext : TargetFrontContextSpec clock bank context) (hSeed : TargetInitialFromViewSpec context seed)
+    (hHadamard : TargetHadamardTranscriptAdvanceSpec hFeedback)
+    (hHStep : ∀ ctx state i live, hStep (tup [tup [tup [ctx,state],unary i],live]) = hFeedback (tup [tup [ctx,unary i],live]))
+    (hRoots : TargetCCZRootFromViewSpec roots) (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (hCCZ : TargetCCZTranscriptAdvanceSpec split tracks feedback)
+    (hCStep : TargetCCZAdvanceFromViewSpec prepare feedback bounds cStep)
+    (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (tape : Str) (past tr : List (Str × Str))
+    (ambient first offsetBits gates reports : ℕ) :
+    let x := commonInput lam C
+    let v := Nat.clog 3 ((protocolScale lam C.encode.length)^3)
+    let depth := Nat.clog 2 ((protocolScale lam C.encode.length)^3+2*(8*protocolScale lam C.encode.length)+1)
+    let n := (compiledTargetWord lam C).length
+    let start := clock x+targetReadGateStart lam C n
+    let advance (tag : Bool) (payload table : Str) := targetVerifierOption ((if tag then cStep else hStep) (tup [payload,table]))
+    let instructions (view : Str) (n : ℕ) := targetLiveCompiledInstructions lam C n (tup [context view,retained view])
+    let current (view : Str) := (instructions view n).foldl (targetLiveAdvance advance) (some (seed view))
+    ∀ (B : TargetAcceptedLayout v depth ambient lam C) (R : NativeCCZRun v depth ambient) (s : NativeCCZKeyState v),
+      B.perm = flatTrapPermutation R.π → R.roster = B.roster → R.jobs = protocolPreparationJobs lam C → 0 < depth →
+      (∀ history, past <+: history →
+        R.stateAt split tracks first (V.msgBound x) history = some s ∧
+        retained (V.view x tape history) = encOpt (some s.verifierState.code) ∧
+        bank (V.view x tape history) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster]) →
+      offset x = unary offsetBits → bounds x = tup [unary ambient,unary gates,unary reports] →
+      past.length = start → past <+: tr →
+      current (V.view x tape tr) = current (V.view x tape past) := by
+  intro x v depth n start advance instructions current B R s hPerm hRoster hJobs hDepth hAt hOffset hBounds hLen hPrefix
+  have hTrim : tr.take start = past := by
+    rw [← hLen]
+    exact (List.prefix_iff_eq_take.mp hPrefix).symm
+  have hCut : start ≤ tr.length := hLen ▸ hPrefix.length_le
+  have hClock : clock x ≤ start := Nat.le_add_right ..
+  have hPast : targetCompletedLogicalGates lam C (start-clock x) = n := by
+    change targetCompletedLogicalGates lam C (clock x+targetReadGateStart lam C n-clock x) = n
+    rw [Nat.add_sub_cancel_left]
+    exact targetCompletedLogicalGates_terminal lam C _ le_rfl
+  have hFull : targetCompletedLogicalGates lam C (tr.length-clock x) = n := by
+    apply targetCompletedLogicalGates_terminal
+    change targetReadGateStart lam C n ≤ tr.length-clock x
+    dsimp only [start] at hCut
+    omega
+  have hReplay := targetActualTypedReplay_take (retained := retained) hContext hSeed hHadamard hHStep hRoots hPrepare
+    split tracks hCCZ hCStep V lam C tape tr ambient first offsetBits gates reports start B R s hPerm hRoster hJobs hDepth
+    (fun history h => by
+      rcases List.mem_cons.mp h with he | he
+      · exact hAt history (he ▸ hPrefix)
+      · have he' := List.mem_singleton.mp he
+        rw [he',hTrim]
+        exact hAt past ⟨[],by simp⟩)
+    hOffset hBounds hClock hCut (by rw [hPast,hFull])
+  change (instructions (V.view x tape (tr.take start)) (targetCompletedLogicalGates lam C (start-clock x))).foldl
+      (targetLiveAdvance advance) (some (seed (V.view x tape (tr.take start)))) =
+    ((instructions (V.view x tape tr) (targetCompletedLogicalGates lam C (tr.length-clock x))).take
+      (targetCompletedLogicalGates lam C (start-clock x))).foldl (targetLiveAdvance advance) (some (seed (V.view x tape tr))) at hReplay
+  rw [hPast,hFull,hTrim,List.take_of_length_le] at hReplay
+  · exact hReplay.symm
+  · simp only [instructions,targetLiveCompiledInstructions,List.length_map,List.length_range,le_refl]
+
 end QSampVerif
