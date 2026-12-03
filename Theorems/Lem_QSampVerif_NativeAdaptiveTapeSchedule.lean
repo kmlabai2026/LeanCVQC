@@ -10,6 +10,52 @@ namespace QSampVerif.NativeFixedTranscript
 open QAlgorithms QAlgorithms.Complexity NativePacket
 open scoped Classical Matrix
 
+/-- When a coherent sum has disjoint recorded packet values, measuring
+a predicate of the packet is the sum of the original branch masses. -/
+theorem withPacket_sum_event {n tape : ℕ} {I : Type} [Fintype I] (record : I → Qubits tape)
+    (hRecord : Function.Injective record) (ψ : I → QState n) (event : Qubits tape → Bool) :
+    (∑ x : Qubits (n+tape), if event (x ∘ packetWire n tape) then ‖(∑ p, withPacket (ψ p) (record p)) x‖^2 else 0) =
+      ∑ p, if event (record p) then bornWeight (ψ p) else 0 := by
+  let branch (p : I) := withPacket (ψ p) (record p)
+  have hAt (p : I) (x : Qubits (n+tape)) (h : x ∘ packetWire n tape ≠ record p) : branch p x = 0 := by
+    simp only [branch,withPacket,if_neg h]
+  have hBorn (x : Qubits (n+tape)) : ‖(∑ p, branch p) x‖^2 = ∑ p, ‖branch p x‖^2 := by
+    rw [Finset.sum_apply]
+    by_cases hex : ∃ p, x ∘ packetWire n tape = record p
+    · obtain ⟨p,hp⟩ := hex
+      have hOther (q : I) (hq : q ≠ p) : branch q x = 0 :=
+        hAt q x (fun he => hq (hRecord (he.symm.trans hp)))
+      rw [Finset.sum_eq_single p (fun q _ hq => hOther q hq) (by simp),
+        Finset.sum_eq_single p (fun q _ hq => by rw [hOther q hq]; simp) (by simp)]
+    · have hz (p : I) : branch p x = 0 := hAt p x (fun he => hex ⟨p,he⟩)
+      simp only [hz,Finset.sum_const_zero,norm_zero,zero_pow (by decide : 2 ≠ 0)]
+  calc
+    _ = ∑ x : Qubits (n+tape), ∑ p : I,
+        if event (x ∘ packetWire n tape) then ‖branch p x‖^2 else 0 := by
+      apply Finset.sum_congr rfl
+      intro x _
+      change (if event (x ∘ packetWire n tape) then ‖(∑ p, branch p) x‖^2 else 0) = _
+      rw [hBorn]
+      split <;> simp_all
+    _ = ∑ p : I, ∑ x : Qubits (n+tape),
+        if event (x ∘ packetWire n tape) then ‖branch p x‖^2 else 0 := Finset.sum_comm
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro p _
+      have hFilter :
+          (∑ x : Qubits (n+tape), if event (x ∘ packetWire n tape) then ‖branch p x‖^2 else 0) =
+          ∑ x : Qubits (n+tape), if event (record p) then ‖branch p x‖^2 else 0 := by
+        apply Finset.sum_congr rfl
+        intro x _
+        by_cases he : x ∘ packetWire n tape = record p
+        · rw [show event (x ∘ packetWire n tape) = event (record p) from congrArg event he]
+        · rw [hAt p x he]
+          simp
+      rw [hFilter]
+      split
+      · simpa only [branch,bornWeight,if_true] using withPacket_event (ψ p) (record p) (fun _ => true)
+      · simp
+
 /-- A native adaptive schedule retains a classical transcript tape.
 Its round law accounts for every measured branch of the submitted
 prover, including an omitted round's unique empty reply. -/
@@ -106,17 +152,23 @@ private theorem rawPath_injective (i k : ℕ) :
     have hTail := ih (i+1) h.2
     exact Prod.ext hRaw hTail
 
-/-- Distinct original measured paths have distinct recorded tapes, even
-when the verifier sends equal messages or the core states overlap. -/
-theorem tapeAt_injective (i k : ℕ) (a : Qubits tape) (hReady : T.ready i a) :
-    Function.Injective (T.tapeAt i k a) := by
+/-- Distinct measured paths give distinct raw transcript replays. -/
+theorem tapeAt_replay_injective (i k : ℕ) (a : Qubits tape) (hReady : T.ready i a) :
+    Function.Injective (fun p : Path P i k => T.read (i+k) (T.tapeAt i k a p)) := by
   intro p q h
-  have hReplay := congrArg (fun b => (T.read (i+k) b).map Prod.snd) h
+  have hReplay := congrArg (List.map (Prod.snd : Str × Str → Str)) h
   change (T.read (i+k) (T.tapeAt i k a p)).map Prod.snd =
     (T.read (i+k) (T.tapeAt i k a q)).map Prod.snd at hReplay
   simp only [T.tapeAt_read i k a hReady p (zeroState P.n),T.tapeAt_read i k a hReady q (zeroState P.n),
     adaptivePath_raw] at hReplay
   exact rawPath_injective i k (List.append_cancel_left hReplay)
+
+/-- Distinct original measured paths have distinct recorded tapes, even
+when the verifier sends equal messages or the core states overlap. -/
+theorem tapeAt_injective (i k : ℕ) (a : Qubits tape) (hReady : T.ready i a) :
+    Function.Injective (T.tapeAt i k a) := by
+  intro p q h
+  exact T.tapeAt_replay_injective i k a hReady (congrArg (T.read (i+k)) h)
 
 /-- Reading an output event from the final coherent tape gives the
 literal adaptive interaction probability for an arbitrary input state. -/
@@ -127,52 +179,17 @@ theorem circuit_output (i k : ℕ) (a : Qubits tape) (hReady : T.ready i a)
         if decision (T.read (i+k) (x ∘ packetWire P.n tape)) = output then
           ‖runLayered (T.circuit i k) (withPacket ψ a) x‖^2 else 0 := by
   rw [runFrom_eq_adaptivePaths,T.circuit_sum i k a hReady ψ]
-  let read := T.read (i+k)
   let hist (p : Path P i k) := T.tapeAt i k a p
   let leaf (p : Path P i k) := adaptivePath P T.next i k p (T.read i a) ψ
-  let term (p : Path P i k) := withPacket (leaf p).2 (hist p)
-  have hHist : Function.Injective hist := T.tapeAt_injective i k a hReady
-  have hAt (p : Path P i k) (x : Qubits (P.n+tape)) (h : x ∘ packetWire P.n tape ≠ hist p) : term p x = 0 := by
-    simp only [term,withPacket,if_neg h]
-  have hBorn (x : Qubits (P.n+tape)) : ‖(∑ p, term p) x‖^2 = ∑ p, ‖term p x‖^2 := by
-    rw [Finset.sum_apply]
-    by_cases hex : ∃ p, x ∘ packetWire P.n tape = hist p
-    · obtain ⟨p,hp⟩ := hex
-      have hOther (q : Path P i k) (hq : q ≠ p) : term q x = 0 :=
-        hAt q x (fun he => hq (hHist (he.symm.trans hp)))
-      rw [Finset.sum_eq_single p (fun q _ hq => hOther q hq) (by simp),
-        Finset.sum_eq_single p (fun q _ hq => by rw [hOther q hq]; simp) (by simp)]
-    · have hz (p : Path P i k) : term p x = 0 := hAt p x (fun he => hex ⟨p,he⟩)
-      simp only [hz,Finset.sum_const_zero,norm_zero,zero_pow (by decide : 2 ≠ 0)]
-  symm
-  calc
-    _ = ∑ x : Qubits (P.n+tape), ∑ p : Path P i k,
-        if decision (read (x ∘ packetWire P.n tape)) = output then ‖term p x‖^2 else 0 := by
-      apply Finset.sum_congr rfl
-      intro x _
-      change (if decision (read (x ∘ packetWire P.n tape)) = output then ‖(∑ p, term p) x‖^2 else 0) = _
-      rw [hBorn]
-      split <;> simp_all
-    _ = ∑ p : Path P i k, ∑ x : Qubits (P.n+tape),
-        if decision (read (x ∘ packetWire P.n tape)) = output then ‖term p x‖^2 else 0 := Finset.sum_comm
-    _ = _ := by
-      apply Finset.sum_congr rfl
-      intro p _
-      have hRead : read (hist p) = (leaf p).1 := T.tapeAt_read i k a hReady p ψ
-      have hFilter :
-          (∑ x : Qubits (P.n+tape), if decision (read (x ∘ packetWire P.n tape)) = output then ‖term p x‖^2 else 0) =
-          ∑ x : Qubits (P.n+tape), if decision (leaf p).1 = output then ‖term p x‖^2 else 0 := by
-        apply Finset.sum_congr rfl
-        intro x _
-        by_cases he : x ∘ packetWire P.n tape = hist p
-        · rw [he,hRead]
-        · rw [hAt p x he]
-          simp
-      rw [hFilter]
-      change _ = if decision (leaf p).1 = output then bornWeight (leaf p).2 else 0
-      split
-      · simpa only [term,bornWeight,if_true] using withPacket_event (leaf p).2 (hist p) (fun _ => true)
-      · simp
+  let event (a : Qubits tape) := decide (decision (T.read (i+k) a) = output)
+  have hBorn := withPacket_sum_event hist (T.tapeAt_injective i k a hReady) (fun p => (leaf p).2) event
+  simp only [event,decide_eq_true_eq] at hBorn
+  rw [hBorn]
+  apply Finset.sum_congr rfl
+  intro p _
+  change (if decision (leaf p).1 = output then bornWeight (leaf p).2 else 0) =
+    if decision (T.read (i+k) (hist p)) = output then bornWeight (leaf p).2 else 0
+  rw [show T.read (i+k) (hist p) = (leaf p).1 from T.tapeAt_read i k a hReady p ψ]
 
 /-- Stage validity is preserved by compiling the full consecutive schedule. -/
 theorem circuit_valid (i k : ℕ)
