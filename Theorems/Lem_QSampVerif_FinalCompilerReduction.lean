@@ -74,4 +74,77 @@ theorem finalProtocol_of_nativeTrials
     simpa only [compiledTarget_sampleLaw] using
       And.intro hNorm ⟨hNative, hImpl, compiledTargetCircuit_tv_le lam C⟩
 
+/-- A fixed constant multiplying the native bounds is absorbed into the
+security threshold. The same verifier, prover and exponent apply to
+every admissible adversary polynomial. -/
+theorem finalProtocol_of_nativeOutputBounds
+    (V : ClassicalVerifier) (Pstar : ℕ → TargetCircuit → Prover) (hV : V.IsPPT) (hP : IsQPTProver Pstar)
+    (K : ℝ)
+    (hHonest : ∃ lam₀ : ℕ, ∀ lam C, lam₀ ≤ lam → C.Valid →
+      let ε := K * Real.exp (-(protocolScale lam C.encode.length : ℝ))
+      outDist V (Pstar lam C) lam C none ≤ ε ∧
+      tvDist (outDist V (Pstar lam C) lam C) (compiledTargetCircuit lam C).pushSome ≤ ε)
+    (hSound : ∀ q : Polynomial ℕ, ∃ lam₀ : ℕ, ∀ lam C, lam₀ ≤ lam → C.Valid →
+      ∀ P : Prover, P.size ≤ q.eval (lam + C.encode.length) →
+      ∀ D : QDistinguisher, D.size ≤ q.eval (lam + C.encode.length) →
+        let ε := K * Real.exp (-(protocolScale lam C.encode.length : ℝ))
+        let actual := outDist V P lam C
+        advantage D actual (sampleOrRejectLaw (fun s => (compiledTargetCircuit lam C).pushSome (some s)) (actual none)) ≤ ε) :
+    V.IsPPT ∧ IsQPTProver Pstar ∧ ∃ (c : ℝ), 0 < c ∧
+      (∃ lam₀ : ℕ, ∀ lam : ℕ, lam₀ ≤ lam → ∀ C : TargetCircuit, C.Valid →
+        outDist V (Pstar lam C) lam C none ≤ Real.exp (-(c * lam)) ∧
+        tvDist (outDist V (Pstar lam C) lam C) C.pushSome ≤ Real.exp (-(c * lam))) ∧
+      (∀ q : Polynomial ℕ, ∃ lam₀ : ℕ, ∀ lam : ℕ, lam₀ ≤ lam → ∀ C : TargetCircuit, C.Valid →
+        ∀ P : Prover, P.size ≤ q.eval (lam + C.encode.length) →
+        ∀ D : QDistinguisher, D.size ≤ q.eval (lam + C.encode.length) →
+          advantage D (outDist V P lam C) (idealDist V P lam C) ≤ Real.exp (-(c * lam))) := by
+  let b : ℕ := ⌈2*(K+1)⌉₊
+  have hRate (lam g : ℕ) (hl : b ≤ lam) :
+      (K+1)*Real.exp (-(protocolScale lam g : ℝ)) ≤ Real.exp (-((1/2 : ℝ)*lam)) := by
+    have hb : 2*(K+1) ≤ (lam : ℝ) := (Nat.le_ceil _).trans (by exact_mod_cast hl)
+    have hm : (lam : ℝ) ≤ (protocolScale lam g : ℝ) := by
+      exact_mod_cast (by unfold protocolScale; omega : lam ≤ protocolScale lam g)
+    calc
+      _ ≤ Real.exp ((lam : ℝ)/2) * Real.exp (-(lam : ℝ)) :=
+        mul_le_mul (by linarith [Real.add_one_le_exp ((lam : ℝ)/2)]) (Real.exp_le_exp.mpr (by linarith))
+          (by positivity) (by positivity)
+      _ = _ := by rw [← Real.exp_add]; congr 1; ring
+  refine ⟨hV,hP,1/2,by norm_num,?_,?_⟩
+  · obtain ⟨threshold,h⟩ := hHonest
+    refine ⟨max b threshold,?_⟩
+    intro lam hLam C hC
+    obtain ⟨hR,hN⟩ := h lam C ((le_max_right _ _).trans hLam) hC
+    let compiled (s : Str) := (compiledTargetCircuit lam C).pushSome (some s)
+    let actual := outDist V (Pstar lam C) lam C
+    have hTransfer := compiledOutput_correctness_le V (Pstar lam C) lam C compiled
+      (compiledTargetCircuit lam C).pushSome_hasSum_some actual (outDist_hasSum V (Pstar lam C) lam C)
+    have hComp := compiledTargetCircuit_tv_le lam C
+    rw [show sampleOrRejectLaw compiled 0 = (compiledTargetCircuit lam C).pushSome from compiledTarget_sampleLaw lam C] at hTransfer
+    have hRate' := hRate lam C.encode.length ((le_max_left _ _).trans hLam)
+    have hExp := Real.exp_pos (-(protocolScale lam C.encode.length : ℝ))
+    have hSelf : tvDist actual actual = 0 := by simp [tvDist]
+    have hClose := hTransfer.2
+    change tvDist actual C.pushSome ≤ tvDist actual actual +
+      tvDist actual (compiledTargetCircuit lam C).pushSome + tvDist (compiledTargetCircuit lam C).pushSome C.pushSome at hClose
+    rw [hSelf,zero_add] at hClose
+    exact ⟨by linarith, hClose.trans (by linarith)⟩
+  · intro q
+    obtain ⟨threshold,h⟩ := hSound q
+    refine ⟨max b threshold,?_⟩
+    intro lam hLam C hC P hPSize D hDSize
+    have hNative := h lam C ((le_max_right _ _).trans hLam) hC P hPSize D hDSize
+    let compiled (s : Str) := (compiledTargetCircuit lam C).pushSome (some s)
+    let actual := outDist V P lam C
+    have hTransfer := compiledOutput_soundness_le D V P lam C compiled
+      (compiledTargetCircuit lam C).pushSome_hasSum_some (fun s => (compiledTargetCircuit lam C).pushSome_nonneg (some s))
+      actual (outDist_hasSum V P lam C)
+    rw [show sampleOrRejectLaw compiled 0 = (compiledTargetCircuit lam C).pushSome from compiledTarget_sampleLaw lam C] at hTransfer
+    have hComp := compiledTargetCircuit_tv_le lam C
+    have hRate' := hRate lam C.encode.length ((le_max_left _ _).trans hLam)
+    apply hTransfer.trans
+    change advantage D actual (sampleOrRejectLaw compiled (actual none)) + 2*tvDist actual actual + _ ≤ _
+    have hSelf : tvDist actual actual = 0 := by simp [tvDist]
+    rw [hSelf]
+    linarith
+
 end QSampVerif
