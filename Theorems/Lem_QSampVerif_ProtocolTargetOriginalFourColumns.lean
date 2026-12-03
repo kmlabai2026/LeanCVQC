@@ -23,7 +23,7 @@ theorem TargetAcceptedLayout.fourReplay {v depth ambient lam : ℕ} {C : TargetC
       (protocolPreparationJobs lam C) B.tapes B.keys :=
   ⟨B.tapesLength,B.dataFits,B.keysFit,B.keyDigits,hSlots⟩
 
-private def flatRootColumn (kind : PreparationTreeKind) (v depth : ℕ)
+def flatRootColumn (kind : PreparationTreeKind) (v depth : ℕ)
     (π : Equiv.Perm (Fin (3*7^v))) (bank : List (Str × List Str)) (order : Bool)
     (word : Qubits (kind.resourceRows v)) : ℂ :=
   (wordPadMatrix (distillationReplayKey (kind.distillationOrientation v) (terminalDistillationLeaves bank) 0 depth) *ᵥ
@@ -37,7 +37,7 @@ private theorem flatRootColumn_cast {kind k : PreparationTreeKind} (h : kind = k
   cases h
   rfl
 
-private theorem FourRosterReplay.preparedRoot_onBits {v depth bits base ambient sourceRounds gates reports : ℕ}
+theorem HNTest.NativeMeasurement.FourRosterReplay.preparedRoot_onBits {v depth bits base ambient sourceRounds gates reports : ℕ}
     {π : Equiv.Perm (Fin (3*7^v))} {jobs : List PreparationTreeKind} {tapes keys : List Str}
     (R : FourRosterReplay v depth bits base ambient sourceRounds gates reports π jobs tapes keys)
     (j : Fin jobs.length) (l : Fin (jobs[j].realCopies depth)) (kind : PreparationTreeKind)
@@ -53,7 +53,7 @@ private theorem FourRosterReplay.preparedRoot_onBits {v depth bits base ambient 
     if_neg (fun e => hCCZ (hKind.symm.trans e))]
   exact flatRootColumn_cast hKind v depth π _ _ _
 
-private theorem flatRootColumn_vec {kind : PreparationTreeKind} (v : ℕ) (word : Qubits (kind.resourceRows v))
+theorem flatRootColumn_vec {kind : PreparationTreeKind} (v : ℕ) (word : Qubits (kind.resourceRows v))
     (i : Fin kind.logicalWires) (p : Positions v) :
     kind.resourceReportEquiv v (bitsEquiv _ ((bitsEquiv _).symm word)) i p =
       packetBit (word (kind.flattenedResource v (i,p))) := by
