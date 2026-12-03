@@ -41,7 +41,7 @@ theorem protocolTargetTerminalStart_polytime : ∃ f : Str → Str, PolyTimeComp
     show gateStart (tup [x,unary (compiledTargetWord lam C).length]) = _ from hg lam C _ le_rfl]
   exact (List.replicate_add _ _ true).symm
 
-private theorem terminalOutputCount_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+theorem terminalOutputCount_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ lam C, f (commonInput lam C) = unary (targetTerminalWires lam C).length := by
   obtain ⟨outputs,hOutputs,ho⟩ := targetTerminalWires_polytime
   let one := StringTransducers.rewriteBits [true] [] (fun _ => [])

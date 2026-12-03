@@ -38,7 +38,7 @@ compiled target word. The native commands and feedback use the same
 original preparation roster, Section 10 state, and private tape. -/
 theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
-    ∃ (front prior V : ClassicalVerifier) (Pprep P : ℕ → TargetCircuit → Prover)
+    ∃ (front beforeCCZ prior V : ClassicalVerifier) (Pprep P : ℕ → TargetCircuit → Prover)
       (suffix setup offset config encodeSource geometry physicalBase bank retained : Str → Str)
       (family : ℕ → TargetCircuit → PublicSource)
       (context seed hadamardStep cczStep : Str → Str) (capacity : Str → ℕ)
@@ -48,6 +48,9 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
       V.msgBound = front.msgBound ∧ V.coinLen = front.coinLen ∧ ProtocolSharedEvalFits V Pprep ∧
       ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family ∧
       ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank ∧
+      ProtocolCCZContinuationSpec front beforeCCZ prior Pprep bank retained split tracks ∧
+      (∀ lam C tape tr sample, V.output (V.view (commonInput lam C) tape tr) = some sample →
+        sample.length = (targetTerminalWires lam C).length) ∧
       (∀ n g r (E : EvalCircuit) (hFit : E.N ≤ n),
         decode (NativeProgramEncoding.evalProgram n g r E hFit) = NativeProgramEncoding.rawEvalProgram n g r E hFit) ∧
       (∀ (lam : ℕ) (C : TargetCircuit) (ε : ℝ), 0 ≤ ε →
@@ -98,7 +101,7 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
               V.output view = if accepted then targetTerminalOutput answers else none) := by
   obtain ⟨front,beforeCCZ,prior,Pprep,Pbefore,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,bounds,
     state,decode,check,family,M,alphabet,hFront,hBeforeCCZ,hPrior,hPrep,hPBefore,hState,hBounds,hBank,hGeo,hBase,
-    hFrontSpec,hAuth,hMsg,hCoin,hDecode,hSize,hFirst,hBefore,hAccept,hComplete,hRun,hFits⟩ := protocolNativeCCZPair hS b split tracks
+    hFrontSpec,hAuth,hMsg,hCoin,hDecode,hSize,hFirst,hBefore,hAccept,hComplete,hRun,hFits,hContinuations⟩ := protocolNativeCCZPair hS b split tracks
   let _ := alphabet
   have hClock (lam : ℕ) (C : TargetCircuit) : prior.rounds (commonInput lam C) =
       (Pprep lam C).steps.length+1+protocolThroughCCZRounds lam C := by
@@ -113,15 +116,15 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
   obtain ⟨command,hCommand,_⟩ := targetCCZTranscriptCommand_polytime split tracks
   obtain ⟨step,hStep,_,_⟩ := targetCCZAdvanceFromView_polytime hPrepare hFeedback hBounds
   obtain ⟨send,hSend,_,_⟩ := targetCCZSendFromView_polytime hContext hPrepare hCommand hBounds
-  obtain ⟨V,P,readContext,seed,hStepModel,_,_,_,capacity,hV,hP,hVMsg,hVCoin,hVSize,_,hRuntime⟩ :=
+  obtain ⟨V,P,readContext,seed,hStepModel,_,_,_,capacity,hV,hP,hVMsg,hVCoin,hVSize,_,hOutputWidth,hRuntime⟩ :=
     protocolAppendTargetFromRetained Pprep hPrior hPrep M hBounds hBank hState hStep hSend hBoundsAt hClock
   have hFitsV : ProtocolSharedEvalFits V Pprep := by
     unfold ProtocolSharedEvalFits at hFits ⊢
     rw [hVMsg]
     exact hFits
-  refine ⟨front,prior,V,Pprep,P,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,state,family,
+  refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,state,family,
     readContext,seed,hStepModel,step,capacity,decode,M,alphabet,hFront,hPrior,hV,hPrep,hP,hVMsg.trans hMsg,hVCoin.trans hCoin,hFitsV,
-    hFrontSpec,hAuth,hDecode,hComplete,?_,?_,?_,?_⟩
+    hFrontSpec,hAuth,hContinuations,hOutputWidth,hDecode,hComplete,?_,?_,?_,?_⟩
   · intro lam C x
     obtain ⟨hRound,hLength,hP⟩ := hVSize lam C
     have hPriorRound : prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C := (hSize lam C).2.2.1

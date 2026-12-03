@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolTargetFrontReplay
 import Theorems.Lem_QSampVerif_ProtocolTargetRetainedKeys
+import Theorems.Lem_QSampVerif_ProtocolTargetOutputWidth
 
 set_option autoImplicit false
 set_option maxHeartbeats 2600000
@@ -35,6 +36,8 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
           (protocolThroughTargetRounds lam C)) ∧
       (∀ i stage view live, let args := tup [unary i,unary stage,tup [view,live]]
         ccz args = cczSend (tup [args,retained view])) ∧
+      (∀ lam C tape tr sample, V.output (V.view (commonInput lam C) tape tr) = some sample →
+        sample.length = (targetTerminalWires lam C).length) ∧
       ∀ lam C tape (tr : List (Str × Str)),
         let x := commonInput lam C
         let view := V.view x tape tr
@@ -81,7 +84,8 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
   obtain ⟨emitZ,hEmitZ,_⟩ := targetTerminalLiveCommand_polytime
   obtain ⟨hadamard,terminal,hH,hZ,_⟩ := targetHZProgramsFromView_polytime hContext hBounds hPrepareH hEmitH hEmitZ
   obtain ⟨ccz,hC,hCAt⟩ := targetCCZCommandWithRetained_polytime hRetained hCCZSend
-  obtain ⟨output,hOutput,hOut⟩ := targetTerminalFromView_polytime hContext
+  obtain ⟨rawOutput,hRawOutput,hOut⟩ := targetTerminalFromView_polytime hContext
+  obtain ⟨output,hOutput,hSized⟩ := targetSizedOutputFromView_polytime hRawOutput
   let capacity (w : Str) := (cap w).length
   have hCapacity : PolyTimeComputable (fun w => unary (capacity w)) := unaryLength_polytime.comp hCap
   let advance (tag : Bool) (payload table : Str) :=
@@ -96,7 +100,19 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
   obtain ⟨viewOf,hViewOf,hv⟩ := tupField_polytime (0 : Fin 2)
   obtain ⟨V,P,hV,hP,hMsg,hCoin,hSize,hAt⟩ := protocolAppendTargetViewRuntime Pprep hPrefix hPrep
     M hBounds hRetained (hRead.comp hViewOf) hH hC hZ hOutput hBoundsAt hPrefixRounds
-  refine ⟨V,P,context,seed,hStep,hadamard,ccz,terminal,capacity,hV,hP,hMsg,hCoin,hSize,hCAt,?_⟩
+  refine ⟨V,P,context,seed,hStep,hadamard,ccz,terminal,capacity,hV,hP,hMsg,hCoin,hSize,hCAt,?_,?_⟩
+  · intro lam C tape tr sample hSample
+    rw [(hAt lam C tape tr).1] at hSample
+    split at hSample
+    · let v := V.view (commonInput lam C) tape tr
+      change ((targetVerifierOption ((read ∘ viewOf) (tup [v,retained v]))).bind fun s =>
+        targetVerifierOption (output (tup [v,s]))) = some sample at hSample
+      cases hLive : targetVerifierOption ((read ∘ viewOf) (tup [v,retained v])) with
+      | none => rw [hLive] at hSample; contradiction
+      | some s =>
+        rw [hLive,Option.bind_some,hSized V lam C tape tr s,targetVerifierOption_encOpt] at hSample
+        exact targetSizedOutput_length hSample
+    · contradiction
   intro lam C tape tr x view start accepted advance' instructions current
   obtain ⟨hFinish,hBefore,hNext⟩ := hAt lam C tape tr
   refine ⟨hBefore,?_,?_⟩
@@ -120,6 +136,12 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
   have hOutAt := hOut V lam C tape tr start π live place key (4^depth) roster hLive hRounds hPacket hc
   rw [hFinish,hCurrent,hlive]
   change (if accepted then targetVerifierOption (output (tup [view,tup live])) else none) = _
-  rw [hOutAt,targetVerifierOption_encOpt]
+  have hDecoded : targetVerifierOption (output (tup [view,tup live])) = targetTerminalOutput answers := by
+    rw [hSized V lam C tape tr (tup live),hOutAt,targetVerifierOption_encOpt]
+    change targetSizedOutput (targetTerminalWires lam C).length (encOpt (targetTerminalOutput answers)) = _
+    have hLength : answers.length = (targetTerminalWires lam C).length := List.length_ofFn
+    exact (congrArg (fun n => targetSizedOutput n (encOpt (targetTerminalOutput answers))) hLength.symm).trans
+      (targetSizedOutput_terminal answers)
+  rw [hDecoded]
 
 end QSampVerif
