@@ -265,6 +265,15 @@ private theorem initializedSyndrome_honest_state {Ref : Type*} (ψ : Blocks Logi
     have hr : (∏ c : Fin 9, zeroKet (q.2.2 j c) ()) = 0 := Finset.prod_eq_zero (Finset.mem_univ c) hcZ
     rw [Finset.prod_eq_zero (Finset.mem_univ j) hr, mul_zero]
 
+/-- The source's ideal three-block data and independently prepared
+ancillas are fixed by the literal clear syndrome CNOT network. -/
+theorem runSyndromeCipher_clearHonest {Ref : Type*} (v : ℕ) (ψ : Blocks Logical → Ref → ℂ) :
+    let φ := fun b r => encodeThree ψ (transversalBasis b) r
+    let D := encodeRegister v 78 (Equiv.refl _) (fun _ => ⟨0,0⟩) (initializedSyndromeState φ)
+    runSyndromeCipher D = D := by
+  dsimp only
+  rw [initializedSyndrome_honest_state,runSyndromeCipher_honest,runSyndromeKeys_zero]
+
 /-- Literal physical extraction followed by all strict ancilla reads gives
 the exact scalar-weighted authenticated post-injection data state. -/
 theorem runHonestSyndromeRead_factor {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))

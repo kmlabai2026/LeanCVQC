@@ -318,6 +318,26 @@ theorem runSyndromeCipher_packet_pullback {Ref : Type*} {v : ℕ} (φ : Register
 noncomputable def runSyndromeKeys {v : ℕ} (k : RegisterKeys v 78) : RegisterKeys v 78 :=
   runAddressedCnotKeys zGate (checkGates zCheck) (runAddressedCnotKeys xGate (checkGates xCheck) k)
 
+private theorem addressedCipher_zeroKeys {G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n) (gs : List G) :
+    runAddressedCnotKeys (v := v) address gs (fun _ => ⟨0,0⟩) = fun _ => ⟨0,0⟩ := by
+  induction gs with
+  | nil => rfl
+  | cons g gs ih =>
+    have h : registerCNOTKeys (v := v) (address g) (fun _ => ⟨0,0⟩) = fun _ => ⟨0,0⟩ := by
+      unfold registerCNOTKeys
+      apply (selectedRegister (address g) (Pad (Positions v))).injective
+      rw [Equiv.apply_symm_apply]
+      refine Prod.ext ?_ rfl
+      funext j
+      fin_cases j <;> simp [cnotPadUpdate]
+    change runAddressedCnotKeys address gs (registerCNOTKeys (address g) (fun _ => ⟨0,0⟩)) = _
+    rw [h,ih]
+
+/-- Every literal syndrome CNOT preserves the clear chart of the keys. -/
+theorem runSyndromeKeys_zero (v : ℕ) : runSyndromeKeys (v := v) (fun _ => ⟨0,0⟩) = fun _ => ⟨0,0⟩ := by
+  unfold runSyndromeKeys
+  rw [addressedCipher_zeroKeys,addressedCipher_zeroKeys]
+
 private theorem addressedCipher_applyPads {Ref G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n)
     (gs : List G) (π : Equiv.Perm (Positions v)) (k : RegisterKeys v n) (f : RegisterBasis v n → Ref → ℂ) :
     runAddressedCnotCipher address gs (applyRegisterPads π k f) =
