@@ -163,6 +163,34 @@ theorem circuit_basis {n : ℕ} (L : Layout n) (x : Qubits n) :
     (separate L (show Wire.expectedBad ≠ Wire.wrong by decide)), or_basis, or_basis]
   rfl
 
+/-- Appending the reversible report computation to an arbitrary coherent
+branch records the derived bits without changing its amplitude. -/
+theorem circuit_apply {n : ℕ} (L : Layout n) (ψ : QState n) (x : Qubits n) :
+    runLayered (circuit L) ψ (resultBasis L x) = ψ x := by
+  let f := toggle (L .failure) (fun y => y (L .active) && !(y (L .good)))
+  let g := toggle (L .wrong) (fun y => y (L .active) && (y (L .good) == y (L .expectedBad)))
+  let h := toggle (L .abortNow) (fun y => y (L .wrong) || y (L .missing))
+  let k := toggle (L .abortNext) (fun y => y (L .priorAbort) || y (L .abortNow))
+  have hNone (a b : Wire) (h : a ≠ b) (y : Qubits n) (bit : Bool) :
+      Function.update y (L b) bit (L a) = y (L a) :=
+    Function.update_of_ne (separate L h) bit y
+  have hF : Function.Involutive f := toggle_inv _ _ (fun y b => by
+    rw [hNone .active .failure (by decide), hNone .good .failure (by decide)])
+  have hG : Function.Involutive g := toggle_inv _ _ (fun y b => by
+    rw [hNone .active .wrong (by decide), hNone .good .wrong (by decide), hNone .expectedBad .wrong (by decide)])
+  have hH : Function.Involutive h := toggle_inv _ _ (fun y b => by
+    rw [hNone .wrong .abortNow (by decide), hNone .missing .abortNow (by decide)])
+  have hK : Function.Involutive k := toggle_inv _ _ (fun y b => by
+    rw [hNone .priorAbort .abortNext (by decide), hNone .abortNow .abortNext (by decide)])
+  have hFlat : runLayered [outcomeWord L] ψ = runLayer (outcomeWord L) ψ := by
+    simp only [runLayered, List.foldl_cons, List.foldl_nil]
+  rw [circuit, singletonLayers_run, hFlat]
+  simp only [outcomeWord, append_run]
+  rw [xorOr_run, xorOr_run, compareAnd_run _ _ _ _ _ _ _ _
+    (separate L (show Wire.expectedBad ≠ Wire.wrong by decide)), negativeAnd_run]
+  change ψ (f (g (h (k (k (h (g (f x)))))))) = ψ x
+  rw [hK, hH, hG, hF]
+
 theorem circuit_valid {n : ℕ} (L : Layout n) : ∀ l ∈ circuit L, LayerOk l :=
   singletonLayers_layerOk _
 
