@@ -92,7 +92,7 @@ def anglePauli (ν : ZMod 8) (oddPart : Bool) : Matrix Bool Bool ℂ :=
 def measurementPauliPad (r x : ZMod 2) : Matrix Bool Bool ℂ :=
   pauliX ^ r.val * pauliZ ^ x.val
 
-private theorem anglePauli_gauge (ν : ZMod 8) (oddPart : Bool) (r x : ZMod 2) :
+theorem anglePauli_gauge (ν : ZMod 8) (oddPart : Bool) (r x : ZMod 2) :
     anglePauli ν oddPart * measurementPauliPad r x * anglePauli ν oddPart =
       (PauliBinary.sign (equatorParity ν * r) * (if oddPart then PauliBinary.sign x else 1)) • measurementPauliPad r x := by
   have h : ∀ a : ZMod 2, a = 0 ∨ a = 1 := by decide
