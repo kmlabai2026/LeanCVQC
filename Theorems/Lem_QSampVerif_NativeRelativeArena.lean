@@ -184,7 +184,7 @@ theorem stageScratch_off_work (P : Prover) (header work scratch i slots : ℕ) (
   change stageBase P header (work+scratch) i+k.val = stageBase P header (work+scratch) i+(work+j.val) at hEq
   omega
 
-private theorem dst_lt_records (P : Prover) (header block i : ℕ) (s : RoundStep P.n) (hi : P.steps[i]? = some s)
+theorem dst_lt_records (P : Prover) (header block i : ℕ) (s : RoundStep P.n) (hi : P.steps[i]? = some s)
     (j : Fin s.outW.length) : ((fullReportTape P header block).dst i s hi j).val < recordWidth P header :=
   ((reportTape P header).dst i s hi j).isLt
 
@@ -254,6 +254,37 @@ theorem header_off_stage (P : Prover) (header work scratch i : ℕ) (s : RoundSt
     have he := congrArg Fin.val hq
     change header+replyPrefix P i+q.val = _ at he
     omega
+
+/-- The native terminal controller uses the final allocated work block,
+including when some trailing original prover rounds were omitted. -/
+def terminalLayout (P : Prover) (header block work : ℕ) (h : work ≤ block) :
+    ProgramLayout (tapeWidth P header block) (recordWidth P header) work where
+  source := recordSource P header block
+  work := (Fin.castLEEmb h).trans (stageSlot P header block P.steps.length)
+  disjoint := by
+    intro i j he
+    have hEq := congrArg Fin.val he
+    change i.val = stageBase P header block P.steps.length+j.val at hEq
+    have hGe := stageBase_ge_records P header block P.steps.length
+    omega
+
+theorem terminalWork_blank (P : Prover) (header block work rounds : ℕ) (h : work ≤ block)
+    (hRounds : P.steps.length ≤ rounds) (j : Fin work) :
+    (terminalLayout P header block work h).work j ∈ blank P header block rounds := by
+  apply Or.inr
+  change stageBase P header block rounds ≤ stageBase P header block P.steps.length+j.val
+  unfold stageBase
+  rw [Nat.min_eq_right hRounds,min_self]
+  exact Nat.le_add_right ..
+
+theorem terminalWork_off_records (P : Prover) (header block work : ℕ) (h : work ≤ block)
+    (p : Fin (tapeWidth P header block)) (hp : p.val < recordWidth P header) :
+    p ∉ Set.range (terminalLayout P header block work h).work := by
+  rintro ⟨j,hj⟩
+  have he := congrArg Fin.val hj
+  change stageBase P header block P.steps.length+j.val = p.val at he
+  have hGe := stageBase_ge_records P header block P.steps.length
+  omega
 
 end AdaptiveArena
 end QSampVerif.NativeFixedTranscript

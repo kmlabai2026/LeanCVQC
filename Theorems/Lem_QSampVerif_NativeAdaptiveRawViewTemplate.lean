@@ -17,7 +17,7 @@ def clippedTemplate (i cap : ℕ) : Template tape :=
   | some s => List.ofFn (fun p : Fin (min cap s.outW.length) =>
       Sum.inr (D.dst i s hi (Fin.castLE (Nat.min_le_right ..) p)))
 
-private theorem clippedTemplate_some (i cap : ℕ) (s : RoundStep P.n) (hi : P.steps[i]? = some s) :
+theorem clippedTemplate_some (i cap : ℕ) (s : RoundStep P.n) (hi : P.steps[i]? = some s) :
     D.clippedTemplate i cap = List.ofFn (fun p : Fin (min cap s.outW.length) =>
       Sum.inr (D.dst i s hi (Fin.castLE (Nat.min_le_right ..) p))) := by
   unfold clippedTemplate
@@ -30,7 +30,7 @@ private theorem clippedTemplate_some (i cap : ℕ) (s : RoundStep P.n) (hi : P.s
     subst t
     rfl
 
-private theorem clippedTemplate_none (i cap : ℕ) (hi : P.steps[i]? = none) : D.clippedTemplate i cap = [] := by
+theorem clippedTemplate_none (i cap : ℕ) (hi : P.steps[i]? = none) : D.clippedTemplate i cap = [] := by
   unfold clippedTemplate
   split
   · rfl
