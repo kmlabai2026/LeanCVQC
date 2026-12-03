@@ -35,7 +35,8 @@ theorem targetHadamardCommand_fromLayout {context bank bounds send : Str → Str
       let live := chart.rows B.place pads
       ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
         send (TargetReadRound.callbackInput (.hadamard i.val) (tup [view,tup live])) =
-          evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧ SharedEvalCommand.PlacedOn B.activeWires cmd := by
+          evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧ SharedEvalCommand.PlacedOn B.activeWires cmd ∧
+        cmd.circuit = nativeBellReadEval (pairs := 1) ((targetHadamardLiveAddress i q hGate chart).trans B.place) := by
   intro x μ v depth logical view B chart pads hBank hBounds hGates hReports live
   obtain ⟨L,hLeaf,hFit,hWidths,hRoster,hWire⟩ := targetHadamardFromAcceptedRoster v depth B.bits B.base ambient B.sourceRounds
     lam C B.perm B.tapes B.keys B.tapesLength B.dataFits B.keysFit i q hGate
@@ -46,7 +47,7 @@ theorem targetHadamardCommand_fromLayout {context bank bounds send : Str → Str
     hWire ⟨0,by decide⟩ j
   have hCtx := hContext V lam C tape tr _ _ hBank
   let cmd := sharedTargetHadamardEval place hGates
-  refine ⟨cmd,?_,?_,?_⟩
+  refine ⟨cmd,?_,?_,?_,rfl⟩
   · change (packetCliffordEval (nativeBellReadGateWord 1) (List.finRange 2) place).outW.length ≤ reports
     rw [(packetCliffordEval_sizes _ _ _).2,List.length_finRange]
     exact hReports
@@ -77,14 +78,15 @@ theorem targetTerminalCommand_fromLayout {context bank bounds send : Str → Str
       let live := chart.rows B.place pads
       ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
         send (TargetReadRound.callbackInput (.terminalZ i.val) (tup [view,tup live])) =
-          evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧ SharedEvalCommand.PlacedOn B.activeWires cmd := by
+          evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧ SharedEvalCommand.PlacedOn B.activeWires cmd ∧
+        cmd.circuit = nativePacketReadEval .z (targetTerminalLivePlacement i chart B.place) := by
   intro x μ v depth logical view B chart pads hBank hBounds hReports live
   let q := (targetTerminalWires lam C)[i]
   let place := targetTerminalLivePlacement i chart B.place
   have hLive : q.val < live.length := by simpa only [live,LivePreparedRoster.rows,targetLiveRecords_length] using q.isLt
   have hRow := targetTerminalLivePlacement_row i chart B.place pads
   let cmd := sharedTargetTerminalEval (g := gates) place
-  refine ⟨cmd,?_,?_,?_⟩
+  refine ⟨cmd,?_,?_,?_,rfl⟩
   · change (packetCliffordEval (nativeReadPacketGateWord .z) [0] place).outW.length ≤ reports
     rw [(packetCliffordEval_sizes _ _ _).2,List.length_singleton,Nat.one_mul]
     exact hReports

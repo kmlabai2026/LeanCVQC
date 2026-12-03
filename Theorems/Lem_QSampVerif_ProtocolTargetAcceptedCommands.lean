@@ -115,7 +115,7 @@ theorem targetCommand_onAcceptedCut_placed
     have hTypedState : state = tup (typed.rows B.place pads) := hChart.trans (congrArg tup hRows).symm
     have h2Gates : 2*(3*7^v) ≤ gates := (Nat.mul_le_mul_right _ (by decide : 2 ≤ 16)).trans hGates
     have h2Reports : 2*(3*7^v) ≤ reports := (Nat.mul_le_mul_right _ (by decide : 2 ≤ 16)).trans hReports
-    obtain ⟨cmd,hRead,hCmdAt,hPlace⟩ := targetHadamardCommand_fromLayout hContext hHadamardSend V lam C tape history ambient gates reports
+    obtain ⟨cmd,hRead,hCmdAt,hPlace,_⟩ := targetHadamardCommand_fromLayout hContext hHadamardSend V lam C tape history ambient gates reports
       i q hGate B typed pads hHistoryBank' hBounds h2Gates h2Reports
     rw [hd,hTypedState] at hDispatch
     exact ⟨cmd,hRead,hDispatch.trans hCmdAt,hPlace⟩
@@ -160,7 +160,7 @@ theorem targetCommand_onAcceptedCut_placed
     rw [hHistoryRetained] at hCall
     exact ⟨cmd,hRead,hDispatch.trans (hCall.trans hSendAt),hPlace⟩
   · have hReports' : 3*7^v ≤ reports := (Nat.le_mul_of_pos_left _ (by decide : 0 < 16)).trans hReports
-    obtain ⟨cmd,hRead,hCmdAt,hPlace⟩ := targetTerminalCommand_fromLayout hContext hTerminalSend V lam C tape history ambient gates reports
+    obtain ⟨cmd,hRead,hCmdAt,hPlace,_⟩ := targetTerminalCommand_fromLayout hContext hTerminalSend V lam C tape history ambient gates reports
       (targetInstructionRosterBase lam C earlier) i B chart pads hHistoryBank' hBounds hReports'
     rw [hd,hChart] at hDispatch
     exact ⟨cmd,hRead,hDispatch.trans hCmdAt,hPlace⟩
