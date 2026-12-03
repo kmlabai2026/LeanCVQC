@@ -24,6 +24,8 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
       ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family ∧
       ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank ∧
       ProtocolCCZContinuationSpec front beforeCCZ prior Pprep bank retained split tracks ∧
+      ProtocolFourGadgetSuffixQuotient front beforeCCZ offset bank ∧
+      ProtocolCCZSuffixQuotient front beforeCCZ prior offset bank retained ∧
       ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase ∧
       ProtocolHonestPreparationImplementation S family Pprep physicalBase ∧
       (∀ lam C tape tr sample, V.output (V.view (commonInput lam C) tape tr) = some sample →
@@ -47,9 +49,10 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
     _,_,_,_,_,decode,M,alphabet,hFront,_,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hWidth,hDecoder,
     hComplete,hActors,_,hNext,_,_,_,_,hTargets⟩ := protocolNativeTargetPair hS b split tracks
   let _ := alphabet
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,hLayout,_,hImpl,hCommands⟩ := hTargets
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,hLayout,_,hImpl,hCommands,hFourQuotient,hCCZQuotient⟩ := hTargets
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
-    decode,M,alphabet,hFront,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hLayout,hImpl,hWidth,hNext,hComplete,?_⟩
+    decode,M,alphabet,hFront,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hFourQuotient,hCCZQuotient,
+    hLayout,hImpl,hWidth,hNext,hComplete,?_⟩
   intro lam C x prep gates reports rounds
   obtain ⟨_,hClock,hLen,hActor⟩ := hActors lam C
   change V.rounds x = front.rounds x+1+rounds at hClock

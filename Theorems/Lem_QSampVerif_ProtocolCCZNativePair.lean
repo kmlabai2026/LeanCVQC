@@ -54,6 +54,27 @@ def ProtocolCCZContinuationSpec (front beforeCCZ V : ClassicalVerifier) (Pprep :
   (∀ x tape (tr : List (Str × Str)), tr.length < beforeCCZ.rounds x →
     V.next (V.view x tape tr) = beforeCCZ.next (beforeCCZ.view x tape tr)) ∧ V.msgBound = beforeCCZ.msgBound
 
+/-- The CCZ replay is determined by the typed preparation bank, the
+later private order tape, and the clipped raw reports after its start. -/
+def ProtocolCCZSuffixQuotient (front beforeCCZ V : ClassicalVerifier) (offset bank state : Str → Str) : Prop :=
+  ∀ lam C leftTape rightTape (left right : List (Str × Str)),
+    let x := commonInput lam C
+    let cut := front.rounds x
+    let start := beforeCCZ.rounds x
+    let boundary := (offset x).length
+    let acceptL := (front.output (front.view x leftTape (left.take cut))).isSome
+    let acceptR := (front.output (front.view x rightTape (right.take cut))).isSome
+    start ≤ left.length → left.length = right.length →
+    leftTape.drop boundary = rightTape.drop boundary → acceptL = acceptR →
+    beforeCCZ.output (beforeCCZ.view x leftTape (left.take start)) =
+      beforeCCZ.output (beforeCCZ.view x rightTape (right.take start)) →
+    (acceptL = true → bank (V.view x leftTape left) = bank (V.view x rightTape right)) →
+    (∀ j, start ≤ j → (left.getD j ([],[])).2.take (V.msgBound x) =
+      (right.getD j ([],[])).2.take (V.msgBound x)) →
+    (left.length < V.rounds x → V.next (V.view x leftTape left) = V.next (V.view x rightTape right)) ∧
+    V.output (V.view x leftTape left) = V.output (V.view x rightTape right) ∧
+    (acceptL = true → state (V.view x leftTape left) = state (V.view x rightTape right))
+
 /-- The actual native preparation and distillation pair through Section
 10, including the state needed by the literal Section 11 target verifier. -/
 theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
@@ -121,11 +142,13 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
                 (protocolFourGateSlots lam C) (protocolFourReportSlots lam C) h)).getD [] else []) ∧
         ProtocolSharedEvalFits V Pprep ∧ ProtocolCCZContinuationSpec front beforeCCZ V Pprep bank state split tracks ∧
         ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase ∧
-        ProtocolHonestPreparationImplementation S family Pprep physicalBase := by
+        ProtocolHonestPreparationImplementation S family Pprep physicalBase ∧
+        ProtocolFourGadgetSuffixQuotient front beforeCCZ offset bank ∧
+        ProtocolCCZSuffixQuotient front beforeCCZ V offset bank state := by
   obtain ⟨front,W,Pprep,_,setup,offset,config,source,suffix,geometry,physicalBase,family,
       reveal,bank,context,bounds,fourSend,terminalSend,terminalCommand,send,fourCheck,check,decode,M,alphabet,
       hFront,hW,hPrep,_,hFrontSpec,hBank,hContext,hBounds,hGeo,hBase,hAuth,_,_,
-      hMsg,hCoin,hDecode,_,hReveal,hGeometry,hMonitor,_,hContextAt,_,_,hPrepComplete,hFits,hBeforeReject,hFourPath,hImpl⟩ := protocolFourAndGadgetPair hS b
+      hMsg,hCoin,hDecode,_,hReveal,hGeometry,hMonitor,_,hContextAt,_,_,hPrepComplete,hFits,hBeforeReject,hFourPath,hImpl,hFourQuotient⟩ := protocolFourAndGadgetPair hS b
   let _ := alphabet
   have hBoundsAt (lam : ℕ) (C : TargetCircuit) := (hGeometry lam C).2.2.2.1
   have hEarlier (lam : ℕ) (C : TargetCircuit) : W.rounds (commonInput lam C) =
@@ -176,7 +199,7 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     exact ⟨hst,hFinish,hSend⟩
   refine ⟨front,W,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,bounds,state,decode,check,family,M,alphabet,
     hFront,hW,hV,hPrep,hP,hState,hBounds,hBank,hGeo,hBase,hFrontSpec,hAuth,hVMsg.trans hMsg,hVCoin.trans hCoin,hDecode,
-    ?_,?_,?_,?_,hPrepComplete,?_,hFitsV,?_,fun lam C => (hGeometry lam C).2.2.2.2,hImpl⟩
+    ?_,?_,?_,?_,hPrepComplete,?_,hFitsV,?_,fun lam C => (hGeometry lam C).2.2.2.2,hImpl,hFourQuotient,?_⟩
   · intro lam C x core
     have hG := hGeometry lam C
     have hSize := hVSize lam C
@@ -216,9 +239,10 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
       have hRounds : front.rounds x ≤ W.rounds x := by
         rw [show W.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C from (hGeometry lam C).1]
         omega
-      apply hVReject x tape tr
-      apply hBeforeReject x tape (tr.take (W.rounds x))
-      rwa [List.take_take,Nat.min_eq_left hRounds]
+      have hBefore : W.output (W.view x tape (tr.take (W.rounds x))) = none := by
+        apply hBeforeReject x tape (tr.take (W.rounds x))
+        rwa [List.take_take,Nat.min_eq_left hRounds]
+      exact (hVReject x tape tr hBefore).1
     · intro lam C tape past x μ v depth core hPast hAccept
       let base := (physicalBase x).length
       have hG := hGeometry lam C
@@ -227,5 +251,78 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
       refine ⟨R,hJobs,hHorizon,fun tr htr => ?_⟩
       have h := hBankAt tr htr
       exact ⟨h,hReplayAt lam C tape tr R hJobs hHorizon hOrder hOffset h⟩
+
+  · intro lam C leftTape rightTape left right x cut start boundary acceptL acceptR hStart hLen hTape hAccepted
+      hBefore hBank hRaw
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let core := (Pprep lam C).n
+    let base := (physicalBase x).length
+    have hStartR : start ≤ right.length := hLen ▸ hStart
+    have hW : W.rounds x = cut+1+protocolFourAndGadgetRounds lam C := (hGeometry lam C).1
+    have hCut : cut ≤ start := by dsimp only [start]; rw [hW]; omega
+    by_cases hPass : acceptL = true
+    · have hPassR : acceptR = true := hAccepted.symm.trans hPass
+      have hG := hGeometry lam C
+      obtain ⟨R,hJobsL,hRosterL,hPiL,hOrderL,hHorizonL,hOffsetL,hBankL⟩ := nativeCCZRun_fromAcceptedFront hFrontSpec hAuth
+        (hVMsg.trans hMsg) lam C leftTape left base core hG.2.2.2.2.1 hG.2.2.2.2.2.1
+        (hG.2.2.2.2.2.2 leftTape) (hCut.trans hStart) hPass
+      obtain ⟨T,hJobsR,hRosterR,hPiR,hOrderR,hHorizonR,hOffsetR,hBankR⟩ := nativeCCZRun_fromAcceptedFront hFrontSpec hAuth
+        (hVMsg.trans hMsg) lam C rightTape right base core hG.2.2.2.2.1 hG.2.2.2.2.2.1
+        (hG.2.2.2.2.2.2 rightTape) (hCut.trans hStartR) hPassR
+      have hSerializedL : bank (V.view x leftTape left) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] := by
+        rw [hBankL,hPiL,hRosterL]
+      have hSerializedR : bank (V.view x rightTape right) = tup [wireList (List.ofFn (flatTrapPermutation T.π)),tup T.roster] := by
+        rw [hBankR,hPiR,hRosterR]
+      obtain ⟨_,_,_,hOrder⟩ := protocolPreparationPrivateData_eq_of_drop lam C boundary boundary leftTape rightTape le_rfl hTape
+      have hRun : R = T := R.eq_of_serialized_bank T (hJobsL.trans hJobsR.symm)
+        (hOrderL.trans (hOrder.trans hOrderR.symm)) (hSerializedL.symm.trans ((hBank hPass).trans hSerializedR))
+      obtain ⟨hStateL,hOutL,hNextL⟩ := hReplayAt lam C leftTape left R hJobsL hHorizonL hOrderL hOffsetL hSerializedL
+      obtain ⟨hStateR,hOutR,hNextR⟩ := hReplayAt lam C rightTape right T hJobsR hHorizonR hOrderR hOffsetR hSerializedR
+      subst T
+      let rawL := R.stateAt split tracks start (V.msgBound x) left
+      let rawR := R.stateAt split tracks start (V.msgBound x) right
+      have hState : rawL = rawR := R.stateAt_congr_report_suffix split tracks start (V.msgBound x) left right hLen hRaw
+      have hBefore' : (W.output (W.view x leftTape (left.take start))).isSome =
+          (W.output (W.view x rightTape (right.take start))).isSome := congrArg Option.isSome hBefore
+      refine ⟨?_,?_,?_⟩
+      · intro hEarly
+        have hHorizon : V.rounds x = start + R.horizon := by
+          change V.rounds x = W.rounds x+R.horizon
+          rw [hHorizonL]
+          exact (hVSize lam C).1
+        have hRelL : left.length-start < R.horizon := by omega
+        have hRelR : right.length-start < R.horizon := by omega
+        let send (j : ℕ) (hj : j < R.horizon) (accepted : Bool) (raw : Option (NativeCCZKeyState v)) : Str :=
+          if accepted then (raw.map (R.command split tracks j (protocolFourGateSlots lam C)
+            (protocolFourReportSlots lam C) hj)).getD [] else []
+        let passL := (W.output (W.view x leftTape (left.take start))).isSome
+        let passR := (W.output (W.view x rightTape (right.take start))).isSome
+        have hPassBefore : passL = passR := hBefore'
+        have hSendLength (j k : ℕ) (he : j = k) (hj : j < R.horizon) (hk : k < R.horizon) :
+            send j hj passR rawR = send k hk passR rawR := by cases he; rfl
+        calc
+          _ = send (left.length-start) hRelL passL rawL := hNextL hStart hRelL
+          _ = send (right.length-start) hRelR passR rawR := by
+            rw [hPassBefore,hState]
+            exact hSendLength _ _ (congrArg (fun n => n-start) hLen) _ _
+          _ = _ := (hNextR hStartR hRelR).symm
+      · rw [hOutL,hOutR,hBefore',show R.stateAt split tracks (W.rounds x) (V.msgBound x) left =
+          R.stateAt split tracks (W.rounds x) (V.msgBound x) right from hState]
+      · intro _
+        rw [hStateL,hStateR,show R.stateAt split tracks (W.rounds x) (V.msgBound x) left =
+          R.stateAt split tracks (W.rounds x) (V.msgBound x) right from hState]
+    · have hFrontNone : front.output (front.view x leftTape (left.take cut)) = none := by
+        cases h : front.output (front.view x leftTape (left.take cut))
+        · rfl
+        · exact False.elim (hPass (by change (front.output _).isSome = true; rw [h]; rfl))
+      have hBeforeNone : W.output (W.view x leftTape (left.take start)) = none := by
+        apply hBeforeReject x leftTape (left.take start)
+        rw [List.take_take,Nat.min_eq_left hCut]
+        exact hFrontNone
+      obtain ⟨hOutL,hNextL⟩ := hVReject x leftTape left hBeforeNone
+      obtain ⟨hOutR,hNextR⟩ := hVReject x rightTape right (hBefore.symm.trans hBeforeNone)
+      exact ⟨fun _ => (hNextL hStart).trans (hNextR hStartR).symm,hOutL.trans hOutR.symm,fun h => (hPass h).elim⟩
 
 end QSampVerif.HNTest.NativeMeasurement

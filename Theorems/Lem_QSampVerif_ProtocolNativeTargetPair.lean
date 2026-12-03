@@ -145,10 +145,12 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
         (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true) ∧
       ProtocolHonestPreparationImplementation S family Pprep physicalBase ∧
       (∀ lam C, ProtocolEvalCommandSpec V lam C (front.rounds (commonInput lam C)+1) (Pprep lam C).n
-        (protocolFourGateSlots lam C) (protocolFourReportSlots lam C)) := by
+        (protocolFourGateSlots lam C) (protocolFourReportSlots lam C)) ∧
+      ProtocolFourGadgetSuffixQuotient front beforeCCZ offset bank ∧
+      ProtocolCCZSuffixQuotient front beforeCCZ prior offset bank retained := by
   obtain ⟨front,beforeCCZ,prior,Pprep,Pbefore,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,bounds,
     state,decode,check,family,M,alphabet,hFront,hBeforeCCZ,hPrior,hPrep,hPBefore,hState,hBounds,hBank,hGeo,hBase,
-    hFrontSpec,hAuth,hMsg,hCoin,hDecode,hSize,hFirst,hBefore,hAccept,hComplete,hRun,hFits,hContinuations,hPreparationLayout,hImpl⟩ := protocolNativeCCZPair hS b split tracks
+    hFrontSpec,hAuth,hMsg,hCoin,hDecode,hSize,hFirst,hBefore,hAccept,hComplete,hRun,hFits,hContinuations,hPreparationLayout,hImpl,hFourQuotient,hCCZQuotient⟩ := protocolNativeCCZPair hS b split tracks
   let _ := alphabet
   have hClock (lam : ℕ) (C : TargetCircuit) : prior.rounds (commonInput lam C) =
       (Pprep lam C).steps.length+1+protocolThroughCCZRounds lam C := by
@@ -203,7 +205,7 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     refine ⟨(hRuntime lam C tape tr).2.1,?_⟩
     intro hFit
     exact ((hRuntime lam C tape tr).2.2 hFit).2
-  refine ⟨hadamard,ccz,terminal,bounds,hBoundsAt,hHadamardAt,hTerminalAt,?_,hHStepAt,?_,hVMsg,hPreparationLayout,hPriorAccepted,hImpl,?_⟩
+  refine ⟨hadamard,ccz,terminal,bounds,hBoundsAt,hHadamardAt,hTerminalAt,?_,hHStepAt,?_,hVMsg,hPreparationLayout,hPriorAccepted,hImpl,?_,hFourQuotient,hCCZQuotient⟩
   · exact ⟨roots,offsetOf,prepare,feedback,command,send,context,hContextAt,hOffsetAt,hRootsAt,hPrepareAt,
       hFeedbackAt,hCommandAt,hStepAt,hSendAt,hCCZAt⟩
   · intro lam C tape tr x view start accepted advance instructions current hFit
