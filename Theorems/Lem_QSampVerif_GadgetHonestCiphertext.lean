@@ -48,7 +48,9 @@ private theorem acceptedGadgetPadded_smul {v m w : ℕ} (layout : GadgetEndpoint
     rfl
   · simp
 
-private theorem product_pad {w : ℕ} (children : Fin 4 → Word w → ℂ) (k : Fin 4 → Key w) (c : Fin 4 → ℂ) :
+/-- Product of independently scaled, padded child columns at the original
+four-copy addresses. -/
+theorem product_pad {w : ℕ} (children : Fin 4 → Word w → ℂ) (k : Fin 4 → Key w) (c : Fin 4 → ℂ) :
     (fun x : Copies w => ∏ j : Fin 4, (c j • (wordPadMatrix (k j) *ᵥ children j)) (x j)) =
       (∏ j, c j) • pauliCopies (fun j => (k j).1) (fun j => (k j).2) (fun x => ∏ j, children j (x j)) := by
   funext x
