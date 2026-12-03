@@ -1,5 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolPreparationFrontComplete
-import Theorems.Lem_QSampVerif_NativeQPIPAcceptedOutput
+import Theorems.Lem_QSampVerif_NativeQPIPFiniteReadout
 import Theorems.Lem_QSampVerif_RSPPhysicalPrefixReplay
 
 set_option autoImplicit false
@@ -66,6 +66,23 @@ theorem protocolNativeSourceMessage_at {S : QFHEScheme} {b : ℕ} {front V : Cla
   rw [hRawLen] at hIndexed
   exact hIndexed
 
+private theorem protocolNativeSourceRounds_le {S : QFHEScheme} {b : ℕ} {front : ClassicalVerifier}
+    {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (lam : ℕ) (C : TargetCircuit) : 2*protocolPreparationPublicAttempts lam C ≤ front.rounds (commonInput lam C) := by
+  let x := commonInput lam C
+  let plans := protocolRosterPlansFromTape lam C (offset x).length []
+  let src := family lam C
+  let p := protocolPreparationFrontSetup src b lam C (suffix x).length plans
+  have hGeo : plans.map MBQCCopyPlan.dimensions = protocolPreparationGeometry lam C :=
+    protocolRosterPlansFromTape_geometry lam C (offset x).length []
+  have hN : protocolPreparationPublicAttempts lam C = rspAttemptCount p.calibration p.modes.length p.defect :=
+    (protocolPreparationPublicSetup_sameSizes src b lam C (suffix x).length plans hGeo).2
+  have h : front.rounds x = 2*rspAttemptCount p.calibration p.modes.length p.defect+1+mbqcPlanEdgeRounds plans+
+    ((protocolPreparationGeometry lam C).map MBQCDimensions.terminalRounds).sum := (hFront lam C []).2.2.2.2.2.2.1
+  change 2*protocolPreparationPublicAttempts lam C ≤ front.rounds x
+  omega
+
 /-- The final verifier's accepted output is the original fixed-source
 path average followed by its actual adaptive continuation. -/
 theorem outDist_eq_protocolNativeSourceOutput {S : QFHEScheme} {b : ℕ} {front V : ClassicalVerifier}
@@ -87,21 +104,37 @@ theorem outDist_eq_protocolNativeSourceOutput {S : QFHEScheme} {b : ℕ} {front 
       verifierAcceptedSuffix V P x raw n (V.rounds x-n) tr (Matrix.vecMulVec ψ (star ψ))
     outDist V P lam C (some symbol) = (Y symbol).re := by
   intro x n weight Y
-  let plans := protocolRosterPlansFromTape lam C (offset x).length []
-  let src := family lam C
-  let p := protocolPreparationFrontSetup src b lam C (suffix x).length plans
-  have hGeo : plans.map MBQCCopyPlan.dimensions = protocolPreparationGeometry lam C :=
-    protocolRosterPlansFromTape_geometry lam C (offset x).length []
-  have hN : protocolPreparationPublicAttempts lam C = rspAttemptCount p.calibration p.modes.length p.defect :=
-    (protocolPreparationPublicSetup_sameSizes src b lam C (suffix x).length plans hGeo).2
-  have hFrontCount : n ≤ front.rounds x := by
-    have h : front.rounds x = 2*rspAttemptCount p.calibration p.modes.length p.defect+1+mbqcPlanEdgeRounds plans+
-      ((protocolPreparationGeometry lam C).map MBQCDimensions.terminalRounds).sum := (hFront lam C []).2.2.2.2.2.2.1
-    change 2*protocolPreparationPublicAttempts lam C ≤ front.rounds x
-    omega
-  exact outDist_eq_nativeAcceptedSuffix V P lam C n (hFrontCount.trans hRounds)
+  exact outDist_eq_nativeAcceptedSuffix V P lam C n ((protocolNativeSourceRounds_le hFront lam C).trans hRounds)
     (protocolNativeSourceMessage S b suffix offset family lam C)
     (fun tape tr h => protocolNativeSourceMessage_at hFront hCap lam C (List.ofFn tape) tr (hNext (List.ofFn tape) tr) h) symbol
+
+/-- The two Section 14 source tests, an arbitrary distinguisher and the
+acceptance flag, both act on the literal original continuation effect. -/
+theorem acceptedExpectation_protocolNativeSource {S : QFHEScheme} {b : ℕ} {front V : ClassicalVerifier}
+    {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hCap : V.msgBound = front.msgBound) (D : QDistinguisher) (P : Prover) (lam : ℕ) (C : TargetCircuit) (width : ℕ)
+    (hRounds : front.rounds (commonInput lam C) ≤ V.rounds (commonInput lam C))
+    (hNext : ∀ tape (tr : Transcript), tr.length < front.rounds (commonInput lam C) →
+      V.next (V.view (commonInput lam C) tape tr) = front.next (front.view (commonInput lam C) tape tr))
+    (hWidth : ∀ (seed : Qubits (V.coinLen (commonInput lam C))) (tr : Transcript) (s : Str),
+      let x := commonInput lam C
+      V.output (V.view x (List.ofFn seed) tr) = some s → s.length = width) :
+    let x := commonInput lam C
+    let n := 2*protocolPreparationPublicAttempts lam C
+    let weight := fun o => D.accept (some (nativeOutputBits width o))
+    acceptedExpectation D (fun s => outDist V P lam C (some s)) = ((2 : ℝ)^V.coinLen x)⁻¹ *
+      ∑ seed : Qubits (V.coinLen x), ∑ a : Path P 0 n,
+        let tape := List.ofFn seed
+        let msg := protocolNativeSourceMessage S b suffix offset family lam C tape
+        let tr := pathTranscript P msg 0 n a
+        let ψ := pathState P msg 0 n a (zeroState P.n)
+        let next := fun h => (V.next (V.view x tape h)).take (V.msgBound x)
+        let out := fun h => nativeOutputWord width (V.output (V.view x tape h))
+        (nativeAcceptedWeightedEffect P next out n (V.rounds x-n) tr weight * Matrix.vecMulVec ψ (star ψ)).trace.re :=
+  acceptedExpectation_outDist_after_fixedPrefix D V P lam C _ width
+    ((protocolNativeSourceRounds_le hFront lam C).trans hRounds) (protocolNativeSourceMessage S b suffix offset family lam C)
+    (fun tape tr h => protocolNativeSourceMessage_at hFront hCap lam C (List.ofFn tape) tr (hNext (List.ofFn tape) tr) h) hWidth
 
 end
 
