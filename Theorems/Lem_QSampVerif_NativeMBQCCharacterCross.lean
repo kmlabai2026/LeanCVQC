@@ -96,7 +96,7 @@ theorem equatorCharacter_absorbed_atNativeDowngrade {A B R : Type*} [Fintype R]
   have hProduct : M * Q * pad * (Q * L) = M * (Q * pad * Q) * L := by simp only [Matrix.mul_assoc]
   rw [equatorCharacter_downgrade,Matrix.smul_mul,Matrix.smul_mul,hProduct,hz,Matrix.mul_smul,Matrix.smul_mul,smul_smul]
 
-private theorem anglePauli_unitary (ν : ZMod 8) (e : Bool) :
+theorem anglePauli_unitary (ν : ZMod 8) (e : Bool) :
     (anglePauli ν e)ᴴ * anglePauli ν e = (1 : Matrix Bool Bool ℂ) := by
   by_cases h : equatorParity ν = 0 <;> cases e <;>
     ext i j <;> cases i <;> cases j <;>

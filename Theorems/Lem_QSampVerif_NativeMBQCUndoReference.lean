@@ -55,6 +55,16 @@ theorem mbqcHorizontalKnownUndo_rightGram (δ : ZMod 8) :
   · exact rightGram_mul _ _ (rightGram_pow gateT gateT_rightGram _) hadamard_rightGram
   · simp
 
+/-- The local plaintext horizontal gate preserves the full amplitude
+before the measured coordinate is read into the private record. -/
+theorem mbqcHorizontalKnownTransform_rightGram (γ : ZMod 8) :
+    mbqcHorizontalKnownTransform γ * (mbqcHorizontalKnownTransform γ)ᴴ = 1 := by
+  unfold mbqcHorizontalKnownTransform
+  apply rightGram_mul _ _ _ controlledZ_rightGram
+  apply rightGram_tensor
+  · exact rightGram_mul _ _ hadamard_rightGram (rightGram_pow gateT gateT_rightGram _)
+  · simp
+
 /-- Acting on only the encrypted data preserves its uniform reference
 for any fixed spectator density, also for entangled memory later. -/
 theorem nativeMeasuredUniformReference_unitary {D R : Type*}

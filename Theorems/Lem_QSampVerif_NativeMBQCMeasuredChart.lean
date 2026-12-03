@@ -19,10 +19,13 @@ private def bitAsBool : ZMod 2 ≃ Bool where
   left_inv := by decide
   right_inv := by decide
 
+/-- Interpret the one measured binary Pauli coordinate as the verifier's bit. -/
+def nativeMBQCMeasuredBit : W ≃ Bool := (Equiv.funUnique (Fin 1) (ZMod 2)).trans bitAsBool
+
 /-- The measured binary report coordinate and its teleportation successor
 are the same two physical wires used in the native Boolean chart. -/
 def nativeMBQCMeasuredPair : W × Bool ≃ Bool × Bool :=
-  ((Equiv.funUnique (Fin 1) (ZMod 2)).trans bitAsBool).prodCongr (Equiv.refl Bool)
+  nativeMBQCMeasuredBit.prodCongr (Equiv.refl Bool)
 
 def nativeMBQCMeasuredChart (R : Type*) : W × (Bool × R) ≃ (Bool × Bool) × R :=
   (Equiv.prodAssoc W Bool R).symm.trans (nativeMBQCMeasuredPair.prodCongr (Equiv.refl R))
@@ -44,6 +47,17 @@ private theorem horizontalMeasuredPad_entry (r x : ZMod 2) (p q : W) :
     rcases cases₂ (p 0) with hp | hp <;> rcases cases₂ (q 0) with hq | hq <;>
     simp [hp,hq,bitAsBool,measurementPauliPad,Matrix.mul_apply,pauliX,pauliZ,ZMod.val_one,show (1:ZMod 2)+1=0 by decide]
 
+/-- Relabel the actual one-qubit measured pad in the binary chart. -/
+theorem nativeMBQCMeasuredPad (p : W × W) :
+    (measurementPauliPad (p.1 0) (p.2 0)).submatrix nativeMBQCMeasuredBit nativeMBQCMeasuredBit =
+      binaryPad p.1 p.2 := by
+  have hWord (w : W) : (fun _ => w 0) = w := by
+    funext j
+    rw [Fin.eq_zero j]
+  ext i j
+  change measurementPauliPad (p.1 0) (p.2 0) (bitAsBool (i 0)) (bitAsBool (j 0)) = _
+  rw [horizontalMeasuredPad_entry,hWord p.1,hWord p.2]
+
 private theorem horizontalMeasuredPad_chart {R : Type*} (r x : ZMod 2) (P : Matrix Bool Bool ℂ)
     (rest : Matrix R R ℂ) :
     ((measurementPauliPad r x ⊗ₖ P) ⊗ₖ rest).submatrix (nativeMBQCMeasuredChart R) (nativeMBQCMeasuredChart R) =
@@ -53,7 +67,7 @@ private theorem horizontalMeasuredPad_chart {R : Type*} (r x : ZMod 2) (P : Matr
       binaryPad (fun _ : Fin 1 => r) (fun _ => x) b d * (P c e * rest j k)
   rw [horizontalMeasuredPad_entry,mul_assoc]
 
-private theorem selectOriginalRaw_pad {A B : Type*} [Fintype A] [DecidableEq A]
+theorem selectOriginalRaw_pad {A B : Type*} [Fintype A] [DecidableEq A]
     (M : Matrix (W × B) (W × A) ℂ) (d : W) (p : W × W) (P : Matrix A A ℂ) :
     (M * (binaryPad p.1 p.2 ⊗ₖ P)).submatrix (fun y => (d+p.1,y)) id =
       retainedPaddedBranch M d p * ((1 : Matrix W W ℂ) ⊗ₖ P) := by
@@ -72,7 +86,7 @@ private theorem selectOriginalRaw_pad {A B : Type*} [Fintype A] [DecidableEq A]
     exact (by decide : ∀ b q x : ZMod 2, b = q+x ↔ q = b+x) (b 0) (q 0) (p.1 0)
   simp only [hEq,mul_ite,mul_zero,Finset.sum_ite_eq',Finset.mem_univ,if_true]
 
-private theorem nativeMBQCCarriedRound_comp {n : ℕ} {A C D : Type*} [Fintype A] [Fintype C]
+theorem nativeMBQCCarriedRound_comp {n : ℕ} {A C D : Type*} [Fintype A] [Fintype C]
     (s : RoundStep n) (cap : ℕ) (msg : Str) (physical : W × A ≃ Qubits n)
     (K : Matrix (Qubits n) C ℂ) (V : Matrix C (W × D) ℂ) (a : Qubits s.outW.length) :
     nativeMBQCCarriedRound s cap msg physical (K * V) a =

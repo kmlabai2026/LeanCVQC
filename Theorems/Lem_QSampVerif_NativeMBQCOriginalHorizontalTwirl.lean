@@ -27,7 +27,9 @@ def nativeMBQCOriginalHorizontalBranch {n : ℕ} {A R : Type*} [Fintype A] [Fint
   let msg := List.ofFn (phaseBits δ)
   (nativeMBQCCarriedRound s cap msg physical K a * old).submatrix (fun y => ((fun _ => (o.raw.toNat : ZMod 2)),y)) id
 
-private theorem nativeMBQCOriginalHorizontalBranch_factor {n : ℕ} {A R : Type*} [Fintype A] [Fintype R] [DecidableEq R]
+/-- The original pad opening and its measured form differ by a single
+phase shared by all carried ciphertext operators. -/
+theorem nativeMBQCOriginalHorizontalBranch_factor {n : ℕ} {A R : Type*} [Fintype A] [Fintype R] [DecidableEq R]
     (s : RoundStep n) (cap : ℕ) (physical : W × A ≃ Qubits n) (a : Qubits s.outW.length)
     (mode : MBQCHorizontalMode) (δ : ZMod 8) (key : Key) (p : W × W) (d : W) (rest : Matrix R R ℂ) :
     let chart := nativeMBQCMeasuredChart R
