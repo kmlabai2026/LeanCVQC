@@ -40,6 +40,8 @@ theorem cczUseReadGroup_eq (s : Fin 10) : cczUseReadGroup s = nativeUseLayerGrou
 the CNOT prelude and any earlier verifier-only Pauli frame changes. -/
 private def beforeRead (s : Fin 10) : ℕ := ![2,4,5,6,7,9,10,12,13,15] s
 
+abbrev cczUseReadInstructionCount := beforeRead
+
 /-- The working packet before the given chronological instruction index.
 Read or teleported packets have been removed from their old working roles. -/
 def usePrefixAddress (i : Fin 14) (instructions : ℕ) (w : Fin 6) : Option CCZUsePacketChoice :=
@@ -162,6 +164,47 @@ private theorem resolve_lower (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : 
   change Sum.inr (if m 0 0 then _ else _) = _
   split <;> rfl
 
+private theorem resolve_upper (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (r : Fin 2) :
+    resolveUsePacket m (useUpper i g r) = .inr (CCZNodeAuxPacket.upper i g (m i g) r) := by
+  exact resolve_gadget m i g ((false,false,r),1)
+
+/-- Relabeling physical packet identities commutes with a complete original
+instruction prefix, including deletion of measured working labels. -/
+theorem CCZNodeAuxPacket.routeUsePrefix_map {A B : Type*} (F : A → B)
+    (H : Fin 4 → A) (U : Fin 3 → Fin 2 → A) (ls : List NativeUseInstruction) (a : Fin 6 → Option A) :
+    (fun w => ((ls.foldl (routeUseInstruction H U) a) w).map F) =
+      ls.foldl (routeUseInstruction (F ∘ H) (fun g r => F (U g r))) (fun w => (a w).map F) := by
+  have mapUpdate (x : Fin 6 → Option A) (j : Fin 6) (z : Option A) :
+      (fun r => (Function.update x j z r).map F) = Function.update (fun r => (x r).map F) j (z.map F) := by
+    funext r
+    by_cases h : r = j
+    · subst r; rw [Function.update_self,Function.update_self]
+    · rw [Function.update_of_ne h,Function.update_of_ne h]
+  have hOp (op : NativeUseInstruction) (x : Fin 6 → Option A) :
+      (fun w => (routeUseInstruction H U x op w).map F) =
+        routeUseInstruction (F ∘ H) (fun g r => F (U g r)) (fun w => (x w).map F) op := by
+    cases op <;> simp only [routeUseInstruction,mapUpdate,Option.map_some,Option.map_none,Function.comp_apply]
+  induction ls generalizing a with
+  | nil => rfl
+  | cons t ls ih =>
+    simp only [List.foldl_cons]
+    rw [ih (routeUseInstruction H U a t),hOp t a]
+
+/-- Resolve the original dynamic-choice prefix on its actual member bits. -/
+theorem resolveUsePrefixAddress (i : Fin 14) (m : Fin 14 → Fin 3 → Bool) (instructions : ℕ) :
+    (fun w => (usePrefixAddress i instructions w).map (resolveUsePacket m)) =
+      (nativeUseInstructions.take instructions).foldl (CCZNodeAuxPacket.routeUseInstruction
+        (fun g => Sum.inr (CCZNodeAuxPacket.useH i g 1)) (fun g r => Sum.inr (CCZNodeAuxPacket.upper i g (m i g) r)))
+        (some ∘ Sum.inl) := by
+  unfold usePrefixAddress
+  rw [CCZNodeAuxPacket.routeUsePrefix_map]
+  have hH : resolveUsePacket m ∘ (fun g => useHadamard i g 1) =
+      fun g => Sum.inr (CCZNodeAuxPacket.useH i g 1) := funext fun g => resolve_hadamard m i g 1
+  have hU : (fun g r => resolveUsePacket m (useUpper i g r)) =
+      fun g r => Sum.inr (CCZNodeAuxPacket.upper i g (m i g) r) := funext fun g => funext (resolve_upper m i g)
+  rw [hH,hU]
+  rfl
+
 /-- The three controlled Bell cuts in collection order. -/
 def cczUseControlCut (g : Fin 3) : Fin 10 := ![3,6,8] g
 
@@ -242,6 +285,34 @@ private theorem readRole_controlled (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks 
     cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast (by fin_cases g <;> rfl) j) =
       useControlledReadAddress split tracks i (cczUseControlCut g) g (bellSlots j) := by
   fin_cases g <;> exact List.getElem_ofFn _
+
+/-- The original interleaved X/Z report index of each controlled Bell pair. -/
+def cczUseControlledRoleIndex (g : Fin 3) : Fin 8 × Bool ≃ Fin (cczUseReadRoleCount (cczUseControlCut g)) :=
+  bellSlots.symm.trans (finCongr (by fin_cases g <;> rfl))
+
+private theorem nativeControlledCount_le (g : Fin 3) : nativeControlledCount g ≤ 6 := by
+  fin_cases g <;> decide
+
+/-- Recover the physical source of each controlled read using the exact
+ordered data/resource/lower convention of the circuit analysis. -/
+theorem cczUseReadRole_controlled (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (g : Fin 3) (p : Fin 8 × Bool) :
+    cczUseReadRole split tracks i (cczUseControlCut g) (cczUseControlledRoleIndex g p) =
+      match controlledEndpointEquiv split tracks (.inl p) with
+      | .inl r => useActiveAddress i (cczUseControlCut g)
+          ((nativeControlledSelect g r).castLE (nativeControlledCount_le g))
+      | .inr (.inl e) => useGadget i g e
+      | .inr (.inr r) => .inr (CCZPacketChoice.fixed (CCZNodeAuxPacket.lower i g r)) := by
+  have h := readRole_controlled split tracks i g (bellSlots.symm p)
+  change cczUseReadRole split tracks i (cczUseControlCut g) (cczUseControlledRoleIndex g p) = _ at h
+  rw [Equiv.apply_symm_apply] at h
+  rw [h]
+  have hw (r : Fin 2) : useControlledWires g r =
+      (nativeControlledSelect g r).castLE (nativeControlledCount_le g) := by fin_cases g <;> fin_cases r <;> rfl
+  unfold useControlledReadAddress
+  rcases controlledEndpointEquiv split tracks (.inl p) with r | (e | r)
+  · exact congrArg (useActiveAddress i (cczUseControlCut g)) (hw r)
+  all_goals rfl
 
 /-- Pairwise distinct instruction addresses for all ten groups, for
 either physical member in each controlled gadget. This is independent
