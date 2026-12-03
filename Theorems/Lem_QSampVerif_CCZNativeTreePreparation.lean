@@ -75,6 +75,60 @@ def cczPreparedAuxPacketEquiv : CCZNodeAuxPacket ≃ CCZPreparedAuxPacket where
     · obtain ⟨⟨i,j⟩,rfl⟩ := (finProdFinEquiv : Fin 14 × Fin 3 ≃ Fin 42).surjective g
       simp [auxPacketSource,sourceAuxPacket,CCZNodeAuxPacket.gadget]
 
+
+/-- The original outer input positions: five plus before nine zero. -/
+def cczOuterPreparationSplit : Fin 14 ≃ Fin 5 ⊕ Fin 9 := outerSplit
+
+/-- The original zero-job order: outer, syndrome, and two lower tracks
+for every controlled gate in every invocation. -/
+def cczZeroPreparationIndex :
+    ((Fin 3 × Fin 9) ⊕ ((Fin 3 × Fin 9) ⊕ (Fin 14 × Fin 3 × Fin 2))) ≃ Fin 138 := zeroIndex
+
+/-- The original plus-job order: outer and syndrome resources. -/
+def cczPlusPreparationIndex : ((Fin 3 × Fin 5) ⊕ (Fin 3 × Fin 3)) ≃ Fin 24 := plusIndex
+
+theorem cczPreparedAuxPacket_outerPlus (r : Fin 3) (j : Fin 5) :
+    cczPreparedAuxPacketEquiv.symm (.inr (.inl (cczPlusPreparationIndex (.inl (r,j))))) =
+      CCZNodeAuxPacket.outer r (cczOuterPreparationSplit.symm (.inl j)) := by
+  change (match plusIndex.symm (plusIndex (.inl (r,j))) with
+    | .inl (a,b) => CCZNodeAuxPacket.outer a (outerSplit.symm (.inl b))
+    | .inr (a,b) => CCZNodeAuxPacket.checkX a b) = _
+  rw [Equiv.symm_apply_apply]
+  rfl
+
+theorem cczPreparedAuxPacket_outerZero (r : Fin 3) (j : Fin 9) :
+    cczPreparedAuxPacketEquiv.symm (.inl (cczZeroPreparationIndex (.inl (r,j)))) =
+      CCZNodeAuxPacket.outer r (cczOuterPreparationSplit.symm (.inr j)) := by
+  change (match zeroIndex.symm (zeroIndex (.inl (r,j))) with
+    | .inl (a,b) => CCZNodeAuxPacket.outer a (outerSplit.symm (.inr b))
+    | .inr (.inl (a,b)) => CCZNodeAuxPacket.checkZ a b
+    | .inr (.inr (i,g,k)) => CCZNodeAuxPacket.lower i g k) = _
+  rw [Equiv.symm_apply_apply]
+  rfl
+
+theorem cczPreparedAuxPacket_syndromePlus (r j : Fin 3) :
+    cczPreparedAuxPacketEquiv.symm (.inr (.inl (cczPlusPreparationIndex (.inr (r,j))))) = CCZNodeAuxPacket.checkX r j := by
+  change (match plusIndex.symm (plusIndex (.inr (r,j))) with
+    | .inl (a,b) => CCZNodeAuxPacket.outer a (outerSplit.symm (.inl b))
+    | .inr (a,b) => CCZNodeAuxPacket.checkX a b) = _
+  rw [Equiv.symm_apply_apply]
+
+theorem cczPreparedAuxPacket_syndromeZero (r : Fin 3) (j : Fin 9) :
+    cczPreparedAuxPacketEquiv.symm (.inl (cczZeroPreparationIndex (.inr (.inl (r,j))))) = CCZNodeAuxPacket.checkZ r j := by
+  change (match zeroIndex.symm (zeroIndex (.inr (.inl (r,j)))) with
+    | .inl (a,b) => CCZNodeAuxPacket.outer a (outerSplit.symm (.inr b))
+    | .inr (.inl (a,b)) => CCZNodeAuxPacket.checkZ a b
+    | .inr (.inr (i,g,k)) => CCZNodeAuxPacket.lower i g k) = _
+  rw [Equiv.symm_apply_apply]
+
+theorem cczPreparedAuxPacket_lowerZero (i : Fin 14) (g : Fin 3) (j : Fin 2) :
+    cczPreparedAuxPacketEquiv.symm (.inl (cczZeroPreparationIndex (.inr (.inr (i,g,j))))) = CCZNodeAuxPacket.lower i g j := by
+  change (match zeroIndex.symm (zeroIndex (.inr (.inr (i,g,j)))) with
+    | .inl (a,b) => CCZNodeAuxPacket.outer a (outerSplit.symm (.inr b))
+    | .inr (.inl (a,b)) => CCZNodeAuxPacket.checkZ a b
+    | .inr (.inr (i,g,k)) => CCZNodeAuxPacket.lower i g k) = _
+  rw [Equiv.symm_apply_apply]
+
 namespace CCZPreparedAuxPacket
 
 /-- The existing public preparation tree kind for each physical packet. -/
