@@ -17,12 +17,12 @@ private theorem payload_split_spectators {k d : ℕ} (payload : Fin k ↪ Fin d)
     (wireSubsetBasisEquiv payload).symm (a, t) j.val = t j := by
   exact congrFun (congrArg Prod.snd ((wireSubsetBasisEquiv payload).apply_symm_apply (a, t))) j
 
-private theorem payload_split_data {k d : ℕ} (payload : Fin k ↪ Fin d)
+theorem payload_split_data {k d : ℕ} (payload : Fin k ↪ Fin d)
     (a : Qubits k) (t : PayloadSpectators payload) :
     (wireSubsetBasisEquiv payload).symm (a, t) ∘ payload = a :=
   congrArg Prod.fst ((wireSubsetBasisEquiv payload).apply_symm_apply (a, t))
 
-private theorem payload_split_replace {k d : ℕ} (payload : Fin k ↪ Fin d) (a z : Qubits k)
+theorem payload_split_replace {k d : ℕ} (payload : Fin k ↪ Fin d) (a z : Qubits k)
     (t : PayloadSpectators payload) :
     Steane.replaceBits payload ((wireSubsetBasisEquiv payload).symm (a, t)) z =
       (wireSubsetBasisEquiv payload).symm (z, t) := by
@@ -32,7 +32,7 @@ private theorem payload_split_replace {k d : ℕ} (payload : Fin k ↪ Fin d) (a
   change Steane.replaceBits payload ((wireSubsetBasisEquiv payload).symm (a, t)) z j.val = t j
   rw [Steane.replaceBits_outside _ _ _ _ j.property, payload_split_spectators]
 
-private theorem sum_payloadFibers {k d : ℕ} (payload : Fin k ↪ Fin d)
+theorem sum_payloadFibers {k d : ℕ} (payload : Fin k ↪ Fin d)
     {E : Type*} [AddCommMonoid E] (f : Qubits d → E) :
     (∑ x, f x) = ∑ t : PayloadSpectators payload, ∑ a : Qubits k,
       f ((wireSubsetBasisEquiv payload).symm (a, t)) := by
@@ -40,6 +40,20 @@ private theorem sum_payloadFibers {k d : ℕ} (payload : Fin k ↪ Fin d)
   let g (p : Qubits k × PayloadSpectators payload) := f ((wireSubsetBasisEquiv payload).symm p)
   have he := Fintype.sum_equiv (wireSubsetBasisEquiv payload).symm g f (fun _ => rfl)
   exact he.symm.trans ((Fintype.sum_prod_type g).trans Finset.sum_comm)
+
+/-- The physical extent of a payload effect is independent of an arbitrary
+entangled reference, with the exact sum over reference fibers. -/
+theorem sourceEffectValue_embed {k d : ℕ} (payload : Fin k ↪ Fin d)
+    (M : Matrix (Qubits k) (Qubits k) ℂ) (state : QState d) :
+    sourceEffectValue (embedOp M payload) state =
+      ∑ t : PayloadSpectators payload,
+        sourceEffectValue M (fun a => state ((wireSubsetBasisEquiv payload).symm (a, t))) := by
+  classical
+  simp only [sourceEffectValue_quadratic, Complex.re_sum]
+  rw [sum_payloadFibers payload]
+  refine Finset.sum_congr rfl fun t _ => Finset.sum_congr rfl fun a _ => ?_
+  rw [NativeFirstSuccess.embedOp_mulVec_fiber, payload_split_data]
+  simp only [payload_split_replace, Matrix.mulVec, dotProduct]
 
 /-- On a selected physical prefix event, each spectator fiber contributes the
 ordinary local effect on its unnormalized payload amplitude. -/

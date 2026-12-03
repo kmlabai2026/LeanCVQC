@@ -62,7 +62,7 @@ private theorem firstEffect_composed {n : ℕ} (E K : Matrix (Qubits n) (Qubits 
     Matrix.trace_mul_comm, show E * K * ρ * Kᴴ = E * (K * ρ * Kᴴ) by simp only [Matrix.mul_assoc]]
   rw [Matrix.mul_vecMulVec, Matrix.vecMulVec_mul, ← Matrix.star_mulVec]
 
-private noncomputable def trialEffect {n : ℕ} (T : Trial 9) (S : QFHEScheme) (κ L width : ℕ)
+noncomputable def trialEffect {n : ℕ} (T : Trial 9) (S : QFHEScheme) (κ L width : ℕ)
     (first B : RoundStep n) (decode : RSPFirstDecoder) : Matrix (Qubits n) (Qubits n) ℂ :=
   let q := T.first.fixedCode width
   ∑ r : CompiledCHSHRecord S κ L q.length first.outW.length,
