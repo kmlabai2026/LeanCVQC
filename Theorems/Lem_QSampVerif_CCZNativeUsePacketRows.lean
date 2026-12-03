@@ -162,7 +162,8 @@ private theorem resolve_lower (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : 
   change Sum.inr (if m 0 0 then _ else _) = _
   split <;> rfl
 
-private def controlledStage (g : Fin 3) : Fin 10 := ![3,6,8] g
+/-- The three controlled Bell cuts in collection order. -/
+def cczUseControlCut (g : Fin 3) : Fin 10 := ![3,6,8] g
 
 private def controlledLive (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (j : Fin 2) : CCZResolvedUsePacket :=
   ![![.inl 0,.inr (CCZNodeAuxPacket.useH i 1 1)],
@@ -170,7 +171,7 @@ private def controlledLive (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin
     ![.inr (CCZNodeAuxPacket.useH i 2 1),.inr (CCZNodeAuxPacket.upper i 1 (m i 1) 1)]] g j
 
 private theorem resolve_controlledLive (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (j : Fin 2) :
-    resolveUsePacket m (useActiveAddress i (controlledStage g) (useControlledWires g j)) = controlledLive m i g j := by
+    resolveUsePacket m (useActiveAddress i (cczUseControlCut g) (useControlledWires g j)) = controlledLive m i g j := by
   fin_cases g <;> fin_cases j
   · rfl
   · exact resolve_hadamard m i 1 1
@@ -203,7 +204,7 @@ private def controlledResolved (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g :
 
 private theorem resolve_controlled (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (p : Fin 8 × Bool) :
-    resolveUsePacket m (useControlledReadAddress split tracks i (controlledStage g) g p) =
+    resolveUsePacket m (useControlledReadAddress split tracks i (cczUseControlCut g) g p) =
       controlledResolved m i g (controlledEndpointEquiv split tracks (.inl p)) := by
   rw [useControlledReadAddress_cases]
   rcases controlledEndpointEquiv split tracks (.inl p) with j | (e | r)
@@ -228,18 +229,18 @@ private theorem controlledResolved_injective (m : Fin 14 → Fin 3 → Bool) (i 
 private theorem controlledAddress_injective (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) :
     Function.Injective (fun p : Fin 16 => resolveUsePacket m
-      (useControlledReadAddress split tracks i (controlledStage g) g (bellSlots p))) := by
+      (useControlledReadAddress split tracks i (cczUseControlCut g) g (bellSlots p))) := by
   intro a b h
-  change resolveUsePacket m (useControlledReadAddress split tracks i (controlledStage g) g (bellSlots a)) =
-    resolveUsePacket m (useControlledReadAddress split tracks i (controlledStage g) g (bellSlots b)) at h
+  change resolveUsePacket m (useControlledReadAddress split tracks i (cczUseControlCut g) g (bellSlots a)) =
+    resolveUsePacket m (useControlledReadAddress split tracks i (cczUseControlCut g) g (bellSlots b)) at h
   rw [resolve_controlled,resolve_controlled] at h
   exact bellSlots.injective (Sum.inl.inj ((controlledEndpointEquiv split tracks).injective
     (controlledResolved_injective m i g h)))
 
 private theorem readRole_controlled (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (i : Fin 14) (g : Fin 3) (j : Fin 16) :
-    cczUseReadRole split tracks i (controlledStage g) (Fin.cast (by fin_cases g <;> rfl) j) =
-      useControlledReadAddress split tracks i (controlledStage g) g (bellSlots j) := by
+    cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast (by fin_cases g <;> rfl) j) =
+      useControlledReadAddress split tracks i (cczUseControlCut g) g (bellSlots j) := by
   fin_cases g <;> exact List.getElem_ofFn _
 
 /-- Pairwise distinct instruction addresses for all ten groups, for
@@ -248,15 +249,15 @@ of the placement of the six incoming and fresh auxiliary packets. -/
 theorem cczUseReadRole_injective (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (s : Fin 10) :
     Function.Injective (fun r => resolveUsePacket m (cczUseReadRole split tracks i s r)) := by
-  have hControlled (g : Fin 3) : Function.Injective (fun r => resolveUsePacket m (cczUseReadRole split tracks i (controlledStage g) r)) := by
-    have hLen : 16 = cczUseReadRoleCount (controlledStage g) := by fin_cases g <;> rfl
-    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (controlledStage g)) := finCongr hLen
+  have hControlled (g : Fin 3) : Function.Injective (fun r => resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) r)) := by
+    have hLen : 16 = cczUseReadRoleCount (cczUseControlCut g) := by fin_cases g <;> rfl
+    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (cczUseControlCut g)) := finCongr hLen
     intro a b h
     obtain ⟨a,rfl⟩ := e.surjective a
     obtain ⟨b,rfl⟩ := e.surjective b
     have hAt (j : Fin 16) := readRole_controlled split tracks i g j
-    change resolveUsePacket m (cczUseReadRole split tracks i (controlledStage g) (Fin.cast hLen a)) =
-      resolveUsePacket m (cczUseReadRole split tracks i (controlledStage g) (Fin.cast hLen b)) at h
+    change resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast hLen a)) =
+      resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast hLen b)) at h
     rw [hAt,hAt] at h
     exact congrArg e (controlledAddress_injective split tracks m i g h)
   fin_cases s
@@ -308,12 +309,12 @@ theorem cczUseReadRole_ne_outer (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fi
     (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (s : Fin 10) (r : Fin (cczUseReadRoleCount s))
     (a : Fin 3) (b : Fin 14) :
     resolveUsePacket m (cczUseReadRole split tracks i s r) ≠ .inr (CCZNodeAuxPacket.outer a b) := by
-  have hControlled (g : Fin 3) (j : Fin (cczUseReadRoleCount (controlledStage g))) :
-      resolveUsePacket m (cczUseReadRole split tracks i (controlledStage g) j) ≠ .inr (CCZNodeAuxPacket.outer a b) := by
-    have hLen : 16 = cczUseReadRoleCount (controlledStage g) := by fin_cases g <;> rfl
-    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (controlledStage g)) := finCongr hLen
+  have hControlled (g : Fin 3) (j : Fin (cczUseReadRoleCount (cczUseControlCut g))) :
+      resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) j) ≠ .inr (CCZNodeAuxPacket.outer a b) := by
+    have hLen : 16 = cczUseReadRoleCount (cczUseControlCut g) := by fin_cases g <;> rfl
+    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (cczUseControlCut g)) := finCongr hLen
     obtain ⟨k,rfl⟩ := e.surjective j
-    change resolveUsePacket m (cczUseReadRole split tracks i (controlledStage g) (Fin.cast hLen k)) ≠ _
+    change resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast hLen k)) ≠ _
     rw [readRole_controlled,resolve_controlled]
     rcases controlledEndpointEquiv split tracks (.inl (bellSlots k)) with x | (x | x)
     · intro h
@@ -375,12 +376,12 @@ theorem cczUseReadRole_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4
     (hLower : ∀ g r, P (.inr (CCZNodeAuxPacket.lower i g r)))
     (s : Fin 10) (r : Fin (cczUseReadRoleCount s)) :
     P (resolveUsePacket member (cczUseReadRole split tracks i s r)) := by
-  have hControlled (g : Fin 3) (j : Fin (cczUseReadRoleCount (controlledStage g))) :
-      P (resolveUsePacket member (cczUseReadRole split tracks i (controlledStage g) j)) := by
-    have hLen : 16 = cczUseReadRoleCount (controlledStage g) := by fin_cases g <;> rfl
-    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (controlledStage g)) := finCongr hLen
+  have hControlled (g : Fin 3) (j : Fin (cczUseReadRoleCount (cczUseControlCut g))) :
+      P (resolveUsePacket member (cczUseReadRole split tracks i (cczUseControlCut g) j)) := by
+    have hLen : 16 = cczUseReadRoleCount (cczUseControlCut g) := by fin_cases g <;> rfl
+    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (cczUseControlCut g)) := finCongr hLen
     obtain ⟨k,rfl⟩ := e.surjective j
-    change P (resolveUsePacket member (cczUseReadRole split tracks i (controlledStage g) (Fin.cast hLen k)))
+    change P (resolveUsePacket member (cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast hLen k)))
     rw [readRole_controlled,resolve_controlled]
     rcases controlledEndpointEquiv split tracks (.inl (bellSlots k)) with x | (x | x)
     · fin_cases g <;> fin_cases x <;> first | exact hIncoming _ | exact hHadamard _ _ | exact hGadget _ _
@@ -410,5 +411,60 @@ theorem cczUseReadRole_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4
     fin_cases r
     · exact (resolve_gadget member i 2 ((false,false,1),1)) ▸ hGadget _ _
     · exact (resolve_hadamard member i 3 0) ▸ hHadamard 3 0
+
+/-- A grouped read consumes only the public member choices already
+announced for this invocation by its current controlled Bell cut. -/
+theorem cczUseReadRole_agrees (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (m m' : Fin 14 → Fin 3 → Bool) (i : Fin 14) (s : Fin 10)
+    (hKnown : ∀ g, (cczUseControlCut g).val ≤ s.val → m i g = m' i g)
+    (r : Fin (cczUseReadRoleCount s)) :
+    resolveUsePacket m (cczUseReadRole split tracks i s r) = resolveUsePacket m' (cczUseReadRole split tracks i s r) := by
+  have hControlled (g : Fin 3) (h : ∀ t, (cczUseControlCut t).val ≤ (cczUseControlCut g).val → m i t = m' i t)
+      (j : Fin (cczUseReadRoleCount (cczUseControlCut g))) :
+      resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) j) =
+        resolveUsePacket m' (cczUseReadRole split tracks i (cczUseControlCut g) j) := by
+    have hLen : 16 = cczUseReadRoleCount (cczUseControlCut g) := by fin_cases g <;> rfl
+    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (cczUseControlCut g)) := finCongr hLen
+    obtain ⟨k,hk⟩ := e.surjective j
+    have hh : cczUseReadRole split tracks i (cczUseControlCut g) (e k) = _ := readRole_controlled split tracks i g k
+    rw [← hk,hh,resolve_controlled,resolve_controlled]
+    rcases controlledEndpointEquiv split tracks (.inl (bellSlots k)) with x | (x | x)
+    · fin_cases g <;> fin_cases x <;> try rfl
+      · change Sum.inr (CCZNodeAuxPacket.upper i 0 (m i 0) 0) = Sum.inr (CCZNodeAuxPacket.upper i 0 (m' i 0) 0)
+        rw [h 0 (by decide)]
+      · change Sum.inr (CCZNodeAuxPacket.upper i 1 (m i 1) 1) = Sum.inr (CCZNodeAuxPacket.upper i 1 (m' i 1) 1)
+        rw [h 1 (by decide)]
+    · change Sum.inr (CCZNodeAuxPacket.gadget i g ((m i g,x.1),x.2)) =
+        Sum.inr (CCZNodeAuxPacket.gadget i g ((m' i g,x.1),x.2))
+      rw [h g le_rfl]
+    · rfl
+  fin_cases s
+  · change Fin 6 at r
+    fin_cases r <;> first | rfl | exact (resolve_hadamard m i 0 0).trans (resolve_hadamard m' i 0 0).symm
+  · change Fin 2 at r
+    fin_cases r <;> first | rfl | exact (resolve_hadamard m i 0 1).trans (resolve_hadamard m' i 0 1).symm
+  · change Fin 2 at r
+    fin_cases r <;> first | rfl | exact (resolve_hadamard m i 1 0).trans (resolve_hadamard m' i 1 0).symm
+  · exact hControlled 0 hKnown r
+  · change Fin 2 at r
+    fin_cases r
+    · refine (resolve_gadget m i 0 ((false,false,1),1)).trans ?_
+      rw [hKnown 0 (by decide)]
+      exact (resolve_gadget m' i 0 ((false,false,1),1)).symm
+    · exact (resolve_hadamard m i 2 0).trans (resolve_hadamard m' i 2 0).symm
+  · change Fin 1 at r
+    fin_cases r
+    rfl
+  · exact hControlled 1 hKnown r
+  · change Fin 1 at r
+    fin_cases r
+    rfl
+  · exact hControlled 2 hKnown r
+  · change Fin 2 at r
+    fin_cases r
+    · refine (resolve_gadget m i 2 ((false,false,1),1)).trans ?_
+      rw [hKnown 2 (by decide)]
+      exact (resolve_gadget m' i 2 ((false,false,1),1)).symm
+    · exact (resolve_hadamard m i 3 0).trans (resolve_hadamard m' i 3 0).symm
 
 end QSampVerif.TriorthogonalCCZ

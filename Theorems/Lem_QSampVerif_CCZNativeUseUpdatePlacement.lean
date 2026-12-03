@@ -138,6 +138,53 @@ private theorem updateChoices_fresh_distinct (tracks : Fin 4 ≃ Bool × Fin 2) 
   · exact hControl 2
   · exact hH 3
 
+/-- The packet pads written at this cut use only its already announced
+public member selections. -/
+theorem cczUseUpdateRole_agrees (tracks : Fin 4 ≃ Bool × Fin 2) (m m' : Fin 14 → Fin 3 → Bool)
+    (i : Fin 14) (s : Fin 10) (hKnown : ∀ g, (cczUseControlCut g).val ≤ s.val → m i g = m' i g)
+    (r : Fin (cczUseUpdateChoices tracks i s).length) :
+    let q := (cczUseUpdateChoices tracks i s)[r]
+    resolveUsePacket m q = resolveUsePacket m' q := by
+  have hControl (g : Fin 3) (h : ∀ t, (cczUseControlCut t).val ≤ (cczUseControlCut g).val → m i t = m' i t)
+      (j : Fin (cczUseUpdateChoices tracks i (cczUseCorrectionCut g)).length) :
+      let q := (cczUseUpdateChoices tracks i (cczUseCorrectionCut g))[j]
+      resolveUsePacket m q = resolveUsePacket m' q := by
+    let e := finCongr (update_controlled_length tracks i g).symm
+    obtain ⟨a,rfl⟩ := e.surjective j
+    change resolveUsePacket m (controlledUpdate tracks i g a) = resolveUsePacket m' (controlledUpdate tracks i g a)
+    by_cases ha : a.val < 4
+    · let j : Fin 4 := ⟨a.val,ha⟩
+      have he : a = j.castSucc := Fin.ext rfl
+      rw [he,controlledUpdate_output,cczUseControlledOutputAddress_selected,cczUseControlledOutputAddress_selected,h g le_rfl]
+    · have he : a = Fin.last 4 := Fin.ext (by have := a.isLt; change a.val = 4; omega)
+      rw [he,controlledUpdate_correction,correction_resolved,correction_resolved]
+      fin_cases g <;> try rfl
+      change Sum.inr (CCZNodeAuxPacket.upper i 1 (m i 1) 0) = Sum.inr (CCZNodeAuxPacket.upper i 1 (m' i 1) 0)
+      rw [h 1 (by decide)]
+  have hH (g : Fin 4) : resolveUsePacket m (cczUseHadamardOutputAddress i g) =
+      resolveUsePacket m' (cczUseHadamardOutputAddress i g) := by
+    change Sum.inr (if m 0 0 then _ else _) = Sum.inr (if m' 0 0 then _ else _)
+    split <;> split <;> rfl
+  fin_cases s
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 0
+  · exact (r : Fin 0).elim0
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 1
+  · exact hControl 0 hKnown r
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 2
+  · exact (r : Fin 0).elim0
+  · exact hControl 1 hKnown r
+  · exact (r : Fin 0).elim0
+  · exact hControl 2 hKnown r
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 3
+
 /-- Exact global packet roles for the pairwise distinct output and
 correction rows at one native injection cut. -/
 def CCZTreeNode.updateRole {depth : ℕ} (node : CCZTreeNode depth)

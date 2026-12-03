@@ -96,6 +96,20 @@ theorem cczChildOrdinal_leaf {depth : ℕ} (node : CCZTreeNode depth) (i : Fin 1
   change (0,14*node.2.val+i.val) = (0,(node.childPosition i).val)
   rw [node.childPosition_val,Nat.mul_comm 14]
 
+/-- Every retained child endpoint was created at an earlier ordinal of
+the same bottom-up tree. -/
+theorem cczTreeChildOrdinal_lt {depth : ℕ} (node : CCZTreeNode depth) (i : Fin 14) (h : node.1.val+1 < depth) :
+    (cczTreeNodeOrdinal (node.childNode i h)).val < (cczTreeNodeOrdinal node).val := by
+  rw [cczTreeNodeOrdinal_value (node.childNode i h),cczTreeNodeOrdinal_value node]
+  let g := node.1.val+1
+  have hMono : cczDistillationNodes (g+1) ≤ cczDistillationNodes depth :=
+    nodeCount_strictMono.monotone (Nat.succ_le_of_lt h)
+  have hLevel := nodeCount_succ g
+  have hPos : (node.childPosition i).val < 14^g := (node.childPosition i).isLt
+  change cczDistillationNodes depth-cczDistillationNodes (g+1)+(node.childPosition i).val <
+    cczDistillationNodes depth-cczDistillationNodes g+node.2.val
+  omega
+
 /-- Polynomial-time public 14-ary lookup using only the node count,
 the current chronological ordinal, and a child digit. -/
 theorem cczChildOrdinal_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
