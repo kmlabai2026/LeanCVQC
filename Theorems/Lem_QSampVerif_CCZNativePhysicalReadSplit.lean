@@ -74,6 +74,14 @@ theorem EvalCircuit.restrictWires_congr {ambient : ℕ} {E F : EvalCircuit}
   cases h
   rfl
 
+/-- Equal placed commands give equal literal reports on the same physical
+basis assignment, with both dependent wire counts interpreted at ambient. -/
+theorem EvalCircuit.evalReport_congr {ambient : ℕ} {E F : EvalCircuit}
+    (hE : E.N = ambient) (hF : F.N = ambient) (h : E = F) (reports : ℕ) (x : Qubits ambient) :
+    HonestSourceEval.evalReport E reports (hE.symm ▸ x) = HonestSourceEval.evalReport F reports (hF.symm ▸ x) := by
+  cases h
+  rfl
+
 private theorem splitCircuit_zero {width ambient : ℕ} (place : Fin 6 × Fin width ↪ Fin ambient) :
     let c := cczUseReadSplit 0
     let ⟨after,raw⟩ := EvalCircuit.restrictWires (c.finalEval place) (c.read.eval_wires (c.selected place))
