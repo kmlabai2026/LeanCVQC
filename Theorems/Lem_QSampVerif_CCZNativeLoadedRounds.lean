@@ -256,7 +256,8 @@ private abbrev GroupWord (v : ℕ) (g : NativeUseGroup) := Fin (g.width v) → Z
 
 /-- The actual native prepared cut on a complete loaded ciphertext, including
 all prescribed basis changes and the strict shifted raw-report predicate.
-The intermediate adversarial matrix is arbitrary on its full input space. -/
+Already loaded ciphertext is in its physical basis. The secret permutation
+enters only the verifier predicate, which interprets the physical raw word. -/
 noncomputable def loadedNativeUseRound {Out Ref : Type*} [Fintype Ref] [DecidableEq Ref]
     (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (g : NativeUseGroup)
@@ -265,14 +266,53 @@ noncomputable def loadedNativeUseRound {Out Ref : Type*} [Fintype Ref] [Decidabl
     UseFreshRound (g.loadedBasis v split tr Ref) (g.survivingBasis v Ref) Out
       (GroupWord v g) (g.width v) :=
   match g with
-  | .hadamard call => physicalBellUseRound v 1 π
-      (loadedHadamardPreparation v (hadamardCount call) (hadamardAddress call) Ref)
-      M (fun _ => raw.1 call) (fun _ => b.1 call)
-  | .controlled call => physicalBellUseRound v 8 π
-      (loadedControlledPreparation v (controlledSelect call) split tr Ref)
-      M (raw.2.1 call) (b.2.1 call)
-  | .direct call => physicalDirectUseRound v (directBasis call) π
-      (lastPacketPreparation v (directCount call) Ref) M (raw.2.2 call) (useDecodedBit b.2.2 call)
+  | .hadamard call =>
+      let P := loadedHadamardPreparation v (hadamardCount call) (hadamardAddress call) Ref
+      { physicalBellUseRound v 1 π P M (fun _ => raw.1 call) (fun _ => b.1 call) with
+        prepare := preparePhysicalBellRead v 1 (Equiv.refl _) P }
+  | .controlled call =>
+      let P := loadedControlledPreparation v (controlledSelect call) split tr Ref
+      { physicalBellUseRound v 8 π P M (raw.2.1 call) (b.2.1 call) with
+        prepare := preparePhysicalBellRead v 8 (Equiv.refl _) P }
+  | .direct call =>
+      let basis := directBasis call
+      let P := lastPacketPreparation v (directCount call) Ref
+      { physicalDirectUseRound v basis π P M (raw.2.2 call) (useDecodedBit b.2.2 call) with
+        prepare := preparePhysicalDirectRead v basis (Equiv.refl _) P }
+
+/-- The loaded physical transport can be shared by every secret permutation,
+fixed decoded refinement, and original raw branch. -/
+theorem loadedNativeUseRound_prepare_independent {Out Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+    (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (g : NativeUseGroup) (π₁ π₂ : Equiv.Perm (Positions v))
+    (raw₁ raw₂ : UseRawRecord v) (b₁ b₂ : UseDecodedRecord)
+    (M₁ M₂ : Matrix (GroupWord v g × Out) (GroupWord v g × g.survivingBasis v Ref) ℂ) :
+    (loadedNativeUseRound v split tr π₁ g raw₁ b₁ M₁).prepare =
+      (loadedNativeUseRound v split tr π₂ g raw₂ b₂ M₂).prepare := by
+  cases g <;> rfl
+
+/-- With loaded ciphertext, the raw word indexes the actual physical direct
+readout in the prescribed X or Z basis. -/
+theorem preparePhysicalDirectRead_apply_physicalReport {A C : Type*}
+    [Fintype A] [DecidableEq A] [Fintype C]
+    (v : ℕ) (basis : MeasurementBasis) (P : Matrix (Report v × A) C ℂ)
+    (ψ : C → ℂ) (raw : Report v) (a : A) :
+    (preparePhysicalDirectRead v basis (Equiv.refl _) P *ᵥ ψ) (useReportWord v raw,a) =
+      basis.amplitude (fun x b => (P *ᵥ ψ) (x,b)) raw a := by
+  simpa only [Equiv.symm_apply_apply, Equiv.coe_refl, Function.comp_id] using
+    preparePhysicalDirectRead_apply v basis (Equiv.refl _) P ψ (useReportWord v raw) a
+
+/-- The packed raw Bell record extracts the actual sequential physical raw
+Bell measurements when applied to a fully loaded state. -/
+theorem preparePhysicalBellRead_apply_physicalReport {A C : Type*}
+    [Fintype A] [DecidableEq A] [Fintype C]
+    (v n : ℕ) (P : Matrix ((Fin n → BellRecord v) × A) C ℂ)
+    (ψ : C → ℂ) (raw : Fin n → BellRecord v) (a : A) :
+    (preparePhysicalBellRead v n (Equiv.refl _) P *ᵥ ψ) (packBellWords v n raw,a) =
+      sequentialBellReads v n (fun x b => (P *ᵥ ψ) (x,b)) raw a := by
+  rw [sequentialBellReads_eq_measureRawPairs]
+  simpa only [Equiv.symm_apply_apply, Equiv.coe_refl, Function.comp_id, Prod.eta] using
+    preparePhysicalBellRead_apply v n (Equiv.refl _) P ψ (packBellWords v n raw) a
 
 theorem loadedNativeUseRound_attack {Out Ref : Type*} [Fintype Ref] [DecidableEq Ref]
     (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
