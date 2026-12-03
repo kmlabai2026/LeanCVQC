@@ -190,7 +190,7 @@ private theorem splitGadgetMembers_add {v m w : ℕ} (layout : GadgetEndpoint m 
   rcases p with ⟨⟨s,side⟩,j⟩
   rfl
 
-private theorem wordPad_splitGadgetMembers {v m w : ℕ} (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w)
+theorem wordPad_splitGadgetMembers {v m w : ℕ} (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w)
     (k : Word w × Word w) (f : Word w → ℂ) (g : Bool → GadgetMemberBasis v m → ℂ)
     (h : ∀ x, f x = ∏ b : Bool, g b (splitGadgetMembers layout x b)) (x : Word w) :
     (wordPadMatrix k *ᵥ f) x = ∏ b : Bool,
