@@ -137,6 +137,20 @@ coherently combining the chosen words. -/
 def linearCombinationFlag {n : ℕ} (k : ℕ) (c : Qubits k → Layered n) : Layered (width (n + 1) k) :=
   linearCombination k (fun b => Steane.embedCircuit (coreWire n 1) (c b)) ++ circuit k (markerWords n k)
 
+theorem linearCombinationFlag_numInstr_le {n : ℕ} (k : ℕ) (c : Qubits k → Layered n) (m : ℕ)
+    (hSize : ∀ j, numInstr (c j) ≤ m) :
+    numInstr (linearCombinationFlag k c) ≤ 2 * k + 152 ^ k * (m + 3) := by
+  have hSel := linearCombination_numInstr_le k (fun j => Steane.embedCircuit (coreWire n 1) (c j)) m
+    (fun j => by rw [NativeRoutedLookup.embedCircuit_numInstr]; exact hSize j)
+  have hMark (j : Qubits k) : numInstr (markerWords n k j) ≤ 1 := by
+    unfold markerWords
+    split <;> simp [numInstr]
+  have hEnd := circuit_numInstr_le k (markerWords n k) 1 hMark
+  have hApp (u v : Layered (width (n + 1) k)) : numInstr (u ++ v) = numInstr u + numInstr v := by
+    simp [numInstr]
+  rw [linearCombinationFlag, hApp, show m + 3 = (m + 1) + 2 by omega, Nat.mul_add]
+  simpa only [Nat.add_assoc] using Nat.add_le_add hSel hEnd
+
 def linearCombinationFlag_answer {n : ℕ} (k : ℕ) : Fin (width (n + 1) k) :=
   bodyWire (n + 1) k (marker n)
 

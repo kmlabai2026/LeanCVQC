@@ -55,7 +55,7 @@ def conjugationProduct : ConjugationCoins ≃ ConjugationShape where
 
 instance : Fintype ConjugationCoins := Fintype.ofEquiv ConjugationShape conjugationProduct.symm
 
-private def conjugateCharacterization {n : ℕ} (a b : ParityLabel n)
+def conjugateCharacterization {n : ℕ} (a b : ParityLabel n)
     (alice : Fin 4) (takeB : Bool) : Trial n :=
   let questions : Fin 4 → Small n := ![.parity a, .parity b, .conjugate a b, .auxiliaryZ]
   let first := Question.small (.small (questions alice))
@@ -68,7 +68,7 @@ private def conjugateCharacterization {n : ℕ} (a b : ParityLabel n)
     else answer u 0 == answer v 1
   ⟨first, second, check⟩
 
-private def productXCharacterization {n : ℕ} (r : ParityLabel n) (alice : Fin 3) : Trial n :=
+def productXCharacterization {n : ℕ} (r : ParityLabel n) (alice : Fin 3) : Trial n :=
   let questions : Fin 3 → Small n := ![.parity r, .auxiliaryX, .productX r]
   ⟨.small (.small (questions alice)), .joint [.small (.parity r), .small .auxiliaryX],
     fun u v => answer u 0 ==
@@ -261,6 +261,35 @@ theorem sourceTrial_evenProduct (c₀ : SourceTestCoins) (group : Bool) (a : Qub
     secondMarginal := secondMarginal }
   refine ⟨c, rfl, ?_⟩
   cases group <;> simp [c, sourceTrial, cliffordTrial, cliffordGroup, CliffordCoins.wrap]
+
+def sourceConjugationLabels (relation : Fin 3) (a b : Qubits 9) :
+    ParityLabel 9 × ParityLabel 9 × ParityLabel 9 :=
+  if relation = 0 then ((.pure G, a), (.pure F, a), (.pure Y, a))
+  else if relation = 1 then ((.pure X, a), (.pure Y, a), (.pure G, a))
+  else ((.pure X, b), (.mixed (mixedFromBits X Y a), b), (.pure G, a))
+
+/-- Arbitrary finite choices in the three literal conjugation instances
+occur in the actual source sampler. -/
+theorem sourceTrial_conjugationLeaf (c₀ : SourceTestCoins) (relation : Fin 3)
+    (a b : Qubits 9) (choice : ConjugationCoins) :
+    ∃ c : SourceTestCoins, c.item = 0 ∧
+      sourceTrial c =
+        let p := sourceConjugationLabels relation a b
+        conjugation p.1 p.2.1 p.2.2 choice := by
+  let c : SourceTestCoins := { c₀ with
+    item := 0
+    groupItem := 4
+    conjugationItem := 0
+    conjugationRelation := relation
+    mask := a
+    otherMask := b
+    conjugation := choice }
+  refine ⟨c, rfl, ?_⟩
+  by_cases h₀ : relation = 0
+  · simp [c, h₀, sourceTrial, cliffordTrial, cliffordGroup, cliffordConjugation, sourceConjugationLabels]
+  · by_cases h₁ : relation = 1
+    · simp [c, h₀, h₁, sourceTrial, cliffordTrial, cliffordGroup, cliffordConjugation, sourceConjugationLabels]
+    · simp [c, h₀, h₁, sourceTrial, cliffordTrial, cliffordGroup, cliffordConjugation, sourceConjugationLabels]
 
 /-- The preparation question for every requested bank occurs in the first
 question set via the Bob-marginal branch of the final mixed-basis test. -/

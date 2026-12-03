@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_NativeBlankRegister
 import Theorems.Lem_QSampVerif_NativeLinearCombinationFlag
 import Theorems.Lem_QSampVerif_NativePacketCpaRounds
+import Theorems.Lem_QSampVerif_CompiledCHSHKeyExperiment
 
 set_option autoImplicit false
 
@@ -51,6 +52,41 @@ def forgottenCombinationPacketTest {n k : ℕ} (first : RoundStep n) (hIn : firs
   effect := linearCombinationFlag k (fun j => NativeForgottenReport.runWithForgottenReport first.outW (words j))
   answer := linearCombinationFlag_answer k
 
+def forgottenCombinationPacketSizeBound {n : ℕ} (first : RoundStep n) (k K C replyLen prepSize gateCap : ℕ) : ℕ :=
+  2 * (NativeFiniteChoice.width (n + first.outW.length + 1) k + NativePacket.width K C first.inW.length + replyLen) +
+    2 * (K + C) + replyLen + prepSize + (2 * k + 152 ^ k * (first.outW.length + gateCap + 3)) +
+    ((K + 1) * (C + 1) * (first.inW.length * 1902058) + first.inW.length + numInstr first.circ) + 1
+
+theorem forgottenCombinationPacketTest_size_le {n k : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+    (prep : Layered n) (words : Qubits k → Layered n) (K C : ℕ) (reply : Str) (replyLen gateCap : ℕ)
+    (hReply : reply.length ≤ replyLen) (hSize : ∀ j, numInstr (words j) ≤ gateCap) :
+    ((forgottenCombinationPacketTest first hIn prep words).cpaProver K C reply).size ≤
+      forgottenCombinationPacketSizeBound first k K C replyLen (numInstr prep) gateCap := by
+  let T := forgottenCombinationPacketTest first hIn prep words
+  have hWidth : T.proverSize K C reply = NativeFiniteChoice.width (n + first.outW.length + 1) k +
+      NativePacket.width K C first.inW.length + reply.length := by
+    simp only [T, forgottenCombinationPacketTest, combinationRound, List.length_map, FixedPacketTest.proverSize,
+      FixedPacketTest.dataSize, FixedPacketTest.packetSize]
+  have hPrep : numInstr T.prepare = numInstr prep := NativeRoutedLookup.embedCircuit_numInstr _ _
+  have hInLen : T.first.inW.length = first.inW.length := List.length_map _
+  have hCirc : numInstr T.first.circ = numInstr first.circ := NativeRoutedLookup.embedCircuit_numInstr _ _
+  have h := T.cpaProver_size_le K C reply
+  rw [hWidth, hPrep] at h
+  have hApp (p q : Layered (n + first.outW.length)) : numInstr (p ++ q) = numInstr p + numInstr q := by simp [numInstr]
+  have hWord (j : Qubits k) : numInstr (NativeForgottenReport.runWithForgottenReport first.outW (words j)) ≤
+      first.outW.length + gateCap := by
+    rw [NativeForgottenReport.runWithForgottenReport, hApp, NativeRoutedLookup.embedCircuit_numInstr]
+    exact Nat.add_le_add (NativeForgottenReport.copyReport_gate_count _) (hSize j)
+  have hEffect : numInstr T.effect ≤ 2 * k + 152 ^ k * (first.outW.length + gateCap + 3) :=
+    linearCombinationFlag_numInstr_le k _ _ hWord
+  let bound (l gates : ℕ) := (K + 1) * (C + 1) * (l * 1902058) + l + gates
+  have hResp := (response_numInstr_le T.first T.firstDistinct K C).trans_eq (congrArg₂ bound hInLen hCirc)
+  change numInstr (response T.first T.firstDistinct K C) ≤
+    (K + 1) * (C + 1) * (first.inW.length * 1902058) + first.inW.length + numInstr first.circ at hResp
+  change (T.cpaProver K C reply).size ≤ _
+  unfold forgottenCombinationPacketSizeBound
+  omega
+
 private theorem forgottenCombination_bornWeight {n k : ℕ} (out : List (Fin n))
     (words : Qubits k → Layered n) (ψ : QState n) :
     bornWeight (∑ i, runLayered (NativeForgottenReport.runWithForgottenReport out (words i))
@@ -89,6 +125,25 @@ noncomputable def encryptedCombinationMass {n k : ℕ} (S : QFHEScheme) (κ L �
       let ct := S.enc κ keys.1 q (List.ofFn e)
       let ψ := runLayered first.circ (loadX first.inW (padEnc (tup [keys.2, ct])) (runLayered prep (zeroState n)))
       ∑ r : Qubits first.outW.length, bornWeight (∑ i, runLayered (words i) (project first.outW r ψ))
+
+theorem framedCombinationMass_eq {n k : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ) (first : RoundStep n)
+    (prep : Layered n) (words : Qubits k → Layered n) (q : Str) :
+    let ψ := runLayered prep (zeroState n)
+    encryptedCombinationMass S κ L ℓ first prep words q =
+      ∑ r : CompiledCHSHRecord S κ L ℓ first.outW.length,
+        bornWeight (∑ i, runLayered (words i) (compiledCHSHFirstState S κ L ℓ first q ψ r)) := by
+  dsimp only
+  let c : ℝ := ((2 : ℝ) ^ S.genCoins κ L)⁻¹ * ((2 : ℝ) ^ S.encCoins κ ℓ)⁻¹
+  have hc : 0 ≤ c := by positivity
+  simp only [encryptedCombinationMass, Fintype.sum_prod_type, compiledCHSHFirstState, Finset.mul_sum, ← mul_assoc]
+  refine Finset.sum_congr rfl fun g _ => Finset.sum_congr rfl fun e _ => Finset.sum_congr rfl fun r _ => ?_
+  let keys := S.gen κ L (List.ofFn g)
+  let ct := S.enc κ keys.1 q (List.ofFn e)
+  let φ := project first.outW r (runLayered first.circ
+    (loadX first.inW (padEnc (tup [keys.2, ct])) (runLayered prep (zeroState n))))
+  change c * bornWeight (∑ i, runLayered (words i) φ) =
+    bornWeight (∑ i, runLayered (words i) (Complex.ofReal (Real.sqrt c) • φ))
+  simp only [Steane.runLayered_smul, ← Finset.smul_sum, bornWeight_scaleSqrt c hc]
 
 theorem encryptedCombinationMass_eq {n k : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ) (first : RoundStep n)
     (hIn : first.inW.Nodup) (prep : Layered n) (words : Qubits k → Layered n) (q : Str) :

@@ -82,7 +82,7 @@ theorem smallLarge_error_insert_of_score {n : ℕ} (S : QFHEScheme) (κ L bits :
   change sourceQuestionError S κ L first prep q (d * pauliBasisMatrix B V b) ≤ _
   linarith
 
-private theorem sourceQuestionError_add_le {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
+theorem sourceQuestionError_add_le {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
     (prep : Layered n) (q : Question 9) (U V : Matrix (Qubits n) (Qubits n) ℂ) :
     let E := sourceQuestionError S κ L first prep q
     E (U + V) ≤ 2 * E U + 2 * E V := by
@@ -91,12 +91,12 @@ private theorem sourceQuestionError_add_le {n : ℕ} (S : QFHEScheme) (κ L : �
   simp only [Matrix.add_mulVec, Finset.mul_sum, ← Finset.sum_add_distrib]
   exact Finset.sum_le_sum fun _ _ => bornWeight_add_le _ _
 
-private theorem sourceQuestionError_left_iso {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
+theorem sourceQuestionError_left_iso {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
     (prep : Layered n) (q : Question 9) (U V : Matrix (Qubits n) (Qubits n) ℂ) (hU : Uᴴ * U = 1) :
     sourceQuestionError S κ L first prep q (U * V) = sourceQuestionError S κ L first prep q V := by
   simp only [sourceQuestionError, ← Matrix.mulVec_mulVec, bornWeight_isometry U hU]
 
-private theorem sourceQuestionError_sign {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
+theorem sourceQuestionError_sign {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
     (prep : Layered n) (q : Question 9) (U : Matrix (Qubits n) (Qubits n) ℂ) (b : Bool) :
     sourceQuestionError S κ L first prep q (answerSign b • U) = sourceQuestionError S κ L first prep q U := by
   simp only [sourceQuestionError, Matrix.smul_mulVec, bornWeight_answerSign]
