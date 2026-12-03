@@ -89,4 +89,43 @@ theorem targetCCZOrderedBank_range {v base height ambient : ℕ} {roster : List 
   · rintro ⟨a,rfl⟩
     exact ⟨e.symm a,congrArg G.place (e.apply_symm_apply a)⟩
 
+/-- The original target bank is entirely before the next gate's roster
+boundary, including the retained Section 10 magic packets. -/
+theorem targetCCZBank_beforeNext {v depth logical ambient : ℕ} {before after : List PreparationTreeKind}
+    (P : CCZGlobalPreparationLayout v depth ambient before after) (hDepth : 0 < depth)
+    (member : CCZPublicMembers depth) (L : LivePreparedRoster v depth logical before.length (cczGlobalJobs depth before after))
+    (operand : Fin 3 ↪ Fin logical) {R : TargetCCZAuxiliaryBank v before.length depth P.roster} {incoming : Fin 6 → Str}
+    (G : TargetCCZInjectionGeometry R incoming ambient) :
+    let jobs := cczGlobalJobs depth before after
+    let global := preparationRosterWirePlacement v depth P.bits P.base ambient P.sourceRounds P.π jobs P.tapes P.keys P.tapes_length P.dataFits P.keysFit
+    let E : Fin 3 ⊕ Fin 3 ≃ Fin 6 := finSumFinEquiv
+    let cut := before.length+(gatePreparationJobs (cczDistillationNodes depth) true).length
+    (∀ r j, G.place (.inl (E (.inl r)),j) = global
+        (cczTreePreparedAddress v depth before after ((cczTreeRoot hDepth).retainedPacket member r,j))) →
+    (∀ r j, G.place (.inl (E (.inr r)),j) = global (L.place (operand r,j))) →
+    (∀ p j, G.place (.inr p,j) = P.targetUseFreshPlacement (p,j)) →
+    ∀ p, ∃ a : PreparedRosterAddress v depth jobs, a.1.val < cut ∧ global a = G.place p := by
+  intro jobs global E cut hMagic hData hFresh p
+  have hEval : cczEvaluationJobs.length ≤ (gatePreparationJobs (cczDistillationNodes depth) true).length := by
+    rw [gatePreparationJobs,List.length_append]
+    exact Nat.le_add_right ..
+  rcases p with ⟨q,j⟩
+  rcases q with q | q
+  · obtain ⟨r,rfl⟩ := E.surjective q
+    rcases r with r | r
+    · let root := cczTreeRoot hDepth
+      let packet := cczPreparedAuxPacketEquiv (CCZNodeAuxPacket.retained (member root) r)
+      refine ⟨cczTreePreparedAddress v depth before after (root.retainedPacket member r,j),?_,(hMagic r j).symm⟩
+      change (cczGlobalAuxJob before after root packet).val < cut
+      have hj := (cczTreeAuxGateJob root packet).isLt
+      change cczNodeRosterBase cczEvaluationJobs.length (cczTreeNodeOrdinal root).val+packet.job.val <
+        (gatePreparationJobs (cczDistillationNodes depth) true).length at hj
+      rw [cczGlobalAuxJob_val]
+      unfold cut cczNodeRosterBase at *
+      omega
+    · exact ⟨L.place (operand r,j),(L.earlier (operand r) j).trans_le (Nat.le_add_right ..),(hData r j).symm⟩
+  · refine ⟨targetCCZFreshPreparedAddress v depth before after q j,?_,(hFresh q j).symm⟩
+    change before.length+q.jobOffset < cut
+    exact Nat.add_lt_add_left ((List.getElem?_eq_some_iff.mp q.rosterKind).choose.trans_le hEval) _
+
 end QSampVerif

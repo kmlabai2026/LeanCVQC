@@ -9,7 +9,47 @@ set_option maxRecDepth 7400
 namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeFixedTranscript RealCompilerLayout
+open TrapCode HNTest.NativeMeasurement
 open scoped BigOperators Classical
+
+/-- Logical state of the literal compiled word at each completed gate. -/
+noncomputable def targetLogicalStateAt (lam : ℕ) (C : TargetCircuit) (i : ℕ) :
+    QState (ambientWidth C.n (targetTicketBits lam C)) :=
+  fun x => (RealInstr.run ((compiledTargetWord lam C).take i) (fun _ => false) x : ℂ)
+
+theorem targetLogicalStateAt_zero (lam : ℕ) (C : TargetCircuit) :
+    targetLogicalStateAt lam C 0 = zeroState (ambientWidth C.n (targetTicketBits lam C)) := by
+  funext x
+  by_cases hx : x = fun _ => false <;> simp [targetLogicalStateAt,RealInstr.run,zeroState,hx]
+
+theorem targetLogicalStateAt_succ (lam : ℕ) (C : TargetCircuit) (i : Fin (compiledTargetWord lam C).length) (x : Qubits _) :
+    targetLogicalStateAt lam C (i.val+1) x =
+      logicalInstruction (compiledTargetWord lam C)[i] (fun b (_ : Unit) => targetLogicalStateAt lam C i.val b) x () := by
+  unfold targetLogicalStateAt
+  rw [logicalInstruction_real,List.take_succ_eq_append_getElem i.isLt]
+  simp only [RealInstr.run,List.foldl_append,List.foldl_cons,List.foldl_nil]
+  rfl
+
+theorem targetLogicalStateAt_weight (lam : ℕ) (C : TargetCircuit) (i : ℕ) :
+    bornWeight (targetLogicalStateAt lam C i) = 1 := by
+  let word := (compiledTargetWord lam C).take i
+  let n := ambientWidth C.n (targetTicketBits lam C)
+  let initial (x : Qubits n) : ℝ := if x = (fun _ => false) then 1 else 0
+  have hNorm (w : List (RealInstr n)) (ψ : Qubits n → ℝ) :
+      (∑ x, (w.foldl (fun u g => g.apply u) ψ x)^2) = ∑ x, (ψ x)^2 := by
+    induction w generalizing ψ with
+    | nil => rfl
+    | cons g tail ih => exact (ih (g.apply ψ)).trans (RealInstr.sum_sq_apply g ψ)
+  unfold bornWeight targetLogicalStateAt RealInstr.run
+  simp only [Complex.norm_real,Real.norm_eq_abs,sq_abs]
+  change (∑ x, (word.foldl (fun u g => g.apply u) initial x)^2) = 1
+  rw [hNorm]
+  simp [initial]
+
+theorem targetLogicalStateAt_end (lam : ℕ) (C : TargetCircuit) (x : Qubits _) :
+    targetLogicalStateAt lam C (compiledTargetWord lam C).length x =
+      (RealInstr.run (compiledTargetWord lam C) (fun _ => false) x : ℂ) := by
+  simp only [targetLogicalStateAt,List.take_length]
 
 /-- A lower bound containing the full compiled law verifies every output
 of the actual fixed-tape continuation, including its rejection atom. -/
