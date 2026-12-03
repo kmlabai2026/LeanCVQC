@@ -76,6 +76,16 @@ def DefectRecordLayout.extractPhaseCircuit {n m : ℕ} (D : DefectRecordLayout n
   Steane.embedCircuit (coreWire m 2) (Steane.embedCircuit D.data (nativeMarkedExtraction next anchor)) ++
     D.phaseCircuit pair z tail
 
+/-- The native extraction contributes its own gate count. The remaining
+cost is the fixed formatter table and its selected live continuation. -/
+theorem DefectRecordLayout.extractPhaseCircuit_size {n m : ℕ} (D : DefectRecordLayout n m) (next : RoundStep n)
+    (anchor : Fin 9) (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n)) :
+    numInstr (D.extractPhaseCircuit next anchor pair z tail) ≤ numInstr (nativeMarkedExtraction next anchor) +
+      (5^9*2^9)*(75*(2*96066+2)+9+numInstr tail)*(2*(2+35*(126*38+92))+75) := by
+  have hApp {d : ℕ} (a b : Layered d) : numInstr (a++b) = numInstr a+numInstr b := by simp [numInstr]
+  simp only [extractPhaseCircuit,hApp,NativeRoutedLookup.embedCircuit_numInstr]
+  exact Nat.add_le_add_left (D.phaseCircuit_size pair z tail) _
+
 /-- The combined physical extraction and phase instrument agrees on
 each actual first reply with the normalized phase branch, while all
 other original records keep their native coordinates. -/

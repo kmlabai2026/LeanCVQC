@@ -96,6 +96,18 @@ theorem retainedAnswerBlock_vecMulVec {n : ℕ} (v : Qubits 9) (ψ φ : QState (
   simp only [hb]
   split <;> split <;> simp_all
 
+private theorem reportMask_mulVec_slice {n : ℕ} (v : Qubits 9) (ψ : QState (regularTagWidth n)) :
+    reportMask n *ᵥ (fun p => reportSlice (retainedLabelLayout n) v ψ ((retainedLayoutBasis n).symm p)) =
+      retainedRecordedKet v ψ := by
+  rw [reportMask_diagonal]
+  funext p
+  rw [Matrix.mulVec_diagonal]
+  have h (i : Fin 9) :
+      (retainedLayoutBasis n).symm p ((retainedLabelLayout n).report i) = p.2.2 (reportMemoryWire n i) :=
+    retainedLayoutBasis_symm_memory p (reportMemoryWire n i)
+  simp only [retainedRecordedKet,h,reportSlice]
+  split <;> simp only [zero_mul,one_mul]
+
 /-- The native retained source has no mass outside the clean auxiliary
 registers that are reused by the reconstructed answer. -/
 def RetainedCleanDensity {n : ℕ}
@@ -151,6 +163,32 @@ theorem retainedAnswerBlock_zero {n : ℕ}
     have h := (hX j).trans (Bool.eq_true_of_not_eq_false hj)
     rw [retainedLabel_report_isClean] at h
     exact (hρ x' y' _ (Or.inl h)).symm
+
+set_option maxHeartbeats 2000000 in
+/-- For every clean native incoming ket, writing the fresh label and
+restoring its work cells realizes the paper's retained projector
+including its amplitude phase and residual memory. -/
+theorem retainedRecordedKet_reconstruction {n : ℕ} (axes : Fin 9 → Axis) (v : Qubits 9)
+    (ψ : QState (regularTagWidth n))
+    (hψ : ∀ x j, x (cleanWire (n + 1) regularTagCount j) = true → ψ x = 0) :
+    retainedRecordedKet v (runLayered (reconstructionCircuit (retainedLabelLayout n) axes) ψ) =
+      sourceExtractionProjector axes v (RetainedMemory n) *ᵥ (ψ ∘ (retainedLayoutBasis n).symm) := by
+  rw [← reportMask_mulVec_slice]
+  rw [retainedReconstruction_projector axes ψ v hψ,Matrix.mulVec_mulVec,(reportMask_commutes axes v).eq,
+    ← Matrix.mulVec_mulVec,reportMask_mulVec_slice]
+  have hZero : retainedRecordedKet (fun _ => false) ψ = ψ ∘ (retainedLayoutBasis n).symm := by
+    funext p
+    let x := (retainedLayoutBasis n).symm p
+    change (if ∀ i, x ((retainedLabelLayout n).report i) = false then
+      ψ (Steane.replaceBits (retainedLabelLayout n).report x (fun _ => false)) else 0) = ψ x
+    by_cases hc : ∀ i, x ((retainedLabelLayout n).report i) = false
+    · rw [if_pos hc,replaceBits_id_of _ _ _ hc]
+    · rw [if_neg hc]
+      push Not at hc
+      obtain ⟨j,hj⟩ := hc
+      exact (hψ x _ (by rw [← retainedLabel_report_isClean]; exact Bool.eq_true_of_not_eq_false hj)).symm
+  rw [hZero]
+
 
 private theorem dyad_clean {n : ℕ} (ψ φ : QState (regularTagWidth n))
     (hψ : ∀ x j, x (cleanWire (n + 1) regularTagCount j) = true → ψ x = 0)
