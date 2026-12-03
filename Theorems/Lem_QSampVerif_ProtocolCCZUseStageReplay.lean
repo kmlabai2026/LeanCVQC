@@ -80,6 +80,55 @@ theorem nativeCCZUseAdvance_control_at {v ambient : ℕ} {roster : List Str}
   · exact hPatch P _ _ h
   · exact hPatch P _ _ h
 
+/-- Feedback on one original native cut preserves the pad at any physical
+slot outside the cut's read and write rows. -/
+theorem nativeCCZUseAdvance_pad_away {v ambient : ℕ} {roster : List Str}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (stage : Fin 10) (P : NativeCCZPlacedUse v (cczUseReadRoleCount stage) (cczUseWriteRoleCount stage) ambient roster)
+    (s q : NativeCCZKeyState v) (raw : Str) (decoded order : Bool) (cell j : ℕ)
+    (hSize : s.pads.length = ambient) (hSlot : j < ambient)
+    (hRead : ∀ r, packetKeyAddress P.read (by positivity) r ≠ j)
+    (hWrite : ∀ r, packetKeyAddress P.write (by positivity) r ≠ j)
+    (h : nativeCCZUseAdvance split tracks π s raw decoded order cell stage P = some q) :
+    q.pads[j]? = s.pads[j]? := by
+  have hKeep {rows : ℕ} (t : NativeCCZKeyState v) (hLen : t.pads.length = ambient)
+      (place : Fin rows × Fin (3*7^v) ↪ Fin ambient) (keys : RegisterKeys v rows)
+      (hAway : ∀ r, packetKeyAddress place (by positivity) r ≠ j) :
+      (t.writePads (packetKeyAddress place (by positivity)) keys).pads[j]? = t.pads[j]? := by
+    let addr := packetKeyAddress place (by positivity)
+    let updated := t.writePads addr keys
+    have hFit : j < t.pads.length := hLen ▸ hSlot
+    have hNext : j < updated.pads.length := by rw [NativeCCZKeyState.writePads_length]; exact hFit
+    change updated.pads[j]? = t.pads[j]?
+    rw [List.getElem?_eq_getElem hNext,List.getElem?_eq_getElem hFit]
+    exact congrArg some (nativePadSlotsWrite_retains addr _ _ j hFit hAway)
+  have hPatch {reads writes : ℕ} (placed : NativeCCZPlacedUse v reads writes ambient roster)
+      (above : NativeCCZKeyState v) (hLen : above.pads.length = ambient)
+      (hAway : ∀ r, packetKeyAddress placed.write (by positivity) r ≠ j)
+      (data : Option (RegisterKeys v writes)) (he : placed.applyPatch above data = some q) :
+      q.pads[j]? = above.pads[j]? := by
+    obtain ⟨keys,_,rfl⟩ := Option.map_eq_some_iff.mp he
+    exact hKeep above hLen placed.write keys hAway
+  have hControl {reads : ℕ} (placed : NativeCCZPlacedUse v reads 0 ambient roster) (basis : MeasurementBasis)
+      (r : Fin reads) (above : NativeCCZKeyState v) (he : useControlAdvance placed basis r π above raw order cell = some q) :
+      q.pads[j]? = above.pads[j]? := by
+    obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp he
+    rfl
+  have hPrelude : (P.prelude stage s).pads[j]? = s.pads[j]? := hKeep s hSize P.read _ hRead
+  have hPreludeSize : (P.prelude stage s).pads.length = ambient :=
+    (NativeCCZKeyState.writePads_length s _ _).trans hSize
+  fin_cases stage
+  · exact (hPatch P (P.prelude 0 s) hPreludeSize hWrite _ h).trans hPrelude
+  · exact (hControl P .x (0 : Fin 2) (P.prelude 1 s) h).trans hPrelude
+  · exact hPatch P s hSize hWrite _ h
+  · exact hPatch P s hSize hWrite _ h
+  · exact hPatch P s hSize hWrite _ h
+  · exact hControl P .z (0 : Fin 1) s h
+  · exact hPatch P s hSize hWrite _ h
+  · exact hControl P .z (0 : Fin 1) s h
+  · exact hPatch P s hSize hWrite _ h
+  · exact hPatch P s hSize hWrite _ h
+
 /-- Exact runtime for a CCZ injection stage. Both the distillation tree and
 each compiled target use can pass the same physical packet context. -/
 theorem nativeCCZUseStageReplay_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :

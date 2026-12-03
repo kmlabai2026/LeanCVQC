@@ -9,10 +9,10 @@ namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval TrapCode TriorthogonalCCZ CCZInjection GardenHose
 
-private theorem cczHadamardReads (g : Fin 4) : 2 ≤ cczUseReadRoleCount (cczUseOpenHadamard g) := by
+theorem cczHadamardReads (g : Fin 4) : 2 ≤ cczUseReadRoleCount (cczUseOpenHadamard g) := by
   fin_cases g <;> decide
 
-private theorem cczDirectReads (g : Fin 3) : 0 < cczUseReadRoleCount (![1,5,7] g) := by
+theorem cczDirectReads (g : Fin 3) : 0 < cczUseReadRoleCount (![1,5,7] g) := by
   fin_cases g <;> decide
 
 /-- On a canonical padded Bell reply, the literal target round performs the
@@ -112,10 +112,10 @@ theorem targetCCZNativeAdvance_direct_padded {v base height ambient reports : �
   rw [show targetCCZNativeAdvance G fallback split tracks π order stage.val reply s = _ from hRun g a rfl reply]
   rw [if_pos hLen,hRaw]
 
-private theorem cczControlledReads (g : Fin 3) : 16 = cczUseReadRoleCount (cczUseControlCut g) := by
+theorem cczControlledReads (g : Fin 3) : 16 = cczUseReadRoleCount (cczUseControlCut g) := by
   fin_cases g <;> rfl
 
-private theorem cczControlledWrites (g : Fin 3) : 5 = cczUseWriteRoleCount (cczUseControlCut g) := by
+theorem cczControlledWrites (g : Fin 3) : 5 = cczUseWriteRoleCount (cczUseControlCut g) := by
   fin_cases g <;> rfl
 
 /-- The literal controlled cut applies the two strict native Bell layers,

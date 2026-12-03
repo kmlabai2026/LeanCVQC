@@ -22,7 +22,7 @@ noncomputable def targetCCZBankKey {v base height ambient : ℕ} {roster : List 
   (s.pads[(G.place (p,⟨0,by positivity⟩)).val]?.getD none).getD
     (nativePreparedPacketKeys o.kind v o.bank o.first o.height o.row)
 
-private theorem targetCCZOrigin_resolved {v base height : ℕ} {roster : List Str}
+theorem targetCCZOrigin_resolved {v base height : ℕ} {roster : List Str}
     (R : TargetCCZAuxiliaryBank v base height roster) (fallback : Fin 6 → NativeRosterKeyOrigin v roster)
     (member : Fin 3 → Bool) (r : CCZUsePacketChoice) :
     targetCCZUseKeyOrigin R fallback member r = Sum.elim fallback R.keyOrigin

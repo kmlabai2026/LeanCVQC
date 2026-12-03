@@ -41,6 +41,30 @@ private theorem correction_resolved (m : Fin 14 → Fin 3 → Bool) (i : Fin 14)
   · change Sum.inr (if m i 1 then _ else _) = _
     cases m i 1 <;> rfl
 
+/-- The first four entries of a controlled patch are the actual selected
+upper and lower output endpoints in track order. -/
+theorem cczUseControlledUpdate_output (tracks : Fin 4 ≃ Bool × Fin 2) (m : Fin 14 → Fin 3 → Bool)
+    (i : Fin 14) (g : Fin 3) (r : Fin 4) :
+    let h : 5 = (cczUseUpdateChoices tracks i (cczUseControlCut g)).length :=
+      (update_controlled_length tracks i g).symm
+    resolveUsePacket m (cczUseUpdateChoices tracks i (cczUseControlCut g))[Fin.cast h r.castSucc] =
+      .inr (CCZNodeAuxPacket.gadget i g ((m i g,false,tracks r),1)) := by
+  intro h
+  change resolveUsePacket m (controlledUpdate tracks i g r.castSucc) = _
+  rw [controlledUpdate_output,cczUseControlledOutputAddress_selected]
+
+/-- The fifth controlled patch entry is the disjoint original working
+packet receiving the designated virtual Pauli correction. -/
+theorem cczUseControlledUpdate_correction (tracks : Fin 4 ≃ Bool × Fin 2) (m : Fin 14 → Fin 3 → Bool)
+    (i : Fin 14) (g : Fin 3) :
+    let h : 5 = (cczUseUpdateChoices tracks i (cczUseControlCut g)).length :=
+      (update_controlled_length tracks i g).symm
+    resolveUsePacket m (cczUseUpdateChoices tracks i (cczUseControlCut g))[Fin.cast h (Fin.last 4)] =
+      ![.inl 2,.inr (CCZNodeAuxPacket.useH i 2 1),.inr (CCZNodeAuxPacket.upper i 1 (m i 1) 0)] g := by
+  intro h
+  change resolveUsePacket m (controlledUpdate tracks i g (Fin.last 4)) = _
+  rw [controlledUpdate_correction,correction_resolved]
+
 private theorem correction_ne_output (tracks : Fin 4 ≃ Bool × Fin 2) (m : Fin 14 → Fin 3 → Bool)
     (i : Fin 14) (g : Fin 3) (r : Fin 4) :
     resolveUsePacket m (cczUseCorrectionAddress i g) ≠ resolveUsePacket m (cczUseControlledOutputAddress tracks i g r) := by
@@ -263,6 +287,52 @@ theorem cczUseUpdateRole_cases (tracks : Fin 4 ≃ Bool × Fin 2) (m : Fin 14 �
   have hH (g : Fin 4) : P (resolveUsePacket m (cczUseHadamardOutputAddress i g)) := by
     change P (.inr (if m 0 0 then _ else _))
     split <;> exact hHadamard _ _
+  fin_cases s
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 0
+  · exact (r : Fin 0).elim0
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 1
+  · exact hControl 0 r
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 2
+  · exact (r : Fin 0).elim0
+  · exact hControl 1 r
+  · exact (r : Fin 0).elim0
+  · exact hControl 2 r
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 3
+
+/-- Native feedback only modifies pads on incoming packets and on resource
+packets already opened by this physical cut. -/
+theorem cczUseUpdateRole_opened (tracks : Fin 4 ≃ Bool × Fin 2) (m : Fin 14 → Fin 3 → Bool)
+    (i : Fin 14) (s : Fin 10) (r : Fin (cczUseUpdateChoices tracks i s).length) :
+    CCZUseOpened i s (resolveUsePacket m (cczUseUpdateChoices tracks i s)[r]) := by
+  have hControl (g : Fin 3) (j : Fin (cczUseUpdateChoices tracks i (cczUseCorrectionCut g)).length) :
+      CCZUseOpened i (cczUseCorrectionCut g)
+        (resolveUsePacket m (cczUseUpdateChoices tracks i (cczUseCorrectionCut g))[j]) := by
+    let e := finCongr (update_controlled_length tracks i g).symm
+    obtain ⟨a,rfl⟩ := e.surjective j
+    change CCZUseOpened i (cczUseCorrectionCut g) (resolveUsePacket m (controlledUpdate tracks i g a))
+    by_cases ha : a.val < 4
+    · let b : Fin 4 := ⟨a.val,ha⟩
+      have he : a = b.castSucc := Fin.ext rfl
+      rw [he,controlledUpdate_output,cczUseControlledOutputAddress_selected]
+      exact .gadget g _ le_rfl
+    · have he : a = Fin.last 4 := Fin.ext (by have := a.isLt; change a.val = 4; omega)
+      rw [he,controlledUpdate_correction,correction_resolved]
+      fin_cases g
+      · exact .incoming 2
+      · exact .hadamard 2 1 (by decide)
+      · exact .gadget 1 ((m i 1,false,false,0),1) (by decide)
+  have hH (g : Fin 4) : CCZUseOpened i (cczUseOpenHadamard g)
+      (resolveUsePacket m (cczUseHadamardOutputAddress i g)) := by
+    change CCZUseOpened i (cczUseOpenHadamard g) (.inr (if m 0 0 then _ else _))
+    split <;> exact .hadamard g 1 le_rfl
   fin_cases s
   · change Fin 1 at r
     fin_cases r
