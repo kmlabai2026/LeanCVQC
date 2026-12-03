@@ -171,6 +171,12 @@ theorem usePauliKeys_away {ι : Type*} (π : Equiv.Perm (Fin 3 × ι)) (i : Fin 
     usePauliKeys π i x z p s = p s := by
   simp [usePauliKeys, translateKeysAt, hs]
 
+theorem usePauliKeys_at {ι : Type*} (π : Equiv.Perm (Fin 3 × ι))
+    (i : Fin 6) (x z : Bool) (p : UsePadSlot → Pad (Fin 3 × ι)) :
+    usePauliKeys π i x z p (useWire i) = absorbLogicalFrame π (p (useWire i)) x z := by
+  simp [usePauliKeys, translateKeysAt, absorbLogicalFrameEquiv]
+  rfl
+
 theorem useHKeys_away {ι : Type*} (π : Equiv.Perm (Fin 3 × ι)) (i : Fin 6) (g : Fin 4) (b : BellLabel)
     (p : UsePadSlot → Pad (Fin 3 × ι)) (s : UsePadSlot)
     (ha : s ≠ useWire i) (hb : s ≠ useHadamardEndpoint g) :
@@ -191,6 +197,27 @@ theorem useControlledCNOTKeys_away {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
   · rfl
   · have hu : g₁ ≠ g := fun h => hg j (by simp [h, useControlledEndpoint])
     simp only [hu, if_false, Equiv.refl_apply]
+
+/-- Lower-track endpoints receive the same decoded output-frame update as
+upper endpoints. Their key slots are left in place when upper data are
+swapped into the working wires. -/
+theorem useControlledCNOTKeys_lower {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tr : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v)) (g : Fin 3)
+    (a b : Fin 6) (c : Bool) (t : Fin 8 → BellLabel)
+    (p : UsePadSlot → Pad (Positions v)) (j : Fin 2) :
+    let i := layerReports tr (splitLayerLabels split t).1
+    let s := layerReports tr (splitLayerLabels split t).2
+    let out := updateOutputKeys tr π (fun k => p (useControlledEndpoint g k))
+      (gadgetOutputFrames cnotFrameUpdate c i s)
+    useControlledCNOTKeys split tr π g a b c t p (useControlledEndpoint g (tr.symm (true,j))) =
+      trackKeys tr out true j := by
+  have hLower (k : Fin 2) : tr.symm (true,j) ≠ tr.symm (false,k) := by
+    intro h
+    have hh := congrArg Prod.fst (tr.symm.injective h)
+    cases hh
+  simp [useControlledCNOTKeys, translateKeysAt, useControlledSwap, keyPairEquiv, editKeyPair,
+    useControlledEndpoint, useWire, hLower, updateOutputKeys, trackKeys, absorbLogicalFrameEquiv]
+  rfl
 
 /-- The ordered pad updates in the fixed native CCZ-use circuit. -/
 def useKeyStages {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)

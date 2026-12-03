@@ -9,7 +9,8 @@ namespace QSampVerif.CCZInjection
 open QAlgorithms TrapCode GardenHose Distillation
 open scoped Matrix Classical
 
-private def NativeUseGroup.keyStage : NativeUseGroup → ℕ
+/-- Position of the measuring group in the literal verifier key-update list. -/
+def NativeUseGroup.keyStage : NativeUseGroup → ℕ
   | .hadamard h => ![2,4,6,12] h
   | .controlled c => ![5,8,10] c
   | .direct d => ![4,8,10] d
