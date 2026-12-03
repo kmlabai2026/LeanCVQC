@@ -69,7 +69,7 @@ theorem matrixEPRWeight_axes (w z : Axis) (a b : Bool) :
   simp only [norm_one, one_pow, one_mul] at h
   exact congrArg ((1 / 2 : ℝ) * ·) h
 
-private theorem eprScale11_norm :
+theorem eprScale11_norm :
     ‖((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ 11)‖ ^ 2 = (1 / 2 : ℝ) ^ 11 := by
   have h : 0 ≤ (Real.sqrt 2)⁻¹ := by positivity
   rw [norm_pow, Complex.norm_real, Real.norm_of_nonneg h, ← pow_mul, Nat.mul_comm, pow_mul]
