@@ -1,0 +1,117 @@
+import Theorems.Lem_QSampVerif_ProtocolTargetFrontReplay
+import Theorems.Lem_QSampVerif_ProtocolTargetRetainedKeys
+
+set_option autoImplicit false
+set_option maxHeartbeats 2600000
+set_option maxRecDepth 12000
+
+namespace QSampVerif
+
+open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval UnaryTupleArithmetic RealCompilerLayout
+open NativeEvalProgram TrapCode Distillation TriorthogonalCCZ
+
+/-- Extend the actual Section 10 state with the original target word.
+The two CCZ callbacks receive the final Section 10 state on the same
+literal view and can load its retained masks using the selected roots.
+H feedback, bounded replay, and terminal logical readout are fixed here. -/
+theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : ℕ → TargetCircuit → Prover)
+    (hPrefix : prior.IsPPT) (hPrep : IsQPTProver Pprep) {decode : Str → Str}
+    (M : TM2ComputableInPolyTime (id : Str → Str) id decode) [∀ k, Fintype (M.tm.Γ k)]
+    {bounds bank retained cczStep cczSend : Str → Str}
+    (hBounds : PolyTimeComputable bounds) (hBank : PolyTimeComputable bank) (hRetained : PolyTimeComputable retained)
+    (hCCZStep : PolyTimeComputable cczStep) (hCCZSend : PolyTimeComputable cczSend)
+    (hBoundsAt : ∀ lam C, bounds (commonInput lam C) = tup [unary (Pprep lam C).n,
+      unary (protocolFourGateSlots lam C),unary (protocolFourReportSlots lam C)])
+    (hPrefixRounds : ∀ lam C, prior.rounds (commonInput lam C) =
+      (Pprep lam C).steps.length+1+protocolThroughCCZRounds lam C) :
+    ∃ (V : ClassicalVerifier) (P : ℕ → TargetCircuit → Prover)
+      (context seed hStep hadamard ccz terminal : Str → Str) (capacity : Str → ℕ),
+      V.IsPPT ∧ IsQPTProver P ∧ V.msgBound = prior.msgBound ∧ V.coinLen = prior.coinLen ∧
+      (∀ lam C, let x := commonInput lam C
+        V.rounds x = prior.rounds x+(targetReadRounds lam C).length ∧
+        (P lam C).steps.length = V.rounds x ∧
+        P lam C = appendSharedPipeline M.toTM2ComputableAux (Pprep lam C).appendDisclosure
+          (sharedEvalBounds M (Pprep lam C).n (protocolFourGateSlots lam C) (protocolFourReportSlots lam C)) rfl
+          (protocolThroughTargetRounds lam C)) ∧
+      (∀ i stage view live, let args := tup [unary i,unary stage,tup [view,live]]
+        ccz args = cczSend (tup [args,retained view])) ∧
+      ∀ lam C tape (tr : List (Str × Str)),
+        let x := commonInput lam C
+        let view := V.view x tape tr
+        let start := prior.rounds x
+        let accepted := (prior.output (prior.view x tape (tr.take start))).isSome
+        let advance (tag : Bool) (payload table : Str) :=
+          targetVerifierOption ((if tag then cczStep else hStep) (tup [payload,table]))
+        let instructions := targetLiveCompiledInstructions lam C (targetCompletedLogicalGates lam C (tr.length-start))
+          (tup [context view,retained view])
+        let current := instructions.foldl (targetLiveAdvance advance) (some (seed view))
+        (tr.length < start → V.next view = prior.next (prior.view x tape tr)) ∧
+        ((∀ pre : List (Bool × Str), pre <+: instructions →
+          (encOpt (pre.foldl (targetLiveAdvance advance) (some (seed view)))).length ≤ capacity view) →
+          (∀ (i : Fin (targetReadRounds lam C).length), start+i.val = tr.length →
+            V.next view = if accepted then (current.map fun s =>
+              TargetReadRound.dispatch hadamard ccz terminal (targetReadRounds lam C)[i] (tup [view,s])).getD [] else []) ∧
+          ∀ (roster : List Str),
+            let μ := protocolScale lam C.encode.length
+            let v := Nat.clog 3 (μ^3)
+            ∀ (π : Equiv.Perm (Positions v))
+              (live : List Str) (place : Fin (targetTerminalWires lam C).length → Fin (3*7^v) → Fin (Pprep lam C).n)
+              (key : Fin (targetTerminalWires lam C).length → Pad (Positions v))
+              (hLive : ∀ i : Fin (targetTerminalWires lam C).length, ((targetTerminalWires lam C)[i]).val < live.length)
+              (hRounds : protocolTargetTerminalStart start lam C+(targetTerminalWires lam C).length ≤ tr.length),
+              current = some (tup live) →
+              bank view = tup [wireList (List.ofFn (flatTrapPermutation π)),tup roster] →
+              (∀ i : Fin (targetTerminalWires lam C).length,
+                live[((targetTerminalWires lam C)[i]).val]'(hLive i) = targetLivePacket (place i) (key i)) →
+              let raw (i : Fin (targetTerminalWires lam C).length) :=
+                (tr[protocolTargetTerminalStart start lam C+i.val]'(by have := i.isLt; omega)).2.take (V.msgBound x)
+              let answers := List.ofFn fun i => if 3*7^v ≤ (raw i).length then
+                MeasurementBasis.z.decode v π (key i) (nativeRawPacket (reports := 1) (fun j => (raw i).getD j.val false) 0)
+              else none
+              V.output view = if accepted then targetTerminalOutput answers else none) := by
+  obtain ⟨context,hContext,hCtx⟩ := targetFrontContext_polytime hPrefix.2.2.1 hBank
+  obtain ⟨seed,hSeed,_⟩ := targetInitialFromView_polytime hContext
+  obtain ⟨cap,hCap,_⟩ := targetReplayCapacityFromView_polytime hContext hBounds
+  obtain ⟨hFeedback,hHFeedback,_⟩ := targetHadamardTranscriptAdvance_polytime
+  obtain ⟨hStep,hHStep,_⟩ := targetHadamardReplayWithRetained_polytime hHFeedback
+  obtain ⟨prepareH,hPrepareH,_⟩ := targetHadamardPreparedPackets_polytime
+  obtain ⟨emitH,hEmitH,_⟩ := targetHadamardLiveCommand_polytime
+  obtain ⟨emitZ,hEmitZ,_⟩ := targetTerminalLiveCommand_polytime
+  obtain ⟨hadamard,terminal,hH,hZ,_⟩ := targetHZProgramsFromView_polytime hContext hBounds hPrepareH hEmitH hEmitZ
+  obtain ⟨ccz,hC,hCAt⟩ := targetCCZCommandWithRetained_polytime hRetained hCCZSend
+  obtain ⟨output,hOutput,hOut⟩ := targetTerminalFromView_polytime hContext
+  let capacity (w : Str) := (cap w).length
+  have hCapacity : PolyTimeComputable (fun w => unary (capacity w)) := unaryLength_polytime.comp hCap
+  let advance (tag : Bool) (payload table : Str) :=
+    targetVerifierOption ((if tag then cczStep else hStep) (tup [payload,table]))
+  have hSteps (tag : Bool) : ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ payload state, f (tup [payload,state]) = encOpt (advance tag payload state) := by
+    cases tag
+    · exact ⟨_,targetVerifierOption_polytime.comp hHStep,fun _ _ => rfl⟩
+    · exact ⟨_,targetVerifierOption_polytime.comp hCCZStep,fun _ _ => rfl⟩
+  obtain ⟨read,hRead,hr⟩ := targetLiveReplayFromView_polytime hPrefix.2.2.1 hCapacity hSeed
+    (hContext.tup2 hRetained) hSteps
+  obtain ⟨viewOf,hViewOf,hv⟩ := tupField_polytime (0 : Fin 2)
+  obtain ⟨V,P,hV,hP,hMsg,hCoin,hSize,hAt⟩ := protocolAppendTargetViewRuntime Pprep hPrefix hPrep
+    M hBounds hRetained (hRead.comp hViewOf) hH hC hZ hOutput hBoundsAt hPrefixRounds
+  refine ⟨V,P,context,seed,hStep,hadamard,ccz,terminal,capacity,hV,hP,hMsg,hCoin,hSize,hCAt,?_⟩
+  intro lam C tape tr x view start accepted advance' instructions current
+  obtain ⟨hFinish,hBefore,hNext⟩ := hAt lam C tape tr
+  refine ⟨hBefore,?_⟩
+  intro hFit
+  have hCurrent : targetVerifierOption ((read ∘ viewOf) (tup [view,retained view])) = current := by
+    change targetVerifierOption (read (viewOf (tup [view,retained view]))) = _
+    rw [show viewOf (tup [view,retained view]) = view from hv ![view,retained view],hr V lam C tape tr hFit]
+    exact targetVerifierOption_encOpt current
+  refine ⟨?_,?_⟩
+  · intro i hi
+    rw [hNext i hi,hCurrent]
+  intro roster μ v π live place key hLive hRounds hlive hBankAt hPacket raw answers
+  let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+  have hc := hCtx V lam C tape tr (wireList (List.ofFn (flatTrapPermutation π))) roster hBankAt
+  have hOutAt := hOut V lam C tape tr start π live place key (4^depth) roster hLive hRounds hPacket hc
+  rw [hFinish,hCurrent,hlive]
+  change (if accepted then targetVerifierOption (output (tup [view,tup live])) else none) = _
+  rw [hOutAt,targetVerifierOption_encOpt]
+
+end QSampVerif

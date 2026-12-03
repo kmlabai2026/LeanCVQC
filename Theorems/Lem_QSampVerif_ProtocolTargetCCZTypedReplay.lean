@@ -19,7 +19,7 @@ structure TargetCCZInjectionGeometry {v base height : ℕ} {roster : List Str}
   recordAt (p : Fin 6 ⊕ TargetCCZAuxPacket) : Sum.elim incoming R.packet p =
     tup [wireList (List.ofFn fun j => place (p,j)),initialKey p]
 
-private theorem targetCCZUsePacketRecord_cases {v base height : ℕ} {roster : List Str}
+theorem targetCCZUsePacketRecord_cases {v base height : ℕ} {roster : List Str}
     (R : TargetCCZAuxiliaryBank v base height roster) (member : Fin 3 → Bool) (incoming : Fin 6 → Str)
     (p : CCZUsePacketChoice) : targetCCZUsePacketRecord R member incoming p =
       Sum.elim incoming R.packet
