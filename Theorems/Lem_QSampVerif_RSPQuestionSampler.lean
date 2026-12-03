@@ -65,6 +65,16 @@ theorem rspPreparationQuestionCode_polytime (mode : RSPComputationMode) (choice 
   obtain ⟨f, hf, hSpec⟩ := finiteResidueReadout_polytime (m := 5^8) (by decide) code
   exact ⟨f, hf, fun bits coin => hSpec (tagSampleBits bits) coin⟩
 
+/-- Emit the tag-axis tuple with a leading empty field for the computation
+coordinate, so a tag port is addressed by its full preparation-coordinate index. -/
+theorem rspTagAxesWord_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ (bits : ℕ) (coin : Qubits (tagSampleBits bits)),
+      f (List.ofFn coin) = tup ([] :: List.ofFn (fun i => unary (sampleRSPTagAxes bits coin i).val)) := by
+  let code (j : Fin (5^8)) : Str :=
+    tup ([] :: List.ofFn fun i => unary ((finFunctionFinEquiv.symm j : Fin 8 → Axis) i).val)
+  obtain ⟨f, hf, hSpec⟩ := finiteResidueReadout_polytime (m := 5^8) (by decide) code
+  exact ⟨f, hf, fun bits coin => hSpec (tagSampleBits bits) coin⟩
+
 private theorem questionAnswer_le (q : Question 9) (h : q.jointSize ≤ 3) : q.answerBits ≤ 9 := by
   cases q with
   | basis | small => simp [Question.answerBits]

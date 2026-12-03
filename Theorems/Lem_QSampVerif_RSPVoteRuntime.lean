@@ -15,13 +15,16 @@ def rspIndexedVoteInput (C₀ d κ L bits i : ℕ) (modes : List RSPComputationM
 
 /-- Reconstruct one indexed test vote using the original encrypted query,
 first-reply decoder, and two raw transcript fields. Preparation returns no win. -/
-theorem rspIndexedWin_polytime {S : QFHEScheme} (hS : S.Efficient) :
+private theorem rspIndexedDecodedAndWin_polytime {S : QFHEScheme} (hS : S.Efficient) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
       ∀ (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape code : Str) (reply : Str × Str),
         1 ≤ C₀ → 0 < d → d ≤ modes.length →
+        let A := rspIndexedRequest C₀ d modes (fun j => rspAttemptCoinsAt S κ L bits j tape) i
+        let r := rspAttemptCoinsAt S κ L bits i tape
         f (rspIndexedVoteInput C₀ d κ L bits i modes tape code reply) =
-          [rspIndexedWin (sourceFirstDecoder code) C₀ d modes
-            (fun j => rspAttemptCoinsAt S κ L bits j tape) (fun _ => reply) i] := by
+          tup [rspAttemptDecode (sourceFirstDecoder code) A r reply.1,
+            [rspIndexedWin (sourceFirstDecoder code) C₀ d modes
+              (fun j => rspAttemptCoinsAt S κ L bits j tape) (fun _ => reply) i]] := by
   obtain ⟨packet, hPacket, hp⟩ := rspIndexedRequestPacket_polytime hS
   obtain ⟨readCoins, hCoins, hc⟩ := rspIndexedCoinFields_polytime hS
   obtain ⟨branch, hBranch, hb⟩ := rspIndexedKeepBit_polytime hS
@@ -63,8 +66,8 @@ theorem rspIndexedWin_polytime {S : QFHEScheme} (hS : S.Efficient) :
   let checked := vote ∘ voteArgs
   let tally (w : Str) := [!w.getD 0 false && w.getD 1 false]
   obtain ⟨out, hOut, ho⟩ := FiniteStateReadout.bounded_polytime 2 tally
-  refine ⟨fun w => out (branch (row w) ++ checked w),
-    hOut.comp ((hBranch.comp hRow).append (hVote.comp hVoteArgs)), ?_⟩
+  refine ⟨fun w => tup [decoded w, out (branch (row w) ++ checked w)],
+    (hDecode.comp hDecodeArgs).tup2 (hOut.comp ((hBranch.comp hRow).append (hVote.comp hVoteArgs))), ?_⟩
   intro C₀ d κ L bits i modes tape code reply hC hdPos hdK
   let r := rspAttemptCoinsAt S κ L bits i tape
   let A := rspIndexedRequest C₀ d modes (fun j => rspAttemptCoinsAt S κ L bits j tape) i
@@ -112,7 +115,9 @@ theorem rspIndexedWin_polytime {S : QFHEScheme} (hS : S.Efficient) :
     dsimp only [checked, Function.comp_apply, voteArgs]
     rw [hTestSpec, hDecodeSpec, hInput]
     exact hv (bits+120) r.test first reply.2
-  change out (branch (row w) ++ checked w) = _
+  change tup [decoded w, out (branch (row w) ++ checked w)] = _
+  rw [hDecodeSpec]
+  apply congrArg (fun result => tup [first, result])
   rw [hKeep, hChecked, ho _ (by simp)]
   change [!keep && won] = _
   have hVoteChoice : rspChoosePreparation C₀ modes.length d (rspAttemptCoinsAt S κ L bits i tape).keep = keep := rfl
@@ -125,5 +130,38 @@ theorem rspIndexedWin_polytime {S : QFHEScheme} (hS : S.Efficient) :
     rfl
   · simp only [rspIndexedWin, rspIndexedRequest, rspAttemptRequestAtCount, hVoteChoice, hBranch,
       if_true, Bool.not_true, Bool.false_and]
+
+/-- The private decoded first reply on the same indexed row input. It is
+also used to recover the retained tag labels. -/
+theorem rspIndexedDecodedFirst_polytime {S : QFHEScheme} (hS : S.Efficient) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape code : Str) (reply : Str × Str),
+        1 ≤ C₀ → 0 < d → d ≤ modes.length →
+        let A := rspIndexedRequest C₀ d modes (fun j => rspAttemptCoinsAt S κ L bits j tape) i
+        let r := rspAttemptCoinsAt S κ L bits i tape
+        f (rspIndexedVoteInput C₀ d κ L bits i modes tape code reply) =
+          rspAttemptDecode (sourceFirstDecoder code) A r reply.1 := by
+  obtain ⟨both, hBoth, hSpec⟩ := rspIndexedDecodedAndWin_polytime hS
+  obtain ⟨get, hGet, hg⟩ := tupField_polytime (0 : Fin 2)
+  refine ⟨get ∘ both, hGet.comp hBoth, ?_⟩
+  intro C₀ d κ L bits i modes tape code reply hc hd hdK
+  change get (both (rspIndexedVoteInput C₀ d κ L bits i modes tape code reply)) = _
+  rw [hSpec _ _ _ _ _ _ _ _ _ _ hc hd hdK]
+  exact hg ![_,_]
+
+theorem rspIndexedWin_polytime {S : QFHEScheme} (hS : S.Efficient) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape code : Str) (reply : Str × Str),
+        1 ≤ C₀ → 0 < d → d ≤ modes.length →
+        f (rspIndexedVoteInput C₀ d κ L bits i modes tape code reply) =
+          [rspIndexedWin (sourceFirstDecoder code) C₀ d modes
+            (fun j => rspAttemptCoinsAt S κ L bits j tape) (fun _ => reply) i] := by
+  obtain ⟨both, hBoth, hSpec⟩ := rspIndexedDecodedAndWin_polytime hS
+  obtain ⟨get, hGet, hg⟩ := tupField_polytime (1 : Fin 2)
+  refine ⟨get ∘ both, hGet.comp hBoth, ?_⟩
+  intro C₀ d κ L bits i modes tape code reply hc hd hdK
+  change get (both (rspIndexedVoteInput C₀ d κ L bits i modes tape code reply)) = _
+  rw [hSpec _ _ _ _ _ _ _ _ _ _ hc hd hdK]
+  exact hg ![_,_]
 
 end QSampVerif.HNTest
