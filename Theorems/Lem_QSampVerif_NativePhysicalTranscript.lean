@@ -34,16 +34,18 @@ def copyReport {n m : ℕ} (data : Fin n ↪ Fin m) (out : List (Fin n)) : Layer
 theorem copyReport_numInstr_le {n m : ℕ} (data : Fin n ↪ Fin m) (out : List (Fin n)) :
     numInstr (copyReport data out) ≤ out.length := NativeWireGather.circuit_numInstr_le _
 
-/-- Each raw-report fiber is the original projected quantum amplitude,
-with all other scratch still in its zero-initialized embedding. -/
-theorem copyReport_fiber {n m : ℕ} (data : Fin n ↪ Fin m) (out : List (Fin n))
-    (ψ : QState n) (x : Qubits (m + out.length)) :
-    runLayered (copyReport data out) (Steane.onRegister (data.trans (coreWire m out.length)) ψ) x =
-      Steane.onRegister data (project out (x ∘ packetWire m out.length) ψ) (x ∘ coreWire m out.length) := by
+/-- The copy operation acts as the original computational-basis projection
+on each report fiber, with arbitrary amplitudes on every spectator wire. -/
+theorem copyReport_withPacket {n m : ℕ} (data : Fin n ↪ Fin m) (out : List (Fin n))
+    (ψ : QState m) (x : Qubits (m + out.length)) :
+    runLayered (copyReport data out) (withPacket ψ (fun _ => false)) x =
+      if ∀ j : Fin out.length,
+        (x ∘ coreWire m out.length) (data (out.get j)) = (x ∘ packetWire m out.length) j
+      then ψ (x ∘ coreWire m out.length) else 0 := by
   let L := reportLayout data out
   let y := NativeWireGather.gatherBasis L x
-  rw [← Steane.onRegister_comp, ← Steane.withPacket_zero_onRegister, copyReport, NativeWireGather.run_circuit]
-  change withPacket (Steane.onRegister data ψ) (fun _ => false) y = _
+  rw [copyReport, NativeWireGather.run_circuit]
+  change withPacket ψ (fun _ => false) y = _
   have hCore : y ∘ coreWire m out.length = x ∘ coreWire m out.length := by
     funext j
     exact NativeWireGather.gatherBasis_outside _ _ _ (fun ⟨a, h⟩ => packet_ne_core m out.length a j h)
@@ -62,6 +64,14 @@ theorem copyReport_fiber {n m : ℕ} (data : Fin n ↪ Fin m) (out : List (Fin n
       funext j
       exact (hBit j).trans ((hXor _ _).mpr (h j))
   simp only [NativePacket.withPacket, hCore, hReport]
+
+/-- Each raw-report fiber is the original projected quantum amplitude,
+with all other scratch still in its zero-initialized embedding. -/
+theorem copyReport_fiber {n m : ℕ} (data : Fin n ↪ Fin m) (out : List (Fin n))
+    (ψ : QState n) (x : Qubits (m + out.length)) :
+    runLayered (copyReport data out) (Steane.onRegister (data.trans (coreWire m out.length)) ψ) x =
+      Steane.onRegister data (project out (x ∘ packetWire m out.length) ψ) (x ∘ coreWire m out.length) := by
+  rw [← Steane.onRegister_comp, ← Steane.withPacket_zero_onRegister, copyReport_withPacket]
   by_cases h : ∀ j : Fin out.length,
       (x ∘ coreWire m out.length) (data (out.get j)) = (x ∘ packetWire m out.length) j
   · have h' : ∀ j : Fin out.length,
