@@ -11,7 +11,8 @@ namespace QSampVerif.CCZInjection
 open TrapCode GardenHose Distillation
 open scoped Matrix Classical
 
-private def NativeUseGroup.resources (v : ℕ)
+/-- The actual auxiliary ciphertext basis loaded by the next native read. -/
+def NativeUseGroup.resources (v : ℕ)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) : NativeUseGroup → Type
   | .hadamard _ => BellRecord v
   | .controlled _ => (BellResourceSite (controlledInputSites split tr) → Report v) × (Fin 4 → Report v)
