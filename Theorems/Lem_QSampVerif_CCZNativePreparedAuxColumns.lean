@@ -132,7 +132,7 @@ theorem auxRootColumn_hadamard (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys
   change encryptedHadamardResource v (PreparationTreeKind.reportPerm v P.π) (key 0) (key 1) (word 0) (word 1) = _
   rw [hk 0,hk 1,hw 0,hw 1]
 
-private theorem decoratedRootColumn_cast {a : PreparationTreeKind} (h : a = .cnotPair)
+theorem decoratedRootColumn_cast {a : PreparationTreeKind} (h : a = .cnotPair)
     (π : Equiv.Perm (Fin (3*7^v))) (bank : List (Str × List Str)) (order : Bool) (word : Qubits (a.resourceRows v)) :
     (wordPadMatrix (distillationReplayKey (a.distillationOrientation v) (terminalDistillationLeaves bank) 0 depth) *ᵥ
       a.plainResourceColumn v order π)

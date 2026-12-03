@@ -8,7 +8,9 @@ namespace QSampVerif
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval TrapCode TriorthogonalCCZ CCZInjection Distillation
 open scoped Classical BigOperators
 
-private def targetCCZFreshAuxRole (order : Fin 3 → Bool) (p : UseBankAux) : TargetCCZAuxPacket :=
+/-- Translate a native fresh packet to its original roster position
+using the private member order for its gadget. -/
+def targetCCZFreshAuxRole (order : Fin 3 → Bool) (p : UseBankAux) : TargetCCZAuxPacket :=
   match p with
   | .inl (g,r) => .hadamard g r
   | .inr (.inl (g,((b,t),r))) => .gadget g ((xor b (order g),t),r)
