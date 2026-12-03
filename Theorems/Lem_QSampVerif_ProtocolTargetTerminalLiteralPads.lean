@@ -22,7 +22,7 @@ noncomputable def literalTerminalPaddedReport {v n ambient reports : ℕ}
   fun i => evalReport (nativePacketReadEval .z (targetTerminalPacketPlace place ((targetTerminalPacketOrder n)[i])))
     reports ((ambientPacketBasis place).symm (a,fun _ => false))
 
-private theorem targetTerminalPacketOrder_get {n : ℕ} (i : Fin (targetTerminalPacketOrder n).length) :
+theorem targetTerminalPacketOrder_get {n : ℕ} (i : Fin (targetTerminalPacketOrder n).length) :
     (targetTerminalPacketOrder n)[i] = ⟨i.val,by simpa only [targetTerminalPacketOrder,List.length_ofFn] using i.isLt⟩ := by
   exact List.getElem_ofFn _
 
