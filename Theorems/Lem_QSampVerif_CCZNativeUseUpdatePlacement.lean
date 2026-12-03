@@ -231,4 +231,56 @@ theorem cczGlobalUseUpdateRows_polytime (tracks : Fin 4 ≃ Bool × Fin 2) (i : 
   funext j
   exact P.usePacketWire_eq node member i plan[r] j
 
+/-- One authenticated patch writes pairwise distinct packets. -/
+theorem cczUseUpdateRole_injective (tracks : Fin 4 ≃ Bool × Fin 2) (m : Fin 14 → Fin 3 → Bool)
+    (i : Fin 14) (s : Fin 10) :
+    Function.Injective (fun r : Fin (cczUseUpdateChoices tracks i s).length =>
+      resolveUsePacket m (cczUseUpdateChoices tracks i s)[r]) :=
+  (updateChoices_fresh_distinct tracks m i s).1
+
+/-- Every resolved patch recipient is either an incoming packet or a
+fresh argument of the same original injection. -/
+theorem cczUseUpdateRole_cases (tracks : Fin 4 ≃ Bool × Fin 2) (m : Fin 14 → Fin 3 → Bool)
+    (i : Fin 14) (P : CCZResolvedUsePacket → Prop)
+    (hIncoming : ∀ r, P (.inl r))
+    (hHadamard : ∀ g e, P (.inr (CCZNodeAuxPacket.useH i g e)))
+    (hGadget : ∀ g e, P (.inr (CCZNodeAuxPacket.gadget i g e)))
+    (s : Fin 10) (r : Fin (cczUseUpdateChoices tracks i s).length) :
+    P (resolveUsePacket m (cczUseUpdateChoices tracks i s)[r]) := by
+  have hControl (g : Fin 3) (j : Fin (cczUseUpdateChoices tracks i (cczUseCorrectionCut g)).length) :
+      P (resolveUsePacket m (cczUseUpdateChoices tracks i (cczUseCorrectionCut g))[j]) := by
+    let e := finCongr (update_controlled_length tracks i g).symm
+    obtain ⟨a,rfl⟩ := e.surjective j
+    change P (resolveUsePacket m (controlledUpdate tracks i g a))
+    by_cases ha : a.val < 4
+    · let b : Fin 4 := ⟨a.val,ha⟩
+      have he : a = b.castSucc := Fin.ext rfl
+      rw [he,controlledUpdate_output,cczUseControlledOutputAddress_selected]
+      exact hGadget _ _
+    · have he : a = Fin.last 4 := Fin.ext (by have := a.isLt; change a.val = 4; omega)
+      rw [he,controlledUpdate_correction,correction_resolved]
+      fin_cases g <;> first | exact hIncoming _ | exact hHadamard _ _ | exact hGadget _ _
+  have hH (g : Fin 4) : P (resolveUsePacket m (cczUseHadamardOutputAddress i g)) := by
+    change P (.inr (if m 0 0 then _ else _))
+    split <;> exact hHadamard _ _
+  fin_cases s
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 0
+  · exact (r : Fin 0).elim0
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 1
+  · exact hControl 0 r
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 2
+  · exact (r : Fin 0).elim0
+  · exact hControl 1 r
+  · exact (r : Fin 0).elim0
+  · exact hControl 2 r
+  · change Fin 1 at r
+    fin_cases r
+    exact hH 3
+
 end QSampVerif.TriorthogonalCCZ
