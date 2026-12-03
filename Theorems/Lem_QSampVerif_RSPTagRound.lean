@@ -83,7 +83,7 @@ theorem TagRoundBounds.step_valid (d : TagRoundBounds r) :
 theorem TagRoundBounds.step_reportLength (d : TagRoundBounds r) : (d.step A).outW.length = 8 * r ^ 2 :=
   List.length_ofFn.trans d.reportLength
 
-private theorem TagRoundBounds.step_run (d : TagRoundBounds r) (packet : Str)
+theorem TagRoundBounds.step_run (d : TagRoundBounds r) (packet : Str)
     (hPacket : packet.length ≤ d.packetLength) (ψ : QState (d.width A)) :
     runLayered (d.step A).circ (loadX (d.step A).inW (padEnc packet) ψ) =
       runLayered (d.pipeline.circuit A)
@@ -95,7 +95,7 @@ private theorem TagRoundBounds.step_run (d : TagRoundBounds r) (packet : Str)
   exact congrArg (runLayered (d.pipeline.circuit A))
     (HonestSourceEval.loadX_joined (d.pipeline.inputWire A) d.header packet hPacket d.packetFits ψ)
 
-private theorem replace_xor_mask {m n : ℕ} (data : Fin n ↪ Fin m) (x mask : Qubits m)
+theorem replace_xor_mask {m n : ℕ} (data : Fin n ↪ Fin m) (x mask : Qubits m)
     (hMask : ∀ i, mask (data i) = false) (y : Qubits n) :
     (fun j => xor (Steane.replaceBits data x y j) (mask j)) =
       Steane.replaceBits data (fun j => xor (x j) (mask j)) y := by
@@ -105,7 +105,7 @@ private theorem replace_xor_mask {m n : ℕ} (data : Fin n ↪ Fin m) (x mask : 
     rw [Steane.replaceBits_inside, Steane.replaceBits_inside, hMask, Bool.xor_false]
   · rw [Steane.replaceBits_outside _ _ _ _ h, Steane.replaceBits_outside _ _ _ _ h]
 
-private theorem TagRoundBounds.loaded_ready (d : TagRoundBounds r) (w : Str) (ψ : QState (d.width A))
+theorem TagRoundBounds.loaded_ready (d : TagRoundBounds r) (w : Str) (ψ : QState (d.width A))
     (hReady : TagInterpreterReady (d.pipeline.compilerWires A) (fun _ => false) ψ) :
     TagInterpreterReady (d.pipeline.compilerWires A) (Padded.initialBasis A d.pipeline.cap d.pipeline.time w)
       (loadX (List.ofFn (d.pipeline.inputWire A)) (padEnc w) ψ) := by

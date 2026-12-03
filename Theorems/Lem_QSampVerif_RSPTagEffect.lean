@@ -42,7 +42,7 @@ theorem nativeRoundEffect_bounded {n : ℕ} (step : RoundStep n) (message : Str)
   exact ⟨Matrix.posSemidef_conjTranspose_mul_self _, (eq_sub_of_add_eq' hSum) ▸
     Matrix.posSemidef_conjTranspose_mul_self _⟩
 
-private theorem project_summed_reports {n : ℕ} (readout : List (Fin n)) (accept : Str → Bool) (ψ : QState n) :
+theorem project_summed_reports {n : ℕ} (readout : List (Fin n)) (accept : Str → Bool) (ψ : QState n) :
     (∑ a : Qubits readout.length, if accept (List.ofFn a) then bornWeight (project readout a ψ) else 0) =
       ∑ x, if accept (readout.map x) then ‖ψ x‖ ^ 2 else 0 := by
   let observed (x : Qubits n) : Qubits readout.length := x ∘ readout.get
@@ -123,7 +123,7 @@ theorem rspStaticTagEffect_bounded {n : ℕ} (log : RSPAttemptLog) (hKeep : r * 
     IndependentEnsembleHybrid.IsEffect (rspStaticTagEffect log hKeep hb hn bank) :=
   nativeRoundEffect_bounded _ _ _
 
-private theorem empty_load {n : ℕ} (ψ : QState n) : loadX [] (padEnc []) ψ = ψ := by
+theorem empty_load {n : ℕ} (ψ : QState n) : loadX [] (padEnc []) ψ = ψ := by
   have hMask (j : Fin n) : xmask [] (padEnc []) j = false := rfl
   funext x
   change ψ (fun j => xor (x j) (xmask [] (padEnc []) j)) = ψ x
