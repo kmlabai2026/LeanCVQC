@@ -243,6 +243,44 @@ theorem run_circuit (L : Layout m n gates reports)
   change (if x ∘ reportWire L = NativeProgrammableReadout.routedValue route (x ∘ L.readout) then η clear else 0) = _
   rw [show η clear = _ from run_program L word hWord ψ hGate clear hClearGate hClearCode, hData]
 
+/-- The ordered quantum data and report wires which the readout may change. -/
+def readoutMutable (L : Layout m n gates reports) : Fin (n + reports) ↪ Fin m :=
+  (NativeProgramInterpreter.dataWire (n + reports) reports n).trans L.readout
+
+/-- The complete interpreter preserves every support constraint invariant under
+changes of its data and report registers, including immutable program records. -/
+theorem circuit_preserves_support (L : Layout m n gates reports) (ψ : QState m)
+    (hGate : ∀ x, gateDirty L x → ψ x = 0) (hReadout : ∀ x, readoutDirty L x → ψ x = 0)
+    (outside : Qubits m → Prop)
+    (hData : ∀ x y, outside x → outside (Steane.replaceBits (dataWire L) x y))
+    (hReport : ∀ x y, outside x → outside (Steane.replaceBits (readoutMutable L) x y))
+    (hψ : ∀ x, outside x → ψ x = 0)
+    (x : Qubits m) (hx : outside x) : runLayered (circuit L) ψ x = 0 := by
+  classical
+  let η := runLayered (Steane.embedCircuit L.program (NativeProgramCode.circuit n gates)) ψ
+  have hηR : ∀ z, readoutDirty L z → η z = 0 :=
+    run_program_preserve L ψ hGate _ (data_changes_keep_readoutDirty L) hReadout
+  have hη : ∀ z, outside z → η z = 0 := run_program_preserve L ψ hGate outside hData hψ
+  change runLayered _ _ _ = _
+  rw [circuit, show ∀ (a b : Layered m), runLayered (a ++ b) ψ = runLayered b (runLayered a ψ) from
+    fun _ _ => List.foldl_append .., Steane.runEmbedded_apply]
+  let ξ := fun y => η (Steane.replaceBits L.readout x y)
+  have hξ (y : Qubits (NativeProgrammableReadout.width n reports))
+      (hy : NativeProgramInterpreter.dirty (n := n + reports) (slots := reports) (bits := n) y) : ξ y = 0 :=
+    hηR _ (by simpa only [readoutDirty, restrict_replace] using hy)
+  change runLayered (NativeProgrammableReadout.circuit n reports) ξ (x ∘ L.readout) = 0
+  by_cases hBad : readoutDirty L x
+  · exact NativeProgramInterpreter.circuit_clean _ ξ hξ _ hBad
+  · unfold NativeProgrammableReadout.circuit
+    rw [NativeProgramInterpreter.run_circuit _ ξ hξ _ hBad]
+    have hz : (fun y => ξ (Steane.replaceBits (NativeProgramInterpreter.dataWire (n + reports) reports n)
+        (x ∘ L.readout) y)) = fun _ => 0 := by
+      funext y
+      dsimp only [ξ]
+      rw [replace_nested]
+      exact hη _ (hReport x y hx)
+    rw [hz, runLayer_zero]
+
 theorem circuit_valid (L : Layout m n gates reports) : ∀ l ∈ circuit L, LayerOk l := by
   intro l hl
   rcases List.mem_append.mp hl with hl | hl

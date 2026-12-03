@@ -11,11 +11,17 @@ open QAlgorithms.Complexity NativeRoundSerializer UnaryTupleArithmetic
 def circuit {n m : ℕ} (wires : Fin m → Fin 2 ↪ Fin n) : Layered n :=
   (List.finRange m).flatMap (fun i => Steane.embedCircuit (wires i) NativeWireGather.copyTemplate)
 
-theorem circuit_eq_gather {n m : ℕ} (L : NativeWireGather.Layout n m m) (h : ∀ i, L.route i = some i) :
-    circuit (fun i => NativeWireGather.pairEmbedding (L.input i) (L.output i) (L.disjoint i i)) =
+theorem circuit_eq_gather_map {n k m : ℕ} (L : NativeWireGather.Layout n k m) (route : Fin m → Fin k)
+    (h : ∀ i, L.route i = some (route i)) :
+    circuit (fun i => NativeWireGather.pairEmbedding (L.input (route i)) (L.output i) (L.disjoint (route i) i)) =
       NativeWireGather.circuit L := by
   rw [NativeWireGather.circuit_eq_templates, circuit]
   simp only [h]
+
+theorem circuit_eq_gather {n m : ℕ} (L : NativeWireGather.Layout n m m) (h : ∀ i, L.route i = some i) :
+    circuit (fun i => NativeWireGather.pairEmbedding (L.input i) (L.output i) (L.disjoint i i)) =
+      NativeWireGather.circuit L :=
+  circuit_eq_gather_map L id h
 
 /-- Uniformly serialize the copy circuit when the number of copies and both
 addresses of every copy are given by certified unary programs. -/

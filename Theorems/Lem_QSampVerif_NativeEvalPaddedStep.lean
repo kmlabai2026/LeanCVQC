@@ -129,7 +129,7 @@ def CompilerWires.circuit {L : Layout m n gates reports} (W : CompilerWires L lo
     (p : Layered localWidth) : Layered m :=
   Steane.embedCircuit W.localBank p ++ (W.loader fits).circuit ++ NativeEvalProgram.circuit L
 
-private theorem reset_keeps_workspace {L : Layout m n gates reports}
+theorem reset_keeps_workspace {L : Layout m n gates reports}
     (W : CompilerWires L localWidth cap) (a : Qubits localWidth) (x : Qubits m) :
     let y := Steane.replaceBits W.localBank x a
     (gateDirty L y ↔ gateDirty L x) ∧ (readoutDirty L y ↔ readoutDirty L x) ∧

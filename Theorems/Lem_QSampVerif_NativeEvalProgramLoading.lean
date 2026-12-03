@@ -20,14 +20,14 @@ structure Loader (m n gates reports : ℕ) where
   sourceOffGate : ∀ i j, source i ≠ eval.program j
   sourceOffReadout : ∀ i j, source i ≠ eval.readout j
 
-private def gateLoad (L : Loader m n gates reports) :
+def gateLoad (L : Loader m n gates reports) :
     NativeWireGather.Layout m (gateBits n gates + addressBits n reports) (gateBits n gates) where
   input := L.source
   output := gateProgramWires L.eval
   route i := some (Fin.castAdd (addressBits n reports) i)
   disjoint i _ := L.sourceOffGate i _
 
-private def addressLoad (L : Loader m n gates reports) :
+def addressLoad (L : Loader m n gates reports) :
     NativeWireGather.Layout m (gateBits n gates + addressBits n reports) (addressBits n reports) where
   input := L.source
   output := readoutProgramWires L.eval
