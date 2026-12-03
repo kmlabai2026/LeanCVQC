@@ -144,7 +144,7 @@ private theorem invariant_replace_of_update {m k : ℕ} (e : Fin k ↪ Fin m) (F
       exact (Steane.replaceBits_outside _ _ _ _ hj).symm
   rw [← hWrite, hInvariant]
 
-private theorem factor_marginal {m k : ℕ} (e : Fin k ↪ Fin m) (base : QState k) (rest ψ : QState m)
+theorem referenceMarginal_of_product {m k : ℕ} (e : Fin k ↪ Fin m) (base : QState k) (rest ψ : QState m)
     (hψ : ∀ x, ψ x = base (x ∘ e) * rest x)
     (hRest : ∀ x i b, rest (Function.update x (e i) b) = rest x) (hNorm : bornWeight base = 1) :
     referenceMarginal e (Matrix.vecMulVec ψ (star ψ)) =
@@ -188,6 +188,27 @@ private theorem factor_marginal {m k : ℕ} (e : Fin k ↪ Fin m) (base : QState
   rw [hState, hState, star_mul, ← hSq]
   ring
 
+theorem sourceTagAmplitude_bornWeight (w : Axis) (label : Bool) :
+    bornWeight (sourceTagAmplitude (w, label)) = 1 := by
+  have hEntry := sourceTagAmplitude_density (w, label)
+  have hTrace := sourceTagState_trace w label
+  let amp := sourceTagAmplitude (w, label)
+  have he (b : Bool) : ((‖amp b‖ ^ 2 : ℝ) : ℂ) = sourceTagState (w, label) b b := by
+    rw [← hEntry, Matrix.vecMulVec_apply, Pi.star_apply]
+    change ((‖amp b‖ ^ 2 : ℝ) : ℂ) = amp b * star (amp b)
+    rw [Complex.star_def, Complex.mul_conj, Complex.sq_norm]
+  exact_mod_cast (by rw [Complex.ofReal_sum]; simp only [he]; exact hTrace :
+    ((∑ b : Bool, ‖amp b‖ ^ 2 : ℝ) : ℂ) = 1)
+
+theorem bornWeight_qubit_product {k : ℕ} (amp : Fin k → Bool → ℂ)
+    (hNorm : ∀ i, bornWeight (amp i) = 1) :
+    bornWeight (fun u : Qubits k => ∏ i, amp i (u i)) = 1 := by
+  unfold bornWeight
+  simp_rw [norm_prod, ← Finset.prod_pow]
+  rw [← Fintype.prod_sum (fun i b => ‖amp i b‖ ^ 2)]
+  change (∏ i, bornWeight (amp i)) = 1
+  simp only [hNorm, Finset.prod_const_one]
+
 theorem rspIdealRoutedComputation_norm (log : RSPAttemptLog) (hKeep : r * r ≤ log.retained.length) :
     bornWeight (rspIdealRoutedComputation log hKeep) = 1 := by
   let entry (i : Fin (r * r)) := keptAtTagVertex r log hKeep ((rspTagVertexOrder r).symm i)
@@ -195,20 +216,8 @@ theorem rspIdealRoutedComputation_norm (log : RSPAttemptLog) (hKeep : r * r ≤ 
   have hVec (u : Qubits (r * r)) : rspIdealRoutedComputation log hKeep u = ∏ i, amp i (u i) := by
     have h := (rspTagVertexOrder r).prod_comp (fun i => amp i (u i))
     simpa only [rspIdealRoutedComputation, amp, entry, Equiv.symm_apply_apply] using h
-  have hNorm (i : Fin (r * r)) : (∑ b : Bool, ‖amp i b‖ ^ 2) = 1 := by
-    have hEntry := sourceTagAmplitude_density ((entry i).axes 0, (entry i).label 0)
-    have hTrace := sourceTagState_trace ((entry i).axes 0) ((entry i).label 0)
-    have he (b : Bool) : ((‖amp i b‖ ^ 2 : ℝ) : ℂ) =
-        sourceTagState ((entry i).axes 0, (entry i).label 0) b b := by
-      rw [← hEntry, Matrix.vecMulVec_apply, Pi.star_apply]
-      change ((‖amp i b‖ ^ 2 : ℝ) : ℂ) = amp i b * star (amp i b)
-      rw [Complex.star_def, Complex.mul_conj, Complex.sq_norm]
-    exact_mod_cast (by rw [Complex.ofReal_sum]; simp only [he]; exact hTrace :
-      ((∑ b : Bool, ‖amp i b‖ ^ 2 : ℝ) : ℂ) = 1)
-  unfold bornWeight
-  simp_rw [hVec, norm_prod, ← Finset.prod_pow]
-  rw [← Fintype.prod_sum (fun i b => ‖amp i b‖ ^ 2)]
-  simp only [hNorm, Finset.prod_const_one]
+  rw [funext hVec]
+  exact bornWeight_qubit_product amp (fun i => sourceTagAmplitude_bornWeight _ _)
 
 /-- A raw Bell report scales the normalized ideal computation product
 by exactly that branch's Born weight. -/
@@ -231,7 +240,7 @@ theorem rspIdealRoutedReply_marginal (log : RSPAttemptLog)
       (bornWeight ψ : ℂ) • Matrix.vecMulVec base (star base) := by
   obtain ⟨rest, hRest, hψ⟩ := rspIdealRoutedReply_factor log hKeep hb hn bank output hOutput unused hUnused raw
   dsimp only
-  exact factor_marginal _ _ rest _ (congrFun hψ)
+  exact referenceMarginal_of_product _ _ rest _ (congrFun hψ)
     (fun x i b => hRest x ((rspTagVertexOrder r).symm i) b) (rspIdealRoutedComputation_norm log hKeep)
 
 end

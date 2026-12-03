@@ -34,17 +34,17 @@ private theorem split_replace {n m : ℕ} (e : Fin n ↪ Fin m)
   · funext i
     exact Steane.replaceBits_outside _ _ _ _ i.property
 
-private def outcomeRemap {n m : ℕ} (e : Fin n ↪ Fin m) (step : RoundStep n) :
+def outcomeRemap {n m : ℕ} (e : Fin n ↪ Fin m) (step : RoundStep n) :
     Qubits step.outW.length ≃ Qubits (remapStep e step).outW.length :=
   Equiv.arrowCongr (finCongr (List.length_map (f := e)).symm) (Equiv.refl Bool)
 
-private theorem outcomeRemap_word {n m : ℕ} (e : Fin n ↪ Fin m) (step : RoundStep n)
+theorem outcomeRemap_word {n m : ℕ} (e : Fin n ↪ Fin m) (step : RoundStep n)
     (a : Qubits step.outW.length) :
     List.ofFn (outcomeRemap e step a) = List.ofFn a := by
   have h : step.outW.length = (remapStep e step).outW.length := (List.length_map (f := e)).symm
   exact (List.ofFn_congr h a).symm
 
-private theorem remap_reply_fiber {n m : ℕ} (e : Fin n ↪ Fin m) (step : RoundStep n)
+theorem remap_reply_fiber {n m : ℕ} (e : Fin n ↪ Fin m) (step : RoundStep n)
     (message : Str) (a : Qubits step.outW.length) (ψ : QState m)
     (s : {i : Fin m // i ∉ Set.range e} → Bool) :
     let split := wireSubsetBasisEquiv e
