@@ -11,7 +11,7 @@ open scoped Classical
 private def distinctReport {n : ℕ} (w : List (Fin n)) (h : w.Nodup) : Fin w.length ↪ Fin n :=
   ⟨w.get, (List.nodup_iff_injective_get.mp h)⟩
 
-private theorem loadMask_at {n : ℕ} (w : List (Fin n)) (h : w.Nodup) (m : Str) (i : Fin w.length) :
+theorem loadMask_at {n : ℕ} (w : List (Fin n)) (h : w.Nodup) (m : Str) (i : Fin w.length) :
     xmask w m (w.get i) = m.getD i.val false := by
   apply Bool.eq_iff_iff.mpr
   simp only [xmask, List.any_eq_true, List.mem_finRange, true_and, Bool.and_eq_true, decide_eq_true_eq]
@@ -21,7 +21,7 @@ private theorem loadMask_at {n : ℕ} (w : List (Fin n)) (h : w.Nodup) (m : Str)
     simpa only [hij] using hj
   · exact fun hi => ⟨i, rfl, hi⟩
 
-private theorem loadMask_off {n : ℕ} (w : List (Fin n)) (m : Str) (i : Fin n)
+theorem loadMask_off {n : ℕ} (w : List (Fin n)) (m : Str) (i : Fin n)
     (h : ¬∃ j, w.get j = i) : xmask w m i = false := by
   have hOff (j : Fin w.length) : w.get j ≠ i := fun he => h ⟨j, he⟩
   simp [xmask]

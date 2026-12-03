@@ -35,6 +35,13 @@ noncomputable def groupDilation {G A : Type*} [Group G] [Fintype G]
     (f : G → Matrix A A ℂ) : Matrix ((G × G) × A) A ℂ :=
   stackRows fun p : G × G => (Fintype.card G : ℝ)⁻¹ • f (p.2 * p.1⁻¹)
 
+theorem groupDilation_mulVec_entry {G A : Type*} [Group G] [Fintype G] [Fintype A]
+    (f : G → Matrix A A ℂ) (ψ : A → ℂ) (g h : G) (a : A) :
+    (groupDilation f *ᵥ ψ) ((g, h), a) =
+      (Fintype.card G : ℝ)⁻¹ • (f (h * g⁻¹) *ᵥ ψ) a := by
+  change (((Fintype.card G : ℝ)⁻¹ • f (h * g⁻¹)) *ᵥ ψ) a = _
+  rw [Matrix.smul_mulVec, Pi.smul_apply]
+
 theorem groupDilation_isometry {G A : Type*} [Group G] [Fintype G] [Fintype A] [DecidableEq A]
     (f : G → Matrix A A ℂ) (hf : ∀ g, (f g)ᴴ * f g = 1) : (groupDilation f)ᴴ * groupDilation f = 1 := by
   have hCard : (Fintype.card G : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
