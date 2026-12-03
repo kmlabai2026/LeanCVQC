@@ -162,4 +162,59 @@ theorem targetCCZRootedRequest_geometry {context bank roots offset prepare : Str
   exact ⟨A,incoming,G,fallback,keys,hIncoming,fun r => (hRight r).trans (hAt r),hFresh,hRequest⟩
 
 
+/-- The actual gate preparation and ordinary logical feedback stay on
+the typed live chart when the original Section 10 root is supplied. -/
+theorem targetCCZRootedStep_preservesTypedChart {context bank roots offset prepare feedback bounds step : Str → Str} {clock : Str → ℕ}
+    (hContext : TargetFrontContextSpec clock bank context) (hRoots : TargetCCZRootFromViewSpec roots)
+    (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
+    {ambient : ℕ} (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (first offsetBits gates reports cut : ℕ)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (hFeedback : TargetCCZTranscriptAdvanceSpec split tracks feedback)
+    (hStep : TargetCCZAdvanceFromViewSpec prepare feedback bounds step)
+    (i : Fin (compiledTargetWord lam C).length)
+    (operand : Fin 3 ↪ Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (hGate : (compiledTargetWord lam C)[i] = .ccz (operand 0) (operand 1) (operand 2)) :
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let view := V.view x tape tr
+    ∀ (R : NativeCCZRun v depth ambient) (hJobs : R.jobs = protocolPreparationJobs lam C) (hDepth : 0 < depth)
+      (s : NativeCCZKeyState v),
+      let k := targetCCZRootOrdinal lam C i.val
+      let hk : k < (cczRootJobIndices R.jobs).length := (List.getElem?_eq_some_iff.mp
+        (hJobs.symm ▸ targetCCZRootOrdinal_at lam C i operand hGate)).choose
+      let root := R.rootAt ⟨k,hk⟩
+      let P := root.layout
+      let jobs := cczGlobalJobs depth root.before root.after
+      let global := preparationRosterWirePlacement v depth P.bits P.base ambient P.sourceRounds P.π
+        jobs P.tapes P.keys P.tapes_length P.dataFits P.keysFit
+      ∀ (chart : LivePreparedRoster v depth (ambientWidth C.n (targetTicketBits lam C)) root.before.length jobs)
+        (old : Fin (ambientWidth C.n (targetTicketBits lam C)) → Pad (Positions v)) (state : Str),
+        R.stateAt split tracks first (V.msgBound x) tr = some s →
+        offset x = unary offsetBits →
+        bank view = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] →
+        root.before.length+cczEvaluationJobs.length ≤ cut →
+        clock x+targetReadGateStart lam C i.val+10 ≤ tr.length →
+        bounds x = tup [unary ambient,unary gates,unary reports] →
+        let retained := encOpt (some s.verifierState.code)
+        let live := chart.rows global old
+        targetVerifierOption (step (tup [tup [tup [context view,retained],unary i.val],tup live])) = some state →
+        ∃ (next : LivePreparedRoster v depth (ambientWidth C.n (targetTicketBits lam C)) cut jobs)
+          (pads : Fin (ambientWidth C.n (targetTicketBits lam C)) → Pad (Positions v)),
+          state = tup (next.rows global pads) := by
+  intro x μ v depth view R hJobs hDepth s k hk root P jobs global chart old state hs hOffset hBank hCut hRound hBounds retained live hResult
+
+  let order := targetCCZSecretOrder (targetInstructionRosterBase lam C i.val) (protocolDistillationOrderTable lam C offsetBits tape)
+  obtain ⟨A,incoming,G,fallback,keys,hIncoming,hRight,hFresh,hRequest⟩ :=
+    targetCCZRootedRequest_geometry hContext hRoots hPrepare V lam C tape first offsetBits split tracks i operand hGate
+      R hJobs hDepth s chart old hOffset
+  have hLive (r : Fin 3) : (operand r).val < live.length := by
+    simpa only [live,LivePreparedRoster.rows,targetLiveRecords_length] using (operand r).isLt
+  have hAt (r : Fin 3) : live[(operand r).val]'(hLive r) = targetLivePacket (fun j => global (chart.place (operand r,j))) (old (operand r)) :=
+    targetLiveRecords_at _ _ _
+  exact (targetCCZStep_preservesTypedChart split tracks hFeedback hStep P lam C chart old A incoming G fallback R.π order keys
+    hIncoming hFresh V tape tr (clock x) gates reports cut i operand hGate (context view) retained state hCut
+    hRound (fun r => (hRight r).trans (hAt r).symm) (hRequest tr hs hBank) hBounds hResult).2
+
 end QSampVerif
