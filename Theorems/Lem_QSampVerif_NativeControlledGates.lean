@@ -137,10 +137,10 @@ private theorem apply_h_twice {n : ℕ} (i : Fin n) (ψ : QState n) :
   funext x
   simp [apply1, Matrix.one_apply]
 
-private def controlledZ {n : ℕ} (c t : Fin n) (hct : c ≠ t) : List (Instr n) :=
+def controlledZ {n : ℕ} (c t : Fin n) (hct : c ≠ t) : List (Instr n) :=
   [.h t, .cnot c t hct, .h t]
 
-private theorem run_controlledZ {n : ℕ} (c t : Fin n) (hct : c ≠ t) (ψ : QState n) (x : Qubits n) :
+theorem run_controlledZ {n : ℕ} (c t : Fin n) (hct : c ≠ t) (ψ : QState n) (x : Qubits n) :
     runLayer (controlledZ c t hct) ψ x = if x c && x t then -ψ x else ψ x := by
   let z : QState n := fun y => if y c && y t then -ψ y else ψ y
   have hX : (Instr.cnot c t hct).apply (apply1 hMat t ψ) = apply1 hMat t z := by

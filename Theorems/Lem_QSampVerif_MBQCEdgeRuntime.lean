@@ -22,7 +22,7 @@ def angle : MBQCHorizontalMode → ZMod 8
   | .real t => t
   | .trap _ => 0
 
-private def bits : MBQCHorizontalMode → Qubits 4
+def bits : MBQCHorizontalMode → Qubits 4
   | .real t => Fin.cons false (phaseBits t)
   | .trap checked => Fin.cons true (fun _ => checked)
 
@@ -85,7 +85,7 @@ private theorem readBits_ofFn {n : ℕ} (b : Qubits n) : readBits (List.ofFn b) 
   have hi : i.val < (List.ofFn b).length := by simpa only [List.length_ofFn] using i.isLt
   simp only [readBits,List.getD_eq_getElem _ _ hi,List.getElem_ofFn]
 
-private theorem functionOnBits_polytime {n : ℕ} (f : Qubits n → Str) :
+theorem functionOnBits_polytime {n : ℕ} (f : Qubits n → Str) :
     ∃ p : Str → Str, PolyTimeComputable p ∧ ∀ b : Qubits n, p (List.ofFn b) = f b := by
   obtain ⟨p,hp,hs⟩ := FiniteStateReadout.bounded_polytime n (f ∘ readBits)
   refine ⟨p,hp,fun b => ?_⟩
@@ -96,6 +96,12 @@ def mbqcHorizontalBits (mode : MBQCHorizontalMode) (left right : Key) (mask repo
   @Fin.addCases 4 10 (fun _ => Bool) mode.bits
     (@Fin.addCases 4 6 (fun _ => Bool) (keyBits left)
       (@Fin.addCases 4 2 (fun _ => Bool) (keyBits right) ![mask,report]))
+
+theorem mbqcHorizontalBits_word (mode : MBQCHorizontalMode) (left right : Key) (mask report : Bool) :
+    List.ofFn (mbqcHorizontalBits mode left right mask report) =
+      List.ofFn mode.bits ++ word left ++ word right ++ [mask,report] := by
+  simp only [mbqcHorizontalBits,word,List.ofFn_succ]
+  rfl
 
 private def runHorizontalBits (f : MBQCHorizontalMode → Key → Key → Bool → Bool → Str)
     (b : Qubits 14) : Str :=

@@ -57,6 +57,7 @@ theorem brickworkHorizontalRound_program :
 /-- Read an already completed horizontal reply from the original clipped
 verifier view, including the rounds before this copy began. -/
 theorem brickworkReportBit_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    (∀ w, ∃ b : Bool, f w = [b]) ∧
     ∀ (V : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)) (rows row col offset : ℕ)
       (h : offset + brickworkHorizontalRound rows row col < tr.length),
       f (tup [input (![rows,row,col] : Fin 3 → ℕ),unary offset,V.view x tape tr]) =
@@ -84,7 +85,7 @@ theorem brickworkReportBit_polytime : ∃ f : Str → Str, PolyTimeComputable f 
   have hFrame : PolyTimeComputable frame := TicketWordAssembly.affineField_polytime 2 1
   let packet (w : Str) := tup [frame (index w),field 2 w]
   have hPacket : PolyTimeComputable packet := (hFrame.comp hIndex).tup2 (hField 2)
-  refine ⟨head ∘ reply ∘ packet,hHead.comp (hReply.comp hPacket),?_⟩
+  refine ⟨head ∘ reply ∘ packet,hHead.comp (hReply.comp hPacket),fun w => ⟨_,hHeadEq _⟩,?_⟩
   intro V x tape tr rows row col offset hn
   let params : Fin 3 → ℕ := ![rows,row,col]
   let i := offset + brickworkHorizontalRound rows row col

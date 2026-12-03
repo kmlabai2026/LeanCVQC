@@ -32,7 +32,7 @@ private theorem residueReadout_polytime (m : ℕ) [NeZero m] (read : ZMod m → 
   rw [← hEq]
   exact FiniteStateReadout.polytime incr read 0
 
-private theorem brickworkVertical_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+theorem brickworkVertical_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ row column : ℕ, f (tup [unary row,unary column]) = unary (brickworkVertical row column).toNat := by
   choose field hField hF using (fun j : Fin 2 => tupField_polytime j)
   let rowParity (w : Str) := [decide ((w.length : ZMod 2).val = 0)]
