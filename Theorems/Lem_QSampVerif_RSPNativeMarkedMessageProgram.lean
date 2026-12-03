@@ -104,7 +104,8 @@ def rspMarkedRuntimeTemplate {size width : ℕ} (tape : Fin size ↪ Fin width)
   let policy := [Sum.inr budget, Sum.inr mark] ++ List.ofFn (fun i => Sum.inr (family i))
   tuple [literal (unary (round % 2)), tuple [original, policy]]
 
-private theorem instantiate_tape_placement {a b : ℕ} (e : Fin a ↪ Fin b) (x : Qubits b) (w : Template a) :
+/-- Reading a symbolic tape after wire placement agrees with reading its original coordinates. -/
+theorem instantiate_tape_placement {a b : ℕ} (e : Fin a ↪ Fin b) (x : Qubits b) (w : Template a) :
     instantiate x (w.map (Sum.map id e)) = instantiate (x ∘ e) w := by
   simp only [instantiate, List.map_map]
   apply congrArg (fun f => w.map f)
