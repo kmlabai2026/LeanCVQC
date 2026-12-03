@@ -10,11 +10,13 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity NativePacket NativeFixedTranscript NativeFiniteChoice
 open scoped Matrix Classical
 
-private def placedFirstReplyEquiv {n m : ℕ} (out : List (Fin n)) (core : Fin n ↪ Fin m) :
+/-- Reindex the ordered first report when its readout is embedded in a larger register. -/
+def placedFirstReplyEquiv {n m : ℕ} (out : List (Fin n)) (core : Fin n ↪ Fin m) :
     Qubits out.length ≃ Qubits (out.map core).length :=
   Equiv.arrowCongr (finCongr (List.length_map (as := out) core).symm) (Equiv.refl Bool)
 
-private theorem project_placedFirstReply {n m : ℕ} (out : List (Fin n)) (core : Fin n ↪ Fin m)
+/-- Measuring the embedded report preserves initialized spectator coordinates. -/
+theorem project_placedFirstReply {n m : ℕ} (out : List (Fin n)) (core : Fin n ↪ Fin m)
     (r : Qubits out.length) (ψ : QState n) :
     project (out.map core) (placedFirstReplyEquiv out core r) (Steane.onRegister core ψ) =
       Steane.onRegister core (project out r ψ) := by
