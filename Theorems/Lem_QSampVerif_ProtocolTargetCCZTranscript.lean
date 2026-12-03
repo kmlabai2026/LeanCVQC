@@ -17,31 +17,20 @@ private theorem const_polytime (s : Str) : PolyTimeComputable (fun _ : Str => s)
     simp [StringTransducers.rewriteBits]
   exact he ▸ StringTransducers.rewriteBits_polytime ..
 
-/-- Replay the completed cuts of the literal target CCZ invocation from
-its seeded physical pad store. The same machine serves the command at a
-partial cut and the feedback after all ten native reads. -/
-theorem targetCCZTranscriptReplay_polytime {machine : Str → Str} (hMachine : PolyTimeComputable machine) :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ {v ambient : ℕ} (V : ClassicalVerifier) lam C tape (tr : List (Str × Str))
-        (i : Fin (compiledTargetWord lam C).length) (horizon : Fin 11) (context : Str)
-        (place : Fin 6 × Fin (3*7^v) ↪ Fin ambient) (keys : RegisterKeys v 6)
-        (valid : NativeCCZVerifierState → Prop)
-        (advance : ℕ → Str → NativeCCZVerifierState → Option NativeCCZVerifierState),
-        let initial := (targetCCZInitialKeyState place keys).verifierState
-        valid initial →
-        (∀ r raw s, s.Fits ambient 1 (3*7^v) → valid s →
-          ∀ s' ∈ advance r raw s, s'.Fits ambient 1 (3*7^v) ∧ valid s') →
-        (∀ r raw s, s.Fits ambient 1 (3*7^v) → valid s →
-          machine (tup [verifierReplayRecord context r raw,s.code]) = encOpt ((advance r raw s).map NativeCCZVerifierState.code)) →
-        let x := commonInput lam C
-        let start := protocolThroughCCZRounds lam C+targetReadGateStart lam C i.val
-        let completed := List.range (min (tr.length-start) horizon.val)
-        let raw (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take (V.msgBound x))
-        let state := completed.foldl (fun s r => s.bind (advance r (raw r))) (some initial)
-        f (tup [V.view x tape tr,unary i.val,unary horizon.val,unary ambient,unary (3*7^v),
-          tup (List.ofFn fun r => targetLivePacket (fun j => place (r,j)) (keys r)),context]) =
-          encOpt (state.map NativeCCZVerifierState.code) := by
-  obtain ⟨replay,hReplay,hr⟩ := nativeCCZSeededChronologicalReplay_polytime hMachine
+/-- Construct the literal, clipped records for a target CCZ replay,
+including the physical incoming key seed. -/
+theorem targetCCZTranscriptRecords_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ {v ambient : ℕ} (V : ClassicalVerifier) lam C tape (tr : List (Str × Str))
+      (i : Fin (compiledTargetWord lam C).length) (horizon : Fin 11) (context : Str)
+      (place : Fin 6 × Fin (3*7^v) ↪ Fin ambient) (keys : RegisterKeys v 6),
+      let x := commonInput lam C
+      let first := protocolThroughCCZRounds lam C+targetReadGateStart lam C i.val
+      let initState := (targetCCZInitialKeyState place keys).verifierState
+      let space := nativeCCZReplayCapacity ambient 1 (3*7^v)
+      f (tup [V.view x tape tr,unary i.val,unary horizon.val,unary ambient,unary (3*7^v),
+        tup (List.ofFn fun r => targetLivePacket (fun j => place (r,j)) (keys r)),context]) =
+        tup (verifierReplayTranscript first horizon.val (cczReplaySeedState space initState)
+          (cczReplayContext space false context) (V.msgBound x) tr) := by
   obtain ⟨records,hRecords,hRecordsAt⟩ := verifierReplayTranscriptAt_polytime
   obtain ⟨start,hStart,hs⟩ := protocolThroughCCZRounds_polytime
   obtain ⟨gateStart,hGateStart,hg⟩ := targetReadGateStart_polytime
@@ -97,8 +86,8 @@ theorem targetCCZTranscriptReplay_polytime {machine : Str → Str} (hMachine : P
     simp only [reqFields,List.mem_cons,List.not_mem_nil,or_false] at hf
     rcases hf with rfl | rfl | rfl | rfl | rfl
     all_goals first | exact hField _ | exact hStartAt | exact hSeed | exact hActive
-  refine ⟨replay ∘ records ∘ req,hReplay.comp (hRecords.comp hReq),?_⟩
-  intro v ambient V lam C tape tr i horizon context place keys valid advance initState hValid hFit hMachineAt x first completed raw state
+  refine ⟨records ∘ req,hRecords.comp hReq,?_⟩
+  intro v ambient V lam C tape tr i horizon context place keys x first initState space
   let width := 3*7^v
   let view := V.view x tape tr
   let incoming := tup (List.ofFn fun r => targetLivePacket (fun j => place (r,j)) (keys r))
@@ -113,7 +102,6 @@ theorem targetCCZTranscriptReplay_polytime {machine : Str → Str} (hMachine : P
       show start x = unary (protocolThroughCCZRounds lam C) from hs lam C,
       show gateStart (tup [x,unary i.val]) = unary (targetReadGateStart lam C i.val) from hg lam C _ i.isLt.le]
     exact (List.replicate_add _ _ true).symm
-  let space := nativeCCZReplayCapacity ambient 1 width
   have hSpace : cap w = unary space := by
     change capacity (tup [field 3 w,unary 1,field 4 w]) = _
     rw [hA,hA]
@@ -130,9 +118,75 @@ theorem targetCCZTranscriptReplay_polytime {machine : Str → Str} (hMachine : P
     change tup [unary 0,field 6 w,cap w] = _
     rw [hA 6,hSpace]
     rfl
-  change replay (records (tup [field 0 w,startAt w,field 2 w,seed w,active w])) = _
+  change records (tup [field 0 w,startAt w,field 2 w,seed w,active w]) = _
   rw [show field 0 w = view from hA 0,hAt,show field 2 w = unary horizon.val from hA 2,hSeed',hActive',
     hRecordsAt V x tape tr first horizon.val (cczReplaySeedState space initState) (cczReplayContext space false context)]
+
+/-- Replay the completed cuts of the literal target CCZ invocation from
+its seeded physical pad store. The same machine serves the command at a
+partial cut and the feedback after all ten native reads. -/
+theorem targetCCZTranscriptReplay_polytime {machine : Str → Str} (hMachine : PolyTimeComputable machine) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ {v ambient : ℕ} (V : ClassicalVerifier) lam C tape (tr : List (Str × Str))
+        (i : Fin (compiledTargetWord lam C).length) (horizon : Fin 11) (context : Str)
+        (place : Fin 6 × Fin (3*7^v) ↪ Fin ambient) (keys : RegisterKeys v 6)
+        (valid : NativeCCZVerifierState → Prop)
+        (advance : ℕ → Str → NativeCCZVerifierState → Option NativeCCZVerifierState),
+        let initial := (targetCCZInitialKeyState place keys).verifierState
+        valid initial →
+        (∀ r raw s, s.Fits ambient 1 (3*7^v) → valid s →
+          ∀ s' ∈ advance r raw s, s'.Fits ambient 1 (3*7^v) ∧ valid s') →
+        (∀ r raw s, s.Fits ambient 1 (3*7^v) → valid s →
+          machine (tup [verifierReplayRecord context r raw,s.code]) = encOpt ((advance r raw s).map NativeCCZVerifierState.code)) →
+        let x := commonInput lam C
+        let start := protocolThroughCCZRounds lam C+targetReadGateStart lam C i.val
+        let completed := List.range (min (tr.length-start) horizon.val)
+        let raw (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take (V.msgBound x))
+        let state := completed.foldl (fun s r => s.bind (advance r (raw r))) (some initial)
+        f (tup [V.view x tape tr,unary i.val,unary horizon.val,unary ambient,unary (3*7^v),
+          tup (List.ofFn fun r => targetLivePacket (fun j => place (r,j)) (keys r)),context]) =
+          encOpt (state.map NativeCCZVerifierState.code) := by
+  obtain ⟨replay,hReplay,hr⟩ := nativeCCZSeededChronologicalReplay_polytime hMachine
+  obtain ⟨records,hRecords,hRecordsAt⟩ := targetCCZTranscriptRecords_polytime
+  refine ⟨replay ∘ records,hReplay.comp hRecords,?_⟩
+  intro v ambient V lam C tape tr i horizon context place keys valid advance initState hValid hFit hMachineAt x first completed raw state
+  change replay (records (tup [V.view x tape tr,unary i.val,unary horizon.val,unary ambient,unary (3*7^v),
+    tup (List.ofFn fun r => targetLivePacket (fun j => place (r,j)) (keys r)),context])) = _
+  rw [hRecordsAt V lam C tape tr i horizon context place keys]
   exact hr valid initState (targetCCZInitialKeyState_fits place keys) hValid hFit hMachineAt first horizon.val (V.msgBound x) tr
+
+/-- Keep the actual Pauli masks in the semantic trajectory throughout
+replay. The verifier runs the same serialized TM2 computation. -/
+theorem targetCCZTypedTranscriptReplay_polytime {machine : Str → Str} (hMachine : PolyTimeComputable machine) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ {v ambient : ℕ} (V : ClassicalVerifier) lam C tape (tr : List (Str × Str))
+        (i : Fin (compiledTargetWord lam C).length) (horizon : Fin 11) (context : Str)
+        (place : Fin 6 × Fin (3*7^v) ↪ Fin ambient) (keys : RegisterKeys v 6)
+        (valid : NativeCCZKeyState v → Prop)
+        (advance : ℕ → Str → NativeCCZKeyState v → Option (NativeCCZKeyState v)),
+        let initial := targetCCZInitialKeyState place keys
+        valid initial →
+        (∀ r raw s, s.verifierState.Fits ambient 1 (3*7^v) → valid s →
+          ∀ s' ∈ advance r raw s, s'.verifierState.Fits ambient 1 (3*7^v) ∧ valid s') →
+        (∀ r raw s, s.verifierState.Fits ambient 1 (3*7^v) → valid s →
+          machine (tup [verifierReplayRecord context r raw,s.verifierState.code]) =
+            encOpt ((advance r raw s).map (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState))) →
+        let x := commonInput lam C
+        let start := protocolThroughCCZRounds lam C+targetReadGateStart lam C i.val
+        let completed := List.range (min (tr.length-start) horizon.val)
+        let raw (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take (V.msgBound x))
+        let state := completed.foldl (fun s r => s.bind (advance r (raw r))) (some initial)
+        f (tup [V.view x tape tr,unary i.val,unary horizon.val,unary ambient,unary (3*7^v),
+          tup (List.ofFn fun r => targetLivePacket (fun j => place (r,j)) (keys r)),context]) =
+          encOpt (state.map (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState)) := by
+  obtain ⟨replay,hReplay,hr⟩ := nativeCCZSeededMappedChronologicalReplay_polytime hMachine
+  obtain ⟨records,hRecords,hRecordsAt⟩ := targetCCZTranscriptRecords_polytime
+  refine ⟨replay ∘ records,hReplay.comp hRecords,?_⟩
+  intro v ambient V lam C tape tr i horizon context place keys valid advance initState hValid hFit hMachineAt x first completed raw state
+  change replay (records (tup [V.view x tape tr,unary i.val,unary horizon.val,unary ambient,unary (3*7^v),
+    tup (List.ofFn fun r => targetLivePacket (fun j => place (r,j)) (keys r)),context])) = _
+  rw [hRecordsAt V lam C tape tr i horizon context place keys]
+  exact hr NativeCCZKeyState.verifierState valid initState (targetCCZInitialKeyState_fits place keys)
+    hValid hFit hMachineAt first horizon.val (V.msgBound x) tr
 
 end QSampVerif

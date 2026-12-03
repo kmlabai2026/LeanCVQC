@@ -90,6 +90,74 @@ private theorem cczReplayStep_polytime {advance : Str → Str} (hAdvance : PolyT
     rw [hActual',h1,he]
     rfl
 
+/-- Replay preserves a typed state whose packed physical pad store is
+used by the actual machine. Only the encoded state must fit the replay
+capacity. -/
+theorem nativeCCZSeededMappedChronologicalReplay_polytime {machine : Str → Str} (hMachine : PolyTimeComputable machine) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ {S : Type} {context : Str} {wires nodes width : ℕ}
+        {advance : ℕ → Str → S → Option S},
+        ∀ (encodeState : S → NativeCCZVerifierState) (valid : S → Prop) (initial : S),
+        (encodeState initial).Fits wires nodes width → valid initial →
+        (∀ r raw s, (encodeState s).Fits wires nodes width → valid s →
+          ∀ s' ∈ advance r raw s, (encodeState s').Fits wires nodes width ∧ valid s') →
+        (∀ r raw s, (encodeState s).Fits wires nodes width → valid s →
+          machine (tup [verifierReplayRecord context r raw,(encodeState s).code]) = encOpt ((advance r raw s).map (NativeCCZVerifierState.code ∘ encodeState))) →
+        ∀ start horizon lengthCap (tr : List (Str × Str)),
+          let capacity := nativeCCZReplayCapacity wires nodes width
+          let completed := List.range (min (tr.length-start) horizon)
+          let raw (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take lengthCap)
+          let state := completed.foldl (fun s r => s.bind (advance r (raw r))) (some initial)
+          f (tup (verifierReplayTranscript start horizon (cczReplaySeedState capacity (encodeState initial))
+            (cczReplayContext capacity false context) lengthCap tr)) = encOpt (state.map (NativeCCZVerifierState.code ∘ encodeState)) := by
+  obtain ⟨step,hStep,hSeed,hStepAt⟩ := cczReplayStep_polytime hMachine
+  obtain ⟨replay,hReplay,hr⟩ := boundedVerifierReplay_polytime hStep
+  refine ⟨replay,hReplay,?_⟩
+  intro S context wires nodes width advance encodeState valid initial hInitial hValid hFit hMachineAt start horizon lengthCap tr capacity completed raw state
+  let code (s : Option S) := encOpt (s.map (NativeCCZVerifierState.code ∘ encodeState))
+  let seed := cczReplaySeedState capacity (encodeState initial)
+  let record (r : ℕ) := verifierReplayRecord (cczReplayContext capacity false context) r (raw r)
+  let stepRecord (s r : Str) := boundedVerifierStep step r s
+  have hCode (s : Option S) (hS : ∀ q ∈ s, (encodeState q).Fits wires nodes width) : (code s).length ≤ capacity := by
+    cases s with
+    | none =>
+      change 1 ≤ nativeCCZReplayCapacity wires nodes width
+      simp [nativeCCZReplayCapacity]
+    | some q => exact NativeCCZVerifierState.code_fits (hS q rfl)
+  have hInit : boundedVerifierStep step seed [] = code (some initial) := by
+    change (step (tup [seed,[]])).take seed.length = _
+    rw [hSeed]
+    apply List.take_of_length_le
+    exact (NativeCCZVerifierState.code_fits hInitial).trans (cczReplayRecord_room _ true _ [] 0)
+  have hAll (rs : List ℕ) (s : Option S) (hS : ∀ q ∈ s, (encodeState q).Fits wires nodes width ∧ valid q) :
+      (rs.map record).foldl stepRecord (code s) =
+        code (rs.foldl (fun s r => s.bind (advance r (raw r))) s) := by
+    induction rs generalizing s with
+    | nil => rfl
+    | cons r rs ih =>
+      let next := s.bind (advance r (raw r))
+      have hNext (q : S) (hq : q ∈ next) : (encodeState q).Fits wires nodes width ∧ valid q := by
+        cases s with
+        | none => contradiction
+        | some value => exact hFit r (raw r) value (hS value rfl).1 (hS value rfl).2 q hq
+      have hOne : stepRecord (code s) (record r) = code next := by
+        change (step (tup [record r,code s])).take (record r).length = _
+        have hStep' : step (tup [record r,code s]) = code next := by
+          change step (tup [verifierReplayRecord (cczReplayContext capacity false context) r (raw r),
+            encOpt (s.map (NativeCCZVerifierState.code ∘ encodeState))]) = _
+          rw [hStepAt]
+          cases s with
+          | none => rfl
+          | some q => exact hMachineAt r (raw r) q (hS q rfl).1 (hS q rfl).2
+        rw [hStep']
+        exact List.take_of_length_le ((hCode next (fun q hq => (hNext q hq).1)).trans (cczReplayRecord_room _ false _ _ _))
+      simp only [List.map_cons,List.foldl_cons,hOne]
+      exact ih next hNext
+  rw [hr]
+  change (completed.map record).foldl stepRecord (boundedVerifierStep step seed []) = _
+  rw [hInit]
+  exact hAll completed (some initial) (fun q hq => by cases hq; exact ⟨hInitial,hValid⟩)
+
 /-- Replay completed original CCZ rounds from a supplied physical pad store.
 This starts a target injection with the current masks of its incoming
 packets already installed. -/
@@ -110,53 +178,10 @@ theorem nativeCCZSeededChronologicalReplay_polytime {machine : Str → Str} (hMa
           let state := completed.foldl (fun s r => s.bind (advance r (raw r))) (some initial)
           f (tup (verifierReplayTranscript start horizon (cczReplaySeedState capacity initial)
             (cczReplayContext capacity false context) lengthCap tr)) = encOpt (state.map NativeCCZVerifierState.code) := by
-  obtain ⟨step,hStep,hSeed,hStepAt⟩ := cczReplayStep_polytime hMachine
-  obtain ⟨replay,hReplay,hr⟩ := boundedVerifierReplay_polytime hStep
-  refine ⟨replay,hReplay,?_⟩
-  intro context wires nodes width advance valid initial hInitial hValid hFit hMachineAt start horizon lengthCap tr capacity completed raw state
-  let code (s : Option NativeCCZVerifierState) := encOpt (s.map NativeCCZVerifierState.code)
-  let seed := cczReplaySeedState capacity initial
-  let record (r : ℕ) := verifierReplayRecord (cczReplayContext capacity false context) r (raw r)
-  let stepRecord (s r : Str) := boundedVerifierStep step r s
-  have hCode (s : Option NativeCCZVerifierState) (hS : ∀ q ∈ s, q.Fits wires nodes width) : (code s).length ≤ capacity := by
-    cases s with
-    | none =>
-      change 1 ≤ nativeCCZReplayCapacity wires nodes width
-      simp [nativeCCZReplayCapacity]
-    | some q => exact NativeCCZVerifierState.code_fits (hS q rfl)
-  have hInit : boundedVerifierStep step seed [] = code (some initial) := by
-    change (step (tup [seed,[]])).take seed.length = _
-    rw [hSeed]
-    apply List.take_of_length_le
-    exact (NativeCCZVerifierState.code_fits hInitial).trans (cczReplayRecord_room _ true _ [] 0)
-  have hAll (rs : List ℕ) (s : Option NativeCCZVerifierState) (hS : ∀ q ∈ s, q.Fits wires nodes width ∧ valid q) :
-      (rs.map record).foldl stepRecord (code s) =
-        code (rs.foldl (fun s r => s.bind (advance r (raw r))) s) := by
-    induction rs generalizing s with
-    | nil => rfl
-    | cons r rs ih =>
-      let next := s.bind (advance r (raw r))
-      have hNext (q : NativeCCZVerifierState) (hq : q ∈ next) : q.Fits wires nodes width ∧ valid q := by
-        cases s with
-        | none => contradiction
-        | some value => exact hFit r (raw r) value (hS value rfl).1 (hS value rfl).2 q hq
-      have hOne : stepRecord (code s) (record r) = code next := by
-        change (step (tup [record r,code s])).take (record r).length = _
-        have hStep' : step (tup [record r,code s]) = code next := by
-          change step (tup [verifierReplayRecord (cczReplayContext capacity false context) r (raw r),
-            encOpt (s.map NativeCCZVerifierState.code)]) = _
-          rw [hStepAt]
-          cases s with
-          | none => rfl
-          | some q => exact hMachineAt r (raw r) q (hS q rfl).1 (hS q rfl).2
-        rw [hStep']
-        exact List.take_of_length_le ((hCode next (fun q hq => (hNext q hq).1)).trans (cczReplayRecord_room _ false _ _ _))
-      simp only [List.map_cons,List.foldl_cons,hOne]
-      exact ih next hNext
-  rw [hr]
-  change (completed.map record).foldl stepRecord (boundedVerifierStep step seed []) = _
-  rw [hInit]
-  exact hAll completed (some initial) (fun q hq => by cases hq; exact ⟨hInitial,hValid⟩)
+  obtain ⟨f,hf,h⟩ := nativeCCZSeededMappedChronologicalReplay_polytime hMachine
+  refine ⟨f,hf,?_⟩
+  intro context wires nodes width advance valid initial hInitial hValid hFit hMachineAt start horizon lengthCap tr
+  exact h id valid initial hInitial hValid hFit hMachineAt start horizon lengthCap tr
 
 /-- Replay precisely the completed original CCZ rounds and their clipped
 responses. Rejection is absorbing and successful states fit the fixed
