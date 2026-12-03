@@ -8,6 +8,7 @@ set_option backward.isDefEq.respectTransparency false
 namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeEvalProgram NativeRoundSerializer NativeFixedTranscript
+open NativeProgramEncoding
 open scoped Matrix
 
 /-- The complete target actor admits the physical event formula on the same
@@ -68,6 +69,7 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
       ProtocolPostBellSuffixCallbacks S b V suffix offset family ∧
       ProtocolPostBellSuffixCallbacksWith S b V suffix offset family true ∧
       ProtocolOriginalFourSuffix front beforeCCZ Pprep offset bank ∧
+      (∀ (n g r : ℕ) (E : EvalCircuit) (h : E.N ≤ n), decode (evalProgram n g r E h) = rawEvalProgram n g r E h) ∧
       (∀ lam C tape tr, let x := commonInput lam C
         (V.output (V.view x tape tr)).isSome = true →
         (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true) ∧
@@ -114,7 +116,7 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     decode,M,alphabet,hFront,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hFourQuotient,hCCZQuotient,
     hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient,hLabels,hFinish,hPostBell,hReplyOnlyPostBell,
-    hOriginalFour,hAcceptFront,(fun lam C => (hActors lam C).1),context,seed,hContext,hSeed,hHonestTarget,hPriorMsg,hNextPrior⟩
+    hOriginalFour,hDecoder,hAcceptFront,(fun lam C => (hActors lam C).1),context,seed,hContext,hSeed,hHonestTarget,hPriorMsg,hNextPrior⟩
   intro lam C x prep gates reports rounds base width bounds honest
   obtain ⟨_,hClock,_,hActor⟩ := hActors lam C
   change V.rounds x = front.rounds x+1+rounds at hClock

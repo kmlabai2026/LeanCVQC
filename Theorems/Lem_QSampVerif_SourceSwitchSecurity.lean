@@ -102,6 +102,28 @@ theorem sourceCpaSwitch_combined_le (K d : ℕ) (η : ℝ) (hη : 0 ≤ η) (for
   rw [hCoeff]
   linarith
 
+/-- The same QFHE parameters used for correctness absorb both
+directions of the source switch over the permitted grids. -/
+theorem sourceCpaSwitch_of_power {S : QFHEScheme} {b : ℕ} {η : ℕ → ℝ} (hη : ∀ μ, 0 < η μ)
+    (hSecurity : ∀ (budget loss : ℝ), ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
+      (∀ L A, Prover.Valid A → (Prover.size A : ℝ) ≤ Real.exp (budget * (μ : ℝ)^2) →
+        indcpaAdvantage S (μ^b) L A ≤ η μ) ∧
+      Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ))) :
+    ∀ (B budget : ℝ), ∃ μ₀ : ℕ, ∀ μ ≥ μ₀,
+        let σ := Real.exp (budget * (μ : ℝ)^2)
+        (∀ L A, Prover.Valid A → (Prover.size A : ℝ) ≤ σ → indcpaAdvantage S (μ^b) L A ≤ η μ) ∧
+        ∀ K : ℕ, 1 ≤ K → (K : ℝ) ≤ Real.exp (B*μ) →
+          sourceCpaSwitchCoefficient K (8*μ) * η μ ≤ Real.exp (-(μ : ℝ)) := by
+  intro B budget
+  obtain ⟨threshold,hThreshold⟩ := hSecurity budget (704+8*B)
+  refine ⟨max 1 threshold,?_⟩
+  intro μ hμ σ
+  obtain ⟨hAdv,hBudget⟩ := hThreshold μ ((le_max_right _ _).trans hμ)
+  refine ⟨hAdv,?_⟩
+  intro K hK hGrid
+  exact (mul_le_mul_of_nonneg_right (sourceCpaSwitchCoefficient_le μ K B
+    ((le_max_left _ _).trans hμ) hK hGrid) (hη μ).le).trans hBudget
+
 /-- One polynomial security parameter absorbs the complete forward and
 reverse source-switch coefficients uniformly over the permitted grid sizes. -/
 theorem sourceCpaSwitch_of_subexp {S : QFHEScheme} (hS : IsSubexpQFHE S) :
@@ -112,15 +134,9 @@ theorem sourceCpaSwitch_of_subexp {S : QFHEScheme} (hS : IsSubexpQFHE S) :
         ∀ K : ℕ, 1 ≤ K → (K : ℝ) ≤ Real.exp (B*μ) →
           sourceCpaSwitchCoefficient K (8*μ) * η μ ≤ Real.exp (-(μ : ℝ)) := by
   obtain ⟨b,η,hb,hη,hA⟩ := hS.powerSecurityWithLoss
-  refine ⟨b,η,hb,hη,?_⟩
-  intro B budget
-  obtain ⟨threshold,hThreshold⟩ := hA budget (704+8*B)
-  refine ⟨max 1 threshold,?_⟩
-  intro μ hμ σ
-  obtain ⟨hAdv,_,hBudget⟩ := hThreshold μ ((le_max_right _ _).trans hμ)
-  refine ⟨hAdv,?_⟩
-  intro K hK hGrid
-  exact (mul_le_mul_of_nonneg_right (sourceCpaSwitchCoefficient_le μ K B
-    ((le_max_left _ _).trans hμ) hK hGrid) (hη μ).le).trans hBudget
+  refine ⟨b,η,hb,hη,sourceCpaSwitch_of_power hη ?_⟩
+  intro budget loss
+  obtain ⟨threshold,hThreshold⟩ := hA budget loss
+  exact ⟨threshold,fun μ hμ => ⟨(hThreshold μ hμ).1,(hThreshold μ hμ).2.2⟩⟩
 
 end QSampVerif

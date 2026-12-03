@@ -76,12 +76,9 @@ theorem nativePublicResidualBudget_polynomial : ∃ p : Polynomial ℕ,
   rw [hCompiled]
   gcongr
 
-/-- The selected physical ciphertext tests and the full stopped
-expansion use one uniform subexponential security instantiation.
-The threshold depends on the runtime exponent and fixed grid bound. -/
-theorem nativePublicResidualSecurity_of_subexp {S : QFHEScheme} (hS : IsSubexpQFHE S) :
-    ∃ (b : ℕ) (η : ℕ → ℝ) (key cipher : Polynomial ℕ),
-      0 < b ∧ (∀ μ, 0 < η μ) ∧
+/-- Security of the selected physical ciphertext tests, with the
+coefficient of the full stopped source expansion. -/
+def NativePublicResidualSecurity (S : QFHEScheme) (b : ℕ) (η : ℕ → ℝ) (key cipher : Polynomial ℕ) : Prop :=
       (∀ κ L (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9))) (q : Str),
         q.length = Question.frameWidth 9 →
         let keys := S.gen κ L (List.ofFn g)
@@ -97,15 +94,24 @@ theorem nativePublicResidualSecurity_of_subexp {S : QFHEScheme} (hS : IsSubexpQF
           nativeTwirlLocalSize first B prep (9+numInstr G) ≤ M → q.jointSize ≤ 3 → r.jointSize ≤ 3 →
           let complete := publicResidualCopyLabel first prep (key.eval (μ^b+L)) (cipher.eval (μ^b+L)) ++ Steane.embedCircuit embed G
           indcpaAdvantage S (μ^b) L (nativePublicResidualAdversary first B prep anchor axes
-            (key.eval (μ^b+L)) (cipher.eval (μ^b+L)) complete (embed out) w q r) ≤ η μ := by
-  obtain ⟨key,cipher,hCap⟩ := sourcePacketLengths_polynomial hS.1
+            (key.eval (μ^b+L)) (cipher.eval (μ^b+L)) complete (embed out) w q r) ≤ η μ
+
+/-- A fixed QFHE security exponent and error bound control the selected
+tests after the polynomial packet and runtime overhead. -/
+theorem nativePublicResidualSecurity_of_power {S : QFHEScheme} (hS : S.Efficient)
+    {b : ℕ} {η : ℕ → ℝ} (hη : ∀ μ, 0 < η μ)
+    (hSecurity : ∀ (budget loss : ℝ), ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
+      (∀ L A, Prover.Valid A → (Prover.size A : ℝ) ≤ Real.exp (budget * (μ : ℝ)^2) →
+        indcpaAdvantage S (μ^b) L A ≤ η μ) ∧
+      Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ))) :
+    ∃ key cipher : Polynomial ℕ, NativePublicResidualSecurity S b η key cipher := by
+  obtain ⟨key,cipher,hCap⟩ := sourcePacketLengths_polynomial hS
   obtain ⟨p,hP⟩ := nativePublicResidualBudget_polynomial
-  obtain ⟨b,η,hb,hη,hCrypt⟩ := sourceCpaSwitch_of_subexp hS
   let total := p.comp (Polynomial.X+key+cipher)
-  refine ⟨b,η,key,cipher,hb,hη,hCap,?_⟩
+  refine ⟨key,cipher,hCap,?_⟩
   intro gridScale timeScale hTime
   let scale : ℝ := ((total.eval 1 : ℕ) : ℝ)+(total.natDegree : ℝ)*(timeScale+1)
-  obtain ⟨threshold,hSecure⟩ := hCrypt gridScale scale
+  obtain ⟨threshold,hSecure⟩ := sourceCpaSwitch_of_power hη hSecurity gridScale scale
   refine ⟨max 1 threshold,?_⟩
   intro μ hμ
   obtain ⟨hHide,hLoss⟩ := hSecure μ ((le_max_right _ _).trans hμ)
@@ -136,5 +142,17 @@ theorem nativePublicResidualSecurity_of_subexp {S : QFHEScheme} (hS : IsSubexpQF
   have hs : (adv.size : ℝ) ≤ Real.exp (scale*(μ : ℝ)^2) :=
     (show (adv.size : ℝ) ≤ p.eval bound by exact_mod_cast hA).trans hTop
   exact hHide L adv ((nativePublicRetainedBase first prep).publicCpaProver_valid K C _ _ _) hs
+
+/-- The selected physical ciphertext tests and the complete stopped
+expansion admit a uniform subexponential security instantiation. -/
+theorem nativePublicResidualSecurity_of_subexp {S : QFHEScheme} (hS : IsSubexpQFHE S) :
+    ∃ (b : ℕ) (η : ℕ → ℝ) (key cipher : Polynomial ℕ),
+      0 < b ∧ (∀ μ, 0 < η μ) ∧ NativePublicResidualSecurity S b η key cipher := by
+  obtain ⟨b,η,hb,hη,hA⟩ := hS.powerSecurityWithLoss
+  obtain ⟨key,cipher,h⟩ := nativePublicResidualSecurity_of_power hS.1 hη (by
+    intro budget loss
+    obtain ⟨threshold,hThreshold⟩ := hA budget loss
+    exact ⟨threshold,fun μ hμ => ⟨(hThreshold μ hμ).1,(hThreshold μ hμ).2.2⟩⟩)
+  exact ⟨b,η,key,cipher,hb,hη,h⟩
 
 end QSampVerif.HNTest.NativeLabel
