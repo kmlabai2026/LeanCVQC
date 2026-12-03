@@ -227,6 +227,14 @@ contains the nine X ancilla packets followed by the 27 Z ancilla packets. -/
 def nativeSyndromeGateWord : List (PacketGate 78) :=
   syndromeCNOTWord.map PacketGate.cnot ++ syndromeXReadSites.map PacketGate.hadamard
 
+set_option maxRecDepth 70000 in
+set_option maxHeartbeats 5000000 in
+theorem nativeSyndromeGateWord_length : nativeSyndromeGateWord.length = 195 := by decide
+
+set_option maxRecDepth 70000 in
+set_option maxHeartbeats 5000000 in
+theorem outerDecoderWord_length : (threeBlockCNOTWord outerDecoderGates).length = 177 := by decide
+
 def nativeSyndromeEval {n ambient : ℕ} (place : Fin 78 × Fin n ↪ Fin ambient) : EvalCircuit :=
   packetCliffordEval nativeSyndromeGateWord (syndromeXReadSites ++ syndromeZReadSites) place
 

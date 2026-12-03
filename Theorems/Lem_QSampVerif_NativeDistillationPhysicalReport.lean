@@ -43,7 +43,7 @@ coordinate order. -/
 def distillationUpdatedColumns {n : ℕ} (x z : Fin 4 → Fin n → ZMod 2) : List Str :=
   List.ofFn fun j => wordStr (fun i => x i j) ++ wordStr (fun i => z i j)
 
-private theorem list_ofFn_window {α : Type} {n count : ℕ} (f : Fin n → α) (start : ℕ)
+theorem list_ofFn_window {α : Type} {n count : ℕ} (f : Fin n → α) (start : ℕ)
     (hFit : start+count ≤ n) :
     ((List.ofFn f).drop start).take count = List.ofFn fun j : Fin count =>
       f ⟨start+j.val,(Nat.add_lt_add_left j.isLt start).trans_le hFit⟩ := by

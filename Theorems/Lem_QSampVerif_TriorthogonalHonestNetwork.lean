@@ -107,6 +107,11 @@ noncomputable def runThreeBlockCnotKeys {v : ℕ} (gs : List OuterCnot)
     (k : RegisterKeys v 42) : RegisterKeys v 42 :=
   blockCnotKeys 2 gs (blockCnotKeys 1 gs (blockCnotKeys 0 gs k))
 
+theorem runThreeBlockCnotKeys_eq_word {v : ℕ} (gs : List OuterCnot) (k : RegisterKeys v 42) :
+    runThreeBlockCnotKeys gs k = runAddressedCnotKeys id (threeBlockCNOTWord gs) k := by
+  simp only [runThreeBlockCnotKeys, threeBlockCNOTWord, blockCnotKeys,
+    runAddressedCnotKeys, List.foldl_append, List.foldl_map, id_eq]
+
 /-- The literal three-block CNOT schedule on an arbitrary joint amplitude
 acts by the independently certified row pullback of all three blocks. -/
 theorem runThreeBlockCnot_factor {Ref : Type*} {v : ℕ} (gs : List OuterCnot)

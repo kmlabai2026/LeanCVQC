@@ -328,6 +328,11 @@ theorem runSyndromeCipher_packet_pullback {Ref : Type*} {v : ℕ} (φ : Register
 noncomputable def runSyndromeKeys {v : ℕ} (k : RegisterKeys v 78) : RegisterKeys v 78 :=
   runAddressedCnotKeys zGate (checkGates zCheck) (runAddressedCnotKeys xGate (checkGates xCheck) k)
 
+theorem runSyndromeKeys_eq_word {v : ℕ} (k : RegisterKeys v 78) :
+    runSyndromeKeys k = runAddressedCnotKeys id syndromeCNOTWord k := by
+  simp only [runSyndromeKeys, syndromeCNOTWord, runAddressedCnotKeys,
+    List.foldl_append, List.foldl_map, id_eq]
+
 private theorem addressedCipher_zeroKeys {G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n) (gs : List G) :
     runAddressedCnotKeys (v := v) address gs (fun _ => ⟨0,0⟩) = fun _ => ⟨0,0⟩ := by
   induction gs with
