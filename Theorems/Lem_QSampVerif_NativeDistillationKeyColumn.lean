@@ -21,6 +21,16 @@ def terminalDistillationLeaves {n : ℕ} (bank : List (Str × List Str)) (i : �
 def distillationKeyRecords (bank : List (Str × List Str)) : Str :=
   tup (bank.map fun leaf => tup [leaf.1,tup leaf.2])
 
+theorem distillationKeyRecords_injective : Function.Injective distillationKeyRecords := by
+  unfold distillationKeyRecords
+  apply Function.Injective.comp HNTest.tup_inj
+  apply List.map_injective_iff.mpr
+  rintro ⟨a,b⟩ ⟨c,d⟩ h
+  have he := HNTest.tup_inj h
+  change [a,tup b] = [c,tup d] at he
+  simp only [List.cons.injEq,and_true] at he
+  exact Prod.ext he.1 (HNTest.tup_inj he.2)
+
 private theorem terminalDigit_polytime (axis : Fin 2) : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ w : Str, w.length ≤ 2 → f w = [decide (terminalPauliDigit axis w = 1)] := by
   obtain ⟨f,hf,h⟩ := FiniteStateReadout.bounded_polytime 2 (fun w => [w.getD axis.val false])

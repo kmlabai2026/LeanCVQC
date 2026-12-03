@@ -18,16 +18,6 @@ noncomputable section
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
 variable (P : CCZGlobalPreparationLayout v depth ambient before after)
 
-private theorem distillationKeyRecords_injective : Function.Injective distillationKeyRecords := by
-  unfold distillationKeyRecords
-  apply Function.Injective.comp HNTest.tup_inj
-  apply List.map_injective_iff.mpr
-  rintro ⟨a,b⟩ ⟨c,d⟩ h
-  have he := HNTest.tup_inj h
-  change [a,tup b] = [c,tup d] at he
-  simp only [List.cons.injEq,and_true] at he
-  exact Prod.ext he.1 (HNTest.tup_inj he.2)
-
 /-- Embed the abstract six live arguments and the reindexed genuine
 auxiliary bank in the exact original physical subbank. -/
 def relativeUseGeometryPlace (node : CCZTreeNode depth) (member : CCZPublicMembers depth) (i : Fin 14) :

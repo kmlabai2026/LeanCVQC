@@ -21,16 +21,8 @@ private theorem activeLayout_of_roster {v depth ambient base width : ℕ}
     (hBase : P.base = base) (hWidth : mbqcPlanVertices P.plans = width) :
     ∃ Q : CCZGlobalPreparationLayout v depth ambient before after,
       Q.base = base ∧ mbqcPlanVertices Q.plans = width ∧ L.place = Q.place := by
-  let block := gatePreparationJobs (cczDistillationNodes depth) true
-  have hLists : before ++ (block ++ after) = otherBefore ++ (block ++ otherAfter) := by
-    simpa only [cczGlobalJobs,List.append_assoc,block] using hJobs
-  have hBefore : before = otherBefore := by
-    have he := congrArg (List.take before.length) hLists
-    rw [List.take_append_of_le_length le_rfl,List.take_length,hPosition,
-      List.take_append_of_le_length le_rfl,List.take_length] at he
-    exact he
+  obtain ⟨hBefore,hAfter⟩ := cczGlobalJobs_split_eq hJobs hPosition
   subst otherBefore
-  have hAfter : after = otherAfter := List.append_cancel_left (List.append_cancel_left hLists)
   subst otherAfter
   exact ⟨P,hBase,hWidth,L.place_eq_of_roster P hRoster⟩
 

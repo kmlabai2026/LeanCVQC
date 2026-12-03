@@ -11,6 +11,22 @@ namespace QSampVerif.TriorthogonalCCZ
 def cczGlobalJobs (depth : ℕ) (before after : List PreparationTreeKind) : List PreparationTreeKind :=
   before ++ gatePreparationJobs (cczDistillationNodes depth) true ++ after
 
+/-- The full roster and the absolute root address determine its two
+surrounding job lists. -/
+theorem cczGlobalJobs_split_eq {depth : ℕ} {before after otherBefore otherAfter : List PreparationTreeKind}
+    (hJobs : cczGlobalJobs depth before after = cczGlobalJobs depth otherBefore otherAfter)
+    (hPosition : before.length = otherBefore.length) : before = otherBefore ∧ after = otherAfter := by
+  let block := gatePreparationJobs (cczDistillationNodes depth) true
+  have hLists : before ++ (block ++ after) = otherBefore ++ (block ++ otherAfter) := by
+    simpa only [cczGlobalJobs,List.append_assoc,block] using hJobs
+  have hBefore : before = otherBefore := by
+    have he := congrArg (List.take before.length) hLists
+    rw [List.take_append_of_le_length le_rfl,List.take_length,hPosition,
+      List.take_append_of_le_length le_rfl,List.take_length] at he
+    exact he
+  subst otherBefore
+  exact ⟨rfl,List.append_cancel_left (List.append_cancel_left hLists)⟩
+
 private def embedJob {A : Type} (before block after : List A) (i : Fin block.length) :
     Fin (before ++ block ++ after).length :=
   ⟨before.length+i.val,by simp only [List.length_append]; have := i.isLt; omega⟩
