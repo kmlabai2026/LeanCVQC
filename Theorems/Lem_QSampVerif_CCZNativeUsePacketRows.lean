@@ -1,0 +1,297 @@
+import Theorems.Lem_QSampVerif_CCZNativeRosterRetained
+import Theorems.Lem_QSampVerif_CCZNativeUseLayout
+import Theorems.Lem_QSampVerif_GadgetNativeResourceChart
+
+set_option autoImplicit false
+set_option maxRecDepth 3500
+set_option maxHeartbeats 1700000
+
+namespace QSampVerif.TriorthogonalCCZ
+
+open QAlgorithms QAlgorithms.Complexity HonestSourceEval CCZInjection GardenHose
+
+/-- A port comes from one of the six already active input packets or
+from a fresh auxiliary job in the same node's accepted roster. -/
+abbrev CCZUsePacketChoice := Fin 6 ⊕ CCZPacketChoice
+
+private def useHadamard (i : Fin 14) (g : Fin 4) (s : Fin 2) : CCZUsePacketChoice :=
+  .inr (CCZPacketChoice.fixed (CCZNodeAuxPacket.useH i g s))
+
+private def useGadget (i : Fin 14) (g : Fin 3) (e : Distillation.GadgetMemberEndpoint 2) : CCZUsePacketChoice :=
+  let f (b : Bool) := CCZNodeAuxPacket.gadget i g ((b,e.1),e.2)
+  .inr ⟨(i,g),f false,f true⟩
+
+private def useUpper (i : Fin 14) (g : Fin 3) (r : Fin 2) : CCZUsePacketChoice :=
+  useGadget i g ((false,false,r),1)
+
+private def useLower (i : Fin 14) (g : Fin 3) (r : Fin 2) : CCZUsePacketChoice :=
+  .inr (CCZPacketChoice.fixed (CCZNodeAuxPacket.lower i g r))
+
+/-- The ten original measurement groups are the filtered chronology of
+the actual native injection instruction word. -/
+def cczUseReadGroup (s : Fin 10) : NativeUseGroup :=
+  ![.hadamard 0,.direct 0,.hadamard 1,.controlled 0,.hadamard 2,
+    .direct 1,.controlled 1,.direct 2,.controlled 2,.hadamard 3] s
+
+theorem cczUseReadGroup_eq (s : Fin 10) : cczUseReadGroup s = nativeUseLayerGroup s := by
+  fin_cases s <;> rfl
+
+/-- Number of literal instructions strictly before each read, including
+the CNOT prelude and any earlier verifier-only Pauli frame changes. -/
+private def beforeRead (s : Fin 10) : ℕ := ![2,4,5,6,7,9,10,12,13,15] s
+
+private def useWorkingAddress (i : Fin 14) (s : Fin 10) (w : Fin 6) : Option CCZUsePacketChoice :=
+  (nativeUseInstructions.take (beforeRead s)).foldl
+    (CCZNodeAuxPacket.routeUseInstruction (fun g => useHadamard i g 1) (useUpper i)) (some ∘ Sum.inl) w
+
+private def useActiveAddress (i : Fin 14) (s : Fin 10) (w : Fin 6) : CCZUsePacketChoice :=
+  (useWorkingAddress i s w).getD (.inl w)
+
+private def useControlledWires (g : Fin 3) (j : Fin 2) : Fin 6 := ![![0,1],![0,2],![1,2]] g j
+
+private def useControlledReadAddress (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (s : Fin 10) (g : Fin 3) (p : Fin 8 × Bool) : CCZUsePacketChoice :=
+  match controlledEndpointEquiv split tracks (.inl p) with
+  | .inl j => useActiveAddress i s (useControlledWires g j)
+  | .inr (.inl e) => useGadget i g e
+  | .inr (.inr j) => useLower i g j
+
+private def bellSlots : Fin 16 ≃ Fin 8 × Bool :=
+  (finProdFinEquiv : Fin 8 × Fin 2 ≃ Fin 16).symm.trans
+    ((Equiv.refl (Fin 8)).prodCongr finTwoEquiv)
+
+private def useControlledReadAddresses (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (s : Fin 10) (g : Fin 3) : List CCZUsePacketChoice :=
+  List.ofFn fun j : Fin 16 => useControlledReadAddress split tracks i s g (bellSlots j)
+
+/-- Addresses of the data, two lower input packets, and selected member
+of the actual controlled Bell bank, in native `Fin 8 × Bool` order. -/
+theorem useControlledReadAddress_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (s : Fin 10) (g : Fin 3) (p : Fin 8 × Bool) :
+    useControlledReadAddress split tracks i s g p =
+      Sum.elim (useActiveAddress i s ∘ useControlledWires g) (Sum.elim (useGadget i g) (useLower i g))
+        (controlledEndpointEquiv split tracks (.inl p)) := by
+  unfold useControlledReadAddress
+  rcases controlledEndpointEquiv split tracks (.inl p) with j | (e | j) <;> rfl
+
+private def hRows (i : Fin 14) (s : Fin 10) (w : Fin 6) (g : Fin 4) : List CCZUsePacketChoice :=
+  [useActiveAddress i s w,useHadamard i g 0]
+
+/-- Exact register operands at each of the ten actual grouped reads.
+The first list has four extra roles for the two prelude CNOTs. The
+second has the target role of its prelude CNOT. The measured roles at
+either cut start at index zero. -/
+def cczUseReadAddresses (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (s : Fin 10) : List CCZUsePacketChoice :=
+  ![hRows i 0 5 0 ++ [.inl 0,.inl 3,.inl 1,.inl 4],
+    [useActiveAddress i 1 5,.inl 2],
+    hRows i 2 1 1,
+    useControlledReadAddresses split tracks i 3 0,
+    hRows i 4 1 2,
+    [useActiveAddress i 5 4],
+    useControlledReadAddresses split tracks i 6 1,
+    [useActiveAddress i 7 3],
+    useControlledReadAddresses split tracks i 8 2,
+    hRows i 9 2 3] s
+
+def cczUseReadRoleCount (s : Fin 10) : ℕ := ![6,2,2,16,2,1,16,1,16,2] s
+
+theorem cczUseReadAddresses_length (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (s : Fin 10) : (cczUseReadAddresses split tracks i s).length = cczUseReadRoleCount s := by
+  fin_cases s <;> rfl
+
+def cczUseReadRole (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (s : Fin 10) (r : Fin (cczUseReadRoleCount s)) : CCZUsePacketChoice :=
+  (cczUseReadAddresses split tracks i s)[r.val]'(r.isLt.trans_eq (cczUseReadAddresses_length split tracks i s).symm)
+
+/-- Every needed working-labelled input of a read is still active in
+the literal instruction prefix. In particular the total formula using
+`getD` never falls back on a deleted measured packet at these cuts. -/
+theorem cczUseWorkingAddress_active_input (i : Fin 14) :
+    (useWorkingAddress i 0 5).isSome ∧ (useWorkingAddress i 1 5).isSome ∧
+    (useWorkingAddress i 2 1).isSome ∧ (useWorkingAddress i 3 0).isSome ∧
+    (useWorkingAddress i 3 1).isSome ∧ (useWorkingAddress i 4 1).isSome ∧
+    (useWorkingAddress i 5 4).isSome ∧ (useWorkingAddress i 6 0).isSome ∧
+    (useWorkingAddress i 6 2).isSome ∧ (useWorkingAddress i 7 3).isSome ∧
+    (useWorkingAddress i 8 1).isSome ∧ (useWorkingAddress i 8 2).isSome ∧
+    (useWorkingAddress i 9 2).isSome := by
+  exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+
+/-- The exact two CNOTs and the exact subsequent CNOT in the loaded
+native preparation have these working-row pullbacks. -/
+theorem cczUsePrelude_zero (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (x : NativeUseRegister v split tracks 0 Unit) :
+    (nativeUseCutPrelude v split tracks 0 Unit x).1 =
+      nativeCNOTAtEquiv (n := 6) (useAddressPair 0 3 (by decide))
+        (nativeCNOTAtEquiv (n := 6) (useAddressPair 1 4 (by decide)) x.1) := rfl
+
+theorem cczUsePrelude_one (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (x : NativeUseRegister v split tracks 1 Unit) :
+    (nativeUseCutPrelude v split tracks 1 Unit x).1 =
+      nativeCNOTAtEquiv (n := 6) (useAddressPair 5 2 (by decide)) x.1 := rfl
+
+/-- An address in a resolved injection roster, before embedding into the
+global selected preparation and retained child banks. -/
+abbrev CCZResolvedUsePacket := Fin 6 ⊕ CCZNodeAuxPacket
+
+def resolveUsePacket (member : Fin 14 → Fin 3 → Bool) : CCZUsePacketChoice → CCZResolvedUsePacket
+  | .inl w => .inl w
+  | .inr p => .inr (p.selected member)
+
+private theorem resolve_hadamard (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 4) (s : Fin 2) :
+    resolveUsePacket m (useHadamard i g s) = .inr (CCZNodeAuxPacket.useH i g s) := by
+  change Sum.inr (if m 0 0 then _ else _) = _
+  split <;> rfl
+
+private theorem resolve_gadget (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3)
+    (e : Distillation.GadgetMemberEndpoint 2) :
+    resolveUsePacket m (useGadget i g e) = .inr (CCZNodeAuxPacket.gadget i g ((m i g,e.1),e.2)) := by
+  change Sum.inr (if m i g then _ else _) = _
+  cases m i g <;> rfl
+
+private theorem resolve_lower (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (r : Fin 2) :
+    resolveUsePacket m (useLower i g r) = .inr (CCZNodeAuxPacket.lower i g r) := by
+  change Sum.inr (if m 0 0 then _ else _) = _
+  split <;> rfl
+
+private def controlledStage (g : Fin 3) : Fin 10 := ![3,6,8] g
+
+private def controlledLive (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (j : Fin 2) : CCZResolvedUsePacket :=
+  ![![.inl 0,.inr (CCZNodeAuxPacket.useH i 1 1)],
+    ![.inr (CCZNodeAuxPacket.upper i 0 (m i 0) 0),.inl 2],
+    ![.inr (CCZNodeAuxPacket.useH i 2 1),.inr (CCZNodeAuxPacket.upper i 1 (m i 1) 1)]] g j
+
+private theorem resolve_controlledLive (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (j : Fin 2) :
+    resolveUsePacket m (useActiveAddress i (controlledStage g) (useControlledWires g j)) = controlledLive m i g j := by
+  fin_cases g <;> fin_cases j
+  · rfl
+  · exact resolve_hadamard m i 1 1
+  · exact resolve_gadget m i 0 ((false,false,0),1)
+  · rfl
+  · exact resolve_hadamard m i 2 1
+  · exact resolve_gadget m i 1 ((false,false,1),1)
+
+private theorem controlledLive_injective (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) :
+    Function.Injective (controlledLive m i g) := by
+  intro a b h
+  fin_cases g <;> fin_cases a <;> fin_cases b <;> first | rfl | cases h
+
+private theorem controlledLive_ne_gadget (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (j : Fin 2)
+    (e : Distillation.GadgetMemberEndpoint 2) :
+    controlledLive m i g j ≠ .inr (CCZNodeAuxPacket.gadget i g ((m i g,e.1),e.2)) := by
+  intro h
+  fin_cases g <;> fin_cases j <;> cases h
+
+private theorem controlledLive_ne_lower (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (j r : Fin 2) :
+    controlledLive m i g j ≠ .inr (CCZNodeAuxPacket.lower i g r) := by
+  intro h
+  fin_cases g <;> fin_cases j <;> cases h
+
+private def controlledResolved (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) :
+    OrderedControlledEndpoint → CCZResolvedUsePacket
+  | .inl j => controlledLive m i g j
+  | .inr (.inl e) => .inr (CCZNodeAuxPacket.gadget i g ((m i g,e.1),e.2))
+  | .inr (.inr j) => .inr (CCZNodeAuxPacket.lower i g j)
+
+private theorem resolve_controlled (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) (p : Fin 8 × Bool) :
+    resolveUsePacket m (useControlledReadAddress split tracks i (controlledStage g) g p) =
+      controlledResolved m i g (controlledEndpointEquiv split tracks (.inl p)) := by
+  rw [useControlledReadAddress_cases]
+  rcases controlledEndpointEquiv split tracks (.inl p) with j | (e | r)
+  · exact resolve_controlledLive m i g j
+  · exact resolve_gadget m i g e
+  · exact resolve_lower m i g r
+
+private theorem controlledResolved_injective (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) :
+    Function.Injective (controlledResolved m i g) := by
+  rintro (a | (e | a)) (b | (f | b)) h
+  · exact congrArg Sum.inl (controlledLive_injective m i g h)
+  · exact (controlledLive_ne_gadget m i g a f h).elim
+  · exact (controlledLive_ne_lower m i g a b h).elim
+  · exact (controlledLive_ne_gadget m i g b e h.symm).elim
+  · simp [controlledResolved,CCZNodeAuxPacket.gadget] at h ⊢
+    exact Prod.ext h.1 h.2
+  · cases h
+  · exact (controlledLive_ne_lower m i g b a h.symm).elim
+  · cases h
+  · simpa [controlledResolved,CCZNodeAuxPacket.lower] using h
+
+private theorem controlledAddress_injective (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (g : Fin 3) :
+    Function.Injective (fun p : Fin 16 => resolveUsePacket m
+      (useControlledReadAddress split tracks i (controlledStage g) g (bellSlots p))) := by
+  intro a b h
+  change resolveUsePacket m (useControlledReadAddress split tracks i (controlledStage g) g (bellSlots a)) =
+    resolveUsePacket m (useControlledReadAddress split tracks i (controlledStage g) g (bellSlots b)) at h
+  rw [resolve_controlled,resolve_controlled] at h
+  exact bellSlots.injective (Sum.inl.inj ((controlledEndpointEquiv split tracks).injective
+    (controlledResolved_injective m i g h)))
+
+private theorem readRole_controlled (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (g : Fin 3) (j : Fin 16) :
+    cczUseReadRole split tracks i (controlledStage g) (Fin.cast (by fin_cases g <;> rfl) j) =
+      useControlledReadAddress split tracks i (controlledStage g) g (bellSlots j) := by
+  fin_cases g <;> exact List.getElem_ofFn _
+
+/-- Pairwise distinct instruction addresses for all ten groups, for
+either physical member in each controlled gadget. This is independent
+of the placement of the six incoming and fresh auxiliary packets. -/
+theorem cczUseReadRole_injective (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (s : Fin 10) :
+    Function.Injective (fun r => resolveUsePacket m (cczUseReadRole split tracks i s r)) := by
+  have hControlled (g : Fin 3) : Function.Injective (fun r => resolveUsePacket m (cczUseReadRole split tracks i (controlledStage g) r)) := by
+    have hLen : 16 = cczUseReadRoleCount (controlledStage g) := by fin_cases g <;> rfl
+    let e : Fin 16 ≃ Fin (cczUseReadRoleCount (controlledStage g)) := finCongr hLen
+    intro a b h
+    obtain ⟨a,rfl⟩ := e.surjective a
+    obtain ⟨b,rfl⟩ := e.surjective b
+    have hAt (j : Fin 16) := readRole_controlled split tracks i g j
+    change resolveUsePacket m (cczUseReadRole split tracks i (controlledStage g) (Fin.cast hLen a)) =
+      resolveUsePacket m (cczUseReadRole split tracks i (controlledStage g) (Fin.cast hLen b)) at h
+    rw [hAt,hAt] at h
+    exact congrArg e (controlledAddress_injective split tracks m i g h)
+  fin_cases s
+  · let row : Fin 6 → CCZResolvedUsePacket := ![.inl 5,.inr (CCZNodeAuxPacket.useH i 0 0),.inl 0,.inl 3,.inl 1,.inl 4]
+    have hRow (r : Fin 6) : resolveUsePacket m (cczUseReadRole split tracks i 0 r) = row r := by
+      fin_cases r <;> first | rfl | exact resolve_hadamard m i 0 0
+    intro a b h
+    have he : row a = row b := (hRow a).symm.trans (h.trans (hRow b))
+    fin_cases a <;> fin_cases b <;> first | rfl | cases he
+  · let row : Fin 2 → CCZResolvedUsePacket := ![.inr (CCZNodeAuxPacket.useH i 0 1),.inl 2]
+    have hRow (r : Fin 2) : resolveUsePacket m (cczUseReadRole split tracks i 1 r) = row r := by
+      fin_cases r <;> first | rfl | exact resolve_hadamard m i 0 1
+    intro a b h
+    have he : row a = row b := (hRow a).symm.trans (h.trans (hRow b))
+    fin_cases a <;> fin_cases b <;> first | rfl | cases he
+  · let row : Fin 2 → CCZResolvedUsePacket := ![.inl 1,.inr (CCZNodeAuxPacket.useH i 1 0)]
+    have hRow (r : Fin 2) : resolveUsePacket m (cczUseReadRole split tracks i 2 r) = row r := by
+      fin_cases r <;> first | rfl | exact resolve_hadamard m i 1 0
+    intro a b h
+    have he : row a = row b := (hRow a).symm.trans (h.trans (hRow b))
+    fin_cases a <;> fin_cases b <;> first | rfl | cases he
+  · exact hControlled 0
+  · let row : Fin 2 → CCZResolvedUsePacket := ![.inr (CCZNodeAuxPacket.upper i 0 (m i 0) 1),.inr (CCZNodeAuxPacket.useH i 2 0)]
+    have hRow (r : Fin 2) : resolveUsePacket m (cczUseReadRole split tracks i 4 r) = row r := by
+      fin_cases r
+      · exact resolve_gadget m i 0 ((false,false,1),1)
+      · exact resolve_hadamard m i 2 0
+    intro a b h
+    have he : row a = row b := (hRow a).symm.trans (h.trans (hRow b))
+    fin_cases a <;> fin_cases b <;> first | rfl | cases he
+  · intro a b _
+    exact Subsingleton.elim (α := Fin 1) a b
+  · exact hControlled 1
+  · intro a b _
+    exact Subsingleton.elim (α := Fin 1) a b
+  · exact hControlled 2
+  · let row : Fin 2 → CCZResolvedUsePacket := ![.inr (CCZNodeAuxPacket.upper i 2 (m i 2) 1),.inr (CCZNodeAuxPacket.useH i 3 0)]
+    have hRow (r : Fin 2) : resolveUsePacket m (cczUseReadRole split tracks i 9 r) = row r := by
+      fin_cases r
+      · exact resolve_gadget m i 2 ((false,false,1),1)
+      · exact resolve_hadamard m i 3 0
+    intro a b h
+    have he : row a = row b := (hRow a).symm.trans (h.trans (hRow b))
+    fin_cases a <;> fin_cases b <;> first | rfl | cases he
+
+end QSampVerif.TriorthogonalCCZ
