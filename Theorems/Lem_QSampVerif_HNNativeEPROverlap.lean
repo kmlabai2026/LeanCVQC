@@ -115,14 +115,11 @@ private theorem sourceEPR_slice (k : ℕ) (i : Qubits k) :
   funext j
   by_cases h : j = i <;> simp [sourceEPR, h, Pi.single]
 
-/-- Feed a literal shared EPR input through two native measurement programs.
-The conjugate first program and the original second program realize the
-same rectangular overlap as the abstract effect formula. -/
-theorem nativeEPR_run {k n m : ℕ} (ha : k ≤ n) (hb : k ≤ m) (A : Layered n) (B : Layered m)
-    (a : Qubits n) (b : Qubits m) :
-    runLayered B (auxiliarySeed hb (fun i =>
-      runLayered (conjugateNativeCircuit A) (auxiliarySeed ha (fun j => sourceEPR k (j, i))) a)) b =
-    eprOutput ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ k) (nativeSeedMatrix ha A) (nativeSeedMatrix hb B) b a := by
+/-- Exact amplitudes after the conjugated first circuit on an EPR pair. -/
+theorem nativeEPR_first {k n : ℕ} (ha : k ≤ n) (A : Layered n)
+    (a : Qubits n) (i : Qubits k) :
+    runLayered (conjugateNativeCircuit A) (auxiliarySeed ha (fun j => sourceEPR k (j, i))) a =
+      ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ k) * star (nativeSeedMatrix ha A a i) := by
   let c : ℂ := (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ k
   have hReal : star c = c := by
     simp only [c, star_pow, Complex.star_def, Complex.conj_ofReal]
@@ -133,27 +130,33 @@ theorem nativeEPR_run {k n m : ℕ} (ha : k ≤ n) (hb : k ≤ m) (A : Layered n
     congr 1
     funext j
     by_cases h : j = i <;> simp [Pi.single, h]
-  have hA (i : Qubits k) :
-      runLayered (conjugateNativeCircuit A) (auxiliarySeed ha (fun j => sourceEPR k (j, i))) a =
-        c * star (nativeSeedMatrix ha A a i) := by
-    have hConj := congrFun (conjugateNativeCircuit_run A
-      (fun y => star (auxiliarySeed ha (fun j => sourceEPR k (j, i)) y))) a
-    simp only [star_star] at hConj
-    rw [hConj]
-    have hStarSeed :
-        (fun x => star (auxiliarySeed ha (fun j => sourceEPR k (j, i)) x)) =
-          auxiliarySeed ha (fun j => star (sourceEPR k (j, i))) := by
-      funext x
-      unfold auxiliarySeed
-      split <;> simp only [star_zero]
-    rw [hStarSeed, hInput]
-    have hMap := congrFun (((nativeCircuitLinear A).comp (auxiliaryLinear ha)).map_smul c (Pi.single i 1)) a
-    change (nativeCircuitLinear A (auxiliarySeed ha (c • Pi.single i 1))) a =
-      c * (nativeCircuitLinear A (auxiliarySeed ha (Pi.single i 1))) a at hMap
-    simp only [nativeCircuitLinear_apply] at hMap
-    rw [hMap, star_mul, hReal, nativeSeedMatrix_apply]
-    exact mul_comm _ _
-  simp_rw [hA]
+  have hConj := congrFun (conjugateNativeCircuit_run A
+    (fun y => star (auxiliarySeed ha (fun j => sourceEPR k (j, i)) y))) a
+  simp only [star_star] at hConj
+  rw [hConj]
+  have hStarSeed :
+      (fun x => star (auxiliarySeed ha (fun j => sourceEPR k (j, i)) x)) =
+        auxiliarySeed ha (fun j => star (sourceEPR k (j, i))) := by
+    funext x
+    unfold auxiliarySeed
+    split <;> simp only [star_zero]
+  rw [hStarSeed, hInput]
+  have hMap := congrFun (((nativeCircuitLinear A).comp (auxiliaryLinear ha)).map_smul c (Pi.single i 1)) a
+  change (nativeCircuitLinear A (auxiliarySeed ha (c • Pi.single i 1))) a =
+    c * (nativeCircuitLinear A (auxiliarySeed ha (Pi.single i 1))) a at hMap
+  simp only [nativeCircuitLinear_apply] at hMap
+  rw [hMap, star_mul, hReal, nativeSeedMatrix_apply]
+  exact mul_comm _ _
+
+/-- Feed a literal shared EPR input through two native measurement programs.
+The conjugate first program and the original second program realize the
+same rectangular overlap as the abstract effect formula. -/
+theorem nativeEPR_run {k n m : ℕ} (ha : k ≤ n) (hb : k ≤ m) (A : Layered n) (B : Layered m)
+    (a : Qubits n) (b : Qubits m) :
+    runLayered B (auxiliarySeed hb (fun i =>
+      runLayered (conjugateNativeCircuit A) (auxiliarySeed ha (fun j => sourceEPR k (j, i))) a)) b =
+    eprOutput ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ k) (nativeSeedMatrix ha A) (nativeSeedMatrix hb B) b a := by
+  simp_rw [nativeEPR_first ha A]
   rw [← nativeSeedMatrix_mulVec, eprOutput_apply, Matrix.mulVec, dotProduct, Finset.mul_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
   ring

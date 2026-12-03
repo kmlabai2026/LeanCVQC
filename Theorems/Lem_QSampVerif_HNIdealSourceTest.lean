@@ -261,6 +261,80 @@ theorem sourceRealTest_close (S : QFHEScheme) (κ L : ℕ) (σ ε : ℝ)
   exact hCorrect sourceCircuit sourceCircuit_valid hDepth hSize _ hMsg 11 (sourceEPR 11)
     (sourceEPR_normalized 11) _ (sourceReferenceEffect_bounded t h)
 
+/-- The unnormalized reference state of the fixed honest first circuit,
+conditioned on a particular full plaintext report. -/
+def aliceReportDensity (cap frame : ℕ) (hFrame : frame ≤ questionWires cap)
+    (q : Question 9) (y : Str) : Matrix (Qubits 11) (Qubits 11) ℂ :=
+  let C := aliceCircuit cap frame hFrame
+  let φ := liftRun C.circ (initIdeal C (q.fixedCode frame) (sourceEPR 11))
+  Matrix.of fun i j => ∑ x : Qubits C.N,
+    if List.ofFn (fun k => x (C.outW.get k)) = y then φ (x, i) * star (φ (x, j)) else 0
+
+/-- The physical first report steers to its exact effect on the retained
+EPR bank, with the original subnormalized branch mass. -/
+theorem aliceReportDensity_eq (cap frame : ℕ) (hFrame : frame ≤ questionWires cap)
+    (q : Question 9) (ha : q.answerBits ≤ 9) (hc : q.code.length ≤ cap)
+    (hf : 2 * q.code.length + 1 ≤ frame) (y : Str) :
+    aliceReportDensity cap frame hFrame q y =
+      ((2 : ℂ)⁻¹ ^ 11) • nativeSeedEffect (by decide : 11 ≤ secondBodyWidth)
+        (questionCircuit secondLayout q ha)
+        (fun b => decide (bodyReport b = y)) := by
+  let e := aliceOutputBasis cap q
+  let C := aliceCircuit cap frame hFrame
+  let φ := liftRun C.circ (initIdeal C (q.fixedCode frame) (sourceEPR 11))
+  let hk : 11 ≤ secondBodyWidth := by decide
+  let A := questionCircuit secondLayout q ha
+  let U := nativeSeedMatrix hk A
+  let c : ℂ := (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ 11
+  ext i j
+  let f (x : Qubits C.N) : ℂ :=
+    if List.ofFn (fun k => x (C.outW.get k)) = y then φ (x, i) * star (φ (x, j)) else 0
+  let image := Finset.univ.map e
+  have hSum : (∑ x ∈ image, f x) = ∑ x, f x := by
+    apply Finset.sum_subset (Finset.subset_univ image)
+    intro x _ hx
+    have hNot : x ∉ Set.range e := by
+      rintro ⟨a, rfl⟩
+      exact hx (Finset.mem_map.mpr ⟨a, Finset.mem_univ _, rfl⟩)
+    have hφ : φ (x, i) = 0 :=
+      aliceIdeal_outside_body cap frame hFrame q ha hc hf x hNot (sourceEPR 11) i
+    unfold f
+    rw [hφ, zero_mul]
+    split <;> rfl
+  have hNorm : c * star c = (2 : ℂ)⁻¹ ^ 11 := by
+    have hReal : star c = c := by
+      simp only [c, star_pow, Complex.star_def, Complex.conj_ofReal]
+    rw [hReal, ← pow_two]
+    unfold c
+    rw [← pow_mul, Nat.mul_comm, pow_mul, ← Complex.ofReal_pow, inv_pow,
+      Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+    norm_num
+  have hDensity : aliceReportDensity cap frame hFrame q y i j = ∑ x, f x := rfl
+  rw [hDensity, ← hSum, Finset.sum_map]
+  simp only [nativeSeedEffect, Matrix.smul_apply, smul_eq_mul, Matrix.mul_apply, Matrix.conjTranspose_apply,
+    Finset.mul_sum]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  rw [aliceOutput_report cap frame hFrame q a]
+  have hφ (s : Qubits 11) : φ (e a, s) = c * star (U a s) :=
+    (aliceIdeal_body_run cap frame hFrame q ha hc hf a (sourceEPR 11) s).trans (nativeEPR_first hk A a s)
+  rw [hφ i, hφ j]
+  by_cases hy : bodyReport a = y
+  · simp only [reportRows, Matrix.of_apply, decide_eq_true_eq, if_pos hy, star_mul, star_star, ← hNorm]
+    ring
+  · simp [reportRows, hy]
+
+def sourceReportDensity (q : Question 9) (y : Str) : Matrix (Qubits 11) (Qubits 11) ℂ :=
+  aliceReportDensity questionCap (Question.frameWidth 9) (by
+    change questionCap ≤ 2 * questionCap
+    omega) q y
+
+theorem sourceReportDensity_eq (q : Question 9) (h : q.jointSize ≤ 3) (y : Str) :
+    sourceReportDensity q y =
+      ((2 : ℂ)⁻¹ ^ 11) • nativeSeedEffect (by decide : 11 ≤ secondBodyWidth)
+        (questionCircuit secondLayout q (secondQuestion_fits _ h).1) (fun b => decide (bodyReport b = y)) :=
+  aliceReportDensity_eq _ _ _ q (secondQuestion_fits _ h).1 (secondQuestion_fits _ h).2
+    (q.code_fits_of_jointSize h) y
+
 end
 
 end QSampVerif.HNTest.NativeMeasurement
