@@ -37,7 +37,7 @@ def preparationSelectedResourceRecord (k : PreparationTreeKind) (v base firstKey
       unary (base+p.layout.firstVertex+(p.layout.columns-1)*p.layout.rows+row)),
     tup ((keys.drop firstKey).take (k.resourceRows v))]
 
-private theorem preparationSelectedResourceRecord_eq {n : ℕ} (k : PreparationTreeKind) (v base firstKey : ℕ)
+theorem preparationSelectedResourceRecord_eq {n : ℕ} (k : PreparationTreeKind) (v base firstKey : ℕ)
     (p : MBQCVerifierCopy) (keys : List Str) (hShape : (p.layout.rows,p.layout.columns) = k.dimensions v)
     (hFit : base+p.layout.firstVertex+p.layout.columns*p.layout.rows ≤ n) :
     preparationSelectedResourceRecord k v base firstKey p keys =
