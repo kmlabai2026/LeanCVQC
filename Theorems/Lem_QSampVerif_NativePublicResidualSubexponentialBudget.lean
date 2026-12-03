@@ -76,16 +76,17 @@ theorem nativePublicResidualBudget_polynomial : ∃ p : Polynomial ℕ,
   rw [hCompiled]
   gcongr
 
-/-- Security of the selected physical ciphertext tests, with the
-coefficient of the full stopped source expansion. -/
-def NativePublicResidualSecurity (S : QFHEScheme) (b : ℕ) (η : ℕ → ℝ) (key cipher : Polynomial ℕ) : Prop :=
+/-- Security of the selected physical ciphertext tests, with the given
+coefficient of the stopped source expansion at scale `μ` and grid `K`. -/
+def NativePublicResidualSecurityWith (S : QFHEScheme) (b : ℕ) (η : ℕ → ℝ) (key cipher : Polynomial ℕ)
+    (coefficient : ℕ → ℕ → ℝ) : Prop :=
       (∀ κ L (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9))) (q : Str),
         q.length = Question.frameWidth 9 →
         let keys := S.gen κ L (List.ofFn g)
         keys.2.length ≤ key.eval (κ+L) ∧ (S.enc κ keys.1 q (List.ofFn e)).length ≤ cipher.eval (κ+L)) ∧
       ∀ (gridScale timeScale : ℝ), 0 ≤ timeScale → ∃ μ₀ : ℕ, ∀ μ ≥ μ₀,
         (∀ K : ℕ, 1 ≤ K → (K : ℝ) ≤ Real.exp (gridScale*μ) →
-          sourceCpaSwitchCoefficient K (8*μ) * η μ ≤ Real.exp (-(μ : ℝ))) ∧
+          coefficient μ K * η μ ≤ Real.exp (-(μ : ℝ))) ∧
         ∀ {n d : ℕ} (first B : RoundStep n) (prep : Layered n) (anchor : Fin 9) (axes : SourceAxisRequest)
           (L M : ℕ) (G : Layered d)
           (embed : Fin d ↪ Fin ((nativePublicRetainedBase first prep).dataSize (key.eval (μ^b+L)) (cipher.eval (μ^b+L))))
@@ -96,22 +97,25 @@ def NativePublicResidualSecurity (S : QFHEScheme) (b : ℕ) (η : ℕ → ℝ) (
           indcpaAdvantage S (μ^b) L (nativePublicResidualAdversary first B prep anchor axes
             (key.eval (μ^b+L)) (cipher.eval (μ^b+L)) complete (embed out) w q r) ≤ η μ
 
-/-- A fixed QFHE security exponent and error bound control the selected
-tests after the polynomial packet and runtime overhead. -/
-theorem nativePublicResidualSecurity_of_power {S : QFHEScheme} (hS : S.Efficient)
-    {b : ℕ} {η : ℕ → ℝ} (hη : ∀ μ, 0 < η μ)
-    (hSecurity : ∀ (budget loss : ℝ), ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
+abbrev NativePublicResidualSecurity (S : QFHEScheme) (b : ℕ) (η : ℕ → ℝ) (key cipher : Polynomial ℕ) : Prop :=
+  NativePublicResidualSecurityWith S b η key cipher (fun μ K => sourceCpaSwitchCoefficient K (8*μ))
+
+/-- Allow polynomial packet lengths and the physical runtime overhead of
+each selected ciphertext test. -/
+theorem nativePublicResidualSecurity_of_switch {S : QFHEScheme} (hS : S.Efficient)
+    {b : ℕ} {η : ℕ → ℝ} {coefficient : ℕ → ℕ → ℝ}
+    (hSecurity : ∀ (B budget : ℝ), ∃ μ₀ : ℕ, ∀ μ ≥ μ₀,
       (∀ L A, Prover.Valid A → (Prover.size A : ℝ) ≤ Real.exp (budget * (μ : ℝ)^2) →
         indcpaAdvantage S (μ^b) L A ≤ η μ) ∧
-      Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ))) :
-    ∃ key cipher : Polynomial ℕ, NativePublicResidualSecurity S b η key cipher := by
+      ∀ K : ℕ, 1 ≤ K → (K : ℝ) ≤ Real.exp (B*μ) → coefficient μ K * η μ ≤ Real.exp (-(μ : ℝ))) :
+    ∃ key cipher : Polynomial ℕ, NativePublicResidualSecurityWith S b η key cipher coefficient := by
   obtain ⟨key,cipher,hCap⟩ := sourcePacketLengths_polynomial hS
   obtain ⟨p,hP⟩ := nativePublicResidualBudget_polynomial
   let total := p.comp (Polynomial.X+key+cipher)
   refine ⟨key,cipher,hCap,?_⟩
   intro gridScale timeScale hTime
   let scale : ℝ := ((total.eval 1 : ℕ) : ℝ)+(total.natDegree : ℝ)*(timeScale+1)
-  obtain ⟨threshold,hSecure⟩ := sourceCpaSwitch_of_power hη hSecurity gridScale scale
+  obtain ⟨threshold,hSecure⟩ := hSecurity gridScale scale
   refine ⟨max 1 threshold,?_⟩
   intro μ hμ
   obtain ⟨hHide,hLoss⟩ := hSecure μ ((le_max_right _ _).trans hμ)
@@ -142,6 +146,17 @@ theorem nativePublicResidualSecurity_of_power {S : QFHEScheme} (hS : S.Efficient
   have hs : (adv.size : ℝ) ≤ Real.exp (scale*(μ : ℝ)^2) :=
     (show (adv.size : ℝ) ≤ p.eval bound by exact_mod_cast hA).trans hTop
   exact hHide L adv ((nativePublicRetainedBase first prep).publicCpaProver_valid K C _ _ _) hs
+
+/-- A fixed QFHE security exponent and error bound control the selected
+tests after the polynomial packet and runtime overhead. -/
+theorem nativePublicResidualSecurity_of_power {S : QFHEScheme} (hS : S.Efficient)
+    {b : ℕ} {η : ℕ → ℝ} (hη : ∀ μ, 0 < η μ)
+    (hSecurity : ∀ (budget loss : ℝ), ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
+      (∀ L A, Prover.Valid A → (Prover.size A : ℝ) ≤ Real.exp (budget * (μ : ℝ)^2) →
+        indcpaAdvantage S (μ^b) L A ≤ η μ) ∧
+      Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ))) :
+    ∃ key cipher : Polynomial ℕ, NativePublicResidualSecurity S b η key cipher :=
+  nativePublicResidualSecurity_of_switch hS (sourceCpaSwitch_of_power hη hSecurity)
 
 /-- The selected physical ciphertext tests and the complete stopped
 expansion admit a uniform subexponential security instantiation. -/
