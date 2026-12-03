@@ -178,6 +178,47 @@ theorem protocolPreparationCoinSlots_words (lam : ℕ) (C : TargetCircuit) (earl
   rw [← hWidths]
   exact prepTapeWords_eq_originalSegments slots bits seed earlier
 
+/-- The shared code permutation decoded from the first private slot is
+exactly the permutation the verifier uses for its physical packet charts. -/
+theorem protocolPreparationCoinSlots_permutation (lam : ℕ) (C : TargetCircuit) (earlier : Str) :
+    let bits := protocolCoinPrecision (protocolScale lam C.encode.length)
+    let slots := protocolPreparationCoinSlots lam C
+    let first : Fin slots.length := ⟨0,by unfold slots protocolPreparationCoinSlots; simp⟩
+    ∀ seed : Qubits (slots.map (fun s => s.width bits)).sum,
+      protocolPrivatePermutation lam C earlier.length (earlier++List.ofFn seed) =
+        (decodePreparationCoins slots bits seed).2 first := by
+  intro bits slots first seed
+  let n := 3*7^Nat.clog 3 ((protocolScale lam C.encode.length)^3)
+  let a := protocolPermutationTape lam C earlier.length (earlier++List.ofFn seed)
+  let row := preparationSlotWords slots bits seed first
+  have hRead : (indexedTapeSegments earlier.length (protocolPreparationCoinWidths lam C)
+      (earlier++List.ofFn seed)).head? = some (List.ofFn a) := by
+    unfold indexedTapeSegments
+    have hWidths : protocolPreparationCoinWidths lam C = n*(2*n+bits) :: (protocolPreparationCoinWidths lam C).tail := rfl
+    conv_lhs => rw [hWidths,List.ofFn_succ,List.head?_cons]
+    rfl
+  have hHead := congrArg List.head? (protocolPreparationCoinSlots_words lam C earlier seed)
+  have hWord : List.ofFn a = List.ofFn row := by
+    rw [hRead] at hHead
+    change some (List.ofFn a) = (List.ofFn (fun i => List.ofFn (preparationSlotWords slots bits seed i))).head? at hHead
+    rw [List.head?_eq_getElem?,List.getElem?_ofFn,dif_pos (show 0 < slots.length from first.isLt)] at hHead
+    exact Option.some.inj hHead
+  change decodePriorityCoin n bits a = decodePriorityCoin n bits ((slots[first]).seedEquiv bits row).2
+  apply congrArg (decodePriorityCoin n bits)
+  funext i
+  let j : Fin (slots[first].width bits) := ⟨i.val,by
+    have hi : i.val < n*(2*n+bits) := i.isLt
+    change i.val < 0+n*(2*n+bits)+0
+    omega⟩
+  have hAt := congrArg (fun w : Str => w.getD i.val false) hWord
+  change (List.ofFn a).getD i.val false = (List.ofFn row).getD j.val false at hAt
+  rw [List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact i.isLt),
+    List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact j.isLt),List.getElem_ofFn,List.getElem_ofFn] at hAt
+  change a i = row j at hAt
+  refine hAt.trans (congrArg row (Fin.ext ?_))
+  change i.val = 0+i.val
+  omega
+
 /-- The one shared code permutation and all original preparation runs cost
 only `J+1` collision allowances. The tests may be adaptive once those
 coins have been sampled. -/
