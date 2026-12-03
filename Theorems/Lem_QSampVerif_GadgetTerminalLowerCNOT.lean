@@ -171,6 +171,21 @@ theorem gadgetTerminalLowerCNOT_target {v m w : ℕ} (layout : GadgetEndpoint m 
       x (layout (((member,true,true,tgt),1),j)) + x (layout (((member,true,true,ctrl),1),j)) := by
   simp [CNOTLayer.pullback, gadgetTerminalLowerCNOT, lowerTarget, gadgetEndpointIndexSwap]
 
+/-- The terminal decoration acts separately on each member at its original
+physical endpoint addresses. -/
+theorem gadgetTerminalLowerCNOT_at {v m w : ℕ} (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w)
+    (ctrl tgt : Fin m) (h : ctrl ≠ tgt) (x : Word w) (member input lower : Bool) (i : Fin m)
+    (side : Fin 2) (j : Fin (Block v)) :
+    (gadgetTerminalLowerCNOT layout ctrl tgt h).pullback x (layout (((member,input,lower,i),side),j)) =
+      if input && lower && decide (side = 1) && decide (i = tgt) then
+        x (layout (((member,input,lower,i),side),j)) + x (layout (((member,input,lower,ctrl),side),j))
+      else x (layout (((member,input,lower,i),side),j)) := by
+  by_cases hi : i = tgt
+  · subst i
+    cases input <;> cases lower <;> fin_cases side <;>
+      simp [CNOTLayer.pullback, gadgetTerminalLowerCNOT, lowerTarget, gadgetEndpointIndexSwap]
+  · simp [CNOTLayer.pullback, gadgetTerminalLowerCNOT, lowerTarget, hi]
+
 /-- The map is performed through the same secret within-endpoint permutation
 simultaneously on the control and target, so the public layer is unchanged. -/
 theorem gadgetTerminalLowerCNOT_permuteEndpoints {v m w : ℕ}

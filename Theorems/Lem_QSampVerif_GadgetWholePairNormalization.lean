@@ -115,6 +115,13 @@ theorem gadgetSlotFrame_normalized (v : ℕ) (isH : Bool) :
   · exact bellFrame_normalized v
   · exact hadamardFrame_normalized v
 
+/-- The physical Bell and Hadamard slots each have total Born weight one. -/
+theorem gadgetSlotPhysical_normalized (v : ℕ) (isH : Bool) :
+    vectorWeight (if isH then trapHadamardAmplitudes v else trapPairAmplitudes v false) = 1 := by
+  cases isH
+  · exact bellFrame_normalized v
+  · exact hadamardRaw_normalized v
+
 /-- The entire physical gadget pair, including every Bell and Hadamard slot,
 has unit Born weight in the common frame for either secret pairing. -/
 theorem gadgetWholePair_normalized {v m w : ℕ} (layout : GadgetEndpoint m × Fin (Block v) ≃ Fin w)
