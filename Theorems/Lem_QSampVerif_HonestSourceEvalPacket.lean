@@ -16,7 +16,7 @@ def header (n gates reports : ℕ) (C : COCircuit) : Str :=
 def compilerInput (n gates reports : ℕ) (C : COCircuit) (ek ct : Str) : Str :=
   header n gates reports C ++ tup [ek, ct]
 
-private theorem tupField_polytime {n : ℕ} (i : Fin n) :
+theorem tupField_polytime {n : ℕ} (i : Fin n) :
     ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ (a : Fin n → Str), f (tup (List.ofFn a)) = a i := by
   obtain ⟨f, hf, hs⟩ := TupleFieldEmitter.extractField_polytime i.val
   refine ⟨f, hf, fun a => ?_⟩

@@ -122,7 +122,7 @@ private theorem power_hasProgram {k : ℕ} {v : (Fin k → ℕ) → ℕ} (hv : H
   | succ d ih =>
     simpa only [pow_succ] using mul ih hv
 
-private theorem polynomial_hasProgram {k : ℕ} {v : (Fin k → ℕ) → ℕ} (hv : HasProgram v)
+theorem polynomial_hasProgram {k : ℕ} {v : (Fin k → ℕ) → ℕ} (hv : HasProgram v)
     (p : Polynomial ℕ) : HasProgram (fun a => p.eval (v a)) := by
   induction p using Polynomial.induction_on' with
   | add p q hp hq => simpa only [Polynomial.eval_add] using add hp hq
