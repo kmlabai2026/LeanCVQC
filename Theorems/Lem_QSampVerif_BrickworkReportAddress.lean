@@ -45,6 +45,60 @@ theorem brickworkHorizontalRound_getElem? {rows columns row column : ℕ} (hr : 
   rw [List.getElem?_append_left hMeas,List.getElem?_map,List.getElem?_range hr]
   rfl
 
+/-- Every horizontal report from an earlier column precedes the first
+horizontal instruction in the current column. -/
+theorem brickworkHorizontalRound_before {rows r previous col : ℕ} (hr : r < rows) (hc : previous < col) :
+    brickworkHorizontalRound rows r previous < (brickworkEdges rows (col+1)).length := by
+  obtain ⟨rest,he⟩ := brickworkEdges_split_horizontal rows (col+1) previous (by omega)
+  unfold brickworkHorizontalRound
+  rw [he]
+  simp only [List.length_append,List.length_map,List.length_range]
+  omega
+
+private theorem brickworkColumn_owns {rows cols c : ℕ} {edge : BrickworkEdge}
+    (h : edge ∈ brickworkColumnEdges rows cols c) : edge.left.2 = c := by
+  rw [brickworkColumnEdges,List.mem_append] at h
+  rcases h with hv | hh
+  · obtain ⟨r,_,rfl⟩ := List.mem_map.mp hv
+    rfl
+  · by_cases hCol : c+1 < cols
+    · rw [if_pos hCol] at hh
+      obtain ⟨r,_,rfl⟩ := List.mem_map.mp hh
+      rfl
+    · simp [hCol] at hh
+
+private theorem brickworkColumn_nodup (rows cols c : ℕ) : (brickworkColumnEdges rows cols c).Nodup := by
+  unfold brickworkColumnEdges
+  let vertical := (List.range (rows-1)).filter (fun row => brickworkVertical row c)
+  have hV : (vertical.map fun row => BrickworkEdge.vertical row c).Nodup :=
+    ((List.nodup_range).filter _).map (fun _ _ h => congrArg (fun e : BrickworkEdge => e.left.1) h)
+  by_cases h : c+1 < cols
+  · rw [if_pos h]
+    have hH : ((List.range rows).map fun row => BrickworkEdge.horizontal row c).Nodup :=
+      List.nodup_range.map (f := fun row => BrickworkEdge.horizontal row c)
+        (fun _ _ he => congrArg (fun e : BrickworkEdge => e.left.1) he)
+    apply hV.append hH
+    intro edge hv hh
+    obtain ⟨r,_,rfl⟩ := List.mem_map.mp hv
+    obtain ⟨u,_,he⟩ := List.mem_map.mp hh
+    cases he
+  · simpa only [if_neg h,List.append_nil] using hV
+
+theorem brickworkEdges_nodup (rows cols : ℕ) : (brickworkEdges rows cols).Nodup := by
+  apply List.nodup_flatMap.mpr
+  refine ⟨fun c _ => brickworkColumn_nodup rows cols c, ?_⟩
+  apply (List.nodup_range (n := cols)).imp
+  intro a b h e ha hb
+  exact h ((brickworkColumn_owns ha).symm.trans (brickworkColumn_owns hb))
+
+theorem brickworkHorizontalRound_of_index {rows cols row col i : ℕ}
+    (hr : row < rows) (hc : col+1 < cols)
+    (h : (brickworkEdges rows cols)[i]? = some (.horizontal row col)) : i = brickworkHorizontalRound rows row col := by
+  obtain ⟨hi,he⟩ := List.getElem?_eq_some_iff.mp h
+  obtain ⟨hj,hExpected⟩ := List.getElem?_eq_some_iff.mp (brickworkHorizontalRound_getElem? hr hc)
+  exact congrArg Fin.val ((List.nodup_iff_injective_getElem.mp (brickworkEdges_nodup rows cols))
+    (he.trans hExpected.symm) : (⟨i,hi⟩ : Fin (brickworkEdges rows cols).length) = ⟨_,hj⟩)
+
 theorem brickworkHorizontalRound_program :
     HasProgram (fun a : Fin 3 → ℕ => brickworkHorizontalRound (a 0) (a 1) (a 2)) := by
   let args : Fin 2 → (Fin 3 → ℕ) → ℕ := ![fun a => a 0,fun a => a 2+1]
