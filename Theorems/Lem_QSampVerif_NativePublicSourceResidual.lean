@@ -245,4 +245,39 @@ theorem publicSourceResidualScore_eq_filtered {n : ℕ} (S : QFHEScheme) (κ L :
   change _ = J ((X (preparationQuestion 9 axes) - X reference) + ∑ i, T i (X reference - alt i))
   simp only [map_add,map_sub,map_sum]
 
+
+/-- All evaluations of this residual use the fixed reference or a
+preparation question with some sampled axes. -/
+theorem publicSourceResidualScore_congr (axes : SourceAxisRequest) (reference : Question 9)
+    (u w : PublicSourceResidualWord → Question 9 → ℝ)
+    (h : ∀ word q, q = reference ∨ (∃ W, q = preparationQuestion 9 W) → u word q = w word q) :
+    publicSourceResidualScore u axes reference = publicSourceResidualScore w axes reference := by
+  have hRef (word : PublicSourceResidualWord) := h word reference (Or.inl rfl)
+  have hAxis (word : PublicSourceResidualWord) (W : SourceAxisRequest) :=
+    h word (preparationQuestion 9 W) (Or.inr ⟨W,rfl⟩)
+  unfold publicSourceResidualScore
+  simp only [forcedSourceQuestion,hRef,hAxis]
+
+private theorem residueUniformMean_add {A : Type*} [Fintype A] (f g : A → ℝ) :
+    residueUniformMean (fun a => f a + g a) = residueUniformMean f + residueUniformMean g := by
+  simp only [residueUniformMean,Finset.sum_add_distrib,mul_add]
+
+private theorem publicSourceResidualScore_add (axes : SourceAxisRequest) (reference : Question 9)
+    (u w : PublicSourceResidualWord → Question 9 → ℝ) :
+    publicSourceResidualScore (fun word q => u word q + w word q) axes reference =
+      publicSourceResidualScore u axes reference + publicSourceResidualScore w axes reference := by
+  unfold publicSourceResidualScore
+  simp only [residueUniformMean_add,add_sub_add_comm,mul_add,Finset.sum_add_distrib]
+  abel
+
+/-- A common residual may retain any finite collection of original
+public records as separate summands. -/
+theorem publicSourceResidualScore_sum {I : Type*} (axes : SourceAxisRequest) (reference : Question 9)
+    (T : Finset I) (value : I → PublicSourceResidualWord → Question 9 → ℝ) :
+    publicSourceResidualScore (fun w q => ∑ j ∈ T, value j w q) axes reference =
+      ∑ j ∈ T, publicSourceResidualScore (value j) axes reference := by
+  induction T using Finset.induction_on with
+  | empty => simp [publicSourceResidualScore,residueUniformMean]
+  | @insert a s ha ih => simp only [Finset.sum_insert ha,publicSourceResidualScore_add,ih]
+
 end QSampVerif.HNTest.NativeLabel
