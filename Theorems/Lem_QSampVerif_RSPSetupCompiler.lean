@@ -25,7 +25,7 @@ theorem rspSetupFromModes_valid (C₀ d κ depth bits cap : ℕ) (mode : List RS
     (hC : 1 ≤ C₀) (hd : 0 < d) : (rspSetupFromModes C₀ d κ depth bits cap mode evalCode).Valid :=
   ⟨hC, hd, rspPaddedModes_defect_le d mode, rspGridSide_pos d mode hd, rspPaddedModes_length d mode⟩
 
-/-- Assemble the source verifier's normal public encoding in polynomial
+/-- Assemble the source verifier's internal setup encoding in polynomial
 time, including the effective lattice side and padded mode list. -/
 theorem rspSetupFromModes_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ (C₀ d κ depth bits cap : ℕ) (modes : List RSPComputationMode) (code : Str),
