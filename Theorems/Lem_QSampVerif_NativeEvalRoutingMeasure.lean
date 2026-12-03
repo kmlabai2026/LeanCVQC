@@ -162,6 +162,84 @@ theorem circuit_eq_routed_native (L : Layout m n gates reports) (c : Layered n) 
     by_contra hx
     exact hCode (circuit_installed ζ hInstalled x hx)
 
+/-- Write the already selected classical report into the physical report
+register. The rest of the basis vector, including all data, is preserved. -/
+def reportXorBasis (L : Layout m n gates reports) (a : Qubits reports) (x : Qubits m) : Qubits m :=
+  Steane.replaceBits (reportWire L) x (fun i => xor (x (reportWire L i)) (a i))
+
+theorem reportXorBasis_data (L : Layout m n gates reports) (a : Qubits reports) (x : Qubits m) :
+    reportXorBasis L a x ∘ dataWire L = x ∘ dataWire L := by
+  funext i
+  change reportXorBasis L a x (dataWire L i) = x (dataWire L i)
+  exact Steane.replaceBits_outside _ _ _ _ (fun ⟨j, h⟩ => data_off_report L i j h.symm)
+
+/-- On a projected report branch, coherent copying is the fixed XOR of
+that observed word and a projection on the original data addresses. -/
+theorem routeBasis_select_report (L : Layout m n gates reports) (report : List (Fin n))
+    (hR : report.length = reports) (ρ : QState m)
+    (hClean : ∀ x, ρ x ≠ 0 → x ∘ reportWire L = fun _ => false)
+    (a : Qubits reports) (x : Qubits m) :
+    (if x ∘ reportWire L = a then ρ (routeBasis L report x) else 0) =
+      if report.map (x ∘ dataWire L) = List.ofFn a then ρ (reportXorBasis L a x) else 0 := by
+  let dataReport : Qubits reports := desiredReport report (x ∘ dataWire L)
+  have hList := HonestSourceEval.take_report (fullEval ([] : Layered n) report)
+    reports hR.le (x ∘ dataWire L)
+  rw [List.take_of_length_le (by simpa only [List.length_ofFn] using hR.symm.le)] at hList
+  change List.ofFn dataReport = report.map (x ∘ dataWire L) at hList
+  have hWord : report.map (x ∘ dataWire L) = List.ofFn a ↔ dataReport = a := by
+    rw [← hList]
+    exact List.ofFn_injective.eq_iff
+  have hXor (u v : Qubits reports) (h : ∀ i, xor (u i) (v i) = false) : u = v := by
+    funext i
+    have hi := h i
+    cases hu : u i <;> cases hv : v i <;> simp_all
+  have hFlip (i : Fin reports) : reportXorBasis L a x (reportWire L i) = xor (x (reportWire L i)) (a i) :=
+    Steane.replaceBits_inside _ _ _ _
+  by_cases hx : x ∘ reportWire L = a
+  · by_cases hData : dataReport = a
+    · have hw : routeBasis L report x = reportXorBasis L a x := by
+        unfold routeBasis reportXorBasis
+        congr 1
+        funext i
+        rw [← hData]
+      simp only [hx, if_true, hWord, hData, hw]
+    · rw [if_pos hx, if_neg (hWord.not.mpr hData)]
+      by_contra h
+      have hZero := hClean _ h
+      have hh : x ∘ reportWire L = dataReport := hXor _ _ fun i => by
+        have hBit := congrFun hZero i
+        change routeBasis L report x (reportWire L i) = false at hBit
+        simpa only [routeBasis_report, Function.comp_apply, dataReport] using hBit
+      exact hData (hh.symm.trans hx)
+  · rw [if_neg hx]
+    have hZero : ρ (reportXorBasis L a x) = 0 := by
+      by_contra h
+      have hZero := hClean _ h
+      apply hx
+      exact hXor _ _ fun i => by
+        have hBit := congrFun hZero i
+        change reportXorBasis L a x (reportWire L i) = false at hBit
+        simpa only [hFlip, Function.comp_apply] using hBit
+    simp only [hZero, ite_self]
+
+/-- Native execution on the data register preserves the clean report bank
+until the explicit report copy is applied. -/
+theorem embedded_report_clean (L : Layout m n gates reports) (c : Layered n) (ζ : QState m)
+    (hζ : ∀ x, ζ x ≠ 0 → ¬reportDirty L x)
+    (x : Qubits m) (hx : runLayered (Steane.embedCircuit (dataWire L) c) ζ x ≠ 0) :
+    x ∘ reportWire L = fun _ => false := by
+  funext i
+  change x (reportWire L i) = false
+  by_contra hi
+  have hBit := Bool.eq_true_of_not_eq_false hi
+  have hZero (u : Qubits n) : ζ (Steane.replaceBits (dataWire L) x u) = 0 := by
+    by_contra hu
+    apply hζ _ hu
+    exact ⟨i, (Steane.replaceBits_outside _ _ _ _ (fun ⟨j, hj⟩ => data_off_report L j i hj)).trans hBit⟩
+  apply hx
+  rw [Steane.runEmbedded_apply, show (fun u => ζ (Steane.replaceBits (dataWire L) x u)) = 0 from funext hZero]
+  exact congrFun (Steane.runLayered_zero c) (x ∘ dataWire L)
+
 /-- With fresh report bits, the report predicate of the interpreter has the
 same probability as the corresponding measurement on the direct circuit. -/
 theorem circuit_report_mass (L : Layout m n gates reports) (c : Layered n) (report : List (Fin n))
@@ -174,17 +252,8 @@ theorem circuit_report_mass (L : Layout m n gates reports) (c : Layered n) (repo
         ‖runLayered (Steane.embedCircuit (dataWire L) c) ζ x‖ ^ 2 else 0 := by
   let ρ := runLayered (Steane.embedCircuit (dataWire L) c) ζ
   let toggle : Qubits m ≃ Qubits m := (routeBasis_involutive L report).toPerm
-  have hReady (x : Qubits m) (hx : ρ x ≠ 0) (i : Fin reports) : x (reportWire L i) = false := by
-    by_contra hi
-    have hBit := Bool.eq_true_of_not_eq_false hi
-    have hZero (u : Qubits n) : ζ (Steane.replaceBits (dataWire L) x u) = 0 := by
-      by_contra hu
-      apply (hζ _ hu).1
-      exact ⟨i, (Steane.replaceBits_outside _ _ _ _ (fun ⟨j, hj⟩ => data_off_report L j i hj)).trans hBit⟩
-    apply hx
-    change runLayered (Steane.embedCircuit (dataWire L) c) ζ x = 0
-    rw [Steane.runEmbedded_apply, show (fun u => ζ (Steane.replaceBits (dataWire L) x u)) = 0 from funext hZero]
-    exact congrFun (Steane.runLayered_zero c) (x ∘ dataWire L)
+  have hReady (x : Qubits m) (hx : ρ x ≠ 0) (i : Fin reports) : x (reportWire L i) = false :=
+    congrFun (embedded_report_clean L c ζ (fun y h => (hζ y h).1) x hx) i
   rw [circuit_eq_routed_native L c report hG ζ hζ]
   rw [← toggle.sum_comp (fun x : Qubits m => if accept (List.ofFn (x ∘ reportWire L)) then
     ‖ρ (routeBasis L report x)‖ ^ 2 else 0)]

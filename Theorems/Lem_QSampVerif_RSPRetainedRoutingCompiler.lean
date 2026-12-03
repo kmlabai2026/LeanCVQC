@@ -118,7 +118,7 @@ private theorem gateProgram_exact_append {n : ℕ} (gates route : List (Instr n)
   rw [← List.length_append, gateProgram_record_stream, gateProgram_record_stream, gateProgram_record_stream,
     List.flatMap_append]
 
-private theorem retainedRouteWord_length {I : Type} {n : ℕ} (source output : I ↪ Fin n)
+theorem retainedRouteWord_length {I : Type} {n : ℕ} (source output : I ↪ Fin n)
     (hOut : ∀ i j, source i ≠ output j) (xs : List I) :
     (retainedRouteWord source output hOut xs).length = 3 * xs.length := by
   induction xs with
