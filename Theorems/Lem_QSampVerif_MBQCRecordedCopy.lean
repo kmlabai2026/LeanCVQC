@@ -51,6 +51,16 @@ private theorem edgeRecord_run (L : MBQCQuantumGrid rows cols n) (B : MBQCCopyRe
 def edgeRecords (L : MBQCQuantumGrid rows cols n) (B : MBQCCopyReplay) : List (RoundRecord n) :=
   (brickworkEdges rows cols).map (edgeRecord L B)
 
+theorem edgeRecords_steps (L : MBQCQuantumGrid rows cols n) (B : MBQCCopyReplay) :
+    (edgeRecords L B).map Prod.fst = L.schedule.map some := by
+  rw [edgeRecords, MBQCQuantumGrid.schedule,List.map_map,List.map_map]
+  rw [← List.attach_map_val (f := Prod.fst ∘ edgeRecord L B)]
+  apply List.map_congr_left
+  intro e _
+  have hf := brickworkEdges_inGrid rows cols e.property
+  rcases e with ⟨e,he⟩
+  cases e <;> simp only [Function.comp_apply,edgeRecord,dif_pos hf]
+
 theorem edgeRecords_run (L : MBQCQuantumGrid rows cols n) (B : MBQCCopyReplay) (ψ : QState n) :
     (edgeRecords L B).foldl replayRecord ψ = (brickworkEdges rows cols).foldl (TrapCopy.edgeResponse L B) ψ := by
   rw [edgeRecords,List.foldl_map]
@@ -62,6 +72,11 @@ def terminalRecords (L : MBQCQuantumGrid rows cols n) (B : MBQCCopyReplay) (last
     List (RoundRecord n) :=
   (List.finRange rows).map fun r =>
     (some (L.downgradePorts r last).step, (MBQCNativeTerminal.packet (fun r : Fin rows => B.outputKey cols r.val) r,[]))
+
+theorem terminalRecords_steps (L : MBQCQuantumGrid rows cols n) (B : MBQCCopyReplay) (h : 0 < cols) :
+    (terminalRecords L B ⟨cols-1,by omega⟩).map Prod.fst = L.downgradeSchedule.map some := by
+  rw [MBQCQuantumGrid.downgradeSchedule, dif_pos h, List.ofFn_eq_map, terminalRecords, List.map_map, List.map_map]
+  rfl
 
 theorem terminalRecords_run (L : MBQCQuantumGrid rows cols n) (B : MBQCCopyReplay) (last : Fin cols)
     (ψ : QState n) :

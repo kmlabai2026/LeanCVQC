@@ -8,7 +8,7 @@ namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval HNTest MBQCPadWord
 
-private theorem sourceMode_at (s : RSPCopyShape) {r c : ℕ} (hr : r < s.rows) (hc : c < s.columns) :
+theorem sourceMode_at (s : RSPCopyShape) {r c : ℕ} (hr : r < s.rows) (hc : c < s.columns) :
     s.modes[c*s.rows+r]? = some (RSPCopyShape.inputMode s.trapColor r c) := by
   let before : RSPCopyShape := {s with columns := c}
   let row := (List.range s.rows).map (fun j => RSPCopyShape.inputMode s.trapColor j c)

@@ -94,7 +94,7 @@ theorem run_state (L : MBQCQuantumGrid rows cols n) (c : Fin cols) (keys : Fin r
   rw [rowSweep_state L c keys _ (List.nodup_finRange _) ket u (fun r _ j => hFresh r j), allRows_eq_rowTensor]
   rfl
 
-private theorem terminalPauli_bornWeight (keys : Fin rows → RealCopyWireKey) (ψ : QState rows) :
+theorem terminalPauli_bornWeight (keys : Fin rows → RealCopyWireKey) (ψ : QState rows) :
     bornWeight (terminalPauli keys *ᵥ ψ) = bornWeight ψ := by
   have hX : pauliXᴴ * pauliX = 1 := by
     ext i j
