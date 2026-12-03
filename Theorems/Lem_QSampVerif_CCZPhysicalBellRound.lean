@@ -83,7 +83,7 @@ theorem preparePhysicalBellRead_apply {A C : Type*} [Fintype A] [DecidableEq A] 
   exact (mulVec_tensoredIdentity M φ w a ()).trans
     (bellReadMatrix_clean v n (fun x b => (P *ᵥ ψ) (x,b)) w a)
 
-private noncomputable def strictBellWords (v n : ℕ)
+noncomputable def strictBellWords (v n : ℕ)
     (π : Equiv.Perm (Positions v)) (b : Fin n → BellLabel) : Finset (BellWord v n) :=
   Finset.univ.filter fun y =>
     let r := (packBellWords v n).symm y
