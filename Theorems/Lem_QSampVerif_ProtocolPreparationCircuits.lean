@@ -26,6 +26,13 @@ its logical wires. -/
 def cnotGadgetEndpoints : GadgetEndpoint 2 ≃ Fin (16*2) :=
   pairIndex cnotGadgetSlots (Equiv.refl (Fin 2))
 
+/-- Slot order used by the fixed logical preparation circuit. -/
+def cnotGadgetSlotOrder : Fin 16 ≃ GadgetSlot 2 := cnotGadgetSlots.symm
+
+def cnotGadgetPairWire (order : Bool) (s : GadgetSlot 2) : Fin 2 ↪ Fin (16*2) :=
+  (⟨fun i => (s,i),fun _ _ h => congrArg Prod.snd h⟩ : Fin 2 ↪ GadgetEndpoint 2).trans
+    ((gadgetEndpointLayout order).trans cnotGadgetEndpoints).toEmbedding
+
 private def cnotGadgetSeedWord (order : Bool) : List (Instr (16*2)) :=
   (List.ofFn fun i : Fin 16 =>
     let s := cnotGadgetSlots.symm i
@@ -50,6 +57,14 @@ def logicalWord : (k : PreparationTreeKind) → Bool → List (Instr k.logicalWi
   | .hadamard,_ => ([.h 0,.cnot 0 1 (by decide),.h 1] : List (Instr 2))
   | .cnotPair,order => cnotGadgetSeedWord order
   | .ccz,_ => ([.h 0,.h 1,.h 2] ++ nativeCCZWord (n := 3) 0 1 2 (by decide) (by decide) (by decide)) ++ [.h 2]
+
+theorem logicalWord_cnotPair (order : Bool) :
+    PreparationTreeKind.cnotPair.logicalWord order = (List.finRange 16).flatMap fun i =>
+      (Steane.embedCircuit (cnotGadgetPairWire order (cnotGadgetSlotOrder i))
+        [[Instr.h 0,Instr.cnot 0 1 (by decide)]]).flatten := by
+  change (List.ofFn _).flatten = _
+  rw [List.ofFn_eq_map,List.flatMap_def]
+  rfl
 
 def logicalWordSize : PreparationTreeKind → ℕ
   | .zero => 0
