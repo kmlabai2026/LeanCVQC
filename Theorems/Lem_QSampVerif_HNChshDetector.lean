@@ -1,5 +1,5 @@
 import Theorems.Lem_QSampVerif_HNChshCircuitInput
-import Theorems.Lem_QSampVerif_NativePacketBanks
+import Theorems.Lem_QSampVerif_NativeGroupedPacketResponse
 
 set_option autoImplicit false
 
@@ -51,29 +51,31 @@ private theorem flip_event {n : ℕ} (i : Fin n) (φ : QState n) :
 
 /-- Reconstruct the public packet, use the physical first response, forget its
 report coherently, and compute the one-bit anticommutator test. -/
-def chshDetector {n : ℕ} (first second : RoundStep n) (hIn : first.inW.Nodup)
+def chshDetector {n : ℕ} (first second : RoundStep n)
     (wire : Fin n) (keyCap cipherCap : ℕ) : Layered (chshDetectorWidth first keyCap cipherCap) :=
   let core := coreWire (chshAuxWidth first.outW) (chshPacketWidth first keyCap cipherCap)
   let W := forgottenCHSHCircuit first.outW second (chshSecondQuestion false) (chshSecondQuestion true) wire
-  response (chshLiftFirst first) (chshLiftFirst_nodup first hIn) keyCap cipherCap ++
+  responseAny (chshLiftFirst first) keyCap cipherCap ++
     Steane.embedCircuit core (W ++ [[.x (chshControl first.outW)]])
 
 def chshDetectorGateBound {n : ℕ} (first second : RoundStep n) (keyCap cipherCap : ℕ) : ℕ :=
-  (keyCap + 1) * (cipherCap + 1) * (first.inW.length * 1902058) + first.inW.length +
+  (keyCap + 1) * (cipherCap + 1) * (first.inW.length * 1902058) + responseLoadCost first.inW +
     numInstr first.circ + first.outW.length + 16 * (n + numInstr second.circ) + 9
 
-theorem chshDetector_numInstr_le {n : ℕ} (first second : RoundStep n) (hIn : first.inW.Nodup)
+theorem chshDetector_numInstr_le {n : ℕ} (first second : RoundStep n)
     (wire : Fin n) (keyCap cipherCap : ℕ) :
-    numInstr (chshDetector first second hIn wire keyCap cipherCap) ≤
+    numInstr (chshDetector first second wire keyCap cipherCap) ≤
       chshDetectorGateBound first second keyCap cipherCap := by
   have hApp {m : ℕ} (u v : Layered m) : numInstr (u ++ v) = numInstr u + numInstr v := by simp [numInstr]
-  have hFirst := response_numInstr_le (chshLiftFirst first) (chshLiftFirst_nodup first hIn) keyCap cipherCap
   have hw : (chshLiftFirst first).inW.length = first.inW.length := List.length_map _
   have hLift : numInstr (chshLiftFirst first).circ = numInstr first.circ :=
     NativeRoutedLookup.embedCircuit_numInstr _ _
-  have hBound := hFirst.trans_eq (by
-    rw [hw, hLift] :
-    _ = (keyCap + 1) * (cipherCap + 1) * (first.inW.length * 1902058) + first.inW.length + numInstr first.circ)
+  have hCost : responseLoadCost (chshLiftFirst first).inW = responseLoadCost first.inW :=
+    responseLoadCost_map first.inW _
+  have hBound : numInstr (responseAny (chshLiftFirst first) keyCap cipherCap) ≤
+      (keyCap + 1) * (cipherCap + 1) * (first.inW.length * 1902058) + responseLoadCost first.inW +
+        numInstr first.circ :=
+    (responseAny_numInstr_le (chshLiftFirst first) keyCap cipherCap).trans_eq (by rw [hw, hLift, hCost])
   have hCopy : numInstr (copyReport (shiftedReportWires first.outW)) ≤ first.outW.length :=
     (copyReport_gate_count (shiftedReportWires first.outW)).trans_eq (List.length_map _)
   have hW := second.nativeCHSHInterference_numInstr_le (chshSecondQuestion false) (chshSecondQuestion true) wire
@@ -83,12 +85,12 @@ theorem chshDetector_numInstr_le {n : ℕ} (first second : RoundStep n) (hIn : f
   omega
 
 set_option maxHeartbeats 700000 in
-theorem chshDetector_event {n : ℕ} (first second : RoundStep n) (hIn : first.inW.Nodup)
+theorem chshDetector_event {n : ℕ} (first second : RoundStep n)
     (wire : Fin n) (hHead : second.outW.head? = some wire) {keyCap cipherCap : ℕ}
     (ψ : QState n) (ek ct : Str) (hKey : ek.length ≤ keyCap) (hCT : ct.length ≤ cipherCap) :
     let w := (chshLiftFirst first).inW.length
     let p := chshPacketWidth first keyCap cipherCap
-    let D := chshDetector first second hIn wire keyCap cipherCap
+    let D := chshDetector first second wire keyCap cipherCap
     let i := coreWire (chshAuxWidth first.outW) p (chshControl first.outW)
     (∑ x : Qubits (chshDetectorWidth first keyCap cipherCap), if x i then
       ‖runLayered D (withPacket (chshFreshInput first.outW ψ) (initial keyCap cipherCap w ek ct)) x‖ ^ 2 else 0) =
@@ -96,7 +98,7 @@ theorem chshDetector_event {n : ℕ} (first second : RoundStep n) (hIn : first.i
   let w := (chshLiftFirst first).inW.length
   let p := chshPacketWidth first keyCap cipherCap
   let d := chshAuxWidth first.outW
-  let R := response (chshLiftFirst first) (chshLiftFirst_nodup first hIn) keyCap cipherCap
+  let R := responseAny (chshLiftFirst first) keyCap cipherCap
   let W : Layered d := forgottenCHSHCircuit first.outW second (chshSecondQuestion false) (chshSecondQuestion true) wire
   let j := chshControl first.outW
   let gate : Layered d := [[.x j]]
@@ -105,16 +107,14 @@ theorem chshDetector_event {n : ℕ} (first second : RoundStep n) (hIn : first.i
     (fun i => (padEnc (tup [ek, ct])).getD i.val false)
   let input := withPacket (chshFreshInput first.outW ψ) bank
   let φ := chshFreshInput first.outW (runLayered first.circ (loadX first.inW (padEnc (tup [ek, ct])) ψ))
-  have hStep := response_run (chshLiftFirst first) (chshLiftFirst_nodup first hIn)
-    (chshFreshInput first.outW ψ) ek ct hKey hCT bank (initial_input ek ct) (initial_records ek ct)
-    (initial_clean ek ct) (initial_result ek ct)
+  have hStep := responseAny_run (chshLiftFirst first) (chshFreshInput first.outW ψ) ek ct hKey hCT
   change runLayered R input = withPacket
     (runLayered (chshLiftFirst first).circ (loadX (chshLiftFirst first).inW (padEnc (tup [ek, ct]))
       (chshFreshInput first.outW ψ))) bank' at hStep
   have hRun : runLayered (chshLiftFirst first).circ (loadX (chshLiftFirst first).inW (padEnc (tup [ek, ct]))
       (chshFreshInput first.outW ψ)) = φ :=
     embed_chshFreshInput first.outW first.circ first.inW (padEnc (tup [ek, ct])) ψ
-  have hDetector : runLayered (chshDetector first second hIn wire keyCap cipherCap) input =
+  have hDetector : runLayered (chshDetector first second wire keyCap cipherCap) input =
       withPacket (runLayered (W ++ gate) φ) bank' := by
     let E := Steane.embedCircuit (coreWire d p) (W ++ gate)
     change runLayered (R ++ E) input = _
@@ -126,7 +126,7 @@ theorem chshDetector_event {n : ℕ} (first second : RoundStep n) (hIn : first.i
   let measure (ζ : QState (d + p)) : ℝ :=
     ∑ x : Qubits (d + p), if (x ∘ coreWire d p) j then ‖ζ x‖ ^ 2 else 0
   have hFlip : runLayered (W ++ gate) φ = runLayered gate (runLayered W φ) := List.foldl_append
-  change measure (runLayered (chshDetector first second hIn wire keyCap cipherCap) input) = _
+  change measure (runLayered (chshDetector first second wire keyCap cipherCap) input) = _
   calc
     _ = measure (withPacket (runLayered (W ++ gate) φ) bank') := congrArg measure hDetector
     _ = ∑ y : Qubits d, if y j then ‖runLayered (W ++ gate) φ y‖ ^ 2 else 0 :=

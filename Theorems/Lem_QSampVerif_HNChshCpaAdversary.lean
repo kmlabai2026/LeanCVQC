@@ -57,23 +57,23 @@ def chshChallengeStep {n : ℕ} (first : RoundStep n) (prep : Layered n) (keyCap
   circ := singletonLayers (challengePreparation first prep keyCap cipherCap)
   outW := challengeWires (chshDetectorWidth first keyCap cipherCap)
 
-def chshDecisionStep {n : ℕ} (first second : RoundStep n) (hIn : first.inW.Nodup) (wire : Fin n)
+def chshDecisionStep {n : ℕ} (first second : RoundStep n) (wire : Fin n)
     (keyCap cipherCap : ℕ) : RoundStep (chshAdversaryWidth first keyCap cipherCap) where
   inW := publicWires first keyCap cipherCap false
   circ := singletonLayers (Steane.embedCircuit (coreWire (chshDetectorWidth first keyCap cipherCap) chshChallengeWidth)
-    (chshDetector first second hIn wire keyCap cipherCap))
+    (chshDetector first second wire keyCap cipherCap))
   outW := [coreWire (chshDetectorWidth first keyCap cipherCap) chshChallengeWidth
     (coreWire (chshAuxWidth first.outW) (chshPacketWidth first keyCap cipherCap) (chshControl first.outW))]
 
-def chshAdversary {n : ℕ} (first second : RoundStep n) (hIn : first.inW.Nodup) (wire : Fin n)
+def chshAdversary {n : ℕ} (first second : RoundStep n) (wire : Fin n)
     (prep : Layered n) (keyCap cipherCap : ℕ) : Prover :=
   ⟨chshAdversaryWidth first keyCap cipherCap,
-    [chshChallengeStep first prep keyCap cipherCap, chshDecisionStep first second hIn wire keyCap cipherCap]⟩
+    [chshChallengeStep first prep keyCap cipherCap, chshDecisionStep first second wire keyCap cipherCap]⟩
 
-theorem chshAdversary_valid {n : ℕ} (first second : RoundStep n) (hIn : first.inW.Nodup) (wire : Fin n)
-    (prep : Layered n) (keyCap cipherCap : ℕ) : (chshAdversary first second hIn wire prep keyCap cipherCap).Valid := by
+theorem chshAdversary_valid {n : ℕ} (first second : RoundStep n) (wire : Fin n)
+    (prep : Layered n) (keyCap cipherCap : ℕ) : (chshAdversary first second wire prep keyCap cipherCap).Valid := by
   intro s hs
-  change s ∈ [chshChallengeStep first prep keyCap cipherCap, chshDecisionStep first second hIn wire keyCap cipherCap] at hs
+  change s ∈ [chshChallengeStep first prep keyCap cipherCap, chshDecisionStep first second wire keyCap cipherCap] at hs
   rcases List.mem_cons.mp hs with he | he
   · subst s
     let d := chshDetectorWidth first keyCap cipherCap
@@ -85,15 +85,15 @@ theorem chshAdversary_valid {n : ℕ} (first second : RoundStep n) (hIn : first.
     refine ⟨?_, List.nodup_singleton _, singletonLayers_layerOk _⟩
     exact ((cipherWires_nodup _ _ _).map (packetWire _ _).injective).map (coreWire _ _).injective
 
-theorem chshAdversary_size_le {n : ℕ} (first second : RoundStep n) (hIn : first.inW.Nodup) (wire : Fin n)
+theorem chshAdversary_size_le {n : ℕ} (first second : RoundStep n) (wire : Fin n)
     (prep : Layered n) (keyCap cipherCap : ℕ) :
-    (chshAdversary first second hIn wire prep keyCap cipherCap).size ≤
+    (chshAdversary first second wire prep keyCap cipherCap).size ≤
       2 * chshAdversaryWidth first keyCap cipherCap + 2 * (keyCap + cipherCap) + chshChallengeWidth +
         numInstr prep + chshDetectorGateBound first second keyCap cipherCap + 1 := by
   let d := chshDetectorWidth first keyCap cipherCap
   have hReport : numInstr (fixedReportCircuit (challengeWires d) chshChallengeReply) ≤
       chshAdversaryWidth first keyCap cipherCap := fixedReportCircuit_numInstr_le (challengeWires d) chshChallengeReply
-  have hDetector := chshDetector_numInstr_le first second hIn wire keyCap cipherCap
+  have hDetector := chshDetector_numInstr_le first second wire keyCap cipherCap
   have hAppend {m : ℕ} (u v : Layered m) : numInstr (u ++ v) = numInstr u + numInstr v := by simp [numInstr]
   simp only [chshAdversary, Prover.size, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
     chshChallengeStep, chshDecisionStep, publicWires, if_true, Bool.false_eq_true, if_false, challengePreparation,
@@ -159,12 +159,12 @@ theorem chshChallengeStep_sends {n : ℕ} (first : RoundStep n) (prep : Layered 
   rw [ha]
   exact fixedAnswer_ofFn d
 
-private theorem chshDecisionStep_run {n : ℕ} (first second : RoundStep n) (hIn : first.inW.Nodup) (wire : Fin n)
+private theorem chshDecisionStep_run {n : ℕ} (first second : RoundStep n) (wire : Fin n)
     (hHead : second.outW.head? = some wire) (ψ : QState n) {keyCap cipherCap : ℕ} (ek ct : Str)
     (hKey : ek.length ≤ keyCap) (hCT : ct.length ≤ cipherCap) :
     let w := (chshLiftFirst first).inW.length
     let ξ := withPacket (chshFreshInput first.outW ψ) (initial keyCap cipherCap w ek [])
-    finalResponseOne (chshDecisionStep first second hIn wire keyCap cipherCap) ct
+    finalResponseOne (chshDecisionStep first second wire keyCap cipherCap) ct
       (withPacket ξ challengeMask) = chshPacketValue first second ψ ek ct := by
   dsimp only [chshDecisionStep]
   rw [finalResponseOne_singleton]
@@ -173,19 +173,19 @@ private theorem chshDecisionStep_run {n : ℕ} (first second : RoundStep n) (hIn
   let p := chshPacketWidth first keyCap cipherCap
   let d := chshDetectorWidth first keyCap cipherCap
   let a := chshAuxWidth first.outW
-  let D := chshDetector first second hIn wire keyCap cipherCap
+  let D := chshDetector first second wire keyCap cipherCap
   let φ := withPacket (chshFreshInput first.outW ψ) (initial keyCap cipherCap (chshLiftFirst first).inW.length ek ct)
   let i := coreWire a p (chshControl first.outW)
   change (∑ x : Qubits (d + chshChallengeWidth), if (x ∘ coreWire d chshChallengeWidth) i then
     ‖withPacket (runLayered D φ) challengeMask x‖ ^ 2 else 0) = _
   rw [withPacket_event _ _ (fun x : Qubits d => x i)]
-  exact chshDetector_event first second hIn wire hHead ψ ek ct hKey hCT
+  exact chshDetector_event first second wire hHead ψ ek ct hKey hCT
 
-theorem chshAdversary_packetValue {n : ℕ} (first second : RoundStep n) (hIn : first.inW.Nodup) (wire : Fin n)
+theorem chshAdversary_packetValue {n : ℕ} (first second : RoundStep n) (wire : Fin n)
     (hHead : second.outW.head? = some wire) (prep : Layered n) {keyCap cipherCap : ℕ} (ek ct : Str)
     (hKey : ek.length ≤ keyCap) (hCT : ct.length ≤ cipherCap) :
     let p := chshChallengeStep first prep keyCap cipherCap
-    let q := chshDecisionStep first second hIn wire keyCap cipherCap
+    let q := chshDecisionStep first second wire keyCap cipherCap
     (∑ a : Qubits p.outW.length, finalResponseOne q ct
       (project p.outW a (runLayered p.circ (loadX p.inW (padEnc ek) (zeroState (chshAdversaryWidth first keyCap cipherCap)))))) =
       chshPacketValue first second (runLayered prep (zeroState n)) ek ct := by
@@ -194,7 +194,7 @@ theorem chshAdversary_packetValue {n : ℕ} (first second : RoundStep n) (hIn : 
   let d := chshDetectorWidth first keyCap cipherCap
   let w := (chshLiftFirst first).inW.length
   let ψ := withPacket (chshFreshInput first.outW (runLayered prep (zeroState n))) (initial keyCap cipherCap w ek [])
-  let q := chshDecisionStep first second hIn wire keyCap cipherCap
+  let q := chshDecisionStep first second wire keyCap cipherCap
   rw [prepare_run first prep keyCap cipherCap ek]
   change (∑ a : Qubits (challengeWires d).length,
     finalResponseOne q ct (project (challengeWires d) a (withPacket ψ challengeMask))) = _
@@ -202,7 +202,7 @@ theorem chshAdversary_packetValue {n : ℕ} (first second : RoundStep n) (hIn : 
   · have hp := project_fixedPacket (p := chshChallengeWidth) ψ chshChallengeReply (fixedAnswer (d := d))
     rw [show project (challengeWires d) (fixedAnswer (d := d)) (withPacket ψ challengeMask) = _ from
       hp.trans (if_pos rfl)]
-    exact chshDecisionStep_run first second hIn wire hHead _ ek ct hKey hCT
+    exact chshDecisionStep_run first second wire hHead _ ek ct hKey hCT
   · intro a _ ha
     have hp := project_fixedPacket (p := chshChallengeWidth) ψ chshChallengeReply a
     rw [show project (challengeWires d) a (withPacket ψ challengeMask) = 0 from hp.trans (if_neg ha)]
@@ -212,19 +212,19 @@ theorem chshAdversary_packetValue {n : ℕ} (first second : RoundStep n) (hIn : 
 /-- Actual IND-CPA security controls the compiled CHSH effect for every input
 that can be prepared by a bounded native circuit without quantum advice. -/
 theorem cliffordChshHiding_native {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
-    (first second : RoundStep n) (hIn : first.inW.Nodup) (wire : Fin n) (hHead : second.outW.head? = some wire)
+    (first second : RoundStep n) (wire : Fin n) (hHead : second.outW.head? = some wire)
     (prep : Layered n) (keyCap cipherCap : ℕ)
     (hCaps : ∀ (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9))) (b : Bool),
       let keys := S.gen κ L (List.ofFn g)
       keys.2.length ≤ keyCap ∧ (S.enc κ keys.1 (chshFirstQuestion b) (List.ofFn e)).length ≤ cipherCap)
-    (σ η : ℝ) (hSize : ((chshAdversary first second hIn wire prep keyCap cipherCap).size : ℝ) ≤ σ)
+    (σ η : ℝ) (hSize : ((chshAdversary first second wire prep keyCap cipherCap).size : ℝ) ≤ σ)
     (hSecure : ∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) :
     CliffordChshHiding S κ L first second (runLayered prep (zeroState n)) η := by
   refine cliffordChshHiding_of_challenge S κ L first second _ (chshChallengeStep first prep keyCap cipherCap)
-    (chshDecisionStep first second hIn wire keyCap cipherCap) (chshChallengeStep_sends first prep keyCap cipherCap)
-    ?_ (chshAdversary_valid first second hIn wire prep keyCap cipherCap) σ η hSize hSecure
+    (chshDecisionStep first second wire keyCap cipherCap) (chshChallengeStep_sends first prep keyCap cipherCap)
+    ?_ (chshAdversary_valid first second wire prep keyCap cipherCap) σ η hSize hSecure
   intro g e b
   obtain ⟨hk, hc⟩ := hCaps g e b
-  exact chshAdversary_packetValue first second hIn wire hHead prep _ _ hk hc
+  exact chshAdversary_packetValue first second wire hHead prep _ _ hk hc
 
 end QSampVerif.HNTest

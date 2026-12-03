@@ -44,25 +44,24 @@ private theorem combinationRound_run {n : ℕ} (out : List (Fin n)) (k : ℕ) (s
 
 /-- The native test forms a coherent uniform sum of the supplied
 continuations and ignores the original first report. -/
-def forgottenCombinationPacketTest {n k : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+def forgottenCombinationPacketTest {n k : ℕ} (first : RoundStep n)
     (prep : Layered n) (words : Qubits k → Layered n) : FixedPacketTest (width (n + first.outW.length + 1) k) where
   prepare := Steane.embedCircuit (combinationWire n first.outW.length k) prep
   first := combinationRound first first.outW.length k
-  firstDistinct := hIn.map (combinationWire n first.outW.length k).injective
   effect := linearCombinationFlag k (fun j => NativeForgottenReport.runWithForgottenReport first.outW (words j))
   answer := linearCombinationFlag_answer k
 
 def forgottenCombinationPacketSizeBound {n : ℕ} (first : RoundStep n) (k K C replyLen prepSize gateCap : ℕ) : ℕ :=
   2 * (NativeFiniteChoice.width (n + first.outW.length + 1) k + NativePacket.width K C first.inW.length + replyLen) +
     2 * (K + C) + replyLen + prepSize + (2 * k + 152 ^ k * (first.outW.length + gateCap + 3)) +
-    ((K + 1) * (C + 1) * (first.inW.length * 1902058) + first.inW.length + numInstr first.circ) + 1
+    ((K + 1) * (C + 1) * (first.inW.length * 1902058) + responseLoadCost first.inW + numInstr first.circ) + 1
 
-theorem forgottenCombinationPacketTest_size_le {n k : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+theorem forgottenCombinationPacketTest_size_le {n k : ℕ} (first : RoundStep n)
     (prep : Layered n) (words : Qubits k → Layered n) (K C : ℕ) (reply : Str) (replyLen gateCap : ℕ)
     (hReply : reply.length ≤ replyLen) (hSize : ∀ j, numInstr (words j) ≤ gateCap) :
-    ((forgottenCombinationPacketTest first hIn prep words).cpaProver K C reply).size ≤
+    ((forgottenCombinationPacketTest first prep words).cpaProver K C reply).size ≤
       forgottenCombinationPacketSizeBound first k K C replyLen (numInstr prep) gateCap := by
-  let T := forgottenCombinationPacketTest first hIn prep words
+  let T := forgottenCombinationPacketTest first prep words
   have hWidth : T.proverSize K C reply = NativeFiniteChoice.width (n + first.outW.length + 1) k +
       NativePacket.width K C first.inW.length + reply.length := by
     simp only [T, forgottenCombinationPacketTest, combinationRound, List.length_map, FixedPacketTest.proverSize,
@@ -79,10 +78,11 @@ theorem forgottenCombinationPacketTest_size_le {n k : ℕ} (first : RoundStep n)
     exact Nat.add_le_add (NativeForgottenReport.copyReport_gate_count _) (hSize j)
   have hEffect : numInstr T.effect ≤ 2 * k + 152 ^ k * (first.outW.length + gateCap + 3) :=
     linearCombinationFlag_numInstr_le k _ _ hWord
-  let bound (l gates : ℕ) := (K + 1) * (C + 1) * (l * 1902058) + l + gates
-  have hResp := (response_numInstr_le T.first T.firstDistinct K C).trans_eq (congrArg₂ bound hInLen hCirc)
-  change numInstr (response T.first T.firstDistinct K C) ≤
-    (K + 1) * (C + 1) * (first.inW.length * 1902058) + first.inW.length + numInstr first.circ at hResp
+  have hCost : responseLoadCost T.first.inW = responseLoadCost first.inW :=
+    responseLoadCost_map first.inW _
+  have hResp : numInstr (responseAny T.first K C) ≤
+      (K + 1) * (C + 1) * (first.inW.length * 1902058) + responseLoadCost first.inW + numInstr first.circ :=
+    (responseAny_numInstr_le T.first K C).trans_eq (by rw [hInLen, hCirc, hCost])
   change (T.cpaProver K C reply).size ≤ _
   unfold forgottenCombinationPacketSizeBound
   omega
@@ -99,9 +99,9 @@ private theorem forgottenCombination_bornWeight {n k : ℕ} (out : List (Fin n))
   rw [Fintype.sum_equiv e _ f (by intro x; rfl), Fintype.sum_prod_type]
   exact Finset.sum_comm
 
-theorem forgottenCombinationPacketTest_value {n k : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+theorem forgottenCombinationPacketTest_value {n k : ℕ} (first : RoundStep n)
     (prep : Layered n) (words : Qubits k → Layered n) (ek ct : Str) :
-    let T := forgottenCombinationPacketTest first hIn prep words
+    let T := forgottenCombinationPacketTest first prep words
     let ψ := runLayered first.circ (loadX first.inW (padEnc (tup [ek, ct])) (runLayered prep (zeroState n)))
     T.packetValue ek ct = (((2 : ℝ) ^ k)⁻¹)^2 *
       ∑ r : Qubits first.outW.length, bornWeight (∑ i, runLayered (words i) (project first.outW r ψ)) := by
@@ -146,8 +146,8 @@ theorem framedCombinationMass_eq {n k : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ) (
   simp only [Steane.runLayered_smul, ← Finset.smul_sum, bornWeight_scaleSqrt c hc]
 
 theorem encryptedCombinationMass_eq {n k : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ) (first : RoundStep n)
-    (hIn : first.inW.Nodup) (prep : Layered n) (words : Qubits k → Layered n) (q : Str) :
-    (forgottenCombinationPacketTest first hIn prep words).encryptedPacketValue S κ L ℓ q =
+    (prep : Layered n) (words : Qubits k → Layered n) (q : Str) :
+    (forgottenCombinationPacketTest first prep words).encryptedPacketValue S κ L ℓ q =
       (((2 : ℝ) ^ k)⁻¹)^2 * encryptedCombinationMass S κ L ℓ first prep words q := by
   simp only [FixedPacketTest.encryptedPacketValue, encryptedCombinationMass, forgottenCombinationPacketTest_value,
     Finset.mul_sum]
@@ -162,17 +162,17 @@ theorem encryptedCombinationMass_eq {n k : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ
 /-- An exact native one-bit IND-CPA experiment switches the mass of a
 coherent sum across two equal-width encrypted source questions. -/
 theorem encryptedCombinationMass_hiding {n k : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ) (first : RoundStep n)
-    (hIn : first.inW.Nodup) (prep : Layered n) (words : Qubits k → Layered n)
+    (prep : Layered n) (words : Qubits k → Layered n)
     (q : Bool → Str) (hLen : ∀ b, (q b).length = ℓ)
     (hCap : ∀ (b : Bool) (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ ℓ)),
       let keys := S.gen κ L (List.ofFn g)
       keys.2.length ≤ K ∧ (S.enc κ keys.1 (q b) (List.ofFn e)).length ≤ C)
-    (σ η : ℝ) (hSize : (((forgottenCombinationPacketTest first hIn prep words).cpaProver K C
+    (σ η : ℝ) (hSize : (((forgottenCombinationPacketTest first prep words).cpaProver K C
       (true :: q false ++ q true)).size : ℝ) ≤ σ)
     (hSecure : ∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) :
     |encryptedCombinationMass S κ L ℓ first prep words (q false) -
       encryptedCombinationMass S κ L ℓ first prep words (q true)| ≤ ((2 : ℝ) ^ k)^2 * η := by
-  have h := (forgottenCombinationPacketTest first hIn prep words).encryptedPacketValue_hiding S κ L ℓ K C q hLen
+  have h := (forgottenCombinationPacketTest first prep words).encryptedPacketValue_hiding S κ L ℓ K C q hLen
     hCap σ η hSize hSecure
   rw [encryptedCombinationMass_eq, encryptedCombinationMass_eq, ← mul_sub, abs_mul,
     abs_of_nonneg (sq_nonneg _)] at h

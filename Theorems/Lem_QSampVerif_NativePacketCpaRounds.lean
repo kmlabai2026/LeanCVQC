@@ -1,4 +1,4 @@
-import Theorems.Lem_QSampVerif_NativePacketBanks
+import Theorems.Lem_QSampVerif_NativeGroupedPacketResponse
 import Theorems.Lem_QSampVerif_NativeFixedReport
 
 set_option autoImplicit false
@@ -12,7 +12,6 @@ first response, and a native effect to evaluate on its state. -/
 structure FixedPacketTest (n : ℕ) where
   prepare : Layered n
   first : RoundStep n
-  firstDistinct : first.inW.Nodup
   effect : Layered n
   answer : Fin n
 
@@ -47,7 +46,7 @@ def initialRound (T : FixedPacketTest n) (K C : ℕ) (reply : Str) : RoundStep (
   outW := T.replyWires K C reply
 
 private def effectCircuit (T : FixedPacketTest n) (K C : ℕ) : Layered (T.dataSize K C) :=
-  response T.first T.firstDistinct K C ++ Steane.embedCircuit (coreWire n (T.packetSize K C)) T.effect
+  responseAny T.first K C ++ Steane.embedCircuit (coreWire n (T.packetSize K C)) T.effect
 
 def decisionRound (T : FixedPacketTest n) (K C : ℕ) (reply : Str) : RoundStep (T.proverSize K C reply) where
   inW := T.registerInput K C reply (cipherWires K C T.first.inW.length)
@@ -118,8 +117,7 @@ theorem decisionRound_run (T : FixedPacketTest n) (K C : ℕ) (reply ek ct : Str
   change (∑ x : Qubits (d + reply.length), if (x ∘ coreWire d reply.length) j then
     ‖withPacket (runLayered (T.effectCircuit K C) prepared) (replyBits reply) x‖ ^ 2 else 0) = _
   rw [withPacket_event _ _ (fun x : Qubits d => x j)]
-  have hStart := response_run T.first T.firstDistinct φ ek ct hK hC initialBank (initial_input ek ct)
-    (initial_records ek ct) (initial_clean ek ct) (initial_result ek ct)
+  have hStart := responseAny_run T.first φ ek ct hK hC
   dsimp only at hStart
   dsimp only [effectCircuit, prepared]
   rw [append_run, hStart, withPacket_embed]
@@ -178,7 +176,7 @@ theorem cpaProver_packetValue (T : FixedPacketTest n) (K C : ℕ) (reply ek ct :
 
 theorem cpaProver_size_le (T : FixedPacketTest n) (K C : ℕ) (reply : Str) :
     (T.cpaProver K C reply).size ≤ 2 * T.proverSize K C reply + 2 * (K + C) + reply.length +
-      numInstr T.prepare + numInstr T.effect + numInstr (response T.first T.firstDistinct K C) + 1 := by
+      numInstr T.prepare + numInstr T.effect + numInstr (responseAny T.first K C) + 1 := by
   have hReport : numInstr (fixedReportCircuit (T.replyWires K C reply) reply) ≤ T.proverSize K C reply :=
     fixedReportCircuit_numInstr_le (T.replyWires K C reply) reply
   have hApp {m : ℕ} (u v : Layered m) : numInstr (u ++ v) = numInstr u + numInstr v := by simp [numInstr]

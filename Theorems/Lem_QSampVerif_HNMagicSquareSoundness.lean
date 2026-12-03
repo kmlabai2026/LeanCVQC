@@ -103,7 +103,7 @@ theorem magicSquare_anticommutator_of_hiding {n : ℕ} (S : QFHEScheme) (κ L : 
 strategies bounded by the stated polynomial in the public lengths. -/
 theorem nativeMagicSquare_anticommutator {S : QFHEScheme} (hS : S.Efficient) :
     ∃ keyCap cipherCap : Polynomial ℕ,
-      ∀ {n : ℕ} (κ L : ℕ) (first B : RoundStep n) (hIn : first.inW.Nodup) (prep : Layered n)
+      ∀ {n : ℕ} (κ L : ℕ) (first B : RoundStep n) (prep : Layered n)
         (a b : Small 9) (i : Fin n) (hOut : 0 < B.outW.length)
         (q : Question 9) (hFit : q.jointSize ≤ 3) (decode : RSPFirstDecoder) (ε σ η : ℝ),
         let ℓ := Question.frameWidth 9
@@ -117,10 +117,10 @@ theorem nativeMagicSquare_anticommutator {S : QFHEScheme} (hS : S.Efficient) :
         sourceQuestionError S κ L first prep q (U * V + V * U) ≤ 5184 * ε + 704 * η := by
   obtain ⟨keyCap, cipherCap, hHide⟩ := nativeSourceQuestion_hiding hS
   refine ⟨keyCap, cipherCap, ?_⟩
-  intro n κ L first B hIn prep a b i hOut q hFit decode ε σ η
+  intro n κ L first B prep a b i hOut q hFit decode ε σ η
   dsimp only
   intro hSize hSecure hLoss
   exact magicSquare_anticommutator_of_hiding S κ L first B prep a b i hOut q hFit decode ε η hLoss
-    (hHide κ L first hIn prep (magicSquareGateBudget B) σ η hSize hSecure)
+    (hHide κ L first prep (magicSquareGateBudget B) σ η hSize hSecure)
 
 end QSampVerif.HNTest

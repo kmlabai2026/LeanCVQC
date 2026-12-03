@@ -105,7 +105,7 @@ theorem encryptedDifferenceMass_switching_of_hiding {n : ℕ} (S : QFHEScheme) (
 /-- Right insertion of a compiled parity reflection between different
 encrypted questions. Both changes of question use concrete native CPA tests. -/
 theorem native_compiled_switching_bit {n : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ) (first B : RoundStep n)
-    (hIn : first.inW.Nodup) (prep a b : Layered n) (q : Bool → Str) (hLen : ∀ t, (q t).length = ℓ)
+    (prep a b : Layered n) (q : Bool → Str) (hLen : ∀ t, (q t).length = ℓ)
     (msg : Str) (mask : List (Fin B.outW.length)) (expected : CompiledCHSHRecord S κ L ℓ first.outW.length → Bool)
     (ε σ η : ℝ)
     (hLabel : (∑ r, bornWeight ((1 - B.responseEffect msg
@@ -117,8 +117,8 @@ theorem native_compiled_switching_bit {n : ℕ} (S : QFHEScheme) (κ L ℓ K C :
     (hSecure : ∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) :
     let w := B.nativeParityReflection msg mask
     let reply := true :: q false ++ q true
-    (↑((forgottenDifferencePacketTest first hIn prep a b).cpaProver K C reply).size : ℝ) ≤ σ →
-    (↑((forgottenDifferencePacketTest first hIn prep (w ++ a) (w ++ b)).cpaProver K C reply).size : ℝ) ≤ σ →
+    (↑((forgottenDifferencePacketTest first prep a b).cpaProver K C reply).size : ℝ) ≤ σ →
+    (↑((forgottenDifferencePacketTest first prep (w ++ a) (w ++ b)).cpaProver K C reply).size : ℝ) ≤ σ →
     encryptedDifferenceMass S κ L ℓ first prep (w ++ a) (w ++ b) (q false) ≤
       2 * encryptedDifferenceMass S κ L ℓ first prep a b (q false) + 32 * ε + 12 * η := by
   dsimp only
@@ -127,16 +127,16 @@ theorem native_compiled_switching_bit {n : ℕ} (S : QFHEScheme) (κ L ℓ K C :
   let mass₀ := encryptedDifferenceMass S κ L ℓ first prep a b
   let mass₁ := encryptedDifferenceMass S κ L ℓ first prep (w ++ a) (w ++ b)
   have h₀ : |mass₀ (q false) - mass₀ (q true)| ≤ 4 * η :=
-    encryptedDifferenceMass_hiding S κ L ℓ K C first hIn prep a b q hLen hCap σ η hSize₀ hSecure
+    encryptedDifferenceMass_hiding S κ L ℓ K C first prep a b q hLen hCap σ η hSize₀ hSecure
   have h₁ : |mass₁ (q false) - mass₁ (q true)| ≤ 4 * η :=
-    encryptedDifferenceMass_hiding S κ L ℓ K C first hIn prep (w ++ a) (w ++ b) q hLen hCap σ η hSize₁ hSecure
+    encryptedDifferenceMass_hiding S κ L ℓ K C first prep (w ++ a) (w ++ b) q hLen hCap σ η hSize₁ hSecure
   exact encryptedDifferenceMass_switching_of_hiding S κ L ℓ first B prep a b (q false) (q true) msg mask
     expected ε η hLabel h₀ h₁
 
 /-- The same native switching comparison when the verifier checks the complete
 second report against the decrypted first report. -/
 theorem native_compiled_switching {n : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ) (first B : RoundStep n)
-    (hIn : first.inW.Nodup) (prep a b : Layered n) (q : Bool → Str) (hLen : ∀ t, (q t).length = ℓ)
+    (prep a b : Layered n) (q : Bool → Str) (hLen : ∀ t, (q t).length = ℓ)
     (msg : Str) (mask : List (Fin B.outW.length)) (label : CompiledCHSHRecord S κ L ℓ first.outW.length → Str)
     (ε σ η : ℝ)
     (hLabel : (∑ r, bornWeight ((1 - B.responseEffect msg (fun w => decide (w = label r))) *ᵥ
@@ -147,11 +147,11 @@ theorem native_compiled_switching {n : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ
     (hSecure : ∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) :
     let w := B.nativeParityReflection msg mask
     let reply := true :: q false ++ q true
-    (↑((forgottenDifferencePacketTest first hIn prep a b).cpaProver K C reply).size : ℝ) ≤ σ →
-    (↑((forgottenDifferencePacketTest first hIn prep (w ++ a) (w ++ b)).cpaProver K C reply).size : ℝ) ≤ σ →
+    (↑((forgottenDifferencePacketTest first prep a b).cpaProver K C reply).size : ℝ) ≤ σ →
+    (↑((forgottenDifferencePacketTest first prep (w ++ a) (w ++ b)).cpaProver K C reply).size : ℝ) ≤ σ →
     encryptedDifferenceMass S κ L ℓ first prep (w ++ a) (w ++ b) (q false) ≤
       2 * encryptedDifferenceMass S κ L ℓ first prep a b (q false) + 32 * ε + 12 * η := by
-  apply native_compiled_switching_bit S κ L ℓ K C first B hIn prep a b q hLen msg mask
+  apply native_compiled_switching_bit S κ L ℓ K C first B prep a b q hLen msg mask
     (fun r => parityReport (mask.map Fin.val) (label r)) ε σ η _ hCap hSecure
   exact (Finset.sum_le_sum fun r _ => B.responseSign_label_consistency_le msg (label r)
     (parityReport (mask.map Fin.val)) _).trans hLabel

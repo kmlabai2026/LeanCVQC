@@ -89,36 +89,29 @@ private theorem differenceLift_response {n : ℕ} (out : List (Fin n)) (s : Roun
   rw [withPacket_load_core, withPacket_embed, loadX_afterControl, embed_zeroControlInput,
     freshReport_packet, withPacket_load_core, withPacket_embed, freshReport_packet]
 
-private theorem differenceLift_nodup {n : ℕ} (out : List (Fin n)) (s : RoundStep n) (h : s.inW.Nodup) :
-    (differenceLift out s).inW.Nodup :=
-  ((h.map (coreWire n out.length).injective).map (afterControl (n + out.length)).injective).map
-    (coreWire (n + out.length + 1) 1).injective
-
 /-- Evaluate the squared difference of two native continuations after the same
 physical first response, with its report copied into an unobserved reference. -/
-def forgottenDifferencePacketTest {n : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+def forgottenDifferencePacketTest {n : ℕ} (first : RoundStep n)
     (prep a b : Layered n) : FixedPacketTest (n + first.outW.length + 1 + 1) where
   prepare := (differenceLift first.outW ⟨[], prep, []⟩).circ
   first := differenceLift first.outW first
-  firstDistinct := differenceLift_nodup first.outW first hIn
   effect := nativeForgottenDifferenceTest first.outW a b
   answer := coreWire (n + first.outW.length + 1) 1 0
 
 def forgottenDifferencePacketSizeBound {n : ℕ} (first : RoundStep n) (K C replyLen prepSize wordSize : ℕ) : ℕ :=
   2 * (n + first.outW.length + 2 + width K C first.inW.length + replyLen) +
     2 * (K + C) + replyLen + prepSize + 75 * (2 * first.outW.length + wordSize) + 4 +
-    ((K + 1) * (C + 1) * (first.inW.length * 1902058) + first.inW.length + numInstr first.circ) + 1
+    ((K + 1) * (C + 1) * (first.inW.length * 1902058) + responseLoadCost first.inW + numInstr first.circ) + 1
 
 /-- The native interference reduction increases the width and gate count
 polynomially in the compiled prover and in the public packet length bounds. -/
-theorem forgottenDifferencePacketTest_size_le {n : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+theorem forgottenDifferencePacketTest_size_le {n : ℕ} (first : RoundStep n)
     (prep a b : Layered n) (K C : ℕ) (reply : Str) :
-    ((forgottenDifferencePacketTest first hIn prep a b).cpaProver K C reply).size ≤
+    ((forgottenDifferencePacketTest first prep a b).cpaProver K C reply).size ≤
       forgottenDifferencePacketSizeBound first K C reply.length (numInstr prep) (numInstr a + numInstr b) := by
-  let T := forgottenDifferencePacketTest first hIn prep a b
+  let T := forgottenDifferencePacketTest first prep a b
   have h := T.cpaProver_size_le K C reply
   have hEffect := nativeForgottenDifferenceTest_numInstr_le first.outW a b
-  have hResp := response_numInstr_le T.first T.firstDistinct K C
   have hWidth : T.proverSize K C reply = n + first.outW.length + 2 + width K C first.inW.length + reply.length := by
     simp only [T, forgottenDifferencePacketTest, differenceLift, appendRound, controlRound, List.length_map,
       FixedPacketTest.proverSize, FixedPacketTest.dataSize, FixedPacketTest.packetSize]
@@ -132,26 +125,27 @@ theorem forgottenDifferencePacketTest_size_le {n : ℕ} (first : RoundStep n) (h
       NativeRoutedLookup.embedCircuit_numInstr]
   change numInstr T.effect ≤ _ at hEffect
   rw [hWidth, hPrep] at h
-  let bound (l gates : ℕ) := (K + 1) * (C + 1) * (l * 1902058) + l + gates
-  have hResp' := hResp.trans_eq (congrArg₂ bound hInLen hCirc)
-  change numInstr (response T.first T.firstDistinct K C) ≤
-    (K + 1) * (C + 1) * (first.inW.length * 1902058) + first.inW.length + numInstr first.circ at hResp'
+  have hCost : responseLoadCost T.first.inW = responseLoadCost first.inW := by
+    simp only [T, forgottenDifferencePacketTest, differenceLift, appendRound, controlRound, responseLoadCost_map]
+  have hResp : numInstr (responseAny T.first K C) ≤
+      (K + 1) * (C + 1) * (first.inW.length * 1902058) + responseLoadCost first.inW + numInstr first.circ :=
+    (responseAny_numInstr_le T.first K C).trans_eq (by rw [hInLen, hCirc, hCost])
   change (T.cpaProver K C reply).size ≤ _
   unfold forgottenDifferencePacketSizeBound
   omega
 
-theorem forgottenDifferencePacketTest_size_le_of_le {n : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+theorem forgottenDifferencePacketTest_size_le_of_le {n : ℕ} (first : RoundStep n)
     (prep a b : Layered n) (K C : ℕ) (reply : Str) (replyLen wordSize : ℕ)
     (hReply : reply.length ≤ replyLen) (hWord : numInstr a + numInstr b ≤ wordSize) :
-    ((forgottenDifferencePacketTest first hIn prep a b).cpaProver K C reply).size ≤
+    ((forgottenDifferencePacketTest first prep a b).cpaProver K C reply).size ≤
       forgottenDifferencePacketSizeBound first K C replyLen (numInstr prep) wordSize := by
-  apply (forgottenDifferencePacketTest_size_le first hIn prep a b K C reply).trans
+  apply (forgottenDifferencePacketTest_size_le first prep a b K C reply).trans
   unfold forgottenDifferencePacketSizeBound
   omega
 
-theorem forgottenDifferencePacketTest_value {n : ℕ} (first : RoundStep n) (hIn : first.inW.Nodup)
+theorem forgottenDifferencePacketTest_value {n : ℕ} (first : RoundStep n)
     (prep a b : Layered n) (ek ct : Str) :
-    let T := forgottenDifferencePacketTest first hIn prep a b
+    let T := forgottenDifferencePacketTest first prep a b
     let φ := runLayered first.circ (loadX first.inW (padEnc (tup [ek, ct])) (runLayered prep (zeroState n)))
     T.packetValue ek ct = (1 / 4 : ℝ) * ∑ r : Qubits first.outW.length,
       bornWeight (runLayered a (project first.outW r φ) - runLayered b (project first.outW r φ)) := by
@@ -179,8 +173,8 @@ noncomputable def encryptedDifferenceMass {n : ℕ} (S : QFHEScheme) (κ L ℓ :
         (runLayered a (project first.outW r φ) - runLayered b (project first.outW r φ))
 
 theorem encryptedDifferenceMass_eq {n : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ) (first : RoundStep n)
-    (hIn : first.inW.Nodup) (prep a b : Layered n) (q : Str) :
-    (forgottenDifferencePacketTest first hIn prep a b).encryptedPacketValue S κ L ℓ q =
+    (prep a b : Layered n) (q : Str) :
+    (forgottenDifferencePacketTest first prep a b).encryptedPacketValue S κ L ℓ q =
       (1 / 4 : ℝ) * encryptedDifferenceMass S κ L ℓ first prep a b q := by
   simp only [FixedPacketTest.encryptedPacketValue, encryptedDifferenceMass, forgottenDifferencePacketTest_value,
     Finset.mul_sum]
@@ -195,16 +189,16 @@ theorem encryptedDifferenceMass_eq {n : ℕ} (S : QFHEScheme) (κ L ℓ : ℕ) (
 /-- A bounded native adversary switches the same squared difference of
 circuits between two encrypted questions, including the unobserved first answer. -/
 theorem encryptedDifferenceMass_hiding {n : ℕ} (S : QFHEScheme) (κ L ℓ K C : ℕ) (first : RoundStep n)
-    (hIn : first.inW.Nodup) (prep a b : Layered n) (q : Bool → Str) (hLen : ∀ x, (q x).length = ℓ)
+    (prep a b : Layered n) (q : Bool → Str) (hLen : ∀ x, (q x).length = ℓ)
     (hCap : ∀ (x : Bool) (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ ℓ)),
       let keys := S.gen κ L (List.ofFn g)
       keys.2.length ≤ K ∧ (S.enc κ keys.1 (q x) (List.ofFn e)).length ≤ C)
-    (σ η : ℝ) (hSize : (↑((forgottenDifferencePacketTest first hIn prep a b).cpaProver K C
+    (σ η : ℝ) (hSize : (↑((forgottenDifferencePacketTest first prep a b).cpaProver K C
       (true :: q false ++ q true)).size : ℝ) ≤ σ)
     (hSecure : ∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) :
     |encryptedDifferenceMass S κ L ℓ first prep a b (q false) -
       encryptedDifferenceMass S κ L ℓ first prep a b (q true)| ≤ 4 * η := by
-  have h := (forgottenDifferencePacketTest first hIn prep a b).encryptedPacketValue_hiding S κ L ℓ K C
+  have h := (forgottenDifferencePacketTest first prep a b).encryptedPacketValue_hiding S κ L ℓ K C
     q hLen hCap σ η hSize hSecure
   rw [encryptedDifferenceMass_eq, encryptedDifferenceMass_eq, ← mul_sub, abs_mul,
     abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)] at h

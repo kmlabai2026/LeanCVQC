@@ -24,7 +24,7 @@ test question with any other source question, for all continuations within
 the specified gate budget. -/
 theorem nativeSourceQuestion_hiding {S : QFHEScheme} (hS : S.Efficient) :
     ∃ keyCap cipherCap : Polynomial ℕ,
-      ∀ {n : ℕ} (κ L : ℕ) (first : RoundStep n) (hIn : first.inW.Nodup)
+      ∀ {n : ℕ} (κ L : ℕ) (first : RoundStep n)
         (prep : Layered n) (gateBudget : ℕ) (σ η : ℝ),
         let ℓ := Question.frameWidth 9
         let K := keyCap.eval (κ + L)
@@ -34,7 +34,7 @@ theorem nativeSourceQuestion_hiding {S : QFHEScheme} (hS : S.Efficient) :
         SourceDifferenceHiding S κ L first prep gateBudget η := by
   obtain ⟨keyCap, cipherCap, hCap⟩ := sourcePacketLengths_polynomial hS
   refine ⟨keyCap, cipherCap, ?_⟩
-  intro n κ L first hIn prep gateBudget σ η
+  intro n κ L first prep gateBudget σ η
   dsimp only [SourceDifferenceHiding]
   intro hBudget hSecure q hFit u v hWord
   let ℓ := Question.frameWidth 9
@@ -45,13 +45,13 @@ theorem nativeSourceQuestion_hiding {S : QFHEScheme} (hS : S.Efficient) :
   have hReply : (true :: m false ++ m true).length ≤ 2 * ℓ + 1 := by
     simp only [List.length_cons, List.length_append, hLen]
     omega
-  have hSize := forgottenDifferencePacketTest_size_le_of_le first hIn prep u v K C
+  have hSize := forgottenDifferencePacketTest_size_le_of_le first prep u v K C
     (true :: m false ++ m true) (2 * ℓ + 1) gateBudget hReply hWord
-  have hSizeR : (((forgottenDifferencePacketTest first hIn prep u v).cpaProver K C
+  have hSizeR : (((forgottenDifferencePacketTest first prep u v).cpaProver K C
       (true :: m false ++ m true)).size : ℝ) ≤
       (forgottenDifferencePacketSizeBound first K C (2 * ℓ + 1) (numInstr prep) gateBudget : ℝ) := by
     exact_mod_cast hSize
-  exact encryptedDifferenceMass_hiding S κ L ℓ K C first hIn prep u v m hLen
+  exact encryptedDifferenceMass_hiding S κ L ℓ K C first prep u v m hLen
     (fun b g e => hCap κ L g e (m b) (hLen b)) σ η (hSizeR.trans hBudget) hSecure
 
 end QSampVerif.HNTest
