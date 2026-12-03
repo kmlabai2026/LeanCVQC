@@ -63,6 +63,21 @@ theorem bellPairOverlap_Z_zero (x z a b : Bool) (h : xor a b ≠ z) :
   cases x <;> cases z <;> cases a <;> cases b <;>
     simp [bobZ_entry, Matrix.one_apply] at h ⊢
 
+private theorem bobY_sign (a b : Bool) :
+    bobLocalMeasurement Y a b =
+      (answerSign (!a && b) * scale) * (if b then Complex.I else 1) := by
+  change (hadamard * gateT ^ (2 : ℕ)) (xor a true) b = _
+  simpa only [Bool.xor_true, eighthRoot_sq] using phaseEntry 2 (!a) b
+
+/-- On two Y tags the Bell reports predict YY with the minus sign:
+`YY = -XX ZZ`. -/
+theorem bellPairOverlap_Y_zero (x z a b : Bool) (h : xor a b ≠ !(xor x z)) :
+    bellPairOverlap x z Y Y a b = 0 := by
+  unfold bellPairOverlap
+  cases x <;> cases z <;> cases a <;> cases b <;>
+    simp [bobY_sign, hMat_sign, answerSign] at h ⊢ <;>
+    ring_nf <;> simp [Complex.I_sq]
+
 /-- Odd ZZ outcomes impose the pure-G condition of the sign test. -/
 theorem bellPairOverlap_GG_zero (x a b : Bool) (h : xor a b = xor x true) :
     bellPairOverlap x true G G a b = 0 := by
