@@ -34,6 +34,24 @@ def ProtocolEvalCommandSpec (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircu
       (V.next (V.view x tape (tr.take k))).take (V.msgBound x) =
         evalProgram core gates reports cmd.circuit cmd.dataFits
 
+/-- Retain the physical command certificate alongside its clipped bytes. -/
+def ProtocolEvalCommandSpecWith (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit)
+    (first core gates reports : ℕ) (certified : Str → Transcript → ℕ → SharedEvalCommand core gates → Prop) : Prop :=
+  ∀ tape (tr : Transcript) k,
+    let x := commonInput lam C
+    tr.length = V.rounds x → first ≤ k → k < tr.length →
+    (V.output (V.view x tape tr)).isSome = true →
+    ∃ cmd : SharedEvalCommand core gates, cmd.circuit.outW.length ≤ reports ∧
+      (V.next (V.view x tape (tr.take k))).take (V.msgBound x) =
+        evalProgram core gates reports cmd.circuit cmd.dataFits ∧ certified tape tr k cmd
+
+theorem ProtocolEvalCommandSpec.toWith {V : ClassicalVerifier} {lam : ℕ} {C : TargetCircuit}
+    {first core gates reports : ℕ} (h : ProtocolEvalCommandSpec V lam C first core gates reports) :
+    ProtocolEvalCommandSpecWith V lam C first core gates reports (fun _ _ _ _ => True) := by
+  intro tape tr k _ hLen hStart hEnd hAccept
+  obtain ⟨cmd,hCount,hMessage⟩ := h tape tr k hLen hStart hEnd hAccept
+  exact ⟨cmd,hCount,hMessage,trivial⟩
+
 private theorem adaptivePath_length (Q : Prover) (next : Transcript → Str) (i count : ℕ)
     (path : Path Q i count) (history : Transcript) (ψ : QState Q.n) :
     (adaptivePath Q next i count path history ψ).1.length = history.length+count := by

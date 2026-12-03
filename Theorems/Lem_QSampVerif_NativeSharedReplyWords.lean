@@ -105,6 +105,53 @@ theorem sharedEvalReplyWords_records (next : Transcript → Str) (first count : 
 /-- The actual honest output sum can range over the public array of
 padded reports. Each accepted record has those exact replies and applies
 its checked native operator to the original preparation core. -/
+theorem outDist_eq_sharedEvalCoreReplyWords_with (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (symbol : Str)
+    (hRounds : V.rounds (commonInput lam C) = P.steps.length+rounds)
+    (certified : Str → Transcript → ℕ → SharedEvalCommand P.n gates → Prop)
+    (hSpec : ProtocolEvalCommandSpecWith V lam C P.steps.length P.n gates reports certified)
+    (hDecoder : ∀ (n g r : ℕ) (E : EvalCircuit) (hFit : E.N ≤ n),
+      f (evalProgram n g r E hFit) = rawEvalProgram n g r E hFit) :
+    let x := commonInput lam C
+    let next (tape : Qubits (V.coinLen x)) tr := (V.next (V.view x (List.ofFn tape) tr)).take (V.msgBound x)
+    let decide (tape : Qubits (V.coinLen x)) tr := V.output (V.view x (List.ofFn tape) tr)
+    let init tape (a : Path P 0 P.steps.length) := adaptivePath P (next tape) 0 P.steps.length a [] (zeroState P.n)
+    let path (raw : Fin rounds → Qubits reports) := (sharedEvalReplyWords M P gates reports rounds 0 rounds (by simp)).symm raw
+    let rows tape a raw := adaptiveRecords (Q M P gates reports rounds) (next tape) P.steps.length rounds
+      (path raw) (init tape a).1
+    let terminal tape a raw := (init tape a).1 ++ (rows tape a raw).map Prod.snd
+    ∃ records : Qubits (V.coinLen x) → Path P 0 P.steps.length → (Fin rounds → Qubits reports) →
+        List (Fin rounds × SharedEvalRecord P.n gates reports),
+      (∀ tape a raw, decide tape (terminal tape a raw) = some symbol →
+        rows tape a raw = (records tape a raw).map (sharedEvalLiteralRecord M P gates reports rounds) ∧
+        (records tape a raw).map (fun r => List.ofFn r.2.reply) = List.ofFn (fun i => List.ofFn (raw i)) ∧
+        ∀ r ∈ records tape a raw, certified (List.ofFn tape) (terminal tape a raw) (P.steps.length+r.1.val) r.2.toCommand) ∧
+      outDist V (Q M P gates reports rounds) lam C (some symbol) = ((2 : ℝ)^V.coinLen x)⁻¹ *
+        ∑ tape : Qubits (V.coinLen x), ∑ a : Path P 0 P.steps.length, ∑ raw : Fin rounds → Qubits reports,
+          if decide tape (terminal tape a raw) = some symbol then
+            bornWeight ((records tape a raw).foldl (fun ψ r => sharedEvalCoreStep ψ r.2) (init tape a).2) else 0 := by
+  intro x next decide init path rows terminal
+  let E := sharedEvalReplyWords M P gates reports rounds 0 rounds (by simp)
+  obtain ⟨R,hRecords,hSum⟩ := outDist_eq_sharedEvalCorePaths_with M P gates reports rounds V lam C symbol hRounds certified hSpec hDecoder
+  refine ⟨fun tape a raw => R tape a (path raw),?_,?_⟩
+  · intro tape a raw hAccept
+    obtain ⟨hEq,hCert⟩ := hRecords tape a (path raw) hAccept
+    change rows tape a raw = (R tape a (path raw)).map (sharedEvalLiteralRecord M P gates reports rounds) at hEq
+    refine ⟨hEq,?_,hCert⟩
+    have hWords := sharedEvalReplyWords_records M P gates reports rounds (next tape) 0 rounds (by simp) (path raw) (init tape a).1
+    change (rows tape a raw).map (fun r => r.2.2) = List.ofFn (fun i => List.ofFn (E (E.symm raw) i)) at hWords
+    rw [hEq,List.map_map,E.apply_symm_apply] at hWords
+    exact hWords
+  · rw [hSum]
+    congr 1
+    apply Finset.sum_congr rfl
+    intro tape _
+    apply Finset.sum_congr rfl
+    intro a _
+    let value (b : Path (Q M P gates reports rounds) P.steps.length rounds) :=
+      let tr := (init tape a).1++(adaptiveRecords (Q M P gates reports rounds) (next tape) P.steps.length rounds b (init tape a).1).map Prod.snd
+      if decide tape tr = some symbol then bornWeight ((R tape a b).foldl (fun ψ r => sharedEvalCoreStep ψ r.2) (init tape a).2) else 0
+    exact (E.symm.sum_comp value).symm
+
 theorem outDist_eq_sharedEvalCoreReplyWords (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (symbol : Str)
     (hRounds : V.rounds (commonInput lam C) = P.steps.length+rounds)
     (hSpec : ProtocolEvalCommandSpec V lam C P.steps.length P.n gates reports)
@@ -128,27 +175,9 @@ theorem outDist_eq_sharedEvalCoreReplyWords (V : ClassicalVerifier) (lam : ℕ) 
           if decide tape (terminal tape a raw) = some symbol then
             bornWeight ((records tape a raw).foldl (fun ψ r => sharedEvalCoreStep ψ r.2) (init tape a).2) else 0 := by
   intro x next decide init path rows terminal
-  let E := sharedEvalReplyWords M P gates reports rounds 0 rounds (by simp)
-  obtain ⟨R,hRecords,hSum⟩ := outDist_eq_sharedEvalCorePaths M P gates reports rounds V lam C symbol hRounds hSpec hDecoder
-  refine ⟨fun tape a raw => R tape a (path raw),?_,?_⟩
-  · intro tape a raw hAccept
-    have hEq : rows tape a raw = (R tape a (path raw)).map (sharedEvalLiteralRecord M P gates reports rounds) :=
-      hRecords tape a (path raw) hAccept
-    refine ⟨hEq,?_⟩
-    have hWords := sharedEvalReplyWords_records M P gates reports rounds (next tape) 0 rounds (by simp) (path raw) (init tape a).1
-    change (rows tape a raw).map (fun r => r.2.2) = List.ofFn (fun i => List.ofFn (E (E.symm raw) i)) at hWords
-    rw [hEq,List.map_map,E.apply_symm_apply] at hWords
-    exact hWords
-  · rw [hSum]
-    congr 1
-    apply Finset.sum_congr rfl
-    intro tape _
-    apply Finset.sum_congr rfl
-    intro a _
-    let value (b : Path (Q M P gates reports rounds) P.steps.length rounds) :=
-      let tr := (init tape a).1++(adaptiveRecords (Q M P gates reports rounds) (next tape) P.steps.length rounds b (init tape a).1).map Prod.snd
-      if decide tape tr = some symbol then bornWeight ((R tape a b).foldl (fun ψ r => sharedEvalCoreStep ψ r.2) (init tape a).2) else 0
-    exact (E.symm.sum_comp value).symm
+  obtain ⟨records,hRecords,hMass⟩ := outDist_eq_sharedEvalCoreReplyWords_with M P gates reports rounds V lam C symbol
+    hRounds _ hSpec.toWith hDecoder
+  exact ⟨records,fun tape a raw h => ⟨(hRecords tape a raw h).1,(hRecords tape a raw h).2.1⟩,hMass⟩
 
 end
 

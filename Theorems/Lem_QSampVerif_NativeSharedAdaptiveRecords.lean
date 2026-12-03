@@ -18,6 +18,9 @@ structure SharedEvalCommand (core gates : ℕ) where
   dataFits : circuit.N ≤ core
   gatesFit : circuit.circ.flatten.length ≤ gates
 
+def SharedEvalRecord.toCommand {core gates reports : ℕ} (r : SharedEvalRecord core gates reports) :
+    SharedEvalCommand core gates := ⟨r.circuit,r.dataFits,r.gatesFit⟩
+
 variable {f : Str → Str} (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ k, Fintype (M.tm.Γ k)]
 variable (P : Prover) (gates reports rounds : ℕ)
 
@@ -35,17 +38,18 @@ private theorem literalStep_reportLength (i : Fin rounds) :
 
 /-- Full padded replies and their original steps give certified Eval
 records for every originally issued valid command in a chronological path. -/
-theorem sharedEvalRecordsOfAdaptivePath (next : Transcript → Str) (first count : ℕ) (hFit : first+count ≤ rounds)
+theorem sharedEvalRecordsOfAdaptivePath_with (next : Transcript → Str) (first count : ℕ) (hFit : first+count ≤ rounds)
     (path : Path (fullProver M P gates reports rounds) (P.steps.length+first) count) (history : Transcript)
     (command : Fin count → SharedEvalCommand P.n gates)
     (hCommand : ∀ i,
       let row := (adaptiveRecords (fullProver M P gates reports rounds) next (P.steps.length+first) count path history)[i.val]'(by
         rw [adaptiveRecords_length]; exact i.isLt)
-      row.2.1 = evalProgram P.n gates reports (command i).circuit (command i).dataFits) :
+      row.2.1 = evalProgram P.n gates reports (command i).circuit (command i).dataFits)
+    (certified : ℕ → SharedEvalCommand P.n gates → Prop) (hCert : ∀ i, certified (first+i.val) (command i)) :
     ∃ records : List (Fin rounds × SharedEvalRecord P.n gates reports),
       adaptiveRecords (fullProver M P gates reports rounds) next (P.steps.length+first) count path history =
         records.map (sharedEvalLiteralRecord M P gates reports rounds) ∧
-      records.Pairwise (fun a b => a.1 < b.1) := by
+      records.Pairwise (fun a b => a.1 < b.1) ∧ ∀ r ∈ records, certified r.1.val r.2.toCommand := by
   let Q := fullProver M P gates reports rounds
   let rows := adaptiveRecords Q next (P.steps.length+first) count path history
   have hLength : rows.length = count := adaptiveRecords_length Q next _ _ path history
@@ -63,7 +67,7 @@ theorem sharedEvalRecordsOfAdaptivePath (next : Transcript → Str) (first count
   let parsed (i : Fin count) (r : Fin reports) := (row i).2.2.getD r.val false
   let record (i : Fin count) : Fin rounds × SharedEvalRecord P.n gates reports :=
     (ordinal i,⟨(command i).circuit,(command i).dataFits,(command i).gatesFit,parsed i⟩)
-  refine ⟨List.ofFn record,?_,?_⟩
+  refine ⟨List.ofFn record,?_,?_,?_⟩
   · apply List.ext_getElem
     · rw [hLength,List.length_map,List.length_ofFn]
     · intro j hj hJ
@@ -84,6 +88,24 @@ theorem sharedEvalRecordsOfAdaptivePath (next : Transcript → Str) (first count
     simp only [List.getElem_ofFn]
     change first+i < first+j
     omega
+  · intro r hr
+    obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hr
+    exact hCert i
+
+theorem sharedEvalRecordsOfAdaptivePath (next : Transcript → Str) (first count : ℕ) (hFit : first+count ≤ rounds)
+    (path : Path (fullProver M P gates reports rounds) (P.steps.length+first) count) (history : Transcript)
+    (command : Fin count → SharedEvalCommand P.n gates)
+    (hCommand : ∀ i,
+      let row := (adaptiveRecords (fullProver M P gates reports rounds) next (P.steps.length+first) count path history)[i.val]'(by
+        rw [adaptiveRecords_length]; exact i.isLt)
+      row.2.1 = evalProgram P.n gates reports (command i).circuit (command i).dataFits) :
+    ∃ records : List (Fin rounds × SharedEvalRecord P.n gates reports),
+      adaptiveRecords (fullProver M P gates reports rounds) next (P.steps.length+first) count path history =
+        records.map (sharedEvalLiteralRecord M P gates reports rounds) ∧
+      records.Pairwise (fun a b => a.1 < b.1) := by
+  obtain ⟨records,hRows,hOrder,_⟩ := sharedEvalRecordsOfAdaptivePath_with M P gates reports rounds next first count hFit
+    path history command hCommand (fun _ _ => True) (fun _ => trivial)
+  exact ⟨records,hRows,hOrder⟩
 
 end
 

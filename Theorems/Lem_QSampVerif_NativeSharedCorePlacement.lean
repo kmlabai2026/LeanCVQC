@@ -11,6 +11,12 @@ open scoped Classical
 
 noncomputable section
 
+/-- A physical command with a compact circuit on the allocated active wires. -/
+def SharedEvalCommand.PlacedOn {n m gates : ℕ} (e : Fin n ↪ Fin m) (large : SharedEvalCommand m gates) : Prop :=
+  ∃ small : SharedEvalCommand n gates,
+    let place := (Fin.castLEEmb small.dataFits).trans e
+    large.circuit = fullEval (embedCircuit place small.circuit.circ) (small.circuit.outW.map place)
+
 /-- Match a physically placed command and its exact report to the command
 on the active computation wires. The remaining core can be entangled. -/
 def SharedEvalRecord.Placed {n m gates localGates reports : ℕ} (e : Fin n ↪ Fin m)
@@ -42,6 +48,13 @@ theorem SharedEvalRecord.placed_of_embed {n m gates localGates reports : ℕ} (e
     cases instr <;> rfl
   · rw [List.map_map,List.map_map]
     rfl
+
+theorem SharedEvalRecord.placed_of_command {n m gates reports : ℕ} (e : Fin n ↪ Fin m)
+    (large : SharedEvalRecord m gates reports) (h : large.toCommand.PlacedOn e) :
+    ∃ small : SharedEvalRecord n gates reports, small.Placed e large := by
+  obtain ⟨cmd,hCmd⟩ := h
+  let small : SharedEvalRecord n gates reports := ⟨cmd.circuit,cmd.dataFits,cmd.gatesFit,large.reply⟩
+  exact ⟨small,small.placed_of_embed e large hCmd rfl⟩
 
 private theorem desiredReport_map {n m reports : ℕ} (w : List (Fin n)) (e : Fin n ↪ Fin m) (x : Qubits m) :
     desiredReport (reports := reports) (w.map e) x = desiredReport w (x ∘ e) := by
