@@ -67,6 +67,8 @@ def ProtocolOriginalCCZHonestTail {S : QFHEScheme} {b : ℕ} {front beforeCCZ V 
         let initial := appendZeroState decorated work ∘ xorBits carried
         tr.length = front.rounds x+1+short →
         beforeCCZ.output (beforeCCZ.view x tape tr) = some [] →
+        past <+: tr → (∀ i : Fin (rounds jobs depth),
+          (tr[past.length+i.val]?).map Prod.snd = some (List.ofFn (R.physical i (raw.val i) (raw.property i)).shared.reply)) →
         (∀ j : Fin Q.n, j.val < P.n ∨ P.n+shortWork ≤ j.val → carried j = false) →
         ∀ sample : Option Str,
           runFrom (adaptiveParty (fun q => (V.next (V.view x tape q)).take (V.msgBound x))
@@ -184,6 +186,8 @@ theorem protocolNativeHonestForestLaw_of_afterFour
   let answer (tr : Transcript) := V.output (V.view x tape tr)
   have hStrict (raw : R.StrictReportArray) (tr : Transcript) (ξ : QState shortQ.n)
       (hTime : tr.length = front.rounds x+1+short) (hPassFour : beforeCCZ.output (beforeCCZ.view x tape tr) = some [])
+      (hPrefix : past <+: tr) (hWords : ∀ i : Fin (rounds jobs depth),
+        (tr[past.length+i.val]?).map Prod.snd = some (List.ofFn (R.physical i (raw.val i) (raw.property i)).shared.reply))
       (hStateFour : let out := (List.ofFn fun i => R.physical i (raw.val i) (raw.property i)).foldl FourPhysicalRecord.project ψ
         let decorated := (List.ofFn fun i => R.gadgetSharedRecord i hg).foldl sharedEvalCoreStep out
         ∃ mask : Qubits shortQ.n, (∀ j, j.val < P.n → mask j = false) ∧
@@ -206,8 +210,8 @@ theorem protocolNativeHonestForestLaw_of_afterFour
       exact (Equiv.sum_comp (xorMask_involutive mask).toPerm (fun z => ‖appendZeroState decorated (short*width) z‖^2)).trans
         (appendZeroState_bornWeight decorated (short*width))
     rw [Nat.add_zero,hAppend,hNorm]
-    exact hTail referenceTape tape past hTape hPast hPass R hg ref raw tr enlarged hTime hPassFour hZero sample
-  have hResult := hRun (fun raw tr ξ hTime hGood hState sample => hStrict raw tr ξ hTime hGood hState sample) sample
+    exact hTail referenceTape tape past hTape hPast hPass R hg ref raw tr enlarged hTime hPassFour hPrefix hWords hZero sample
+  have hResult := hRun hStrict sample
   have hStart : (P.steps.length+0) = front.rounds x+1 := by rw [Nat.add_zero,hClock]
   have hRest : short+remaining = long := (Nat.add_assoc ..).symm
   have hInitial : (size ▸ appendZeroState (appendZeroState ψ (short*width)) ((long-short)*width) : QState Q.n) =

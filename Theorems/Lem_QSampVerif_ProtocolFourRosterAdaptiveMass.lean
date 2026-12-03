@@ -68,8 +68,9 @@ theorem original_fourAndDecoration_path {decode : Str → Str}
     (∀ q : Transcript, cut ≤ q.length → q.take cut = past.take cut →
       context (V.view x tape q) = contextWord v depth bits base sourceRounds π jobs tapes keys) →
     leaf.1.length = start+total ∧ decide leaf.1 = some [] ∧ bornWeight leaf.2 = bornWeight out ∧
-      ∃ mask : Qubits full.n, (∀ j, j.val < P.n → mask j = false) ∧
-        leaf.2 = appendZeroState decorated work ∘ xorBits mask := by
+      (∃ mask : Qubits full.n, (∀ j, j.val < P.n → mask j = false) ∧
+        leaf.2 = appendZeroState decorated work ∘ xorBits mask) ∧
+      past <+: leaf.1 ∧ ∀ i : Fin N, (leaf.1[past.length+i.val]?).map Prod.snd = some (List.ofFn (padded i)) := by
   intro x cut start total N G gates reports P full hTotal hFourFit wFour wTail rows padded pathFour pathTail path work initial
     next decide leaf out decorated hClock hPastLen hFront hContext
   let first := adaptivePath full next (P.steps.length+0) N pathFour past initial
@@ -107,10 +108,20 @@ theorem original_fourAndDecoration_path {decode : Str → Str}
   have hm : bornWeight second.2 = bornWeight out := hTail.2.2.2.2.1
   have hLength : second.1.length = start+total := hTail.2.1
   obtain ⟨mask,hMask,hDecorated⟩ := hTail.2.2.2.2.2
-  exact ⟨congrArg (fun a : Transcript × QState full.n => a.1.length) hJoined |>.trans hLength,
+  refine ⟨congrArg (fun a : Transcript × QState full.n => a.1.length) hJoined |>.trans hLength,
     (congrArg (fun a : Transcript × QState full.n => decide a.1) hJoined).trans hAccept,
     (congrArg (fun a : Transcript × QState full.n => bornWeight a.2) hJoined).trans hm,
-    ⟨mask,hMask,(congrArg (fun a : Transcript × QState full.n => a.2) hJoined).trans hDecorated⟩⟩
+    ⟨mask,hMask,(congrArg (fun a : Transcript × QState full.n => a.2) hJoined).trans hDecorated⟩,?_⟩
+  have hLog : second.1 = hist ++ (adaptiveRecords full next (P.steps.length+N) G pathTail hist).map Prod.snd :=
+    congrArg Prod.fst (adaptivePath_eq_replay full next (P.steps.length+N) G pathTail hist carriedState)
+  have hWords : hist.length = past.length+N ∧ ∀ i : Fin N,
+      (hist[past.length+i.val]?).map Prod.snd = some (List.ofFn (padded i)) :=
+    sharedEvalReplyWords_terminal M P gates reports total next 0 N hFourFit past padded
+  rw [congrArg Prod.fst hJoined,hLog]
+  refine ⟨(List.prefix_append _ _ : past <+: hist).trans (List.prefix_append _ _),?_⟩
+  intro i
+  rw [List.getElem?_append_left (by rw [hWords.1]; exact Nat.add_lt_add_left i.isLt _)]
+  exact hWords.2 i
 
 /-- The verifier accepts the complete original Four and decoration
 suffix with at least the entire incoming honest authenticated mass. The

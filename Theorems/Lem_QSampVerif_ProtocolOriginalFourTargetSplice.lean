@@ -76,6 +76,8 @@ theorem runFrom_originalFour_thenCompiledTarget {decode : Str → Str}
       let out := (List.ofFn fun i => R.physical i (raw.val i) (raw.property i)).foldl FourPhysicalRecord.project ψ
       let decorated := (List.ofFn fun i => R.gadgetSharedRecord i hg).foldl sharedEvalCoreStep out
       tr.length = start+short → V.output (V.view x tape tr) = some [] →
+      past <+: tr → (∀ i : Fin (rounds jobs depth),
+        (tr[past.length+i.val]?).map Prod.snd = some (List.ofFn (R.physical i (raw.val i) (raw.property i)).shared.reply)) →
       (∃ mask : Qubits first.n, (∀ j, j.val < P.n → mask j = false) ∧
         ξ = appendZeroState decorated shortWork ∘ xorBits mask) →
       ∀ sample : Option Str, runFrom (adaptiveParty next answer) later sample
@@ -113,13 +115,13 @@ theorem runFrom_originalFour_thenCompiledTarget {decode : Str → Str}
       before next answer sample past ψ₀ (fun tail ht => hNext tail (hTotal ▸ ht)) pathEmbedding
       (fun raw => mass raw * compiledTargetLaw lam C sample) (by
         intro raw leaf
-        obtain ⟨hTime,hVerdict,hWeight,hPhysical⟩ := R.original_fourAndDecoration_path M hCB hState hRoute hTCB hTRoute hFit
+        obtain ⟨hTime,hVerdict,hWeight,hPhysical,hPrefix,hWords⟩ := R.original_fourAndDecoration_path M hCB hState hRoute hTCB hTRoute hFit
           lam C tape past hJobs hRounds hBounds hg hDecode ψ raw hClock hPast hFront hContext
         change leaf.1.length = start+short at hTime
         change V.output (V.view x tape leaf.1) = some [] at hVerdict
         change bornWeight leaf.2 = mass raw at hWeight
         obtain ⟨mask,hCore,hPhysical⟩ := hPhysical
-        have hL := hContinue raw leaf.1 leaf.2 hTime hVerdict ⟨mask,hCore,hPhysical⟩ sample
+        have hL := hContinue raw leaf.1 leaf.2 hTime hVerdict hPrefix hWords ⟨mask,hCore,hPhysical⟩ sample
         rw [hWeight] at hL
         change mass raw * compiledTargetLaw lam C sample ≤ runFrom (adaptiveParty next answer) later sample
           (atRound+(N+G)) remaining leaf.1 (lift leaf.2)
