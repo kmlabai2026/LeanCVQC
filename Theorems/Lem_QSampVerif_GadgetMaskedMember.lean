@@ -32,7 +32,8 @@ def splitGadgetMembers {v m w : ℕ} (layout : GadgetEndpoint m × Fin (Block v)
     rcases p with ⟨⟨slot,side⟩,j⟩
     simp
 
-private def memberSwapEndpoint {m : ℕ} (routeBit : Bool) : Equiv.Perm (GadgetMemberEndpoint m) where
+/-- The routed member swaps precisely its first endpoints between tracks. -/
+def memberSwapEndpoint {m : ℕ} (routeBit : Bool) : Equiv.Perm (GadgetMemberEndpoint m) where
   toFun e := let ⟨⟨input,lower,i⟩,side⟩ := e
     if side = 0 then ((input,lower ^^ routeBit,i),side) else e
   invFun e := let ⟨⟨input,lower,i⟩,side⟩ := e
@@ -44,7 +45,8 @@ private def memberSwapEndpoint {m : ℕ} (routeBit : Bool) : Equiv.Perm (GadgetM
     rcases e with ⟨⟨input,lower,i⟩,side⟩
     fin_cases side <;> cases lower <;> cases routeBit <;> rfl
 
-private def memberSlotCoordinates (v m : ℕ) (routeBit : Bool) :
+/-- The exact native endpoint coordinate map of each routed member slot. -/
+def memberSlotCoordinates (v m : ℕ) (routeBit : Bool) :
     GadgetMemberSlot m × Fin (2 * Block v) ≃ GadgetMemberEndpoint m × Fin (Block v) :=
   ((Equiv.refl (GadgetMemberSlot m)).prodCongr (finProdFinEquiv : Fin 2 × Fin (Block v) ≃ _).symm).trans
     ((Equiv.prodAssoc _ _ _).symm.trans ((memberSwapEndpoint routeBit).prodCongr (Equiv.refl _)))
@@ -113,7 +115,8 @@ theorem gadgetWholePairPhysical_maskedFactors {v m w : ℕ} (layout : GadgetEndp
   rw [gadgetWholePairPhysical_memberFactors, Fintype.prod_bool]
   cases control <;> cases order <;> simp [mul_comm]
 
-private def memberTerminalCnot {v m : ℕ} (control target : Fin m) (x : GadgetMemberBasis v m) :
+/-- The original bitwise lower-input-track terminal gate, in one member. -/
+def memberTerminalCnot {v m : ℕ} (control target : Fin m) (x : GadgetMemberBasis v m) :
     GadgetMemberBasis v m :=
   fun (((input,lower,i),side),j) =>
     if input && lower && decide (side = 1) && decide (i = target) then
