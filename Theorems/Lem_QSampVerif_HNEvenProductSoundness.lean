@@ -67,10 +67,15 @@ private theorem productTrial_report_check (x z y : Axis) (a : Qubits 9) (j : Fin
   unfold Trial.acceptsReport at h
   rw [Trial.accepts, Bool.and_eq_true] at h
   have hc := h.2
+  have hLab₀ := reportPrefix_getD lab 0 2 (by decide)
+  have hLab₁ := reportPrefix_getD lab 1 2 (by decide)
   fin_cases j
-  · exact (beq_iff_eq.mp (show (lab.getD 0 false == d) = true from hc)).symm
-  · exact (beq_iff_eq.mp (show (lab.getD 1 false == d) = true from hc)).symm
-  · have hp : xor d (productSign a) = xor (lab.getD 0 false) (lab.getD 1 false) := beq_iff_eq.mp hc
+  · have hh := (beq_iff_eq.mp (show ((lab.take 2).getD 0 false == d) = true from hc)).symm
+    rwa [hLab₀] at hh
+  · have hh := (beq_iff_eq.mp (show ((lab.take 2).getD 1 false == d) = true from hc)).symm
+    rwa [hLab₁] at hh
+  · have hp : xor d (productSign a) = xor ((lab.take 2).getD 0 false) ((lab.take 2).getD 1 false) := beq_iff_eq.mp hc
+    rw [hLab₀, hLab₁] at hp
     have hSolve (u v t : Bool) (h : xor u t = v) : u = xor v t := by
       cases u <;> cases v <;> cases t <;> simp_all
     exact hSolve _ _ _ hp

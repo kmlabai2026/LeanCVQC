@@ -70,9 +70,10 @@ theorem pureParity_marginal_loss {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first 
     unfold Trial.acceptsReport at h
     rw [show C = wrapConsistency (smallLarge (.pure W) a) true true from rfl,
       wrapConsistency_check, Bool.and_eq_true] at h
-    have he : raw.take 9 = lab := (beq_iff_eq.mp h.2).symm
+    have he : raw.take 9 = lab.take 9 := (beq_iff_eq.mp h.2).symm
     have hc (i : Fin 9) : raw.getD i.val false = lab.getD i.val false :=
-      (reportPrefix_getD raw i.val 9 i.isLt).symm.trans (congrArg (fun r : Str => r.getD i.val false) he)
+      (reportPrefix_getD raw i.val 9 i.isLt).symm.trans
+        ((congrArg (fun r : Str => r.getD i.val false) he).trans (reportPrefix_getD lab i.val 9 i.isLt))
     change parityReport ((reportMask (w := B.outW.length) a).map Fin.val) raw = _
     rw [reportMask_parity_eq_dot a raw hOut, show (fun i : Fin 9 => raw.getD i.val false) =
       fun i => lab.getD i.val false from funext hc]

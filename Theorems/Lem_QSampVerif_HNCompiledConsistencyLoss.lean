@@ -82,14 +82,15 @@ theorem fixedTrial_mismatch_defect_le {n : ℕ} (T : Trial 9) (S : QFHEScheme) (
 first report, including when malformed strings are rejected by the length checks. -/
 theorem fixedTrial_consistency_defect_le {n : ℕ} (T : Trial 9) (S : QFHEScheme) (κ L width : ℕ)
     (first second : RoundStep n) (ψ : QState n) (decode : RSPFirstDecoder)
-    (hCheck : ∀ a b, T.acceptsReport a b = true → b.take T.second.answerBits = a) :
+    (hCheck : ∀ a b, T.acceptsReport a b = true → b.take T.second.answerBits = a.take T.first.answerBits) :
     (∑ r : CompiledCHSHRecord S κ L (T.first.fixedCode width).length first.outW.length,
       let label := decodedLabel S κ L (T.first.fixedCode width).length r (T.first.fixedCode width) decode
-      bornWeight ((1 - second.responseEffect T.second.code (fun b => decide (b.take T.second.answerBits = label))) *ᵥ
+      bornWeight ((1 - second.responseEffect T.second.code
+        (fun b => decide (b.take T.second.answerBits = label.take T.first.answerBits))) *ᵥ
         fixedFirstState T S κ L width first ψ r)) ≤
       bornWeight ψ - (T.questionSet width decode).testScore S κ L first second ψ := by
   exact fixedTrial_mismatch_defect_le T S κ L width first second ψ decode
-    (fun a b => decide (b.take T.second.answerBits = a))
+    (fun a b => decide (b.take T.second.answerBits = a.take T.first.answerBits))
     (fun a b h => decide_eq_true (hCheck a b h))
 
 /-- The literal Protocol 1 wrapper supplies the matching-answer defect used
@@ -99,7 +100,8 @@ theorem wrappedConsistency_defect_le {n : ℕ} (T : Trial 9) (takeSecond : Bool)
     let C := wrapConsistency T true takeSecond
     (∑ r : CompiledCHSHRecord S κ L (C.first.fixedCode width).length first.outW.length,
       let label := decodedLabel S κ L (C.first.fixedCode width).length r (C.first.fixedCode width) decode
-      bornWeight ((1 - second.responseEffect C.second.code (fun b => decide (b.take C.second.answerBits = label))) *ᵥ
+      bornWeight ((1 - second.responseEffect C.second.code
+        (fun b => decide (b.take C.second.answerBits = label.take C.first.answerBits))) *ᵥ
         fixedFirstState C S κ L width first ψ r)) ≤ bornWeight ψ - (C.questionSet width decode).testScore S κ L first second ψ := by
   apply fixedTrial_consistency_defect_le
   intro a b h

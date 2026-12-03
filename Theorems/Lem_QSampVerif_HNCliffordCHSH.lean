@@ -90,9 +90,9 @@ theorem chsh_accept_implies_correct_parity (x y : Bool) (a b : Str)
 theorem chsh_acceptReport_implies_correct_parity (x y : Bool) (a raw : Str)
     (h : (chsh 9 x y).acceptsReport a raw = true) :
     reportBit raw = xor (reportBit a) (x && !y) := by
-  have hBit := chsh_accept_implies_correct_parity x y a (raw.take 9) h
+  have hBit := chsh_accept_implies_correct_parity x y (a.take 9) (raw.take 9) h
   unfold reportBit at hBit ⊢
-  rwa [reportPrefix_getD raw 0 9 (by decide)] at hBit
+  rwa [reportPrefix_getD raw 0 9 (by decide), reportPrefix_getD a 0 9 (by decide)] at hBit
 
 theorem secondReport_smulSqrt {n : ℕ} (second : RoundStep n) (m : Str)
     (ψ : QState n) (β : Qubits second.outW.length) (c : ℝ) (hc : 0 ≤ c) :

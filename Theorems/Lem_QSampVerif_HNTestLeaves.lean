@@ -228,15 +228,15 @@ def Trial.WithinFrame {n : ℕ} (t : Trial n) : Prop :=
 def Trial.accepts {n : ℕ} (t : Trial n) (a b : Str) : Bool :=
   decide (a.length = t.first.answerBits ∧ b.length = t.second.answerBits) && t.check a b
 
-/-- The native prover measures a fixed register in its second round.
-The public question specifies the prefix that constitutes its game answer. -/
-def Trial.acceptsReport {n : ℕ} (t : Trial n) (a raw : Str) : Bool :=
-  t.accepts a (raw.take t.second.answerBits)
+/-- The native prover uses fixed output registers. Each public question
+specifies the prefix that constitutes its corresponding game answer. -/
+def Trial.acceptsReport {n : ℕ} (t : Trial n) (first second : Str) : Bool :=
+  t.accepts (first.take t.first.answerBits) (second.take t.second.answerBits)
 
-theorem Trial.acceptsReport_append {n : ℕ} (t : Trial n) (a b padding : Str)
-    (h : b.length = t.second.answerBits) :
-    t.acceptsReport a (b ++ padding) = t.accepts a b := by
-  simp only [Trial.acceptsReport, ← h, List.take_append_of_le_length le_rfl, List.take_length]
+theorem Trial.acceptsReport_append {n : ℕ} (t : Trial n) (a b pa pb : Str)
+    (ha : a.length = t.first.answerBits) (hb : b.length = t.second.answerBits) :
+    t.acceptsReport (a ++ pa) (b ++ pb) = t.accepts a b := by
+  simp only [Trial.acceptsReport, ← ha, ← hb, List.take_append_of_le_length le_rfl, List.take_length]
 
 theorem reportPrefix_getD (raw : Str) (i width : ℕ) (h : i < width) :
     (raw.take width).getD i false = raw.getD i false := by
@@ -282,8 +282,8 @@ theorem commutation_check {n : ℕ} (a b : Small n) (takeSecond : Bool) (u v : S
 theorem commutation_report_check {n : ℕ} (a b : Small n) (takeSecond : Bool) (u raw : Str)
     (h : (commutation a b takeSecond).acceptsReport u raw = true) :
     raw.getD 0 false = u.getD takeSecond.toNat false := by
-  have he := commutation_check a b takeSecond u (raw.take 1) h
-  rwa [reportPrefix_getD raw 0 1 (by decide)] at he
+  have he := commutation_check a b takeSecond (u.take 2) (raw.take 1) h
+  rwa [reportPrefix_getD raw 0 1 (by decide), reportPrefix_getD u takeSecond.toNat 2 (by cases takeSecond <;> decide)] at he
 
 private def cell {n : ℕ} (a b : Small n) (r c : Fin 3) : Observable n :=
   if r = 0 ∧ c = 1 then .small a else
@@ -332,9 +332,13 @@ theorem magicLineTrial_reportChecks {n : ℕ} (a b : Small n) (column : Bool) (l
       xor (xor (u.getD 0 false) (u.getD 1 false)) (u.getD 2 false) = (column && (line == 2)) := by
   have hWidth : (magicLineTrial a b column line slot).second.answerBits = 1 := by
     cases column <;> rfl
-  have he := magicLineTrial_checks a b column line slot u _ h
-  rw [hWidth, reportPrefix_getD raw 0 1 (by decide)] at he
-  exact he
+  have hFirst : (magicLineTrial a b column line slot).first.answerBits = 3 := by
+    cases column <;> rfl
+  have he := magicLineTrial_checks a b column line slot (u.take 3) (raw.take 1) (by
+    simpa only [Trial.acceptsReport, hFirst, hWidth] using h)
+  simpa only [reportPrefix_getD raw 0 1 (by decide), reportPrefix_getD u slot.val 3 slot.isLt,
+    reportPrefix_getD u 0 3 (by decide), reportPrefix_getD u 1 3 (by decide),
+    reportPrefix_getD u 2 3 (by decide)] using he
 
 private def PAR {n : ℕ} (q : Basis n) (a : Qubits n) : Small n := .parity (q, a)
 

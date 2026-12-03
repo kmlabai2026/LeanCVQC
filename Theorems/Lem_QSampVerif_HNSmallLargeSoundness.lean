@@ -22,20 +22,20 @@ private theorem smallLarge_report_check (W : Axis) (a : Qubits 9) (lab raw : Str
   unfold Trial.acceptsReport at h
   rw [Trial.accepts, Bool.and_eq_true] at h
   have hp := (beq_iff_eq.mp h.2).symm
-  change dotBits (fun i : Fin 9 => (raw.take 9).getD i.val false) a = reportBit lab at hp
+  change dotBits (fun i : Fin 9 => (raw.take 9).getD i.val false) a = (lab.take 1).getD 0 false at hp
   rw [show (fun i : Fin 9 => (raw.take 9).getD i.val false) = (fun i => raw.getD i.val false) from
     funext (fun i => reportPrefix_getD raw i.val 9 i.isLt)] at hp
-  exact hp
+  rwa [reportPrefix_getD lab 0 1 (by decide)] at hp
 
 private theorem smallLarge_self_report_check (W : Axis) (a : Qubits 9) (lab raw : Str)
     (h : (wrapConsistency (smallLarge (.pure W) a) true false).acceptsReport lab raw = true) :
     reportBit raw = reportBit lab := by
   unfold Trial.acceptsReport at h
   rw [wrapConsistency_check, Bool.and_eq_true] at h
-  have hp : raw.take 1 = lab := (beq_iff_eq.mp h.2).symm
+  have hp : raw.take 1 = lab.take 1 := (beq_iff_eq.mp h.2).symm
   have hh := congrArg reportBit hp
   unfold reportBit at hh ⊢
-  rwa [reportPrefix_getD raw 0 1 (by decide)] at hh
+  rwa [reportPrefix_getD raw 0 1 (by decide), reportPrefix_getD lab 0 1 (by decide)] at hh
 
 /-- The small/large consistency leaf and its first marginal compare the
 actual one-bit and nine-bit source observables under every hidden question. -/
