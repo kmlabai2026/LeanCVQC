@@ -18,7 +18,8 @@ private def appendPackets (v m n : ℕ) :
   (Equiv.sumArrowEquivProdArrow _ _ (Report v)).symm.trans
     (Equiv.arrowCongr finSumFinEquiv (Equiv.refl _))
 
-private theorem retirePadPackets {W R Ref : Type*} {v m n : ℕ}
+/-- Reindex the pad matrices when the new lower packet bank is retired. -/
+theorem retirePadPackets {W R Ref : Type*} {v m n : ℕ}
     (π : Equiv.Perm (Positions v)) (old : RegisterKeys v m) (new : RegisterKeys v n)
     (W₀ : Matrix W W ℂ) (R₀ : Matrix R R ℂ) (T : Matrix Ref Ref ℂ) :
     let E := appendPackets v m n
