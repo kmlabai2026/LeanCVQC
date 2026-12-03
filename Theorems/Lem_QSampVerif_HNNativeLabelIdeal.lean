@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace QSampVerif.HNTest.NativeLabel
 
 open QAlgorithms QAlgorithms.Complexity NativeFiniteChoice NativePauliTag
-open scoped Matrix Kronecker
+open scoped Matrix Kronecker ComplexOrder
 
 private def reportMemoryWire (n : ℕ) (i : Fin 9) : RetainedMemoryWire n :=
   ⟨(retainedLabelLayout n).report i,
@@ -53,6 +53,24 @@ noncomputable def retainedAnswerBlock {n : ℕ} (v : Qubits 9)
     (ρ : Matrix (Qubits (regularTagWidth n)) (Qubits (regularTagWidth n)) ℂ) :
     Matrix (Qubits 9 × (Bool × RetainedMemory n)) (Qubits 9 × (Bool × RetainedMemory n)) ℂ :=
   reportMask n * retainedReportDensity v ρ * reportMask n
+
+set_option maxHeartbeats 1200000 in
+/-- Reading the reported label and restoring its clean slots preserves
+positive semidefiniteness for any incoming density. -/
+theorem retainedAnswerBlock_posSemidef {n : ℕ} (v : Qubits 9)
+    (ρ : Matrix (Qubits (regularTagWidth n)) (Qubits (regularTagWidth n)) ℂ) (hρ : ρ.PosSemidef) :
+    (retainedAnswerBlock v ρ).PosSemidef := by
+  classical
+  have hMask : (reportMask n)ᴴ = reportMask n := by
+    rw [reportMask_diagonal,Matrix.diagonal_conjTranspose]
+    apply congrArg Matrix.diagonal
+    funext p
+    change star (if ∀ i, p.2.2 (reportMemoryWire n i) = false then (1 : ℂ) else 0) = _
+    split <;> simp only [star_one,star_zero]
+  have hSlice : (retainedReportDensity v ρ).PosSemidef := hρ.submatrix _
+  have h := hSlice.mul_mul_conjTranspose_same (reportMask n)
+  rw [hMask] at h
+  exact h
 
 /-- The native retained source has no mass outside the clean auxiliary
 registers that are reused by the reconstructed answer. -/
