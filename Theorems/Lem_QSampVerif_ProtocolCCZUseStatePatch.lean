@@ -129,4 +129,56 @@ theorem nativeCCZApplyUsePatch_polytime {reads writes : ℕ} {check : Str → St
   rw [hAddr',hResult',hState']
   exact hUpdateAt first patch s (by intro r; rw [hLen]; exact (write (r,⟨0,by positivity⟩)).isLt)
 
+/-- An authenticated direct reply records a control without changing the
+rest of the private state. A preceding physical CNOT uses its own pad patch. -/
+theorem nativeCCZApplyControlPatch_polytime {reads : ℕ} {check : Str → Str}
+    (hCheck : PolyTimeComputable check) : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ {v ambient : ℕ} {roster : List Str}
+      (read : Fin reads × Fin (3*7^v) ↪ Fin ambient) (readOrigin : Fin reads → NativeRosterKeyOrigin v roster)
+      (retired : Fin 0 × Fin (3*7^v) ↪ Fin ambient) (noWrites : Fin 0 → NativeRosterKeyOrigin v roster)
+      (s : NativeCCZVerifierState) (context : Str) (cell : ℕ) (control : Option Str), s.pads.length = ambient →
+      cell < s.controls.length →
+      check (tup [context,tup (List.ofFn (cczLiveKeys s read readOrigin))]) = encOpt control →
+      f (tup [unary (3*7^v),tup roster,cczPlacedKeyContext read readOrigin retired noWrites,context,s.code,unary cell]) =
+        encOpt (control.map fun bits => ({s with controls := s.controls.set cell bits}).code) := by
+  obtain ⟨load,hLoad,hLoadAt⟩ := nativeCCZReadKeyGroups_polytime reads 0
+  obtain ⟨commit,hCommit,hc⟩ := nativeCCZCommitControl_polytime
+  choose field hField hF using (fun j : Fin 6 => tupField_polytime j)
+  choose part hPart hp using (fun j : Fin 3 => tupField_polytime j)
+  let cells (w : Str) := load (tup [field 0 w,field 1 w,field 2 w,field 3 w,field 4 w])
+  have hCells : PolyTimeComputable cells := by
+    apply hLoad.comp
+    apply tuple_polytime [field 0,field 1,field 2,field 3,field 4]
+    intro f hf
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+    rcases hf with rfl | rfl | rfl | rfl | rfl <;> exact hField _
+  let result (w : Str) := check (tup [part 0 (cells w),part 1 (cells w)])
+  have hResult : PolyTimeComputable result := hCheck.comp (((hPart 0).comp hCells).tup2 ((hPart 1).comp hCells))
+  refine ⟨fun w => commit (tup [field 5 w,result w,field 4 w]),hCommit.comp (tuple_polytime [field 5,result,field 4] ?_),?_⟩
+  · intro f hf
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+    rcases hf with rfl | rfl | rfl
+    · exact hField 5
+    · exact hResult
+    · exact hField 4
+  intro v ambient roster read readOrigin retired noWrites s context cell control hLen hCell hAt
+  let con := cczPlacedKeyContext read readOrigin retired noWrites
+  let a : Fin 6 → Str := ![unary (3*7^v),tup roster,con,context,s.code,unary cell]
+  let w := tup (List.ofFn a)
+  let keys := tup (List.ofFn (cczLiveKeys s read readOrigin))
+  let empty := tup (List.ofFn (cczLiveKeys s retired noWrites))
+  have hA (j : Fin 6) : field j w = a j := hF j a
+  have hCells' : cells w = tup [context,keys,empty] := by
+    change load (tup [field 0 w,field 1 w,field 2 w,field 3 w,field 4 w]) = _
+    rw [hA,hA,hA,hA,hA]
+    exact hLoadAt read readOrigin retired noWrites s context hLen
+  have hResult' : result w = encOpt control := by
+    change check (tup [part 0 (cells w),part 1 (cells w)]) = _
+    rw [hCells',show part 0 (tup [context,keys,empty]) = context from hp 0 ![context,keys,empty],
+      show part 1 (tup [context,keys,empty]) = keys from hp 1 ![context,keys,empty]]
+    exact hAt
+  change commit (tup [field 5 w,result w,field 4 w]) = _
+  rw [show field 5 w = unary cell from hA 5,hResult',show field 4 w = s.code from hA 4]
+  exact hc cell control s hCell
+
 end QSampVerif.TriorthogonalCCZ

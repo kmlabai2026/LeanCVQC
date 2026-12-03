@@ -13,7 +13,7 @@ namespace CCZGlobalPreparationLayout
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
     (P : CCZGlobalPreparationLayout v depth ambient before after)
 
-private theorem roster_length : P.roster.length = (cczGlobalJobs depth before after).length := by
+theorem roster_length : P.roster.length = (cczGlobalJobs depth before after).length := by
   simp [CCZGlobalPreparationLayout.roster,preparationSelectedRosterBank]
 
 /-- Recover the exact private key at a packet position of the original
