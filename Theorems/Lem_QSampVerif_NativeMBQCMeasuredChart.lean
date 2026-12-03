@@ -21,9 +21,11 @@ private def bitAsBool : ZMod 2 ≃ Bool where
 
 /-- The measured binary report coordinate and its teleportation successor
 are the same two physical wires used in the native Boolean chart. -/
+def nativeMBQCMeasuredPair : W × Bool ≃ Bool × Bool :=
+  ((Equiv.funUnique (Fin 1) (ZMod 2)).trans bitAsBool).prodCongr (Equiv.refl Bool)
+
 def nativeMBQCMeasuredChart (R : Type*) : W × (Bool × R) ≃ (Bool × Bool) × R :=
-  ((Equiv.funUnique (Fin 1) (ZMod 2)).trans bitAsBool).prodCongr (Equiv.refl (Bool × R)) |>.trans
-    (Equiv.prodAssoc Bool Bool R).symm
+  (Equiv.prodAssoc W Bool R).symm.trans (nativeMBQCMeasuredPair.prodCongr (Equiv.refl R))
 
 private theorem word_eq_at_zero (x y : W) : x = y ↔ x 0 = y 0 := by
   constructor

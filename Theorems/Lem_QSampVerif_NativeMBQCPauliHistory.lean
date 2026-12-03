@@ -35,7 +35,7 @@ private theorem refMass_sum_rawRows {A B R : Type*} [Fintype A] [Fintype B] [Fin
 private def extendMeasuredReference {C : Type*} (Ω : Matrix C C ℂ) : Matrix (W × C) (W × C) ℂ :=
   (((Fintype.card W : ℂ)⁻¹) • (1 : Matrix W W ℂ)) ⊗ₖ Ω
 
-private theorem refMass_reindex_columns {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
+theorem refMass_reindex_columns {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
     (K : Matrix B A ℂ) (Ω : Matrix C C ℂ) (e : C ≃ A) :
     refMass Ω (K.submatrix id e) = refMass (Ω.submatrix e.symm e.symm) K := by
   unfold refMass
@@ -181,6 +181,15 @@ private theorem extendMeasuredUniformReference {A B R : Type*} [Fintype A] [Fint
     smul_eq_mul,Matrix.one_apply,hEq,hCard]
   by_cases hw : w = u <;> by_cases ha : a = b <;>
     simp only [hw,ha,if_true,if_false,and_true,and_false,mul_zero,zero_mul,mul_one,mul_assoc]
+
+/-- Restoring the measured coordinate to the uniform reference agrees
+with the full reference under any matching chart. -/
+theorem nativeMeasuredUniformReference_split {A B R : Type*} [Fintype A] [Fintype B]
+    (e : W × A ≃ B) (ρ : Matrix R R ℂ) :
+    let E := (Equiv.prodAssoc W A R).symm.trans (e.prodCongr (Equiv.refl R))
+    (((Fintype.card W : ℂ)⁻¹) • (1 : Matrix W W ℂ)) ⊗ₖ nativeMeasuredUniformReference (A := A) ρ =
+      (nativeMeasuredUniformReference (A := B) ρ).submatrix E E :=
+  extendMeasuredUniformReference e ρ
 
 private theorem nativeMeasuredUniformReference_step {R : Type*} (limit k : ℕ) (hk : k < limit)
     (ρ : Matrix R R ℂ) :

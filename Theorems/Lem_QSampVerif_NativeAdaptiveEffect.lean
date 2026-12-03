@@ -15,11 +15,12 @@ private def classicalIdentity (I : Type*) : Matrix I I ℂ :=
   letI : DecidableEq I := Classical.decEq I
   1
 
-private def answerOperator {n : ℕ} (s : RoundStep n) (msg : Str) (a : Qubits s.outW.length) :
+/-- The literal native response projected onto one original raw reply. -/
+def answerOperator {n : ℕ} (s : RoundStep n) (msg : Str) (a : Qubits s.outW.length) :
     Matrix (Qubits n) (Qubits n) ℂ :=
   reportRows (s.responseMatrix msg) (fun x => decide ((fun i => x (s.outW.get i)) = a))
 
-private theorem answerOperator_apply {n : ℕ} (s : RoundStep n) (msg : Str) (a : Qubits s.outW.length)
+theorem answerOperator_apply {n : ℕ} (s : RoundStep n) (msg : Str) (a : Qubits s.outW.length)
     (ψ : QState n) :
     answerOperator s msg a *ᵥ ψ = project s.outW a (runLayered s.circ (loadX s.inW (padEnc msg) ψ)) := by
   funext x
@@ -49,6 +50,14 @@ private theorem answerOperator_complete {n : ℕ} (s : RoundStep n) (msg : Str) 
     simp only [answerOperator, reportRows, Matrix.of_apply, hb', decide_false, Bool.false_eq_true,
       if_false, star_zero, zero_mul]
   · simp
+
+/-- Summing all raw reply effects preserves the incoming mass. -/
+theorem answerOperator_gram {n : ℕ} (s : RoundStep n) (msg : Str) :
+    (∑ a, (answerOperator s msg a)ᴴ * answerOperator s msg a) =
+      (1 : Matrix (Qubits n) (Qubits n) ℂ) := by
+  rw [answerOperator_complete]
+  ext x y
+  by_cases h : x = y <;> simp [classicalIdentity, Matrix.one_apply,h]
 
 /-- Pull the final Boolean judgment of an adaptive native continuation back
 to its incoming data register. Each summand must use the same literal
