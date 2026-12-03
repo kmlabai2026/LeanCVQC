@@ -265,7 +265,8 @@ theorem brickworkRouteCNOT_length_le {n : ℕ} (control target : Fin n) (h : con
   have he := brickworkWireSwap_length_le target (nearControl control target h)
   omega
 
-private def brickworkRouteInstruction {n : ℕ} (g : Instr n) : List (Instr n) :=
+/-- The nearest-row word for one native instruction. -/
+def brickworkRouteInstruction {n : ℕ} (g : Instr n) : List (Instr n) :=
   match g with
   | .cnot i j h => brickworkRouteCNOT i j h
   | g => [g]
@@ -274,6 +275,11 @@ private def brickworkRouteInstruction {n : ℕ} (g : Instr n) : List (Instr n) :
 adjacent CNOT gates and the same single-wire operations. All SWAPs are undone. -/
 def brickworkNearestCircuit {n : ℕ} (c : Layered n) : Layered n :=
   singletonLayers [c.flatten.flatMap brickworkRouteInstruction]
+
+theorem brickworkNearestCircuit_flatten {n : ℕ} (c : Layered n) :
+    (brickworkNearestCircuit c).flatten = c.flatten.flatMap brickworkRouteInstruction := by
+  simpa only [brickworkNearestCircuit,singletonLayers,List.flatten_cons,List.flatten_nil,List.append_nil,List.flatMap]
+    using List.flatMap_singleton' (c.flatten.flatMap brickworkRouteInstruction)
 
 theorem brickworkNearestCircuit_run {n : ℕ} (c : Layered n) (ψ : QState n) :
     runLayered (brickworkNearestCircuit c) ψ = runLayered c ψ := by

@@ -105,6 +105,22 @@ theorem brickworkAngleColumns_emitted {rows : ℕ} (hr : 2 ≤ rows) (g : Brickw
     simp only [Bool.toNat_true,brickworkTileAngles,he,if_false] at *
     rw [h]
 
+/-- One fully idle strip pair contributes eight all-zero columns. -/
+theorem brickworkAngleColumns_idle {rows : ℕ} (hr : 2 ≤ rows) :
+    (brickworkAngleColumns hr [BrickworkStripPair.idle rows]).flatMap List.ofFn =
+      List.replicate (8*rows) 0 := by
+  rw [brickworkAngleColumns_pair]
+  have hEven : stripAngleBank (rows := rows) false (by simp) (fun _ => .identity) = List.replicate (4*rows) 0 :=
+    stripAngleBank_idle false _
+  have hOdd : stripAngleBank (rows := rows) true (by change 1 ≤ rows; omega) (fun _ => .identity) = List.replicate (4*rows) 0 :=
+    stripAngleBank_idle true _
+  change stripAngleBank (rows := rows) false _ (fun _ => .identity) ++
+    stripAngleBank (rows := rows) true _ (fun _ => .identity) = _
+  erw [hEven,hOdd]
+  rw [← List.replicate_add]
+  congr 1
+  omega
+
 private theorem angleWord_append (a b : List (ZMod 8)) :
     mbqcAnglesWord (a++b) = mbqcAnglesWord a ++ mbqcAnglesWord b := by
   simp only [mbqcAnglesWord,List.map_append,tup,List.flatMap_append]
