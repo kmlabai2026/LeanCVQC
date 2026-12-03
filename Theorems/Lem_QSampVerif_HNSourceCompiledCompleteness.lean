@@ -81,7 +81,7 @@ theorem sourcePhysicalPacket_eq {f : Str → Str} (M : TM2ComputableInPolyTime (
   rw [(firstReportEquiv A d questionCap).sum_comp test]
   exact padded_evalTest S E hReports (sourceEPR 11) sk (sourceReferenceEffect t h)
 
-private theorem evalTest_undersized (S : QFHEScheme) (E : EvalCircuit) (sk : Str)
+theorem sourceEvalTest_undersized (S : QFHEScheme) (E : EvalCircuit) (sk : Str)
     (M : Str → Matrix (Qubits 11) (Qubits 11) ℂ) (h : E.N < 11) :
     evalTest S E 11 (sourceEPR 11) sk M = 0 := by
   have hz : initEval E 11 (sourceEPR 11) = 0 := by
@@ -164,7 +164,7 @@ theorem sourceTrial_realTest_le (κ L packetSize data gates reports : ℕ) (hFit
   · have hRaw := hCompiler data gates reports key.2 ct hN hData hG hR
     exact (sourcePhysicalPacket_eq M packetSize data gates reports hFit S key.1 key.2 ct t h
       hP hData hN hG hR hRaw).symm.le
-  · rw [evalTest_undersized S E key.1 (sourceReferenceEffect t h) (Nat.lt_of_not_ge hN)]
+  · rw [sourceEvalTest_undersized S E key.1 (sourceReferenceEffect t h) (Nat.lt_of_not_ge hN)]
     apply Finset.sum_nonneg
     intro a _
     apply Finset.sum_nonneg

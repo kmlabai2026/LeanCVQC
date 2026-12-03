@@ -1,4 +1,4 @@
-import Theorems.Lem_QSampVerif_HNSourceCompiledCompleteness
+import Theorems.Lem_QSampVerif_HNSourceBankPreparationTest
 import Theorems.Lem_QSampVerif_HonestSourceEvalUniform
 
 set_option autoImplicit false
@@ -7,7 +7,7 @@ namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity Turing BoundedStackExecution
 open HonestSourceEval NativeProgramEncoding
-open scoped Classical
+open scoped Classical Matrix ComplexOrder
 
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
@@ -27,20 +27,28 @@ private theorem sourcePublic_eq (d : PublicSource) (h : d.circuit = sourceCircui
 
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 2000000 in
-/-- One polynomial-time uniform two-round prover realizes the quantitative
-source score for every public security parameter and honest evaluation level. -/
-theorem uniformHonestSourceProver {S : QFHEScheme} (hS : S.Efficient)
+/-- A single polynomial-time uniform prover achieves both the full Clifford
+test score and the retained-source preparation guarantee. -/
+theorem uniformHonestSourceProver_withPreparation {S : QFHEScheme} (hS : S.Efficient)
     (security level : ℕ → TargetCircuit → ℕ)
     (hRequest : ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ lam C,
       f (commonInput lam C) = (sourceRequest (security lam C) (level lam C)).serialInput) :
     ∃ P : ℕ → TargetCircuit → Prover, IsQPTProver P ∧ ∀ lam C,
-      ∃ first second : RoundStep (P lam C).n,
+      ∃ (first second : RoundStep (P lam C).n) (ref : Fin 11 ↪ Fin (P lam C).n),
         (P lam C).steps = [first, second] ∧
-        ∀ (bits : ℕ) (σ ε : ℝ), S.CorrectWithin (security lam C) (level lam C) σ ε →
+        (∀ (bits : ℕ) (σ ε : ℝ), S.CorrectWithin (security lam C) (level lam C) σ ε →
           depth sourceCircuit.circ ≤ level lam C → (sourceCircuit.size : ℝ) ≤ σ →
           (22 + Real.sqrt 2) / 24 - ε - ((2 : ℝ) ^ bits)⁻¹ ≤
             sampledCliffordScore S (security lam C) (level lam C) (bits + 120) first second
-              (zeroState (P lam C).n) (sourceFirstDecoder sourceCircuit.code) := by
+              (zeroState (P lam C).n) (sourceFirstDecoder sourceCircuit.code)) ∧
+        (∀ (σ ε : ℝ), S.CorrectWithin (security lam C) (level lam C) σ ε →
+          depth sourceCircuit.circ ≤ level lam C → (sourceCircuit.size : ℝ) ≤ σ →
+          ∀ (w : Fin 9 → Axis) (T : Str → Matrix (Qubits 9) (Qubits 9) ℂ),
+            (∀ lab, (T lab).PosSemidef ∧ (1 - T lab).PosSemidef) →
+            let physical := firstPreparationEffectTest S (security lam C) (level lam C) first ref sourceCircuit.code
+              ((preparationQuestion 9 w).fixedCode (Question.frameWidth 9)) (fun lab => liftBankMatrix (T lab))
+            idealSourceBankExpectation w T - ε ≤ physical ∧
+              physical ≤ idealSourceBankExpectation w T + 2 * ε) := by
   obtain ⟨f, hF, hProgram⟩ := packetCompilerWithDummy_polytime hS
   obtain ⟨raw⟩ := hF
   let M := FiniteStackAlphabet.normalize raw
@@ -76,7 +84,8 @@ theorem uniformHonestSourceProver {S : QFHEScheme} (hS : S.Efficient)
   let d := family lam C
   let first := attachedFirst A d questionCap
   let second := attachedSecond A d questionCap (hAux lam C)
-  refine ⟨first, second, rfl, fun bits σ ε hCorrect hDepth hSize => ?_⟩
+  let ref : Fin 11 ↪ Fin (P lam C).n := attachedReference A d questionCap
+  refine ⟨first, second, ref, rfl, ?_⟩
   let cfg := original lam C
   have hPackets : SourcePacketsFit S (security lam C) (level lam C) cfg.packetSize cfg.data cfg.gates cfg.reports := by
     intro x hx g e
@@ -88,8 +97,33 @@ theorem uniformHonestSourceProver {S : QFHEScheme} (hS : S.Efficient)
     have hAux : ¬ (S.eval ek sourceCircuit.code ct).N < sourceCircuit.k := Nat.not_lt_of_ge ha
     rw [if_neg hAux] at h
     exact h
-  exact honestSampledCliffordScore_ge M (security lam C) (level lam C) bits cfg.packetSize cfg.data cfg.gates cfg.reports
-    (hData lam C) hPackets hCompiler σ ε hCorrect hDepth hSize
+  constructor
+  · intro bits σ ε hCorrect hDepth hSize
+    exact honestSampledCliffordScore_ge M (security lam C) (level lam C) bits cfg.packetSize cfg.data cfg.gates cfg.reports
+      (hData lam C) hPackets hCompiler σ ε hCorrect hDepth hSize
+  · intro σ ε hCorrect hDepth hSize w T hT
+    exact sourcePhysicalBankTest_correct M (security lam C) (level lam C) cfg.packetSize cfg.data cfg.gates cfg.reports
+      (hData lam C) hPackets hCompiler σ ε hCorrect hDepth hSize w T hT
+
+
+/-- The same uniform preparation prover attains the honest Clifford-test
+lower bound on its two actual rounds. -/
+theorem uniformHonestSourceProver {S : QFHEScheme} (hS : S.Efficient)
+    (security level : ℕ → TargetCircuit → ℕ)
+    (hRequest : ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ lam C,
+      f (commonInput lam C) = (sourceRequest (security lam C) (level lam C)).serialInput) :
+    ∃ P : ℕ → TargetCircuit → Prover, IsQPTProver P ∧ ∀ lam C,
+      ∃ first second : RoundStep (P lam C).n,
+        (P lam C).steps = [first, second] ∧
+        ∀ (bits : ℕ) (σ ε : ℝ), S.CorrectWithin (security lam C) (level lam C) σ ε →
+          depth sourceCircuit.circ ≤ level lam C → (sourceCircuit.size : ℝ) ≤ σ →
+          (22 + Real.sqrt 2) / 24 - ε - ((2 : ℝ) ^ bits)⁻¹ ≤
+            sampledCliffordScore S (security lam C) (level lam C) (bits + 120) first second
+              (zeroState (P lam C).n) (sourceFirstDecoder sourceCircuit.code) := by
+  obtain ⟨P, hP, h⟩ := uniformHonestSourceProver_withPreparation hS security level hRequest
+  refine ⟨P, hP, fun lam C => ?_⟩
+  obtain ⟨first, second, _, hSteps, hTest, _⟩ := h lam C
+  exact ⟨first, second, hSteps, hTest⟩
 
 end
 

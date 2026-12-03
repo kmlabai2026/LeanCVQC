@@ -191,7 +191,7 @@ theorem parityWithAux_run (b : Basis 9) (m : Qubits 9) (ψ : QState 11) :
     exact if_pos hClean
   rw [h]
 
-private def sourceAuxSplit : Qubits 11 ≃ Qubits 9 × Qubits 2 where
+def sourceAuxSplit : Qubits 11 ≃ Qubits 9 × Qubits 2 where
   toFun x := (x ∘ bankPrefix, fun j => x (Fin.natAdd 9 j))
   invFun p := @Fin.addCases 9 2 (fun _ => Bool) p.1 p.2
   left_inv x := by
