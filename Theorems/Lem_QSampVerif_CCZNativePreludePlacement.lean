@@ -59,6 +59,20 @@ def CCZTreeNode.useAfterFirstH {depth : ℕ} (node : CCZTreeNode depth) (member 
     · exact Sum.inr_ne_inl (Sum.inr.inj he)
     · exact Sum.inl_ne_inr he
 
+theorem CCZTreeNode.useAfterFirstH_at {depth : ℕ} (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+    (i : Fin 14) : node.useAfterFirstH member i 5 = .inr (node,CCZNodeAuxPacket.useH i 0 1) := by
+  change node.resolveUseAddress member i (stageOneResolved (member node) i 5) = _
+  unfold stageOneResolved
+  rw [if_pos rfl,stageOneResolved_h]
+  rfl
+
+theorem CCZTreeNode.useAfterFirstH_away {depth : ℕ} (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+    (i : Fin 14) {r : Fin 6} (h : r ≠ 5) : node.useAfterFirstH member i r = node.useInputPacket member i r := by
+  change node.resolveUseAddress member i (stageOneResolved (member node) i r) = _
+  unfold stageOneResolved
+  rw [if_neg h]
+  rfl
+
 namespace CCZGlobalPreparationLayout
 
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
