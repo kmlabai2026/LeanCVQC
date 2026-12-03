@@ -67,6 +67,10 @@ private theorem firstUseH_bell_eq (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : 
     change P.place (Sum.inr (node,(if member node 0 0 then _ else _)),j) = _
     split <;> rfl
 
+theorem firstUseH_bell_placement (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
+    (cczUseReadSplit 0).selected (P.useReadPlace node member split tracks i 0) = (P.firstUseHPlacement node member i).bell :=
+  P.firstUseH_bell_eq node member i split tracks
+
 /-- Representative of an unchanged reference outside the six initial
 working packets of this invocation. -/
 noncomputable def initialUseFiberBase (u : AmbientPacketReference (P.useInput node member i)) : Qubits ambient :=

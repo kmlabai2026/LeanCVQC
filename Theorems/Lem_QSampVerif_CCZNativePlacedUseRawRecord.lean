@@ -20,6 +20,8 @@ private def controlledUseReportIndex (g : Fin 3) : Fin 8 × Bool ≃ Fin (cczUse
   (((Equiv.refl (Fin 8)).prodCongr finTwoEquiv.symm).trans finProdFinEquiv).trans
     (finCongr (by fin_cases g <;> rfl))
 
+abbrev nativeControlledUseReportIndex (g : Fin 3) := controlledUseReportIndex g
+
 private def directUseReportIndex (j : Fin 3) : Fin (cczUseReadWord (nativeUseDirectCut j)).length :=
   ⟨0,by fin_cases j <;> decide⟩
 

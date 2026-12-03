@@ -101,6 +101,12 @@ noncomputable def useActualReports (s : Fin 10) (x : Qubits ambient) : Fin (cczU
   let q := P.useReadPlace node member split tracks i s
   fun a => (ambientPacketBasis q x).1 ((cczUseReadWord s).get a)
 
+theorem useActualReports_eval (s : Fin 10) (x : Qubits ambient) (r : Fin (cczUseReadWord s).length) :
+    let E := packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s) (P.useReadPlace node member split tracks i s)
+    nativeRawPacket (HonestSourceEval.evalReport E ((cczUseReadWord s).length*(3*7^v)) x) r =
+      P.useActualReports node member split tracks i s x r :=
+  packetCliffordEval_rawPacket (P.useReadPlace node member split tracks i s) (cczUseReadGateWord s) (cczUseReadWord s) x r
+
 /-- Previously reported raw words can be retained as exact conditioning
 factors through every subsequent original gate in the invocation. -/
 theorem useEval_preserves_priorFiber (past now : Fin 10) (h : past.val < now.val)
@@ -183,10 +189,89 @@ private theorem useProjectedCommand_eq_history (raw : UseBankReports v) (s : Fin
       (if P.useActualReports node member split tracks i s x = raw s then @runLayered ambient E.circ ψ x else 0)
   simp only [hr,funext_iff]
 
+theorem useProjectedCommand_history (raw : UseBankReports v) (s : Fin 10) (ψ : QState ambient) :
+    P.useProjectedCommand node member split tracks i raw s ψ =
+      markedHistoryFiber (P.useActualReports node member split tracks i s) (raw s)
+        (P.runUseGroup node member split tracks i s ψ) :=
+  P.useProjectedCommand_eq_history node member split tracks i raw s ψ
+
+theorem useProjectedCommand_smul (raw : UseBankReports v) (s : Fin 10) (c : ℂ) (ψ : QState ambient) :
+    P.useProjectedCommand node member split tracks i raw s (c • ψ) = c • P.useProjectedCommand node member split tracks i raw s ψ := by
+  rw [P.useProjectedCommand_history node member split tracks i raw s (c • ψ),
+    P.useProjectedCommand_history node member split tracks i raw s ψ]
+  let G := packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s) (P.useReadPlace node member split tracks i s)
+  let C : Layered ambient := G.circ
+  let A := P.useActualReports node member split tracks i s
+  change markedHistoryFiber A (raw s) (@runLayered ambient C (c • ψ)) =
+    c • markedHistoryFiber A (raw s) (@runLayered ambient C ψ)
+  rw [← nativeCircuitLinear_apply C (c • ψ),map_smul,nativeCircuitLinear_apply]
+  funext x
+  unfold markedHistoryFiber
+  by_cases h : A x = raw s <;> simp [h]
+
 /-- Project all original raw outcomes of a prefix on the still-present
 physical report coordinates. -/
 noncomputable def useHistoryPrefix (raw : UseBankReports v) (n : Fin 11) (ψ : QState ambient) : QState ambient :=
   Fin.induction ψ (fun s φ => markedHistoryFiber (P.useActualReports node member split tracks i s) (raw s) φ) n
+
+theorem useProjectedCommand_historyPrefix (raw : UseBankReports v) (s : Fin 10) (n : Fin 11) (h : n.val ≤ s.val)
+    (ψ : QState ambient) :
+    P.useProjectedCommand node member split tracks i raw s (P.useHistoryPrefix node member split tracks i raw n ψ) =
+      P.useHistoryPrefix node member split tracks i raw n (P.useProjectedCommand node member split tracks i raw s ψ) := by
+  induction n using Fin.induction with
+  | zero => rfl
+  | succ t ih =>
+    have ht : t.val < s.val := h
+    let A := P.useActualReports node member split tracks i t
+    let old := P.useHistoryPrefix node member split tracks i raw t.castSucc
+    let current := P.useProjectedCommand node member split tracks i raw s
+    change current (markedHistoryFiber A (raw t) (old ψ)) = markedHistoryFiber A (raw t) (old (current ψ))
+    have hOne : markedHistoryFiber A (raw t) (current (old ψ)) = current (markedHistoryFiber A (raw t) (old ψ)) :=
+      P.useProjectedCommand_preserves_priorFiber node member split tracks i raw t s ht (old ψ)
+    exact hOne.symm.trans (congrArg (markedHistoryFiber A (raw t)) (ih (Nat.le_of_lt ht)))
+
+private theorem useHistoryPrefix_commute {T : Type*} [DecidableEq T]
+    (raw : UseBankReports v) (n : Fin 11) (A : Qubits ambient → T) (a : T) (ψ : QState ambient) :
+    P.useHistoryPrefix node member split tracks i raw n (markedHistoryFiber A a ψ) =
+      markedHistoryFiber A a (P.useHistoryPrefix node member split tracks i raw n ψ) := by
+  induction n using Fin.induction with
+  | zero => rfl
+  | succ t ih =>
+    let B := P.useActualReports node member split tracks i t
+    let old := P.useHistoryPrefix node member split tracks i raw t.castSucc
+    change markedHistoryFiber B (raw t) (old (markedHistoryFiber A a ψ)) =
+      markedHistoryFiber A a (markedHistoryFiber B (raw t) (old ψ))
+    rw [show old (markedHistoryFiber A a ψ) = markedHistoryFiber A a (old ψ) from ih]
+    funext x
+    unfold markedHistoryFiber
+    by_cases hA : A x = a <;> by_cases hB : B x = raw t <;> simp only [hA,hB,if_true,if_false]
+
+/-- Carry an exact scalar and its actual raw report projectors through one
+more literal injection group. The per-group law need only hold on its own
+fixed native report fiber. -/
+theorem useProjectedPrefix_factor_next (raw : UseBankReports v) (s : Fin 10)
+    (ψ priorState nextState : QState ambient) (previous current : ℂ)
+    (hPrefix : P.useProjectedPrefix node member split tracks i raw ψ s.castSucc =
+      P.useHistoryPrefix node member split tracks i raw s.castSucc (previous • priorState))
+    (hStep : ∀ x, P.useActualReports node member split tracks i s x = raw s →
+      P.runUseGroup node member split tracks i s priorState x = current * nextState x) :
+    P.useProjectedPrefix node member split tracks i raw ψ s.succ =
+      P.useHistoryPrefix node member split tracks i raw s.succ ((previous*current) • nextState) := by
+  change P.useProjectedCommand node member split tracks i raw s
+    (P.useProjectedPrefix node member split tracks i raw ψ s.castSucc) = _
+  rw [hPrefix,P.useProjectedCommand_historyPrefix node member split tracks i raw s s.castSucc le_rfl,
+    P.useProjectedCommand_smul node member split tracks i raw s previous priorState,
+    P.useProjectedCommand_history node member split tracks i raw s priorState]
+  let A := P.useActualReports node member split tracks i s
+  have hScale : previous • markedHistoryFiber A (raw s) (P.runUseGroup node member split tracks i s priorState) =
+      markedHistoryFiber A (raw s) ((previous*current) • nextState) := by
+    funext x
+    by_cases hx : A x = raw s
+    · simp only [markedHistoryFiber,Pi.smul_apply,smul_eq_mul,if_pos hx,hStep x hx,mul_assoc]
+    · simp only [markedHistoryFiber,Pi.smul_apply,smul_eq_mul,if_neg hx,mul_zero]
+  rw [hScale]
+  change _ = markedHistoryFiber A (raw s) (P.useHistoryPrefix node member split tracks i raw s.castSucc ((previous*current) • nextState))
+  exact P.useHistoryPrefix_commute node member split tracks i raw s.castSucc A (raw s) ((previous*current) • nextState)
 
 private theorem runUseGroup_historyPrefix (raw : UseBankReports v) (s : Fin 10) (n : Fin 11) (h : n.val ≤ s.val)
     (ψ : QState ambient) :

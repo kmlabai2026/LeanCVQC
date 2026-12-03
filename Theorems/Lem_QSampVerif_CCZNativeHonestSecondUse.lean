@@ -31,6 +31,10 @@ private theorem secondUseReadPlace_eq (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (track
   rw [Subsingleton.elim r 0]
   rfl
 
+theorem secondUseRead_placement (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
+    (cczUseReadSplit 1).selected (P.useReadPlace node member split tracks i 1) = P.secondUseReadPlace node member i :=
+  P.secondUseReadPlace_eq node member i split tracks
+
 private theorem secondUseRead_off (r : Fin 5) (j : Fin (3*7^v)) :
     P.secondUseWorkingPlace node member i (r.castSucc,j) ∉ Set.range (P.secondUseReadPlace node member i) := by
   rintro ⟨⟨a,k⟩,h⟩
