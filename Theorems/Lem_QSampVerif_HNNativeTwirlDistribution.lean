@@ -18,7 +18,7 @@ def forcedSourceAxes (i : Fin 19) (axes : SourceAxisRequest) : SourceAxisRequest
 def forcedSourceQuestion (i : Fin 19) (axes : SourceAxisRequest) : Question 9 :=
   preparationQuestion 9 (forcedSourceAxes i axes)
 
-private noncomputable def sourceAxisMean {E : Type*} [AddCommGroup E] [Module ℝ E]
+noncomputable def sourceAxisMean {E : Type*} [AddCommGroup E] [Module ℝ E]
     (f : SourceAxisRequest → E) : E :=
   (Fintype.card SourceAxisRequest : ℝ)⁻¹ • ∑ a, f a
 
