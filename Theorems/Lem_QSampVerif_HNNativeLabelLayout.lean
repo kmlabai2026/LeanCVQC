@@ -106,6 +106,17 @@ private theorem retainedEffects_projectorProduct {n : ℕ} (axes : Fin 9 → Axi
     refine Finset.sum_congr rfl fun z _ => congrArg (_ * ·) ?_
     exact congrFun ih (Function.update q i z, b, m)
 
+/-- The product of the nine local source effects acts as the paper's
+orientation-dependent extraction projector on the full retained memory. -/
+theorem retainedSiteEffects_projector {n : ℕ} (axes : Fin 9 → Axis)
+    (v : Qubits 9) (ψ : QState (regularTagWidth n)) :
+    (fun p => applySiteEffects (retainedLabelLayout n).rotation axes v ψ (List.finRange 9)
+      ((retainedLayoutBasis n).symm p)) =
+      sourceExtractionProjector axes v (RetainedMemory n) *ᵥ
+        (fun p => ψ ((retainedLayoutBasis n).symm p)) := by
+  rw [sourceExtractionProjector_eq_flaggedSites]
+  exact retainedEffects_projectorProduct axes v ψ _
+
 /-- Measuring the fresh native report gives precisely the Kraus action
 of the paper's projector on each orientation, coherently retaining all memory. -/
 theorem retainedReconstruction_projector {n : ℕ} (axes : Fin 9 → Axis)
@@ -116,8 +127,7 @@ theorem retainedReconstruction_projector {n : ℕ} (axes : Fin 9 → Axis)
         ((retainedLayoutBasis n).symm p)) =
       sourceExtractionProjector axes v (RetainedMemory n) *ᵥ
         (fun p => reportSlice (retainedLabelLayout n) (fun _ => false) ψ ((retainedLayoutBasis n).symm p)) := by
-  rw [reconstructionCircuit_slice _ _ _ (fun x => hClean x 0) (fun j x => hClean x _),
-    sourceExtractionProjector_eq_flaggedSites]
-  exact retainedEffects_projectorProduct axes v _ _
+  rw [reconstructionCircuit_slice _ _ _ (fun x => hClean x 0) (fun j x => hClean x _)]
+  exact retainedSiteEffects_projector axes v _
 
 end QSampVerif.HNTest.NativeLabel
