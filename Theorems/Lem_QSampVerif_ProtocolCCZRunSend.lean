@@ -1,12 +1,13 @@
 import Theorems.Lem_QSampVerif_ProtocolCCZRun
 import Theorems.Lem_QSampVerif_CCZNativeContextCommands
+import Theorems.Lem_QSampVerif_NativeSharedAdaptiveRecords
 
 set_option autoImplicit false
 set_option maxHeartbeats 1750000
 
 namespace QSampVerif.TriorthogonalCCZ
 
-open QAlgorithms.Complexity HonestSourceEval TrapCode UnaryTupleArithmetic
+open QAlgorithms.Complexity HonestSourceEval TrapCode UnaryTupleArithmetic NativeEvalProgram
 
 def cczRunSendContext (context : Str) (round ambient gates reports : ℕ) : Str :=
   tup [context,unary round,unary ambient,unary gates,unary reports]
@@ -67,9 +68,25 @@ noncomputable def command (R : NativeCCZRun v depth ambient) (split : Fin 8 ≃ 
   let root := R.rootAt ⟨a.1,(R.address_bounds r h).1⟩
   let node := R.nodeAt r h
   let k := R.localRound r h
-  let member := cczStateMembers (a.1*cczDistillationNodes depth) s.verifierState
+  let member : CCZPublicMembers depth := cczStateMembers (a.1*cczDistillationNodes depth) s.verifierState
   NativeProgramEncoding.evalProgram ambient gates reports (root.layout.roundEval split tracks node member k)
     (root.layout.roundEval_wires split tracks node member k).le
+
+/-- The exact requested circuit is within the public compiler capacity
+and leaves only the original report padding to the shared interpreter. -/
+theorem command_hasNativeCircuit (R : NativeCCZRun v depth ambient) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (r gates reports : ℕ) (h : r < R.horizon) (s : NativeCCZKeyState v)
+    (hGates : 195*(3*7^v) ≤ gates) (hReports : 36*(3*7^v) ≤ reports) :
+    ∃ cmd : SharedEvalCommand ambient gates, cmd.circuit.outW.length ≤ reports ∧
+      R.command split tracks r gates reports h s = NativeProgramEncoding.evalProgram ambient gates reports cmd.circuit cmd.dataFits := by
+  let a := cczDistillationRoundAddress depth r
+  let root := R.rootAt ⟨a.1,(R.address_bounds r h).1⟩
+  let node := R.nodeAt r h
+  let k := R.localRound r h
+  let member : CCZPublicMembers depth := cczStateMembers (a.1*cczDistillationNodes depth) s.verifierState
+  let E := root.layout.roundEval split tracks node member k
+  have hCap := root.layout.roundEval_capacity split tracks node member k
+  exact ⟨⟨E,(root.layout.roundEval_wires split tracks node member k).le,hCap.1.trans hGates⟩,hCap.2.trans hReports,rfl⟩
 
 end NativeCCZRun
 

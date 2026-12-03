@@ -131,6 +131,10 @@ def packetCliffordEval {roles n ambient : ℕ} (ops : List (PacketGate roles)) (
   ⟨ambient,singletonLayers (jobs.map CircuitTemplate.instantiated).flatten,
     reads.flatMap fun r => List.ofFn fun i : Fin n => place (r,i)⟩
 
+theorem packetCliffordEval_reportLength {roles n ambient : ℕ} (ops : List (PacketGate roles)) (reads : List (Fin roles))
+    (place : Fin roles × Fin n ↪ Fin ambient) : (packetCliffordEval ops reads place).outW.length = reads.length*n := by
+  simp [packetCliffordEval,List.length_flatMap,List.sum_replicate,Nat.mul_comm]
+
 private theorem flattenSingletonMap {α β : Type*} (f : α → β) (l : List α) :
     (l.map fun a => [f a]).flatten = l.map f := by
   induction l with
@@ -263,5 +267,20 @@ theorem outerEncoderWord_length : (threeBlockCNOTWord outerEncoderGates).length 
     simp [threeBlockCNOTWord,Nat.succ_mul]
     omega
   rw [hCount,outerEncoderGates,List.length_reverse,← hCount,outerDecoderWord_length]
+
+theorem packetCliffordEval_gateLength {roles n ambient : ℕ} (ops : List (PacketGate roles)) (reads : List (Fin roles))
+    (place : Fin roles × Fin n ↪ Fin ambient) : (packetCliffordEval ops reads place).circ.flatten.length = ops.length*n := by
+  rw [packetCliffordEval_circuit]
+  let word (op : PacketGate roles) : List (List (Instr ambient)) := List.ofFn fun i =>
+    [Steane.embedInstr (op.operands.trans (placedPacketColumn place i)) op.instruction]
+  change (ops.flatMap word).flatten.length = ops.length*n
+  have hWord (op : PacketGate roles) : (word op).flatten.length = n := by
+    unfold word
+    rw [List.length_flatten,List.ofFn_eq_map,List.map_map]
+    simp [Function.comp_def,List.sum_replicate]
+  induction ops with
+  | nil => simp only [List.flatMap_nil,List.flatten_nil,List.length_nil,zero_mul]
+  | cons op rest ih =>
+    rw [List.flatMap_cons,List.flatten_append,List.length_append,ih,hWord,List.length_cons,Nat.succ_mul,Nat.add_comm]
 
 end QSampVerif.TriorthogonalCCZ

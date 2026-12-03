@@ -41,6 +41,39 @@ theorem CCZGlobalPreparationLayout.roundEval_wires {v depth ambient : ℕ} {befo
     (k : Fin cczDistillationNodeRounds) : (P.roundEval split tracks node member k).N = ambient :=
   phaseEval_wires P split tracks node member (cczDistillationRoundAt k)
 
+/-- Every native CCZ node command and its unpadded report fit the same
+public capacities, including the two bundled CNOT preludes. -/
+theorem CCZGlobalPreparationLayout.roundEval_capacity {v depth ambient : ℕ} {before after : List PreparationTreeKind}
+    (P : CCZGlobalPreparationLayout v depth ambient before after) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+    (k : Fin cczDistillationNodeRounds) :
+    let E := P.roundEval split tracks node member k
+    E.circ.flatten.length ≤ 195*(3*7^v) ∧ E.outW.length ≤ 36*(3*7^v) := by
+  intro E
+  change (phaseEval P split tracks node member (cczDistillationRoundAt k)).circ.flatten.length ≤ _ ∧
+    (phaseEval P split tracks node member (cczDistillationRoundAt k)).outW.length ≤ _
+  cases h : cczDistillationRoundAt k with
+  | outerEncoder =>
+    simp only [phaseEval,nativeOuterEncoderEval,packetCliffordEval_gateLength,packetCliffordEval_reportLength,
+      List.length_map,outerEncoderWord_length,List.length_nil,zero_mul,Nat.zero_le,and_true]
+    exact Nat.mul_le_mul_right _ (by decide)
+  | use i s =>
+    simp only [phaseEval,packetCliffordEval_gateLength,packetCliffordEval_reportLength]
+    exact ⟨Nat.mul_le_mul_right _ ((cczUseReadGateWord_bound s).trans (by decide)),
+      Nat.mul_le_mul_right _ ((cczUseReadWord_bound s).trans (by decide))⟩
+  | syndrome =>
+    have hRead : (syndromeXReadSites ++ syndromeZReadSites).length = 36 := by decide
+    simp only [phaseEval,nativeSyndromeEval,packetCliffordEval_gateLength,packetCliffordEval_reportLength,
+      nativeSyndromeGateWord_length,hRead,le_refl,and_self]
+  | outerDecoder =>
+    simp only [phaseEval,nativeOuterDecoderEval,packetCliffordEval_gateLength,packetCliffordEval_reportLength,
+      List.length_map,outerDecoderWord_length,List.length_nil,zero_mul,Nat.zero_le,and_true]
+    exact Nat.mul_le_mul_right _ (by decide)
+  | decoderH g =>
+    simp only [phaseEval,nativeBellReadEval,packetCliffordEval_gateLength,packetCliffordEval_reportLength,
+      nativeBellReadGateWord_length,List.length_finRange]
+    exact ⟨Nat.mul_le_mul_right _ (by decide),Nat.mul_le_mul_right _ (by decide)⟩
+
 private theorem commandContextArgs_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ ambient gates reports width (readRows readOrigins writeRows writeOrigins : Str),
       f (tup [unary ambient,unary gates,unary reports,unary width,tup [readRows,readOrigins,writeRows,writeOrigins]]) =
