@@ -39,7 +39,7 @@ def chronologicalBankInput {n : ℕ} (log : RSPAttemptLog)
       sourceBankAmplitude (keptAtTagVertex r log hKeep v).axes (keptAtTagVertex r log hKeep v).label
         (fun j => x (bank (choose v, j)))) * unused x
 
-private theorem chronologicalBankInput_factor {n : ℕ} (log : RSPAttemptLog)
+theorem chronologicalBankInput_factor {n : ℕ} (log : RSPAttemptLog)
     (hKeep : r * r ≤ log.retained.length) (hb : ∀ p ∈ log.retained, p.attempt < log.attempts)
     (hn : (log.retained.map RSPRetainedPreparation.attempt).Nodup)
     (bank : (Fin log.attempts × Fin 9) ↪ Fin n) (unused : QState n)
@@ -47,7 +47,11 @@ private theorem chronologicalBankInput_factor {n : ℕ} (log : RSPAttemptLog)
       unused (Function.update x (bank ((rspTagChosenAttempts r log hKeep hb hn) v, j)) b) = unused x) :
     let choose := rspTagChosenAttempts r log hKeep hb hn
     let ports := rspTagIncidenceWire r bank choose
-    ∃ rest : QState n, (∀ x p b, rest (Function.update x (ports p) b) = rest x) ∧
+    let rest : QState n := fun x =>
+      (∏ v : RSPTagVertex r,
+        sourceTagAmplitude ((keptAtTagVertex r log hKeep v).axes 0, (keptAtTagVertex r log hKeep v).label 0)
+          (x (bank (choose v, 0)))) * unused x
+    (∀ x p b, rest (Function.update x (ports p) b) = rest x) ∧
       chronologicalBankInput r log hKeep hb hn bank unused =
         honestTagInput r ports (fun p => rspTagPrivateLabel r log (rspTagPort r p)) rest := by
   let keep := rspTagChosenAttempts r log hKeep hb hn
@@ -55,8 +59,9 @@ private theorem chronologicalBankInput_factor {n : ℕ} (log : RSPAttemptLog)
   let L (v : RSPTagVertex r) (j : Fin 9) :=
     ((keptAtTagVertex r log hKeep v).axes j, (keptAtTagVertex r log hKeep v).label j)
   let rest (x : Qubits n) := (∏ v : RSPTagVertex r, sourceTagAmplitude (L v 0) (x (bank (keep v, 0)))) * unused x
-  refine ⟨rest, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · intro x p b
+    change rest (Function.update x (ports p) b) = rest x
     let q := rspTagPort r p
     have hWire : ports p = bank (keep q.1, q.2.succ) := rfl
     have hOff (v : RSPTagVertex r) : bank (keep v, 0) ≠ ports p := by
@@ -72,6 +77,8 @@ private theorem chronologicalBankInput_factor {n : ℕ} (log : RSPAttemptLog)
     intro v _
     rw [← hWire, Function.update_of_ne (hOff v)]
   · funext x
+    change chronologicalBankInput r log hKeep hb hn bank unused x =
+      honestTagInput r ports _ rest x
     unfold chronologicalBankInput honestTagInput sourceBankAmplitude rest
     change (∏ v : RSPTagVertex r, ∏ i : Fin 9, sourceTagAmplitude (L v i) (x (bank (keep v, i)))) *
       unused x = _
@@ -111,11 +118,11 @@ theorem chronologicalTagReport_accepted {n : ℕ} (log : RSPAttemptLog)
     let ports := rspTagIncidenceWire r bank (rspTagChosenAttempts r log hKeep hb hn)
     runLayered (rspTagNativeStep r ports).circ (chronologicalBankInput r log hKeep hb hn bank unused) x ≠ 0 →
       rspTagReplyAccepted r log ((rspTagNativeStep r ports).outW.map x) = true := by
-  obtain ⟨rest, hRest, hInput⟩ := chronologicalBankInput_factor r log hKeep hb hn bank unused hUnused
+  obtain ⟨hRest, hInput⟩ := chronologicalBankInput_factor r log hKeep hb hn bank unused hUnused
   dsimp only
   intro hx
   rw [hInput] at hx
-  exact rspTagNativeStep_accepted r _ log rest hRest x hx
+  exact rspTagNativeStep_accepted r _ log _ hRest x hx
 
 private theorem checked_retention {C₀ d K : ℕ} {log : RSPAttemptLog}
     (hCheck : rspAttemptChecks C₀ d K log = true) : K ≤ log.retained.length := by
