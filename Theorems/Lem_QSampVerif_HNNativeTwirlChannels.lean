@@ -78,6 +78,15 @@ def nativeTwirlPrefixWord (n : ℕ) : (k : ℕ) → Qubits k → Layered (regula
   | 0, _ => []
   | k + 1, r => (if r 0 then extendedTwirlWord n k else []) ++ nativeTwirlPrefixWord n k (Fin.tail r)
 
+/-- The larger recursion has the same explicit physical Pauli choice
+for each successive prefix slot. -/
+theorem nativeTwirlPrefixWord_succ (n k : ℕ) (r : Qubits (k+1)) :
+    nativeTwirlPrefixWord n (k+1) r =
+      (if h : k < 19 then if r 0 then nativeSourceTwirlWord n ⟨k,h⟩ else [] else []) ++
+        nativeTwirlPrefixWord n k (Fin.tail r) := by
+  cases h : r 0 <;> simp [nativeTwirlPrefixWord,extendedTwirlWord,h]
+
+
 private theorem nativePrefix_coin_cons (n k : ℕ) (b : Bool) (r : Qubits k) :
     nativeTwirlPrefixWord n (k + 1) (controlCons b r) =
       (if b then extendedTwirlWord n k else []) ++ nativeTwirlPrefixWord n k r := rfl
