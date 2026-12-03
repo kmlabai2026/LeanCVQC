@@ -15,6 +15,37 @@ attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
 noncomputable section
 
+/-- The placed first-round report and the fresh workspace lift commute
+for each literal reply, including arbitrary words of the wrong length. -/
+theorem rawResponse_appendZero {n : ℕ} (scratch : ℕ) (step : RoundStep n) (msg raw : Str) (ψ : QState n) :
+    let e := Fin.castLEEmb (Nat.le_add_right n scratch)
+    rawResponse (some (remapStep e step)) msg raw (appendZeroState ψ scratch) =
+      appendZeroState (rawResponse (some step) msg raw ψ) scratch := by
+  intro e
+  let target := remapStep e step
+  by_cases hLen : raw.length = step.outW.length
+  · let a : Qubits step.outW.length := fun j => raw.get ⟨j.val,by rw [hLen]; exact j.isLt⟩
+    let b : Outcome (some target) := outcomeRemap e step a
+    have hWord : List.ofFn a = raw := by
+      apply List.ext_getElem
+      · rw [List.length_ofFn,hLen]
+      · intro i hi hj
+        simp only [a,List.getElem_ofFn,List.get_eq_getElem]
+    have hB : reply (some target) b = raw := (outcomeRemap_word e step a).trans hWord
+    have hA : reply (some step) a = raw := hWord
+    have hBR := rawResponse_reply (some target) msg b (appendZeroState ψ scratch)
+    have hAR := rawResponse_reply (some step) msg a ψ
+    rw [hB] at hBR
+    rw [hA] at hAR
+    exact hBR.trans ((remapStep_reply_appendZero scratch step msg a ψ).trans
+      (congrArg (fun v => appendZeroState v scratch) hAR).symm)
+  · have hBase (u : Qubits n) : step.outW.map u ≠ raw := fun he => hLen (by simpa only [List.length_map] using (congrArg List.length he).symm)
+    have hTarget (u : Qubits (n+scratch)) : target.outW.map u ≠ raw := fun he => hLen (by
+      simpa only [target,remapStep,List.length_map] using (congrArg List.length he).symm)
+    funext u
+    change rawResponse (some target) msg raw (appendZeroState ψ scratch) u = _
+    simp only [rawResponse,appendZeroState,if_neg (hBase _),if_neg (hTarget u),zero_mul]
+
 /-- Equality of the post-tag data marginals persists after selecting the
 active computation prefix and supplying the fresh MBQC workspace. -/
 theorem referenceMarginal_appendScratch_congr {n m k : ℕ} (data : Fin m ↪ Fin n) (active : Fin k ↪ Fin m)

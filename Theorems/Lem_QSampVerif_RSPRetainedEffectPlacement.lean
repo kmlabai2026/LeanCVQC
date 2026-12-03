@@ -91,6 +91,78 @@ theorem adaptiveZeroEffect_placed_fibers {m q n : ℕ} (E : Fin (m+q) ↪ Fin n)
       rw [hVec]
       simp [quad]
 
+/-- Adding fresh spectator wires leaves every retained-reference effect
+unchanged, including the off-diagonal terms of its reference fibers. -/
+theorem appendZeroState_retainedEffectFibers {n k : ℕ} (e : Fin k ↪ Fin n) (scratch : ℕ)
+    (effect : Matrix (Qubits k) (Qubits k) ℂ) (ψ : QState n) :
+    let placed := e.trans (Fin.castLEEmb (Nat.le_add_right n scratch))
+    (∑ s : Outside placed → Bool, (quad effect (fun u => appendZeroState ψ scratch
+      ((wireSubsetBasisEquiv placed).symm (u,s)))).re) =
+      ∑ s : Outside e → Bool, (quad effect (fun u => ψ ((wireSubsetBasisEquiv e).symm (u,s)))).re := by
+  intro placed
+  let R := Outside e → Bool
+  let A := wireSubsetBasisEquiv e
+  let parts : Qubits (n+scratch) ≃ Qubits n × Qubits scratch :=
+    (Equiv.arrowCongr finSumFinEquiv.symm (Equiv.refl Bool)).trans (Equiv.sumArrowEquivProdArrow _ _ Bool)
+  let B : Qubits (n+scratch) ≃ Qubits k × (R × Qubits scratch) := parts.trans
+    ((A.prodCongr (Equiv.refl (Qubits scratch))).trans (Equiv.prodAssoc _ _ _))
+  have hFirst (x : Qubits (n+scratch)) : (B x).1 = x ∘ placed := rfl
+  have hSecond (x : Qubits (n+scratch)) : (B x).2 = ((A (x ∘ Fin.castAdd scratch)).2,x ∘ Fin.natAdd n) := rfl
+  have hReplace (x : Qubits (n+scratch)) (u : Qubits k) :
+      (B (Steane.replaceBits placed x u)).2 = (B x).2 := by
+    rw [hSecond,hSecond]
+    apply Prod.ext
+    · funext i
+      apply Steane.replaceBits_outside
+      rintro ⟨j,hj⟩
+      exact i.property ⟨j,Fin.ext (congrArg (fun b : Fin (n+scratch) => b.val) hj)⟩
+    · funext i
+      apply Steane.replaceBits_outside
+      rintro ⟨j,hj⟩
+      have hEq := congrArg Fin.val hj
+      change (e j).val = n+i.val at hEq
+      have := (e j).isLt
+      omega
+  let mass (s : R × Qubits scratch) := (quad effect (fun u => appendZeroState ψ scratch (B.symm (u,s)))).re
+  let π := wireSubsetSpectatorEquiv placed B hFirst
+  have hAt (u : Qubits k) (s : R) (z : Qubits scratch) :
+      appendZeroState ψ scratch (B.symm (u,(s,z))) = ψ (A.symm (u,s)) * zeroState scratch z := by
+    let x := B.symm (u,(s,z))
+    have hx : B x = (u,(s,z)) := B.apply_symm_apply _
+    have hP : x ∘ Fin.castAdd scratch = A.symm (u,s) := by
+      apply A.injective
+      rw [A.apply_symm_apply]
+      exact Prod.ext (congrArg (fun b : Qubits k × (R × Qubits scratch) => b.1) hx)
+        ((congrArg Prod.fst (hSecond x)).symm.trans (congrArg (fun b => b.2.1) hx))
+    have hS : x ∘ Fin.natAdd n = z := (congrArg Prod.snd (hSecond x)).symm.trans (congrArg (fun b => b.2.2) hx)
+    change appendZeroState ψ scratch x = _
+    rw [appendZeroState,hP,hS]
+  calc
+    _ = ∑ s : R × Qubits scratch, mass s := by
+      simp_rw [wireSubsetSpectatorEquiv_slice placed B hFirst hReplace]
+      exact π.sum_comp mass
+    _ = _ := by
+      rw [Fintype.sum_prod_type]
+      apply Finset.sum_congr rfl
+      intro s _
+      let z : Qubits scratch := fun _ => false
+      have hMass (s' : Qubits scratch) : mass (s,s') =
+          if s' = z then (quad effect (fun u => ψ (A.symm (u,s)))).re else 0 := by
+        unfold mass
+        simp only [hAt,zeroState]
+        split
+        · simp
+        · simp only [mul_zero]
+          change (quad effect (0 : QState k)).re = 0
+          simp [quad]
+      simp only [hMass]
+      rw [Finset.sum_eq_single z]
+      · simp [A]
+      · intro w _ hw
+        rw [if_neg hw]
+      · intro hz
+        exact (hz (Finset.mem_univ z)).elim
+
 end
 
 end QSampVerif.HNTest.NativeMeasurement

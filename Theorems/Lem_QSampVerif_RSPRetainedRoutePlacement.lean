@@ -68,6 +68,32 @@ theorem rspTagRoutedStep_remap {n m N : ℕ} (e : Fin n ↪ Fin m) (bank : (Fin 
   rw [flatten_mapped_singletons,flatten_mapped_singletons]
   simp only [List.map_map,Function.comp_def,List.map_cons,List.map_nil]
 
+/-- The routed round depends on the ordered selected wires and output
+coordinates. Additional attempt banks never enter its gate or report lists. -/
+theorem rspTagRoutedStep_congrSelected {n L R : ℕ} (left : (Fin L × Fin 9) ↪ Fin n)
+    (right : (Fin R × Fin 9) ↪ Fin n) (keepL : RSPTagVertex r ↪ Fin L) (keepR : RSPTagVertex r ↪ Fin R)
+    (out outR : RSPTagVertex r ↪ Fin n) (hOut : out = outR) (hL : ∀ p v, left p ≠ out v) (hR : ∀ p v, right p ≠ outR v)
+    (hWire : ∀ v j, left (keepL v,j) = right (keepR v,j)) :
+    rspTagRoutedStep left keepL out hL = rspTagRoutedStep right keepR outR hR := by
+  subst outR
+  have hPorts : rspTagIncidenceWire r left keepL = rspTagIncidenceWire r right keepR := by
+    apply Function.Embedding.ext
+    intro p
+    exact hWire (rspTagPort r p).1 (rspTagPort r p).2.succ
+  have hSources : rspRetainedComputationPorts left keepL = rspRetainedComputationPorts right keepR := by
+    apply Function.Embedding.ext
+    intro v
+    exact hWire v 0
+  have hRoute (src dst : RSPTagVertex r ↪ Fin n) (he : src = dst)
+      (e₁ : ∀ i j, src i ≠ out j) (e₂ : ∀ i j, dst i ≠ out j) :
+      retainedRouteWord src out e₁ (rspChronologicalVertices r) = retainedRouteWord dst out e₂ (rspChronologicalVertices r) := by
+    subst dst
+    rfl
+  have hWord := hRoute _ _ hSources (fun i j => hL (keepL i,0) j) (fun i j => hR (keepR i,0) j)
+  unfold rspTagRoutedStep
+  dsimp only
+  rw [hPorts,hWord]
+
 /-- Placing canonical retained wires reproduces the literal Bell/SWAP
 word and the full placed MBQC schedule, with matching data and work
 coordinates throughout. -/
