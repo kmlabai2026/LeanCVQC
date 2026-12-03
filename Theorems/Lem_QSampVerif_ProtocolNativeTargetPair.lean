@@ -2,7 +2,7 @@ import Theorems.Lem_QSampVerif_ProtocolCCZNativePair
 import Theorems.Lem_QSampVerif_ProtocolTargetCCZViewRuntime
 import Theorems.Lem_QSampVerif_ProtocolNativeCCZCommandPath
 import Theorems.Lem_QSampVerif_ProtocolTargetCompactPath
-import Theorems.Lem_QSampVerif_ProtocolNativeSourceSuffix
+import Theorems.Lem_QSampVerif_ProtocolPostBellSuffix
 
 set_option autoImplicit false
 set_option maxHeartbeats 3400000
@@ -156,7 +156,8 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
         (protocolFourGateSlots lam C) (protocolFourReportSlots lam C)
         (fun tape _ _ cmd => ProtocolPreparationPlaced offset physicalBase lam C tape cmd)) ∧
       ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained ∧
-      ProtocolNativeSourceSuffixCallbacks S b V suffix offset family := by
+      ProtocolNativeSourceSuffixCallbacks S b V suffix offset family ∧
+      ProtocolPostBellSuffixCallbacks S b V suffix offset family := by
   obtain ⟨front,beforeCCZ,prior,Pprep,Pbefore,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,bounds,
     state,decode,check,family,M,alphabet,hFront,hBeforeCCZ,hPrior,hPrep,hPBefore,hState,hBounds,hBank,hGeo,hBase,
     hFrontSpec,hAuth,hMsg,hCoin,hDecode,hSize,hFirst,hBefore,hAccept,hComplete,hRun,hFits,hContinuations,hPreparationLayout,hImpl,hFourQuotient,hCCZQuotient,hFourActive,hCCZActive⟩ := protocolNativeCCZPair hS b split tracks
@@ -281,16 +282,27 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
       V.rounds (commonInput lam C) = front.rounds (commonInput lam C)+1+protocolThroughTargetRounds lam C := by
     rw [(hVSize lam C).1,hPriorClock lam C,protocolThroughTargetRounds]
     omega
-  have hNativeSourceQuotient : ProtocolNativeSourceSuffixCallbacks S b V suffix offset family := by
-    apply protocolNativeSource_suffix_callbacks_paired hFrontSpec hAuth hPreparationLayout hContinuations
-      hFourQuotient hCCZQuotient hTargetQuotient hVMsg (hVMsg.trans hMsg) (fun lam C => ⟨hPriorClock lam C,hFinalClock lam C⟩)
-      (fun lam C tape tr h => (hRuntime lam C tape tr).1 h) _ hPriorAccepted
-    intro lam C tape tr x h
+  have hNextFront (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : List (Str × Str)) :
+      let x := commonInput lam C
+      tr.length < front.rounds x → V.next (V.view x tape tr) = front.next (front.view x tape tr) := by
+    intro x h
     have hBound : front.rounds x ≤ prior.rounds x := by
       change front.rounds (commonInput lam C) ≤ prior.rounds (commonInput lam C)
       rw [hPriorClock lam C]
       omega
     exact ((hRuntime lam C tape tr).1 (h.trans_le hBound)).trans (hBefore lam C tape tr h)
+  have hNativeSourceQuotient : ProtocolNativeSourceSuffixCallbacks S b V suffix offset family :=
+    protocolNativeSource_suffix_callbacks_paired hFrontSpec hAuth hPreparationLayout hContinuations
+      hFourQuotient hCCZQuotient hTargetQuotient hVMsg (hVMsg.trans hMsg) (fun lam C => ⟨hPriorClock lam C,hFinalClock lam C⟩)
+      (fun lam C tape tr h => (hRuntime lam C tape tr).1 h) hNextFront hPriorAccepted
+  have hPrepared : ProtocolPreparedLabelSuffixCallbacks S b front V suffix offset family :=
+    protocolPreparedLabelSuffixCallbacks_of_pair hFrontSpec hAuth hPreparationLayout hContinuations
+      hFourQuotient hCCZQuotient hTargetQuotient hVMsg (hVMsg.trans hMsg) (fun lam C => ⟨hPriorClock lam C,hFinalClock lam C⟩)
+      (fun lam C tape tr h => (hRuntime lam C tape tr).1 h) hPriorAccepted
+  have hPostBell : ProtocolPostBellSuffixCallbacks S b V suffix offset family :=
+    protocolPostBellSuffixCallbacks_of_pair hFrontSpec hAuth hPreparationLayout hContinuations hFourQuotient
+      hPrepared hVMsg (hVMsg.trans hMsg) (fun lam C => ⟨hPriorClock lam C,hFinalClock lam C⟩)
+      (fun lam C tape tr h => (hRuntime lam C tape tr).1 h) hNextFront hPriorAccepted
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,state,family,
     readContext,seed,hStepModel,step,capacity,decode,M,alphabet,hFront,hPrior,hV,hPrep,hP,hVMsg.trans hMsg,hVCoin.trans hCoin,hFitsV,
     hFrontSpec,hAuth,hContinuations,hOutputWidth,hDecode,hComplete,?_,?_,?_,?_,hReadContext,hSeedAt,hPublicCap,?_⟩
@@ -310,7 +322,7 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     refine ⟨(hRuntime lam C tape tr).2.1,?_⟩
     intro hFit
     exact ((hRuntime lam C tape tr).2.2 hFit).2
-  refine ⟨hadamard,ccz,terminal,bounds,hBoundsAt,hHadamardAt,hTerminalAt,?_,hHStepAt,?_,hVMsg,hPreparationLayout,hPriorAccepted,hImpl,?_,hFourQuotient,hCCZQuotient,hFourActive,hCCZActive,hTargetCompact,hCompactAll,hTargetQuotient,hNativeSourceQuotient⟩
+  refine ⟨hadamard,ccz,terminal,bounds,hBoundsAt,hHadamardAt,hTerminalAt,?_,hHStepAt,?_,hVMsg,hPreparationLayout,hPriorAccepted,hImpl,?_,hFourQuotient,hCCZQuotient,hFourActive,hCCZActive,hTargetCompact,hCompactAll,hTargetQuotient,hNativeSourceQuotient,hPostBell⟩
   · exact ⟨roots,offsetOf,prepare,feedback,command,send,context,hContextAt,hOffsetAt,hRootsAt,hPrepareAt,
       hFeedbackAt,hCommandAt,hStepAt,hSendAt,hCCZAt⟩
   · intro lam C tape tr x view start accepted advance instructions current hFit
