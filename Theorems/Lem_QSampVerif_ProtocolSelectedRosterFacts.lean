@@ -54,7 +54,8 @@ theorem preparationRevealCopyOffset_eq (v ell bits : ℕ) (π : Equiv.Perm (Fin 
   unfold preparationRevealCopyOffset
   rw [List.map_take,preparationRosterRevealRows_masks v ell bits π jobs tapes hLen,← List.map_take]
 
-private theorem preparationRosterRevealRows_selected (v ell bits : ℕ) (π : Equiv.Perm (Fin (3*7^v)))
+/-- A selected copy stays within its own original preparation job. -/
+theorem preparationRosterRevealRows_selected (v ell bits : ℕ) (π : Equiv.Perm (Fin (3*7^v)))
     (jobs : List PreparationTreeKind) (tapes : List Str) (hLen : jobs.length = tapes.length)
     (i : Fin jobs.length) (j : ℕ)
     (hj : j ∈ ((preparationRosterRevealRows v ell bits π jobs tapes).getD i.val ([],[])).2) :

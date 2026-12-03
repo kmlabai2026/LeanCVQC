@@ -33,7 +33,8 @@ theorem mbqcVerifierCopies_separated (start : ℕ) (plans : List MBQCCopyPlan)
   rw [hL,hR]
   simpa only [xs,List.getElem_map,Fin.getElem_fin,MBQCCopyPlan.dimensions,MBQCDimensions.vertices] using hSize
 
-private theorem preparationResourceWire_interval {ambient : ℕ} (k : PreparationTreeKind) (v base : ℕ)
+/-- Each selected resource wire lies inside its original preparation copy's vertex interval. -/
+theorem preparationResourceWire_interval {ambient : ℕ} (k : PreparationTreeKind) (v base : ℕ)
     (p : MBQCVerifierCopy) (hShape : (p.layout.rows,p.layout.columns) = k.dimensions v)
     (hFit : base+p.layout.firstVertex+p.layout.columns*p.layout.rows ≤ ambient)
     (r : Fin (k.resourceRows v)) :
