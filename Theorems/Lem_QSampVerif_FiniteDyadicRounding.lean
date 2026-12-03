@@ -191,6 +191,42 @@ theorem finiteTvDist_iid_le (μ ν : A → ℝ) (hμ : ∀ a, 0 ≤ μ a) (hν :
     rw [Nat.cast_succ, add_mul, one_mul]
     linarith
 
+/-- Independent coordinates can have different state spaces and different
+rounding errors. Their joint error is bounded by the sum of the individual
+errors, before any adaptive continuation uses the sampled coordinates. -/
+theorem finiteTvDist_dependentProduct_le (n : ℕ) (B : Fin n → Type*) [∀ i, Fintype (B i)]
+    (μ ν : ∀ i, B i → ℝ) (hμ : ∀ i a, 0 ≤ μ i a) (hν : ∀ i a, 0 ≤ ν i a)
+    (hμNorm : ∀ i, ∑ a, μ i a = 1) (hνNorm : ∀ i, ∑ a, ν i a = 1) :
+    finiteTvDist (fun w : ∀ i, B i => ∏ i, μ i (w i)) (fun w : ∀ i, B i => ∏ i, ν i (w i)) ≤
+      ∑ i, finiteTvDist (μ i) (ν i) := by
+  classical
+  induction n with
+  | zero => simp [finiteTvDist]
+  | succ n ih =>
+    let tail (i : Fin n) := B i.succ
+    let p (w : ∀ i, tail i) := ∏ i, μ i.succ (w i)
+    let q (w : ∀ i, tail i) := ∏ i, ν i.succ (w i)
+    let e := (Fin.consEquiv B).symm
+    have hReindex :
+        finiteTvDist (fun w : ∀ i, B i => ∏ i, μ i (w i)) (fun w : ∀ i, B i => ∏ i, ν i (w i)) =
+        finiteTvDist (fun z : B 0 × (∀ i, tail i) => μ 0 z.1*p z.2)
+          (fun z : B 0 × (∀ i, tail i) => ν 0 z.1*q z.2) := by
+      unfold finiteTvDist
+      congr 1
+      refine Fintype.sum_equiv e _ _ (fun w => ?_)
+      dsimp only
+      rw [Fin.prod_univ_succ,Fin.prod_univ_succ]
+      rfl
+    have hp (w : ∀ i, tail i) : 0 ≤ p w := Finset.prod_nonneg fun i _ => hμ i.succ (w i)
+    have hpNorm : ∑ w, p w = 1 := by
+      unfold p
+      rw [← Fintype.prod_sum]
+      exact Finset.prod_eq_one fun i _ => hμNorm i.succ
+    rw [hReindex,Fin.sum_univ_succ]
+    refine (finiteTvDist_product_le (μ 0) (ν 0) p q (hν 0) hp (hνNorm 0) hpNorm).trans ?_
+    exact add_le_add_right (ih tail (fun i => μ i.succ) (fun i => ν i.succ) (fun i => hμ i.succ) (fun i => hν i.succ)
+      (fun i => hμNorm i.succ) (fun i => hνNorm i.succ)) _
+
 /-- Every normalized stochastic experiment using the rounded mark tape differs
 by at most the number of draws times the category rounding error. -/
 theorem finiteTvDist_after_dyadic_tape_le {B : Type*} [Fintype B] (μ : A → ℝ) (fallback : A)

@@ -6,13 +6,78 @@ set_option autoImplicit false
 
 namespace QSampVerif
 
-open QAlgorithms.Complexity HonestSourceEval
+open QAlgorithms QAlgorithms.Complexity HonestSourceEval
 
 /-- Extract disjoint consecutive slices, preserving each segment's public
 width. A short input is filled with zeros at the missing positions. -/
 def indexedTapeSegments (first : ℕ) (widths : List ℕ) (tape : Str) : List Str :=
   List.ofFn fun j : Fin widths.length =>
     List.ofFn fun i : Fin widths[j] => tape.getD (first+(widths.take j.val).sum+i.val) false
+
+/-- A complete private interval is a Cartesian product of its consecutive
+words, including empty words. Uniform bits give independent uniform words. -/
+def indexedTapeSeeds : (widths : List ℕ) →
+    Qubits widths.sum ≃ ((i : Fin widths.length) → Qubits widths[i])
+  | [] => ⟨fun _ i => Fin.elim0 i,fun _ i => Fin.elim0 i,
+      fun _ => funext fun i => Fin.elim0 i,fun _ => funext fun i => Fin.elim0 i⟩
+  | w::ws => (qubitsAppendEquiv w ws.sum).trans
+      (((Equiv.refl (Qubits w)).prodCongr (indexedTapeSeeds ws)).trans
+        (Fin.consEquiv (fun i : Fin (w::ws).length => Qubits (w::ws)[i])))
+
+/-- The verifier's literal tape extractor reads the same independently
+indexed words after any earlier private tape. -/
+theorem indexedTapeSegments_eq_seedWords (widths : List ℕ) (seed : Qubits widths.sum) (earlier : Str) :
+    indexedTapeSegments earlier.length widths (earlier ++ List.ofFn seed) =
+      List.ofFn (fun i => List.ofFn (indexedTapeSeeds widths seed i)) := by
+  induction widths generalizing earlier with
+  | nil => rfl
+  | cons n ws ih =>
+    change Qubits (n+ws.sum) at seed
+    let e := qubitsAppendEquiv n ws.sum
+    let first := (e seed).1
+    let rest := (e seed).2
+    have hSeed : seed = Fin.append first rest := (e.symm_apply_apply seed).symm
+    have hHead : (List.ofFn fun i : Fin n => (earlier++List.ofFn seed).getD (earlier.length+i.val) false) = List.ofFn first := by
+      apply List.ext_getElem
+      · simp only [List.length_ofFn]
+      · intro i hi hj
+        have h : i < n := by simpa only [List.length_ofFn] using hi
+        have hIdx : earlier.length+i < (earlier++List.ofFn seed).length := by
+          rw [List.length_append,List.length_ofFn]
+          omega
+        rw [List.getElem_ofFn,List.getElem_ofFn,List.getD_eq_getElem _ _ hIdx,List.getElem_append_right (by omega)]
+        have hIndex : earlier.length+i-earlier.length < (List.ofFn seed).length := by
+          rw [List.length_ofFn]
+          omega
+        change (List.ofFn seed)[earlier.length+i-earlier.length]'hIndex = first ⟨i,h⟩
+        rw [List.getElem_ofFn]
+        exact congrArg seed (Fin.ext (by change earlier.length+i-earlier.length = i; omega))
+    have hTail (i : Fin ws.length) (j : Fin ws[i]) :
+        (earlier++List.ofFn seed).getD (earlier.length+(n+(ws.take i.val).sum)+j.val) false =
+        ((earlier++List.ofFn first)++List.ofFn rest).getD
+          ((earlier++List.ofFn first).length+(ws.take i.val).sum+j.val) false := by
+      conv_lhs => rw [hSeed,List.ofFn_fin_append,← List.append_assoc]
+      rw [List.length_append,List.length_ofFn]
+      congr 1
+      omega
+    unfold indexedTapeSegments
+    rw [List.ofFn_succ,List.ofFn_succ]
+    have hR : (indexedTapeSeeds (n::ws) seed) =
+        Fin.cons (α := fun i : Fin (n::ws).length => Qubits (n::ws)[i]) first (indexedTapeSeeds ws rest) := rfl
+    rw [hR]
+    change (List.ofFn (fun i : Fin n => (earlier++List.ofFn seed).getD (earlier.length+i.val) false)) :: _ =
+      List.ofFn first :: List.ofFn (fun i => List.ofFn (indexedTapeSeeds ws rest i))
+    rw [hHead]
+    congr 1
+    calc
+      _ = indexedTapeSegments (earlier++List.ofFn first).length ws ((earlier++List.ofFn first)++List.ofFn rest) := by
+        unfold indexedTapeSegments
+        congr 1
+        funext i
+        congr 1
+        funext j
+        exact hTail i j
+      _ = _ := ih rest (earlier++List.ofFn first)
 
 private theorem unary_sum (numbers : List ℕ) :
     (numbers.map unary).flatten = unary numbers.sum := by
