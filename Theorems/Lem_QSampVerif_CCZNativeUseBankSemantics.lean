@@ -29,6 +29,10 @@ private theorem packetCliffordEval_relocate {n m width ambient : ℕ} (e : Fin n
 
 private noncomputable def bankPacketNumber : UseBankPacket ≃ Fin (Fintype.card UseBankPacket) := Fintype.equivFin _
 
+/-- Coordinates of original incoming and auxiliary packets in the full
+invocation bank. -/
+noncomputable abbrev useBankPacketIndex : UseBankPacket ≃ Fin (Fintype.card UseBankPacket) := bankPacketNumber
+
 namespace CCZGlobalPreparationLayout
 
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
@@ -47,6 +51,11 @@ noncomputable def useBankPlace : Fin (Fintype.card UseBankPacket) × Fin (3*7^v)
 theorem useBankPlace_mem (p : Fin (Fintype.card UseBankPacket) × Fin (3*7^v)) :
     P.useBankPlace node member i p ∈ P.useBankWires node member i :=
   ⟨(bankPacketNumber.symm p.1,p.2),rfl⟩
+
+theorem useBankPlace_packet (a : UseBankPacket) (j : Fin (3*7^v)) :
+    P.useBankPlace node member i (useBankPacketIndex a,j) = P.place (node.useBankPacket member i a,j) := by
+  change P.place (node.useBankPacket member i (bankPacketNumber.symm (bankPacketNumber a)),j) = _
+  rw [Equiv.symm_apply_apply]
 
 /-- The full bank is fixed once its child outputs have been chosen. Current
 member choices select gate and read operands within that same bank. -/
