@@ -20,9 +20,9 @@ theorem dimensions_at (plans : List MBQCCopyPlan) (i : Fin (dimensions plans).le
 /-- The compact honest trajectory outputs the ordered joint Pauli-keyed
 resource state on the selected real copy banks. The original branch
 Born mass includes every unselected copy and its recorded reports. -/
-theorem compact_selected_output {n K total : ℕ} (plans : List MBQCCopyPlan) (keys : List Key) (mask : Str)
+theorem compact_selected_output_dependent {K total : ℕ} {width : Fin K → ℕ} (plans : List MBQCCopyPlan) (keys : List Key) (mask : Str)
     (V : ClassicalVerifier) (x : Str) (next : Transcript → Str) (sourceTrace : Transcript)
-    (select : Fin K ↪ Fin (dimensions plans).length) (gates : Fin K → List (Option (Instr n)))
+    (select : Fin K ↪ Fin (dimensions plans).length) (gates : ∀ j, List (Option (Instr (width j))))
     (hPlan : ∀ j, planAt plans (select j) = fixedGateSlotCopyPlan (gates j) none)
     (order : Fin total ≃ (j : Fin K) × Fin (dimensions plans)[select j].1)
     (k : ℕ) (a : Path (compactMBQCProver (dimensions plans)) 0 k) :
@@ -88,6 +88,14 @@ theorem compact_selected_output {n K total : ℕ} (plans : List MBQCCopyPlan) (k
   rw [hFinal]
   exact copyProduct_outputMarginal bank hSep select localOut order evolved spectator hPassive target
     (fun j => (hEach j).1) discard hFactor hDiscard
+
+abbrev compact_selected_output {n K total : ℕ} (plans : List MBQCCopyPlan) (keys : List Key) (mask : Str)
+    (V : ClassicalVerifier) (x : Str) (next : Transcript → Str) (sourceTrace : Transcript)
+    (select : Fin K ↪ Fin (dimensions plans).length) (gates : Fin K → List (Option (Instr n)))
+    (hPlan : ∀ j, planAt plans (select j) = fixedGateSlotCopyPlan (gates j) none)
+    (order : Fin total ≃ (j : Fin K) × Fin (dimensions plans)[select j].1)
+    (k : ℕ) (a : Path (compactMBQCProver (dimensions plans)) 0 k) :=
+  compact_selected_output_dependent (width := fun _ => n) plans keys mask V x next sourceTrace select gates hPlan order k a
 
 end
 

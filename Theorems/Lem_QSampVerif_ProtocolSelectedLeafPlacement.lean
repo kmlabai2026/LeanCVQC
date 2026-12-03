@@ -79,7 +79,7 @@ noncomputable def wire (i : Fin L.selected.length) : Fin (k.resourceRows v) ↪ 
   let h := (L.fits L.selected[i] (List.getElem_mem i.isLt)).choose_spec
   preparationResourceWire k v base ((mbqcVerifierCopies 0 0 sourceRounds plans)[L.copyIndex i]) h.1 h.2
 
-private theorem copyIndex_injective : Function.Injective L.copyIndex := by
+theorem copyIndex_injective : Function.Injective L.copyIndex := by
   intro i j h
   have hValue : L.first+L.selected[i] = L.first+L.selected[j] := congrArg Fin.val h
   exact List.nodup_iff_injective_getElem.mp L.distinct (Nat.add_left_cancel hValue)

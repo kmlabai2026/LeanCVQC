@@ -14,6 +14,41 @@ private theorem take_sum_mono (xs : List ℕ) {i j : ℕ} (h : i ≤ j) : (xs.ta
   rw [hTake,List.sum_append]
   exact Nat.le_add_right _ _
 
+/-- The selected copies keep the chronological order of their original jobs. -/
+theorem preparationRosterLeafPlacement_copyIndex_lt
+    (v depth bits base ambient sourceRounds : ℕ)
+    (π : Equiv.Perm (Fin (3*7^v))) (jobs : List PreparationTreeKind) (tapes : List Str) (keys : List Str)
+    (hLen : jobs.length = tapes.length)
+    (hData : base+mbqcPlanVertices (preparationRosterPlans v depth bits π jobs tapes) ≤ ambient)
+    (hKeys : ((mbqcVerifierCopies 0 0 sourceRounds (preparationRosterPlans v depth bits π jobs tapes)).map
+      MBQCVerifierCopy.terminalRounds).sum ≤ keys.length)
+    (i j : Fin jobs.length) (hij : i.val < j.val) :
+    let L := preparationRosterLeafPlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys i
+    let K := preparationRosterLeafPlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys j
+    ∀ (a : Fin L.selected.length) (b : Fin K.selected.length), (L.copyIndex a).val < (K.copyIndex b).val := by
+  let plans := preparationRosterPlans v depth bits π jobs tapes
+  let reveals := preparationRosterRevealRows v depth bits π jobs tapes
+  let L := preparationRosterLeafPlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys i
+  let K := preparationRosterLeafPlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys j
+  change ∀ (a : Fin L.selected.length) (b : Fin K.selected.length), (L.copyIndex a).val < (K.copyIndex b).val
+  intro a b
+  have hSelected : L.selected[a] < jobs[i].copies depth :=
+    preparationRosterRevealRows_selected v depth bits π jobs tapes hLen i L.selected[a] (List.getElem_mem a.isLt)
+  let widths := jobs.map (fun k => k.copies depth)
+  have hFirst : L.first = (widths.take i.val).sum := by
+    change preparationRevealCopyOffset reveals i.val = _
+    rw [preparationRevealCopyOffset_eq v depth bits π jobs tapes hLen i.val, List.map_take]
+  have hSecond : K.first = (widths.take j.val).sum := by
+    change preparationRevealCopyOffset reveals j.val = _
+    rw [preparationRevealCopyOffset_eq v depth bits π jobs tapes hLen j.val, List.map_take]
+  have hWidths : i.val < widths.length := by simpa only [widths,List.length_map] using i.isLt
+  have hPrefix := take_sum_mono widths (show i.val+1 ≤ j.val by omega)
+  rw [List.take_succ_eq_append_getElem hWidths,List.sum_append,List.sum_singleton,← hFirst,← hSecond] at hPrefix
+  have hWidth : widths[i.val] = jobs[i].copies depth := by simp only [widths,List.getElem_map]; rfl
+  rw [hWidth] at hPrefix
+  change L.first+L.selected[a] < K.first+K.selected[b]
+  omega
+
 /-- Original physical wire intervals are strictly ordered across
 distinct preparation jobs, even after independently selecting leaves
 and retaining the first root of each four-ary run. -/
@@ -32,30 +67,9 @@ theorem preparationRosterLeafPlacement_wire_lt
       (L.wire a r).val < (K.wire b s).val := by
   let plans := preparationRosterPlans v depth bits π jobs tapes
   let copies := mbqcVerifierCopies 0 0 sourceRounds plans
-  let reveals := preparationRosterRevealRows v depth bits π jobs tapes
-  let L := preparationRosterLeafPlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys i
-  let K := preparationRosterLeafPlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys j
-  change ∀ (a : Fin L.selected.length) (b : Fin K.selected.length)
-    (r : Fin (jobs[i].resourceRows v)) (s : Fin (jobs[j].resourceRows v)),
-    (L.wire a r).val < (K.wire b s).val
-  intro a b r s
-  have hSelected : L.selected[a] < jobs[i].copies depth :=
-    preparationRosterRevealRows_selected v depth bits π jobs tapes hLen i L.selected[a] (List.getElem_mem a.isLt)
-  let widths := jobs.map (fun k => k.copies depth)
-  have hFirst : L.first = (widths.take i.val).sum := by
-    change preparationRevealCopyOffset reveals i.val = _
-    rw [preparationRevealCopyOffset_eq v depth bits π jobs tapes hLen i.val, List.map_take]
-  have hSecond : K.first = (widths.take j.val).sum := by
-    change preparationRevealCopyOffset reveals j.val = _
-    rw [preparationRevealCopyOffset_eq v depth bits π jobs tapes hLen j.val, List.map_take]
-  have hWidths : i.val < widths.length := by simpa only [widths,List.length_map] using i.isLt
-  have hPrefix := take_sum_mono widths (show i.val+1 ≤ j.val by omega)
-  rw [List.take_succ_eq_append_getElem hWidths,List.sum_append,List.sum_singleton,← hFirst,← hSecond] at hPrefix
-  have hWidth : widths[i.val] = jobs[i].copies depth := by simp only [widths,List.getElem_map]; rfl
-  rw [hWidth] at hPrefix
-  have hOrder : (L.copyIndex a).val < (K.copyIndex b).val := by
-    change L.first+L.selected[a] < K.first+K.selected[b]
-    omega
+  intro L K a b r s
+  have hOrder : (L.copyIndex a).val < (K.copyIndex b).val :=
+    preparationRosterLeafPlacement_copyIndex_lt v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys i j hij a b
   let p := copies[L.copyIndex a]
   let q := copies[K.copyIndex b]
   have hCopies : p.layout.firstVertex+p.layout.columns*p.layout.rows ≤ q.layout.firstVertex :=
