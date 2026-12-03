@@ -43,6 +43,29 @@ theorem cczUsePrelude_zero_measuredKeys {v : ℕ} (keys : RegisterKeys v 6) :
   constructor <;> rw [nativeRegisterCNOTKey_other _ _ _ (by decide) (by decide),
     nativeRegisterCNOTKey_other _ _ _ (by decide) (by decide)]
 
+/-- The two disjoint opening CNOTs update each exact original operand
+pair independently of the other pair and the measured Bell rows. -/
+theorem cczUsePrelude_zero_CNOTKeys {v : ℕ} (keys : RegisterKeys v 6) :
+    let next := runAddressedCnotKeys id (cczUsePreludeKeyWord 0) keys
+    (next (2 : Fin 6),next (3 : Fin 6)) = cnotPadUpdate (keys 2) (keys 3) ∧
+      (next (4 : Fin 6),next (5 : Fin 6)) = cnotPadUpdate (keys 4) (keys 5) := by
+  let a : Fin 2 ↪ Fin 6 := useAddressPair 2 3 (by decide)
+  let b : Fin 2 ↪ Fin 6 := useAddressPair 4 5 (by decide)
+  let k := registerCNOTKeys a keys
+  change (registerCNOTKeys b k 2,registerCNOTKeys b k 3) = cnotPadUpdate (keys 2) (keys 3) ∧
+    (registerCNOTKeys b k 4,registerCNOTKeys b k 5) = cnotPadUpdate (keys 4) (keys 5)
+  constructor
+  · rw [nativeRegisterCNOTKey_other b k 2 (by decide) (by decide),
+      nativeRegisterCNOTKey_other b k 3 (by decide) (by decide)]
+    change (registerCNOTKeys a keys (a 0),registerCNOTKeys a keys (a 1)) = _
+    rw [nativeRegisterCNOTKey_control,nativeRegisterCNOTKey_target]
+    rfl
+  · change (registerCNOTKeys b k (b 0),registerCNOTKeys b k (b 1)) = _
+    rw [nativeRegisterCNOTKey_control,nativeRegisterCNOTKey_target]
+    change cnotPadUpdate (registerCNOTKeys a keys 4) (registerCNOTKeys a keys 5) = _
+    rw [nativeRegisterCNOTKey_other a keys 4 (by decide) (by decide),
+      nativeRegisterCNOTKey_other a keys 5 (by decide) (by decide)]
+
 theorem cczUsePrelude_one_measuredKey {v : ℕ} (keys : RegisterKeys v 2) :
     (runAddressedCnotKeys id (cczUsePreludeKeyWord 1) keys) (0 : Fin 2) = (cnotPadUpdate (keys 0) (keys 1)).1 ∧
       (runAddressedCnotKeys id (cczUsePreludeKeyWord 1) keys) (1 : Fin 2) = (cnotPadUpdate (keys 0) (keys 1)).2 := by

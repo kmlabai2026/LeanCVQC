@@ -145,6 +145,64 @@ private theorem branchScale_norm_sq : ‖(branchScale : ℂ)‖ ^ 2 = (1/8 : ℝ
   rw [Complex.norm_real, Real.norm_eq_abs, sq_abs, branchScale, inv_pow,
     Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 8), one_div]
 
+/-- Every prescribed decoded control triple has the same normalized
+weight on the original accepted raw fibers. Its selected resource bank
+and original working pads may be fixed independently of other triples. -/
+theorem nativeAcceptedCoeff_fiber_weight {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tr : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (aux : UseAuxiliaryPads (Pad (Positions v))) (initial : NativeUseKeys v) (reports : Reports) :
+    (∑ raw : UseRawRecord v × (Fin 3 → Fin 2 → Report v),
+      if (decodeNativeUse split tr π aux initial raw.1).any (fun b => decide (b.2.2 = reports))
+      then ‖nativeAcceptedCoeff split tr π aux initial raw.1 raw.2‖ ^ 2 else 0) = (1/8 : ℝ) := by
+  classical
+  let F (r : UseRawRecord v × (Fin 3 → Fin 2 → Report v)) :=
+    nativeUseFactors split tr π aux reports nativeUseInstructions (nativeUseBranchEquiv v r) initial
+  have hSum : (∑ r, useFactorWeight (F r)) = 1 := by
+    have h := Equiv.sum_comp (nativeUseBranchEquiv v) (fun raw =>
+      useFactorWeight (nativeUseFactors split tr π aux reports nativeUseInstructions raw initial))
+    exact h.trans (nativeUseFactors_sum split tr π aux reports nativeUseInstructions initial)
+  trans (∑ r, (1/8 : ℝ) * useFactorWeight (F r))
+  swap
+  · rw [← Finset.mul_sum,hSum,mul_one]
+  apply Finset.sum_congr rfl
+  intro r _
+  let dec := decodeNativeUse split tr π aux initial r.1
+  let factor (t : Reports) := nativeUseFactors split tr π aux t nativeUseInstructions (nativeUseBranchEquiv v r) initial
+  have h := nativeUseFactors_isSome_iff split tr π aux initial r.1 r.2 reports
+  change (factor reports).isSome = dec.any (fun b => decide (b.2.2 = reports)) at h
+  change (if dec.any (fun b => decide (b.2.2 = reports)) then
+    ‖dec.elim 0 (fun b => (branchScale : ℂ) * (factor b.2.2).elim 0 Prod.snd)‖ ^ 2 else 0) =
+      (1/8 : ℝ) * useFactorWeight (factor reports)
+  by_cases hOk : dec.any (fun b => decide (b.2.2 = reports))
+  · rw [if_pos hOk]
+    cases hD : dec with
+    | none => simp [hD] at hOk
+    | some b =>
+      have he : b.2.2 = reports := by simpa only [hD,Option.any_some,decide_eq_true_eq] using hOk
+      rw [Option.elim_some,he]
+      cases hF : factor reports with
+      | none => simp [useFactorWeight]
+      | some f => simp only [Option.elim_some,useFactorWeight,norm_mul,mul_pow,branchScale_norm_sq]
+  · rw [if_neg hOk]
+    have hf : factor reports = none := by
+      cases hF : factor reports with
+      | none => rfl
+      | some f =>
+        rw [hF,Option.isSome_some] at h
+        exact (hOk h.symm).elim
+    simp [hf,useFactorWeight]
+
+/-- Choosing a separate original resource-key table on each logical
+control triple preserves the total normalized strict coefficient mass. -/
+theorem nativeAcceptedCoeff_fiber_selected_weight {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tr : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (aux : Reports → UseAuxiliaryPads (Pad (Positions v))) (initial : Reports → NativeUseKeys v) :
+    (∑ reports : Reports, ∑ raw : UseRawRecord v × (Fin 3 → Fin 2 → Report v),
+      if (decodeNativeUse split tr π (aux reports) (initial reports) raw.1).any (fun b => decide (b.2.2 = reports))
+      then ‖nativeAcceptedCoeff split tr π (aux reports) (initial reports) raw.1 raw.2‖ ^ 2 else 0) = 1 := by
+  simp only [nativeAcceptedCoeff_fiber_weight]
+  norm_num [Fintype.sum_prod_type,Fintype.sum_bool]
+
 /-- Summing over original reports and internal lower words already sums
 exactly once over the accepted logical triples found by the verifier. -/
 theorem nativeAcceptedCoeff_total {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
