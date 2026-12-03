@@ -38,6 +38,7 @@ theorem targetHadamardStep_onNativeReport {context bank feedback step : Str → 
       ∃ (L : PreparationLeafPlacement .hadamard v B.base ambient B.sourceRounds plans) (hLeaf : 0 < L.selected.length),
         (∀ (r : Fin 2) (j : Fin (3*7^v)), preparationLeafPacket L ⟨0,hLeaf⟩ r j =
           B.place (targetHadamardResourceAddress v depth lam C i q hGate (r,j))) ∧
+        B.roster[targetInstructionRosterBase lam C i.val]? = some (distillationKeyRecords (L.distillationBank B.keys)) ∧
         ∀ (hRound : clock x+targetReadGateStart lam C i.val < tr.length) (_hCount : 2*(3*7^v) ≤ reports)
           (y : Qubits ambient),
           let padded := List.ofFn (evalReport E reports y)
@@ -55,7 +56,7 @@ theorem targetHadamardStep_onNativeReport {context bank feedback step : Str → 
   intro x μ v depth view logical B π chart old retained hPerm hBank plans place E live
   obtain ⟨L,hLeaf,hFit,hWidths,hRoster,hResource⟩ := targetHadamardFromAcceptedRoster v depth B.bits B.base ambient B.sourceRounds
     lam C B.perm B.tapes B.keys B.tapesLength B.dataFits B.keysFit i q hGate
-  refine ⟨L,hLeaf,hResource,?_⟩
+  refine ⟨L,hLeaf,hResource,hRoster,?_⟩
   intro hRound hCount y padded first second physical label update hReport
   let data (j : Fin (3*7^v)) := B.place (chart.place (q,j))
   have hLive : q.val < live.length := by simpa only [live,LivePreparedRoster.rows,targetLiveRecords_length] using q.isLt

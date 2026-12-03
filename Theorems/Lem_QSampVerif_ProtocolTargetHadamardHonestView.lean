@@ -35,6 +35,7 @@ theorem targetHadamardAdvance_honest_successor {context bank feedback step : Str
       ∃ next : LivePreparedRoster v depth logical (targetInstructionRosterBase lam C (i.val+1)) (protocolPreparationJobs lam C),
         (∀ (r : Fin 2) (j : Fin (3*7^v)), preparationLeafPacket L ⟨0,hLeaf⟩ r j =
           B.place (targetHadamardResourceAddress v depth lam C i q hGate (r,j))) ∧
+        B.roster[targetInstructionRosterBase lam C i.val]? = some (distillationKeyRecords (L.distillationBank B.keys)) ∧
         (∀ (j : Fin (3*7^v)), next.place (q,j) = targetHadamardResourceAddress v depth lam C i q hGate (1,j)) ∧
         (∀ (a : Fin logical), a ≠ q → ∀ (j : Fin (3*7^v)), next.place (a,j) = chart.place (a,j)) ∧
         ∀ (hRound : clock x+targetReadGateStart lam C i.val < tr.length) (hCount : 2*(3*7^v) ≤ reports) (raw : BellRecord v) (label : BellLabel),
@@ -48,10 +49,10 @@ theorem targetHadamardAdvance_honest_successor {context bank feedback step : Str
           targetVerifierOption (step (tup [tup [tup [context view,retained],unary i.val],tup (chart.rows B.place old)])) =
             some (tup (next.rows B.place outputKeys)) := by
   intro x μ v depth view logical B π chart old retained hPerm hBank plans
-  obtain ⟨L,hLeaf,hResource,hAt⟩ := targetHadamardStep_onNativeReport hContext hFeedback hStep
+  obtain ⟨L,hLeaf,hResource,hRoster,hAt⟩ := targetHadamardStep_onNativeReport hContext hFeedback hStep
     V lam C tape tr ambient reports i q hGate B π chart old retained hPerm hBank
   obtain ⟨next,hNext,hKeep,hRows⟩ := targetHadamardLiveSuccessor i q hGate chart B.place
-  refine ⟨L,hLeaf,next,hResource,hNext,hKeep,?_⟩
+  refine ⟨L,hLeaf,next,hResource,hRoster,hNext,hKeep,?_⟩
   intro hRound hCount raw label first second outputKeys hRaw hDecode
   let place := (targetHadamardLiveAddress i q hGate chart).trans B.place
   let frame := (finTwoArrowEquiv (Report v)).symm raw

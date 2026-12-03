@@ -78,4 +78,14 @@ theorem targetCCZFreshResource_eq_loaded {v base height ambient : ℕ} {roster :
     rw [nativeUseMemberPerm_packet,Equiv.symm_apply_apply,targetCCZFreshAuxRole_packet]
     rfl
 
+/-- The fresh column depends only on the original placed auxiliary bits. -/
+theorem targetCCZFreshResource_congrBits {v ambient : ℕ}
+    (π : Equiv.Perm (Positions v)) (order : Fin 3 → Bool)
+    (original : TargetCCZAuxPacket → Pad (Positions v))
+    (place : TargetCCZAuxPacket × Fin (3*7^v) → Fin ambient)
+    (x y : Qubits ambient) (hEqual : ∀ p, x (place p) = y (place p)) :
+    targetCCZFreshResource π order original place x = targetCCZFreshResource π order original place y := by
+  unfold targetCCZFreshResource
+  simp only [hEqual]
+
 end QSampVerif

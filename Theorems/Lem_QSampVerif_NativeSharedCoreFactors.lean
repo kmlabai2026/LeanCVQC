@@ -52,6 +52,40 @@ theorem sharedEvalCoreFold_factor {n m gates localGates reports : ℕ} (e : Fin 
     rw [List.foldl_cons,List.foldl_cons,h.step_factor _ _ hOutside]
     exact ih _
 
+/-- A native record whose active wires avoid a region preserves
+independence of the incoming amplitude from that region. -/
+theorem SharedEvalRecord.Placed.step_ignores {n m gates localGates reports : ℕ} {e : Fin n ↪ Fin m}
+    {small : SharedEvalRecord n localGates reports} {large : SharedEvalRecord m gates reports}
+    (hPlace : small.Placed e large) (ψ : QState m) (later : Set (Fin m))
+    (hDisjoint : ∀ j : Fin n, e j ∉ later)
+    (hInput : ∀ x y : Qubits m, (∀ j ∉ later, x j = y j) → ψ x = ψ y) :
+    ∀ x y : Qubits m, (∀ j ∉ later, x j = y j) → sharedEvalCoreStep ψ large x = sharedEvalCoreStep ψ large y := by
+  intro x y hAgree
+  let chart := wireSubsetBasisEquiv e
+  have hData : (chart x).1 = (chart y).1 := funext fun j => hAgree (e j) (hDisjoint j)
+  have hSlice : (fun z : Qubits n => ψ (chart.symm (z,(chart x).2))) =
+      (fun z : Qubits n => ψ (chart.symm (z,(chart y).2))) := by
+    funext z
+    apply hInput
+    intro j hj
+    by_cases hOn : j ∈ Set.range e
+    · obtain ⟨i,rfl⟩ := hOn
+      exact (congrFun (congrArg Prod.fst (chart.apply_symm_apply (z,(chart x).2))) i).trans
+        ((congrFun (congrArg Prod.fst (chart.apply_symm_apply (z,(chart y).2))) i).symm)
+    · let j' : {i : Fin m // i ∉ Set.range e} := ⟨j,hOn⟩
+      have hx := congrFun (congrArg Prod.snd (chart.apply_symm_apply (z,(chart x).2))) j'
+      have hy := congrFun (congrArg Prod.snd (chart.apply_symm_apply (z,(chart y).2))) j'
+      exact hx.trans ((hAgree j hj).trans hy.symm)
+  have hX := congrFun (hPlace.step_fiber ψ (chart x).2) (chart x).1
+  have hY := congrFun (hPlace.step_fiber ψ (chart y).2) (chart y).1
+  change sharedEvalCoreStep ψ large (chart.symm (chart x)) =
+    sharedEvalCoreStep (fun z => ψ (chart.symm (z,(chart x).2))) small (chart x).1 at hX
+  change sharedEvalCoreStep ψ large (chart.symm (chart y)) =
+    sharedEvalCoreStep (fun z => ψ (chart.symm (z,(chart y).2))) small (chart y).1 at hY
+  rw [Equiv.symm_apply_apply,hSlice,hData] at hX
+  rw [Equiv.symm_apply_apply] at hY
+  exact hX.trans hY.symm
+
 end
 
 end QSampVerif.NativeEvalProgram

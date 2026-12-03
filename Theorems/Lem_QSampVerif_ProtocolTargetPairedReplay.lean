@@ -55,7 +55,7 @@ theorem targetActualTypedReplay_paired {context bank seed retained roots offset 
     exact hRightBank
   have hCtxL := hContext V lam C leftTape left _ _ hBankL
   have hCtxR := hContext V lam C rightTape right _ _ hBankR
-  obtain ⟨_,hSeeds⟩ := targetSeedFromAcceptedRoster_forTapes hSeed v depth B.bits B.base ambient B.sourceRounds lam C V
+  obtain ⟨_,hSeeds,_⟩ := targetSeedFromAcceptedRoster_forTapes hSeed v depth B.bits B.base ambient B.sourceRounds lam C V
     (clock x) B.perm B.tapes B.keys B.tapesLength B.dataFits B.keysFit B.keyDigits
   have hSeedEq : seed viewR = seed viewL := (hSeeds rightTape right hCtxR).trans ((hSeeds leftTape left hCtxL).symm)
   obtain ⟨hTyped,_,_⟩ := targetActualTypedReplay_layout (retained := retained) hContext hSeed hHadamard hHStep hRoots hPrepare
