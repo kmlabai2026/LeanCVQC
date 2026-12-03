@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolTargetFrontReplay
+import Theorems.Lem_QSampVerif_ProtocolTargetBoundaryCertification
 import Theorems.Lem_QSampVerif_ProtocolTargetRetainedKeys
 import Theorems.Lem_QSampVerif_ProtocolTargetOutputWidth
 
@@ -38,6 +39,14 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
         ccz args = cczSend (tup [args,retained view])) ∧
       (∀ lam C tape tr sample, V.output (V.view (commonInput lam C) tape tr) = some sample →
         sample.length = (targetTerminalWires lam C).length) ∧
+      TargetFrontContextSpec prior.rounds bank context ∧ TargetInitialFromViewSpec context seed ∧
+      TargetHadamardSendSpec context bounds hadamard ∧ TargetTerminalSendSpec context bounds terminal ∧
+      (∀ lam C tape tr perm roster,
+        let x := commonInput lam C
+        let view := V.view x tape tr
+        let v := Nat.clog 3 ((protocolScale lam C.encode.length)^3)
+        bank view = tup [perm,tup roster] →
+        capacity view = targetLiveTableCapacity (ambientWidth C.n (targetTicketBits lam C)) (3*7^v) (Pprep lam C).n) ∧
       ∀ lam C tape (tr : List (Str × Str)),
         let x := commonInput lam C
         let view := V.view x tape tr
@@ -75,14 +84,11 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
               else none
               V.output view = if accepted then targetTerminalOutput answers else none) := by
   obtain ⟨context,hContext,hCtx⟩ := targetFrontContext_polytime hPrefix.2.2.1 hBank
-  obtain ⟨seed,hSeed,_⟩ := targetInitialFromView_polytime hContext
-  obtain ⟨cap,hCap,_⟩ := targetReplayCapacityFromView_polytime hContext hBounds
+  obtain ⟨seed,hSeed,hSeedAt⟩ := targetInitialFromView_polytime hContext
+  obtain ⟨cap,hCap,hCapAt⟩ := targetReplayCapacityFromView_polytime hContext hBounds
   obtain ⟨hFeedback,hHFeedback,_⟩ := targetHadamardTranscriptAdvance_polytime
   obtain ⟨hStep,hHStep,_⟩ := targetHadamardReplayWithRetained_polytime hHFeedback
-  obtain ⟨prepareH,hPrepareH,_⟩ := targetHadamardPreparedPackets_polytime
-  obtain ⟨emitH,hEmitH,_⟩ := targetHadamardLiveCommand_polytime
-  obtain ⟨emitZ,hEmitZ,_⟩ := targetTerminalLiveCommand_polytime
-  obtain ⟨hadamard,terminal,hH,hZ,_⟩ := targetHZProgramsFromView_polytime hContext hBounds hPrepareH hEmitH hEmitZ
+  obtain ⟨hadamard,terminal,hH,hZ,hHadamardAt,hTerminalAt⟩ := targetBoundaryPrograms_polytime hContext hBounds
   obtain ⟨ccz,hC,hCAt⟩ := targetCCZCommandWithRetained_polytime hRetained hCCZSend
   obtain ⟨rawOutput,hRawOutput,hOut⟩ := targetTerminalFromView_polytime hContext
   obtain ⟨output,hOutput,hSized⟩ := targetSizedOutputFromView_polytime hRawOutput
@@ -100,7 +106,7 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
   obtain ⟨viewOf,hViewOf,hv⟩ := tupField_polytime (0 : Fin 2)
   obtain ⟨V,P,hV,hP,hMsg,hCoin,hSize,hAt⟩ := protocolAppendTargetViewRuntime Pprep hPrefix hPrep
     M hBounds hRetained (hRead.comp hViewOf) hH hC hZ hOutput hBoundsAt hPrefixRounds
-  refine ⟨V,P,context,seed,hStep,hadamard,ccz,terminal,capacity,hV,hP,hMsg,hCoin,hSize,hCAt,?_,?_⟩
+  refine ⟨V,P,context,seed,hStep,hadamard,ccz,terminal,capacity,hV,hP,hMsg,hCoin,hSize,hCAt,?_,hCtx,hSeedAt,hHadamardAt,hTerminalAt,?_,?_⟩
   · intro lam C tape tr sample hSample
     rw [(hAt lam C tape tr).1] at hSample
     split at hSample
@@ -113,6 +119,14 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
         rw [hLive,Option.bind_some,hSized V lam C tape tr s,targetVerifierOption_encOpt] at hSample
         exact targetSizedOutput_length hSample
     · contradiction
+  · intro lam C tape tr perm roster x view v hb
+    let depth := Nat.clog 2 ((protocolScale lam C.encode.length)^3+2*(8*protocolScale lam C.encode.length)+1)
+    have hctx := hCtx V lam C tape tr perm roster hb
+    have hAt := hCapAt V lam C tape tr perm roster (7^v) (3*7^v) (4^depth) (prior.rounds x)
+      (Pprep lam C).n (protocolFourGateSlots lam C) (protocolFourReportSlots lam C) hctx (hBoundsAt lam C)
+    change (cap view).length = _
+    rw [hAt]
+    exact List.length_replicate
   intro lam C tape tr x view start accepted advance' instructions current
   obtain ⟨hFinish,hBefore,hNext⟩ := hAt lam C tape tr
   refine ⟨hBefore,?_,?_⟩

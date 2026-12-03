@@ -11,31 +11,34 @@ namespace QSampVerif
 open QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic RealCompilerLayout TriorthogonalCCZ TrapCode
 attribute [local irreducible] protocolScale
 
+/-- The original Section 10 state determines the literal target root records. -/
+def TargetCCZRootFromViewSpec (f : Str → Str) : Prop :=
+∀ {ambient : ℕ} (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (start first : ℕ)
+  (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+  (i : Fin (compiledTargetWord lam C).length) (operands : Fin 3 → Fin (ambientWidth C.n (targetTicketBits lam C))),
+  ∀ (hGate : (compiledTargetWord lam C)[i] = .ccz (operands 0) (operands 1) (operands 2)),
+  let x := commonInput lam C
+  let μ := protocolScale lam C.encode.length
+  let v := Nat.clog 3 (μ^3)
+  let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+  ∀ (R : NativeCCZRun v depth ambient) (hJobs : R.jobs = protocolPreparationJobs lam C) (hDepth : 0 < depth),
+    let k := targetCCZRootOrdinal lam C i.val
+    let hk : k < (cczRootJobIndices R.jobs).length := (List.getElem?_eq_some_iff.mp
+      (hJobs.symm ▸ targetCCZRootOrdinal_at lam C i operands hGate)).choose
+    let root := R.rootAt ⟨k,hk⟩
+    let current := R.stateAt split tracks first (V.msgBound x) tr
+    let view := V.view x tape tr
+    let c := tup [view,unary (7^v),unary (3*7^v),unary (4^depth),
+      wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster,unary start]
+    f (tup [c,unary i.val,encOpt (current.map (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState))]) =
+      encOpt (current.map fun s =>
+        let place := targetCCZRootPlacement root.layout hDepth (k*cczDistillationNodes depth) s
+        let orig := targetCCZRootOrigin root.layout hDepth (k*cczDistillationNodes depth) s root.keyDigits
+        tup [tup (targetRetainedPackets place orig s),tup (List.ofFn fun r => (orig r).code)])
+
 /-- Obtain the magic inputs of the current compiled CCZ directly from
 the accepted Sections 8–10 roster and its actual clipped replay state. -/
-theorem targetCCZRootFromView_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
-    ∀ {ambient : ℕ} (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (start first : ℕ)
-      (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
-      (i : Fin (compiledTargetWord lam C).length) (operands : Fin 3 → Fin (ambientWidth C.n (targetTicketBits lam C))),
-      ∀ (hGate : (compiledTargetWord lam C)[i] = .ccz (operands 0) (operands 1) (operands 2)),
-      let x := commonInput lam C
-      let μ := protocolScale lam C.encode.length
-      let v := Nat.clog 3 (μ^3)
-      let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
-      ∀ (R : NativeCCZRun v depth ambient) (hJobs : R.jobs = protocolPreparationJobs lam C) (hDepth : 0 < depth),
-        let k := targetCCZRootOrdinal lam C i.val
-        let hk : k < (cczRootJobIndices R.jobs).length := (List.getElem?_eq_some_iff.mp
-          (hJobs.symm ▸ targetCCZRootOrdinal_at lam C i operands hGate)).choose
-        let root := R.rootAt ⟨k,hk⟩
-        let current := R.stateAt split tracks first (V.msgBound x) tr
-        let view := V.view x tape tr
-        let c := tup [view,unary (7^v),unary (3*7^v),unary (4^depth),
-          wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster,unary start]
-        f (tup [c,unary i.val,encOpt (current.map (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState))]) =
-          encOpt (current.map fun s =>
-            let place := targetCCZRootPlacement root.layout hDepth (k*cczDistillationNodes depth) s
-            let orig := targetCCZRootOrigin root.layout hDepth (k*cczDistillationNodes depth) s root.keyDigits
-            tup [tup (targetRetainedPackets place orig s),tup (List.ofFn fun r => (orig r).code)]) := by
+theorem targetCCZRootFromView_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧ TargetCCZRootFromViewSpec f := by
   obtain ⟨root,hRoot,hr⟩ := targetCCZRootPackets_polytime
   obtain ⟨ordinal,hOrdinal,ho⟩ := targetCCZRootOrdinal_polytime
   obtain ⟨base,hBase,hb⟩ := targetInstructionRosterBase_polytime

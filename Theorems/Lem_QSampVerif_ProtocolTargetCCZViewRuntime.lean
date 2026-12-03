@@ -11,20 +11,23 @@ namespace QSampVerif
 
 open QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic TriorthogonalCCZ
 
+/-- The completed target gate advances from the original rooted request. -/
+def TargetCCZAdvanceFromViewSpec (prepare finish bounds f : Str → Str) : Prop :=
+  (∀ context retained i live view (width start ambient gates reports : ℕ) rows replay complete x tape log,
+    prepare (tup [context,unary i,retained,live]) =
+      encOpt (some (tup [view,unary i,unary width,rows,replay,complete,unary start])) →
+    view = tup [x,tape,log] →
+    bounds x = tup [unary ambient,unary gates,unary reports] →
+    f (tup [tup [tup [context,retained],unary i],live]) =
+      finish (tup [view,unary i,unary ambient,unary width,rows,replay,complete,unary start])) ∧
+  (∀ context retained i live, prepare (tup [context,unary i,retained,live]) = [false] →
+    f (tup [tup [tup [context,retained],unary i],live]) = [false])
+
 /-- Replay one complete target CCZ with the exact request derived from
 the rooted Section 10 supplies. A rejected root cannot advance replay. -/
 theorem targetCCZAdvanceFromView_polytime {prepare finish bounds : Str → Str}
     (hPrepare : PolyTimeComputable prepare) (hFinish : PolyTimeComputable finish) (hBounds : PolyTimeComputable bounds) :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
-      (∀ context retained i live view (width start ambient gates reports : ℕ) rows replay complete x tape log,
-        prepare (tup [context,unary i,retained,live]) =
-          encOpt (some (tup [view,unary i,unary width,rows,replay,complete,unary start])) →
-        view = tup [x,tape,log] →
-        bounds x = tup [unary ambient,unary gates,unary reports] →
-        f (tup [tup [tup [context,retained],unary i],live]) =
-          finish (tup [view,unary i,unary ambient,unary width,rows,replay,complete,unary start])) ∧
-      (∀ context retained i live, prepare (tup [context,unary i,retained,live]) = [false] →
-        f (tup [tup [tup [context,retained],unary i],live]) = [false]) := by
+    ∃ f : Str → Str, PolyTimeComputable f ∧ TargetCCZAdvanceFromViewSpec prepare finish bounds f := by
   choose pair hPair hP using (fun j : Fin 2 => tupField_polytime j)
   let ctx := pair 0 ∘ pair 0 ∘ pair 0
   let index := pair 1 ∘ pair 0
@@ -98,21 +101,24 @@ theorem targetCCZAdvanceFromView_polytime {prepare finish bounds : Str → Str}
     change f (tup [w,req w]) = _
     rw [hReq',hr]
 
+/-- The literal target command uses the same prepared request as replay. -/
+def TargetCCZSendFromViewSpec (context prepare emit bounds f : Str → Str) : Prop :=
+  (∀ view retained i stage live (width start ambient gates reports : ℕ) rows replay complete x tape log,
+    prepare (tup [context view,unary i,retained,live]) =
+      encOpt (some (tup [view,unary i,unary width,rows,replay,complete,unary start])) →
+    view = tup [x,tape,log] →
+    bounds x = tup [unary ambient,unary gates,unary reports] →
+    f (tup [tup [unary i,unary stage,tup [view,live]],retained]) =
+      emit (tup [view,unary i,unary stage,unary ambient,unary gates,unary reports,unary width,rows,replay,unary start])) ∧
+  (∀ view retained i stage live, prepare (tup [context view,unary i,retained,live]) = [false] →
+    f (tup [tup [unary i,unary stage,tup [view,live]],retained]) = [])
+
 /-- Emit the current native CCZ read after preparing the same rooted
 request used by the completed gate's authenticated feedback. -/
 theorem targetCCZSendFromView_polytime {context prepare emit bounds : Str → Str}
     (hContext : PolyTimeComputable context) (hPrepare : PolyTimeComputable prepare)
     (hEmit : PolyTimeComputable emit) (hBounds : PolyTimeComputable bounds) :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
-      (∀ view retained i stage live (width start ambient gates reports : ℕ) rows replay complete x tape log,
-        prepare (tup [context view,unary i,retained,live]) =
-          encOpt (some (tup [view,unary i,unary width,rows,replay,complete,unary start])) →
-        view = tup [x,tape,log] →
-        bounds x = tup [unary ambient,unary gates,unary reports] →
-        f (tup [tup [unary i,unary stage,tup [view,live]],retained]) =
-          emit (tup [view,unary i,unary stage,unary ambient,unary gates,unary reports,unary width,rows,replay,unary start])) ∧
-      (∀ view retained i stage live, prepare (tup [context view,unary i,retained,live]) = [false] →
-        f (tup [tup [unary i,unary stage,tup [view,live]],retained]) = []) := by
+    ∃ f : Str → Str, PolyTimeComputable f ∧ TargetCCZSendFromViewSpec context prepare emit bounds f := by
   choose pair hPair hP using (fun j : Fin 2 => tupField_polytime j)
   choose field hField hF using (fun j : Fin 3 => tupField_polytime j)
   choose normalized hNorm hN using (fun j : Fin 7 => tupField_polytime j)

@@ -67,7 +67,7 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
         tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr)) ∧
       (∀ lam C tape tr, let x := commonInput lam C
         tr.length < front.rounds x → V.next (V.view x tape tr) = front.next (front.view x tape tr)) ∧
-      ∀ lam C tape (tr : List (Str × Str)),
+      (∀ lam C tape (tr : List (Str × Str)),
         let x := commonInput lam C
         let view := V.view x tape tr
         let start := prior.rounds x
@@ -98,7 +98,41 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
               let answers := List.ofFn fun i => if 3*7^v ≤ (raw i).length then
                 MeasurementBasis.z.decode v π (key i) (nativeRawPacket (reports := 1) (fun j => (raw i).getD j.val false) 0)
               else none
-              V.output view = if accepted then targetTerminalOutput answers else none) := by
+              V.output view = if accepted then targetTerminalOutput answers else none)) ∧
+      TargetFrontContextSpec prior.rounds bank context ∧ TargetInitialFromViewSpec context seed ∧
+      (∀ lam C tape tr perm roster,
+        let x := commonInput lam C
+        let view := V.view x tape tr
+        let v := Nat.clog 3 ((protocolScale lam C.encode.length)^3)
+        bank view = tup [perm,tup roster] →
+        capacity view = targetLiveTableCapacity (ambientWidth C.n (targetTicketBits lam C)) (3*7^v) (Pprep lam C).n) ∧
+      ∃ hadamard ccz terminal bounds : Str → Str,
+      (∀ lam C, bounds (commonInput lam C) = tup [unary (Pprep lam C).n,
+        unary (protocolFourGateSlots lam C),unary (protocolFourReportSlots lam C)]) ∧
+      TargetHadamardSendSpec context bounds hadamard ∧ TargetTerminalSendSpec context bounds terminal ∧
+      (∃ roots offsetOf prepare feedback command send sendContext : Str → Str,
+        TargetFrontContextSpec prior.rounds bank sendContext ∧
+        (∀ lam C, offsetOf (commonInput lam C) = offset (commonInput lam C)) ∧
+        TargetCCZRootFromViewSpec roots ∧ TargetCCZPrepareRequestSpec roots offsetOf prepare ∧
+        TargetCCZTranscriptAdvanceSpec split tracks feedback ∧ TargetCCZTranscriptCommandSpec split tracks command ∧
+        TargetCCZAdvanceFromViewSpec prepare feedback bounds cczStep ∧ TargetCCZSendFromViewSpec sendContext prepare command bounds send ∧
+        ∀ i stage view live, let args := tup [unary i,unary stage,tup [view,live]]
+          ccz args = send (tup [args,retained view])) ∧
+      ∀ lam C tape (tr : List (Str × Str)),
+        let x := commonInput lam C
+        let view := V.view x tape tr
+        let start := prior.rounds x
+        let accepted := (prior.output (prior.view x tape (tr.take start))).isSome
+        let advance (tag : Bool) (payload table : Str) :=
+          targetVerifierOption ((if tag then cczStep else hadamardStep) (tup [payload,table]))
+        let instructions := targetLiveCompiledInstructions lam C (targetCompletedLogicalGates lam C (tr.length-start))
+          (tup [context view,retained view])
+        let current := instructions.foldl (targetLiveAdvance advance) (some (seed view))
+        (∀ pre : List (Bool × Str), pre <+: instructions →
+          (encOpt (pre.foldl (targetLiveAdvance advance) (some (seed view)))).length ≤ capacity view) →
+          (∀ (i : Fin (targetReadRounds lam C).length), start+i.val = tr.length →
+            V.next view = if accepted then (current.map fun s =>
+              TargetReadRound.dispatch hadamard ccz terminal (targetReadRounds lam C)[i] (tup [view,s])).getD [] else []) := by
   obtain ⟨front,beforeCCZ,prior,Pprep,Pbefore,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,bounds,
     state,decode,check,family,M,alphabet,hFront,hBeforeCCZ,hPrior,hPrep,hPBefore,hState,hBounds,hBank,hGeo,hBase,
     hFrontSpec,hAuth,hMsg,hCoin,hDecode,hSize,hFirst,hBefore,hAccept,hComplete,hRun,hFits,hContinuations⟩ := protocolNativeCCZPair hS b split tracks
@@ -108,15 +142,15 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     rw [(hSize lam C).1]
     exact (hSize lam C).2.2.1
   have hBoundsAt (lam : ℕ) (C : TargetCircuit) := (hSize lam C).2.2.2.2.2
-  obtain ⟨context,hContext,_⟩ := targetFrontContext_polytime hPrior.2.2.1 hBank
-  obtain ⟨roots,hRoots,_⟩ := targetCCZRootFromView_polytime
-  obtain ⟨offsetOf,hOffset,_⟩ := protocolNativeTargetOffset_polytime hFront hFrontSpec
-  obtain ⟨prepare,hPrepare,_⟩ := targetCCZPrepareRequest_polytime hRoots hOffset
-  obtain ⟨feedback,hFeedback,_⟩ := targetCCZTranscriptAdvance_polytime split tracks
-  obtain ⟨command,hCommand,_⟩ := targetCCZTranscriptCommand_polytime split tracks
-  obtain ⟨step,hStep,_,_⟩ := targetCCZAdvanceFromView_polytime hPrepare hFeedback hBounds
-  obtain ⟨send,hSend,_,_⟩ := targetCCZSendFromView_polytime hContext hPrepare hCommand hBounds
-  obtain ⟨V,P,readContext,seed,hStepModel,_,_,_,capacity,hV,hP,hVMsg,hVCoin,hVSize,_,hOutputWidth,hRuntime⟩ :=
+  obtain ⟨context,hContext,hContextAt⟩ := targetFrontContext_polytime hPrior.2.2.1 hBank
+  obtain ⟨roots,hRoots,hRootsAt⟩ := targetCCZRootFromView_polytime
+  obtain ⟨offsetOf,hOffset,hOffsetAt⟩ := protocolNativeTargetOffset_polytime hFront hFrontSpec
+  obtain ⟨prepare,hPrepare,hPrepareAt⟩ := targetCCZPrepareRequest_polytime hRoots hOffset
+  obtain ⟨feedback,hFeedback,hFeedbackAt⟩ := targetCCZTranscriptAdvance_polytime split tracks
+  obtain ⟨command,hCommand,hCommandAt⟩ := targetCCZTranscriptCommand_polytime split tracks
+  obtain ⟨step,hStep,hStepAt⟩ := targetCCZAdvanceFromView_polytime hPrepare hFeedback hBounds
+  obtain ⟨send,hSend,hSendAt⟩ := targetCCZSendFromView_polytime hContext hPrepare hCommand hBounds
+  obtain ⟨V,P,readContext,seed,hStepModel,hadamard,ccz,terminal,capacity,hV,hP,hVMsg,hVCoin,hVSize,hCCZAt,hOutputWidth,hReadContext,hSeedAt,hHadamardAt,hTerminalAt,hPublicCap,hRuntime⟩ :=
     protocolAppendTargetFromRetained Pprep hPrior hPrep M hBounds hBank hState hStep hSend hBoundsAt hClock
   have hFitsV : ProtocolSharedEvalFits V Pprep := by
     unfold ProtocolSharedEvalFits at hFits ⊢
@@ -124,7 +158,7 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     exact hFits
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,state,family,
     readContext,seed,hStepModel,step,capacity,decode,M,alphabet,hFront,hPrior,hV,hPrep,hP,hVMsg.trans hMsg,hVCoin.trans hCoin,hFitsV,
-    hFrontSpec,hAuth,hContinuations,hOutputWidth,hDecode,hComplete,?_,?_,?_,?_⟩
+    hFrontSpec,hAuth,hContinuations,hOutputWidth,hDecode,hComplete,?_,?_,?_,?_,hReadContext,hSeedAt,hPublicCap,?_⟩
   · intro lam C x
     obtain ⟨hRound,hLength,hP⟩ := hVSize lam C
     have hPriorRound : prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C := (hSize lam C).2.2.1
@@ -137,9 +171,14 @@ theorem protocolNativeTargetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     have hPriorRound : prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C := (hSize lam C).2.2.1
     have hi' : tr.length < prior.rounds x := by omega
     exact ((hRuntime lam C tape tr).1 hi').trans (hBefore lam C tape tr hi)
-  intro lam C tape tr x view start accepted advance instructions current
-  refine ⟨(hRuntime lam C tape tr).2.1,?_⟩
-  intro hFit
-  exact ((hRuntime lam C tape tr).2.2 hFit).2
+  · intro lam C tape tr x view start accepted advance instructions current
+    refine ⟨(hRuntime lam C tape tr).2.1,?_⟩
+    intro hFit
+    exact ((hRuntime lam C tape tr).2.2 hFit).2
+  refine ⟨hadamard,ccz,terminal,bounds,hBoundsAt,hHadamardAt,hTerminalAt,?_,?_⟩
+  · exact ⟨roots,offsetOf,prepare,feedback,command,send,context,hContextAt,hOffsetAt,hRootsAt,hPrepareAt,
+      hFeedbackAt,hCommandAt,hStepAt,hSendAt,hCCZAt⟩
+  intro lam C tape tr x view start accepted advance instructions current hFit
+  exact ((hRuntime lam C tape tr).2.2 hFit).1
 
 end QSampVerif.HNTest.NativeMeasurement

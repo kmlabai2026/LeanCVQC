@@ -10,35 +10,38 @@ namespace QSampVerif
 open QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic RealCompilerLayout TriorthogonalCCZ TrapCode
 open NativeProgramEncoding
 
+/-- A target CCZ reads the placed native circuit for its actual partial reply state. -/
+def TargetCCZTranscriptCommandSpec (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (f : Str → Str) : Prop :=
+  ∀ {v base height ambient : ℕ} {roster : List Str} (R : TargetCCZAuxiliaryBank v base height roster)
+    (incoming : Fin 6 → Str) (G : TargetCCZInjectionGeometry R incoming ambient)
+    (fallback : Fin 6 → NativeRosterKeyOrigin v roster) (π : Equiv.Perm (Positions v)) (order : Fin 3 → Bool)
+    (keys : RegisterKeys v 6),
+    (∀ r, incoming r = targetLivePacket (fun j => G.incomingPlace (r,j)) (keys r)) →
+    ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (prefixStart gates reports : ℕ)
+      (i : Fin (compiledTargetWord lam C).length) (s : Fin 10),
+      16*(3*7^v) ≤ gates → 16*(3*7^v) ≤ reports →
+      let x := commonInput lam C
+      let rows := tup (List.ofFn incoming)
+      let header := tup [unary (3*7^v),unary (4^height),unary base,tup roster]
+      let context := targetCCZReplayRequestContext header rows (tup (List.ofFn fun g => (fallback g).code))
+        (unary (7^v)) (wireList (List.ofFn (flatTrapPermutation π))) (tup (List.ofFn fun g => [order g]))
+      let start := prefixStart+targetReadGateStart lam C i.val
+      let completed := List.range (min (tr.length-start) s.val)
+      let raw (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take (V.msgBound x))
+      let update := targetCCZNativeAdvance G fallback split tracks π order
+      let state := completed.foldl (fun st r => st.bind (update r (raw r)))
+        (some (targetCCZInitialKeyState G.incomingPlace keys))
+      f (tup [V.view x tape tr,unary i.val,unary s.val,unary ambient,unary gates,unary reports,
+        unary (3*7^v),rows,context,unary prefixStart]) =
+        (state.map fun st =>
+          let place := targetCCZReadPlacement split tracks (st.verifierState.member 0 0) s G.place
+          evalProgram ambient gates reports (packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s) place) le_rfl).getD []
+
 /-- Read the next native target CCZ cut after replaying precisely its
 completed clipped replies. The command uses the current member choices
 and addresses from the same typed check state as the feedback. -/
 theorem targetCCZTranscriptCommand_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ {v base height ambient : ℕ} {roster : List Str} (R : TargetCCZAuxiliaryBank v base height roster)
-        (incoming : Fin 6 → Str) (G : TargetCCZInjectionGeometry R incoming ambient)
-        (fallback : Fin 6 → NativeRosterKeyOrigin v roster) (π : Equiv.Perm (Positions v)) (order : Fin 3 → Bool)
-        (keys : RegisterKeys v 6),
-        (∀ r, incoming r = targetLivePacket (fun j => G.incomingPlace (r,j)) (keys r)) →
-        ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (prefixStart gates reports : ℕ)
-          (i : Fin (compiledTargetWord lam C).length) (s : Fin 10),
-          16*(3*7^v) ≤ gates → 16*(3*7^v) ≤ reports →
-          let x := commonInput lam C
-          let rows := tup (List.ofFn incoming)
-          let header := tup [unary (3*7^v),unary (4^height),unary base,tup roster]
-          let context := targetCCZReplayRequestContext header rows (tup (List.ofFn fun g => (fallback g).code))
-            (unary (7^v)) (wireList (List.ofFn (flatTrapPermutation π))) (tup (List.ofFn fun g => [order g]))
-          let start := prefixStart+targetReadGateStart lam C i.val
-          let completed := List.range (min (tr.length-start) s.val)
-          let raw (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take (V.msgBound x))
-          let update := targetCCZNativeAdvance G fallback split tracks π order
-          let state := completed.foldl (fun st r => st.bind (update r (raw r)))
-            (some (targetCCZInitialKeyState G.incomingPlace keys))
-          f (tup [V.view x tape tr,unary i.val,unary s.val,unary ambient,unary gates,unary reports,
-            unary (3*7^v),rows,context,unary prefixStart]) =
-            (state.map fun st =>
-              let place := targetCCZReadPlacement split tracks (st.verifierState.member 0 0) s G.place
-              evalProgram ambient gates reports (packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s) place) le_rfl).getD [] := by
+    ∃ f : Str → Str, PolyTimeComputable f ∧ TargetCCZTranscriptCommandSpec split tracks f := by
   obtain ⟨replay,hReplay,hr⟩ := targetCCZAuthenticatedReplay_polytime split tracks
   obtain ⟨members,hMembers,hm⟩ := targetCCZCurrentMembers_polytime
   obtain ⟨emit,hEmit,he⟩ := targetCCZReadProgram_polytime split tracks

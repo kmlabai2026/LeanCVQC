@@ -15,41 +15,44 @@ private theorem constantWord_polytime (s : Str) : PolyTimeComputable (fun _ : St
     simp [StringTransducers.rewriteBits]
   exact he ▸ StringTransducers.rewriteBits_polytime ..
 
+/-- The trusted target CCZ update replays all ten clipped replies before replacing the three logical records. -/
+def TargetCCZTranscriptAdvanceSpec (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (f : Str → Str) : Prop :=
+  ∀ {v base height ambient : ℕ} {roster : List Str} (R : TargetCCZAuxiliaryBank v base height roster)
+    (incoming : Fin 6 → Str) (G : TargetCCZInjectionGeometry R incoming ambient)
+    (fallback : Fin 6 → NativeRosterKeyOrigin v roster) (π : Equiv.Perm (Positions v)) (order : Fin 3 → Bool)
+    (keys : RegisterKeys v 6),
+    (∀ r, incoming r = targetLivePacket (fun j => G.incomingPlace (r,j)) (keys r)) →
+    ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (prefixStart : ℕ) (i : Fin (compiledTargetWord lam C).length)
+      (operands : Fin 3 → Fin (ambientWidth C.n (targetTicketBits lam C))) (live : List Str)
+      (hLive : ∀ r, (operands r).val < live.length),
+      (compiledTargetWord lam C)[i] = .ccz (operands 0) (operands 1) (operands 2) →
+      (∀ r : Fin 3, incoming ((finSumFinEquiv : Fin 3 ⊕ Fin 3 ≃ Fin 6) (.inr r)) = live[(operands r).val]'(hLive r)) →
+      let x := commonInput lam C
+      let start := prefixStart+targetReadGateStart lam C i.val
+      start+10 ≤ tr.length →
+      let header := tup [unary (3*7^v),unary (4^height),unary base,tup roster]
+      let inRows := tup (List.ofFn incoming)
+      let origins := tup (List.ofFn fun r => (fallback r).code)
+      let context := targetCCZReplayRequestContext header inRows origins (unary (7^v))
+        (wireList (List.ofFn (flatTrapPermutation π))) (tup (List.ofFn fun g => [order g]))
+      let finishContext := tup [header,inRows,origins,wireList (List.ofFn operands),tup live]
+      let raw (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take (V.msgBound x))
+      let advance := targetCCZNativeAdvance G fallback split tracks π order
+      let state := (List.range 10).foldl (fun s r => s.bind (advance r (raw r)))
+        (some (targetCCZInitialKeyState G.incomingPlace keys))
+      let result (s : NativeCCZKeyState v) :=
+        let member := s.verifierState.member 0 0
+        let place := targetCCZSurvivorPlacement G member
+        let origin (r : Fin 3) := targetCCZUseKeyOrigin R fallback member (targetCCZSurvivorChoice r)
+        tup (targetCCZLiveUpdate operands (fun r => targetLivePacket (fun j => place (r,j)) (s.live place origin r)) live)
+      f (tup [V.view x tape tr,unary i.val,unary ambient,unary (3*7^v),inRows,context,finishContext,unary prefixStart]) =
+        encOpt (state.map result)
+
 /-- Finish a literal target CCZ using all ten actual authenticated
 replies. Only a successful physical trajectory may install the three
 surviving packs at their original logical operand indices. -/
 theorem targetCCZTranscriptAdvance_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ {v base height ambient : ℕ} {roster : List Str} (R : TargetCCZAuxiliaryBank v base height roster)
-        (incoming : Fin 6 → Str) (G : TargetCCZInjectionGeometry R incoming ambient)
-        (fallback : Fin 6 → NativeRosterKeyOrigin v roster) (π : Equiv.Perm (Positions v)) (order : Fin 3 → Bool)
-        (keys : RegisterKeys v 6),
-        (∀ r, incoming r = targetLivePacket (fun j => G.incomingPlace (r,j)) (keys r)) →
-        ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (prefixStart : ℕ) (i : Fin (compiledTargetWord lam C).length)
-          (operands : Fin 3 → Fin (ambientWidth C.n (targetTicketBits lam C))) (live : List Str)
-          (hLive : ∀ r, (operands r).val < live.length),
-          (compiledTargetWord lam C)[i] = .ccz (operands 0) (operands 1) (operands 2) →
-          (∀ r : Fin 3, incoming ((finSumFinEquiv : Fin 3 ⊕ Fin 3 ≃ Fin 6) (.inr r)) = live[(operands r).val]'(hLive r)) →
-          let x := commonInput lam C
-          let start := prefixStart+targetReadGateStart lam C i.val
-          start+10 ≤ tr.length →
-          let header := tup [unary (3*7^v),unary (4^height),unary base,tup roster]
-          let inRows := tup (List.ofFn incoming)
-          let origins := tup (List.ofFn fun r => (fallback r).code)
-          let context := targetCCZReplayRequestContext header inRows origins (unary (7^v))
-            (wireList (List.ofFn (flatTrapPermutation π))) (tup (List.ofFn fun g => [order g]))
-          let finishContext := tup [header,inRows,origins,wireList (List.ofFn operands),tup live]
-          let raw (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take (V.msgBound x))
-          let advance := targetCCZNativeAdvance G fallback split tracks π order
-          let state := (List.range 10).foldl (fun s r => s.bind (advance r (raw r)))
-            (some (targetCCZInitialKeyState G.incomingPlace keys))
-          let result (s : NativeCCZKeyState v) :=
-            let member := s.verifierState.member 0 0
-            let place := targetCCZSurvivorPlacement G member
-            let origin (r : Fin 3) := targetCCZUseKeyOrigin R fallback member (targetCCZSurvivorChoice r)
-            tup (targetCCZLiveUpdate operands (fun r => targetLivePacket (fun j => place (r,j)) (s.live place origin r)) live)
-          f (tup [V.view x tape tr,unary i.val,unary ambient,unary (3*7^v),inRows,context,finishContext,unary prefixStart]) =
-            encOpt (state.map result) := by
+    ∃ f : Str → Str, PolyTimeComputable f ∧ TargetCCZTranscriptAdvanceSpec split tracks f := by
   obtain ⟨replay,hReplay,hr⟩ := targetCCZAuthenticatedReplay_polytime split tracks
   obtain ⟨finish,hFinish,hf⟩ := targetCCZFinishGate_polytime
   choose field hField hF using (fun j : Fin 8 => tupField_polytime j)

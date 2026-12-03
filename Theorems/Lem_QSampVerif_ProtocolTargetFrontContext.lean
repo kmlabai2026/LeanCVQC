@@ -30,19 +30,22 @@ theorem targetLogicalWidth_polytime : ∃ f : Str → Str, PolyTimeComputable f 
   rw [hc]
   exact hw [] rfl (unary (ambientWidth C.n (targetTicketBits lam C))) _
 
+/-- The target front context records the original accepted roster and the literal prefix clock. -/
+def TargetFrontContextSpec (start : Str → ℕ) (bank f : Str → Str) : Prop :=
+  ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (perm : Str) (roster : List Str),
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let view := V.view x tape tr
+    bank view = tup [perm,tup roster] →
+    f view = tup [view,unary (7^v),unary (3*7^v),unary (4^depth),perm,tup roster,unary (start x)]
+
 /-- Target readouts reuse the actual verifier's view, shared mask
 permutation, and ordered roster from the accepted front. -/
 theorem targetFrontContext_polytime {start : Str → ℕ} {bank : Str → Str}
     (hStart : PolyTimeComputable (fun x => unary (start x))) (hBank : PolyTimeComputable bank) :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (perm : Str) (roster : List Str),
-        let x := commonInput lam C
-        let μ := protocolScale lam C.encode.length
-        let v := Nat.clog 3 (μ^3)
-        let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
-        let view := V.view x tape tr
-        bank view = tup [perm,tup roster] →
-        f view = tup [view,unary (7^v),unary (3*7^v),unary (4^depth),perm,tup roster,unary (start x)] := by
+    ∃ f : Str → Str, PolyTimeComputable f ∧ TargetFrontContextSpec start bank f := by
   obtain ⟨head,hHead,hh⟩ := protocolPreparationTapeHeader_polytime
   obtain ⟨common,hCommon,hc⟩ := tupField_polytime (0 : Fin 3)
   choose part hPart hP using (fun j : Fin 4 => tupField_polytime j)
@@ -88,24 +91,27 @@ theorem targetFrontContext_polytime {start : Str → ℕ} {bank : Str → Str}
   rw [hv,hp,hd,hb,hX,show pair 0 (tup [perm,tup roster]) = perm from hT 0 ![perm,tup roster],
     show pair 1 (tup [perm,tup roster]) = tup roster from hT 1 ![perm,tup roster]]
 
+/-- The initial byte table uses the first selected zero packet of each original roster job. -/
+def TargetInitialFromViewSpec (context f : Str → Str) : Prop :=
+  ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str))
+    (block depth width start : ℕ) (perm : Str) (roster : List Str),
+    let view := V.view (commonInput lam C) tape tr
+    context view = tup [view,unary block,unary width,unary (4^depth),perm,tup roster,unary start] →
+    (∀ {v base ambient sourceRounds : ℕ} {plans : List MBQCCopyPlan}
+        (L : Fin (ambientWidth C.n (targetTicketBits lam C)) → PreparationLeafPlacement .zero v base ambient sourceRounds plans)
+        (keys : List Str) (hLeaf : ∀ i, 0 < (L i).selected.length),
+        width = 3*7^v →
+        (∀ i, 4^depth ≤ (L i).selected.length) →
+        (∀ i (j : Fin (L i).selected.length), mbqcTerminalKeyIndex (mbqcVerifierCopies 0 0 sourceRounds plans)
+          ((L i).copyIndex j).val 0+PreparationTreeKind.zero.resourceRows v ≤ keys.length) →
+        (∀ w ∈ keys, w.length ≤ 2) →
+        (∀ i, roster[i.val]? = some (distillationKeyRecords ((L i).distillationBank keys))) →
+        f view = tup (List.ofFn fun i => targetPreparedPacketRecord (L i) keys depth (hLeaf i) ⟨0,by decide⟩))
+
 /-- Generate the initializer request from the original view and the
 same public widths used by the target command stream. -/
 theorem targetInitialFromView_polytime {context : Str → Str} (hContext : PolyTimeComputable context) :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str))
-        (block depth width start : ℕ) (perm : Str) (roster : List Str),
-        let view := V.view (commonInput lam C) tape tr
-        context view = tup [view,unary block,unary width,unary (4^depth),perm,tup roster,unary start] →
-        (∀ {v base ambient sourceRounds : ℕ} {plans : List MBQCCopyPlan}
-            (L : Fin (ambientWidth C.n (targetTicketBits lam C)) → PreparationLeafPlacement .zero v base ambient sourceRounds plans)
-            (keys : List Str) (hLeaf : ∀ i, 0 < (L i).selected.length),
-            width = 3*7^v →
-            (∀ i, 4^depth ≤ (L i).selected.length) →
-            (∀ i (j : Fin (L i).selected.length), mbqcTerminalKeyIndex (mbqcVerifierCopies 0 0 sourceRounds plans)
-              ((L i).copyIndex j).val 0+PreparationTreeKind.zero.resourceRows v ≤ keys.length) →
-            (∀ w ∈ keys, w.length ≤ 2) →
-            (∀ i, roster[i.val]? = some (distillationKeyRecords ((L i).distillationBank keys))) →
-            f view = tup (List.ofFn fun i => targetPreparedPacketRecord (L i) keys depth (hLeaf i) ⟨0,by decide⟩)) := by
+    ∃ f : Str → Str, PolyTimeComputable f ∧ TargetInitialFromViewSpec context f := by
   obtain ⟨initial,hInitial,hi⟩ := targetInitialLiveRows_polytime
   obtain ⟨logical,hLogical,hn⟩ := targetLogicalWidth_polytime
   obtain ⟨common,hCommon,hc⟩ := tupField_polytime (0 : Fin 3)

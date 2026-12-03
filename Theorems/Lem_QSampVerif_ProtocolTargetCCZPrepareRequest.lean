@@ -53,35 +53,38 @@ theorem targetCCZSecretOrder_polytime : ∃ f : Str → Str, PolyTimeComputable 
   change tup ((List.ofFn order).map fun fn => fn w) = _
   simp only [List.map_ofFn,Function.comp_def,hAt]
 
+/-- The exact target CCZ request uses the original rooted packets and secret orders. -/
+def TargetCCZPrepareRequestSpec (roots offset f : Str → Str) : Prop :=
+  ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (i : Fin (compiledTargetWord lam C).length)
+    (operand : Fin 3 → Fin (ambientWidth C.n (targetTicketBits lam C))) (live : List Str)
+    (hLive : ∀ r, (operand r).val < live.length) (retained perm : Str) (roster : List Str)
+    (block width leaves start first : ℕ) (magic : Option (Str × Str)),
+    (compiledTargetWord lam C)[i] = .ccz (operand 0) (operand 1) (operand 2) →
+    let x := commonInput lam C
+    let view := V.view x tape tr
+    let c := tup [view,unary block,unary width,unary leaves,perm,tup roster,unary start]
+    let base := targetInstructionRosterBase lam C i.val
+    let orders := protocolDistillationOrderTable lam C first tape
+    offset x = unary first →
+    (∀ g : Fin 3, base + (5+g.val) < orders.length) →
+    roots (tup [c,unary i.val,retained]) = encOpt (magic.map fun p => tup [p.1,p.2]) →
+    f (tup [c,unary i.val,retained,tup live]) =
+      encOpt (magic.map fun p =>
+        let header := tup [unary width,unary leaves,unary base,tup roster]
+        let input := p.1 ++ tup (List.ofFn fun r => live[(operand r).val]'(hLive r))
+        let fallback := p.2 ++ p.2
+        let replay := targetCCZReplayRequestContext header input fallback (unary block) perm
+          (tup (List.ofFn fun g => [targetCCZSecretOrder base orders g]))
+        let finish := tup [header,input,fallback,wireList (List.ofFn operand),tup live]
+        tup [view,unary i.val,unary width,input,replay,finish,unary start])
+
 /-- Share the original rooted resource, current operand records and
 secret order between the native send and completed CCZ feedback. Each
 input pad is seeded from its live record. The original root mask backs
 each initial input slot in the key loader. -/
 theorem targetCCZPrepareRequest_polytime {roots offset : Str → Str}
     (hRoots : PolyTimeComputable roots) (hOffset : PolyTimeComputable offset) :
-    ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (i : Fin (compiledTargetWord lam C).length)
-        (operand : Fin 3 → Fin (ambientWidth C.n (targetTicketBits lam C))) (live : List Str)
-        (hLive : ∀ r, (operand r).val < live.length) (retained perm : Str) (roster : List Str)
-        (block width leaves start first : ℕ) (magic : Option (Str × Str)),
-        (compiledTargetWord lam C)[i] = .ccz (operand 0) (operand 1) (operand 2) →
-        let x := commonInput lam C
-        let view := V.view x tape tr
-        let c := tup [view,unary block,unary width,unary leaves,perm,tup roster,unary start]
-        let base := targetInstructionRosterBase lam C i.val
-        let orders := protocolDistillationOrderTable lam C first tape
-        offset x = unary first →
-        (∀ g : Fin 3, base + (5+g.val) < orders.length) →
-        roots (tup [c,unary i.val,retained]) = encOpt (magic.map fun p => tup [p.1,p.2]) →
-        f (tup [c,unary i.val,retained,tup live]) =
-          encOpt (magic.map fun p =>
-            let header := tup [unary width,unary leaves,unary base,tup roster]
-            let input := p.1 ++ tup (List.ofFn fun r => live[(operand r).val]'(hLive r))
-            let fallback := p.2 ++ p.2
-            let replay := targetCCZReplayRequestContext header input fallback (unary block) perm
-              (tup (List.ofFn fun g => [targetCCZSecretOrder base orders g]))
-            let finish := tup [header,input,fallback,wireList (List.ofFn operand),tup live]
-            tup [view,unary i.val,unary width,input,replay,finish,unary start]) := by
+    ∃ f : Str → Str, PolyTimeComputable f ∧ TargetCCZPrepareRequestSpec roots offset f := by
   obtain ⟨data,hData,hd⟩ := targetCCZLivePackets_polytime
   obtain ⟨orders,hOrders,ho⟩ := protocolDistillationOrderTable_polytime
   obtain ⟨order,hOrder,hb⟩ := targetCCZSecretOrder_polytime
