@@ -10,7 +10,7 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity
 open scoped Matrix Classical
 
-private theorem bornWeight_completeKraus {A B I : Type*} [Fintype A] [Fintype B] [Fintype I] [DecidableEq A]
+theorem bornWeight_completeKraus {A B I : Type*} [Fintype A] [Fintype B] [Fintype I] [DecidableEq A]
     (K : I → Matrix B A ℂ) (hK : IsKrausFamily K) (ψ : A → ℂ) :
     (∑ i, bornWeight (K i *ᵥ ψ)) = bornWeight ψ := by
   let F : Matrix (I × B) A ℂ := Matrix.of fun p a => K p.1 p.2 a
