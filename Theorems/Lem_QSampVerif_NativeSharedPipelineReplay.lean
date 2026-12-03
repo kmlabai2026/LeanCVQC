@@ -87,7 +87,9 @@ theorem sharedEvalReplayStep_literal (ψ : QState (sharedEvalWidth M P gates rep
   erw [appendSharedPipeline_step_at M.toTM2ComputableAux P (replayBounds M P gates reports) rfl rounds r.1]
   rfl
 
-private theorem sharedEvalDirect_fold_xor (records : List (Fin rounds × SharedEvalRecord P.n gates reports))
+/-- A change of basis on the interpreter workspace commutes with every
+chronological direct Eval step on the original core. -/
+theorem sharedEvalDirect_fold_xor (records : List (Fin rounds × SharedEvalRecord P.n gates reports))
     (ψ : QState (sharedEvalWidth M P gates reports rounds)) (mask : Qubits (sharedEvalWidth M P gates reports rounds))
     (hMask : ∀ j : Fin (sharedEvalWidth M P gates reports rounds), j.val < P.n → mask j = false) :
     records.foldl (sharedEvalDirectStep M P gates reports rounds) (ψ ∘ xorBits mask) =

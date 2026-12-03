@@ -9,6 +9,40 @@ namespace QSampVerif
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval TrapCode TriorthogonalCCZ CCZInjection Distillation
 open scoped BigOperators Classical
 
+/-- The ten original grouped raw records embed into the actual fixed
+public reply width at every native cut. -/
+def targetCCZPaddedReplies {v reports : ℕ}
+    (hCount : ∀ stage, (cczUseReadWord stage).length*(3*7^v) ≤ reports) :
+    CCZGlobalPreparationLayout.UseBankReports v ↪ (Fin 10 → Qubits reports) where
+  toFun raw stage := paddedOutcome (hCount stage) ((nativeRawPacketEquiv v _).symm (raw stage))
+  inj' := by
+    intro a b h
+    funext stage
+    exact (nativeRawPacketEquiv v _).symm.injective ((paddedOutcome (hCount stage)).injective (congrFun h stage))
+
+/-- Restrict the native padded alphabet to the original strict CCZ
+reports, preserving their full physical multiplicities. -/
+theorem targetCCZPaddedReplies_sum {A : Type*} [AddCommMonoid A] {v reports : ℕ}
+    (hCount : ∀ stage, (cczUseReadWord stage).length*(3*7^v) ≤ reports)
+    (accepts : CCZGlobalPreparationLayout.UseBankReports v → Prop) (value : (Fin 10 → Qubits reports) → A) :
+    let pad := targetCCZPaddedReplies hCount
+    (∑ raw, if accepts raw then value (pad raw) else 0) =
+      ∑ reply, if ∃ raw, pad raw = reply ∧ accepts raw then value reply else 0 := by
+  intro pad
+  let mass (reply : Fin 10 → Qubits reports) := if ∃ raw, pad raw = reply ∧ accepts raw then value reply else 0
+  have hSelect (r : CCZGlobalPreparationLayout.UseBankReports v) : (∃ raw, pad raw = pad r ∧ accepts raw) ↔ accepts r := by
+    constructor
+    · rintro ⟨raw,hEq,hYes⟩
+      exact (pad.injective hEq) ▸ hYes
+    · exact fun h => ⟨r,rfl,h⟩
+  calc
+    _ = ∑ r, mass (pad r) := by simp only [mass,hSelect]
+    _ = ∑ r ∈ Finset.univ.map pad, mass r := (Finset.sum_map Finset.univ pad mass).symm
+    _ = ∑ r, mass r := by
+      refine Finset.sum_subset (Finset.subset_univ _) ?_
+      intro reply _ hOut
+      exact if_neg (fun ⟨raw,hEq,_⟩ => hOut (Finset.mem_map.mpr ⟨raw,Finset.mem_univ _,hEq⟩))
+
 /-- Strict decoding labels each physical record by at most one control
 triple. The accepted branch sum can therefore be indexed by original
 physical report words with no multiplicity from the private controls. -/
