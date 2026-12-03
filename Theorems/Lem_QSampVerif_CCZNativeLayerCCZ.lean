@@ -95,6 +95,19 @@ private theorem magicBasis_final {v : ℕ}
   unfold cczSign input
   split <;> by_cases hEq : z = d <;> simp [hEq]
 
+/-- The initial logical column for one data basis value and its ideal
+three-wire CCZ magic state in the original six-wire order. -/
+noncomputable def nativeUseMagicDataColumn (d : Qubits 3) : Qubits 6 → Unit → ℂ := magicBasis d
+
+/-- The exact local ideal CCZ factor on each original logical column. -/
+theorem nativeUseMagicDataColumn_final {v : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (aux : UseAuxiliaryPads (Pad (Positions v))) (b : UseDecodedRecord)
+    (d z : Qubits 3) :
+    nativeUseGroupedLogicalTrajectory b (nativeUseMagicDataColumn d) 10 z () =
+      ((branchScale : ℂ) * (if z 0 && z 1 && z 2 then -1 else 1)) * (if z = d then 1 else 0) :=
+  magicBasis_final split tr π aux b d z
+
 /-- The complete logical replay of the actual fourteen-invocation layer,
 with all magic states loaded, is the ideal parallel CCZ action for every
 decoded refinement, with the exact intrinsic branch scale. -/
