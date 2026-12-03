@@ -1,0 +1,154 @@
+import Theorems.Lem_QSampVerif_ProtocolCCZUseRoundPayload
+import Theorems.Lem_QSampVerif_CCZNativeUseOutputRows
+
+set_option autoImplicit false
+set_option maxHeartbeats 1800000
+
+namespace QSampVerif.TriorthogonalCCZ
+
+open QAlgorithms.Complexity HonestSourceEval TrapCode PauliBinary UnaryTupleArithmetic
+
+def cczUseWriteRoleCount (s : Fin 10) : ℕ := ![1,0,1,5,1,0,5,0,5,1] s
+
+theorem cczUseWriteRoleCount_eq (tracks : Fin 4 ≃ Bool × Fin 2) (i : Fin 14) (s : Fin 10) :
+    (cczUseUpdateChoices tracks i s).length = cczUseWriteRoleCount s := by
+  fin_cases s <;> rfl
+
+private noncomputable def useHAdvance {v reads ambient : ℕ} {roster : List Str}
+    (P : NativeCCZPlacedUse v reads 1 ambient roster) (a b : Fin reads) (π : Equiv.Perm (Positions v))
+    (s : NativeCCZKeyState v) (raw : Str) : Option (NativeCCZKeyState v) :=
+  P.applyPatch s (nativeCCZAuthenticatedHKeys π (P.readKeys s) a b (P.writeKeys s 0) raw)
+
+private noncomputable def useControlAdvance {v reads ambient : ℕ} {roster : List Str}
+    (P : NativeCCZPlacedUse v reads 0 ambient roster) (B : MeasurementBasis) (measured : Fin reads)
+    (π : Equiv.Perm (Positions v)) (s : NativeCCZKeyState v) (raw : Str) (order : Bool) (cell : ℕ) :
+    Option (NativeCCZKeyState v) :=
+  (nativeCCZAuthenticatedControl B π (P.readKeys s measured) raw order).map fun bits => s.writeControl cell [bits.1,bits.2]
+
+private noncomputable def useCNOTAdvance {v ambient : ℕ} {roster : List Str}
+    (P : NativeCCZPlacedUse v 16 5 ambient roster) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (g : Fin 3) (π : Equiv.Perm (Positions v))
+    (s : NativeCCZKeyState v) (raw : Str) (decoded : Bool) : Option (NativeCCZKeyState v) :=
+  P.applyPatch s (nativeCCZAuthenticatedControlledKeys split tracks g π (P.readKeys s) (P.writeKeys s) raw decoded)
+
+/-- The ten literal feedback transitions, including the two grouped
+unconditional CNOT preludes and the three private direct controls. -/
+noncomputable def nativeCCZUseAdvance {v ambient : ℕ} {roster : List Str} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v)) (s : NativeCCZKeyState v)
+    (raw : Str) (decoded order : Bool) (cell : ℕ) :
+    (stage : Fin 10) → NativeCCZPlacedUse v (cczUseReadRoleCount stage) (cczUseWriteRoleCount stage) ambient roster →
+      Option (NativeCCZKeyState v)
+  | ⟨0,_⟩,P => useHAdvance P (0 : Fin 6) (1 : Fin 6) π (P.prelude 0 s) raw
+  | ⟨1,_⟩,P => useControlAdvance P .x (0 : Fin 2) π (P.prelude 1 s) raw order cell
+  | ⟨2,_⟩,P => useHAdvance P (0 : Fin 2) (1 : Fin 2) π s raw
+  | ⟨3,_⟩,P => useCNOTAdvance P split tracks 0 π s raw decoded
+  | ⟨4,_⟩,P => useHAdvance P (0 : Fin 2) (1 : Fin 2) π s raw
+  | ⟨5,_⟩,P => useControlAdvance P .z (0 : Fin 1) π s raw order cell
+  | ⟨6,_⟩,P => useCNOTAdvance P split tracks 1 π s raw decoded
+  | ⟨7,_⟩,P => useControlAdvance P .z (0 : Fin 1) π s raw order cell
+  | ⟨8,_⟩,P => useCNOTAdvance P split tracks 2 π s raw decoded
+  | ⟨9,_⟩,P => useHAdvance P (0 : Fin 2) (1 : Fin 2) π s raw
+
+/-- Exact runtime for a CCZ injection stage. Both the distillation tree and
+each compiled target use can pass the same physical packet context. -/
+theorem nativeCCZUseStageReplay_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ {v ambient : ℕ} {roster : List Str} (stage : Fin 10)
+      (P : NativeCCZPlacedUse v (cczUseReadRoleCount stage) (cczUseWriteRoleCount stage) ambient roster)
+      (π : Equiv.Perm (Positions v)) (s : NativeCCZKeyState v) (raw : Str) (decoded order : Bool) (cell : ℕ),
+      s.pads.length = ambient → cell < s.controls.length →
+      f (tup [unary stage.val,tup [P.payload (cczUseReplyContext π raw decoded order) cell,s.verifierState.code]]) =
+        encOpt ((nativeCCZUseAdvance split tracks π s raw decoded order cell stage P).map
+          (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState)) := by
+  obtain ⟨padArgs,hPadArgs,hPad⟩ := nativeCCZUseReplyArgs_polytime false
+  obtain ⟨controlArgs,hControlArgs,hControl⟩ := nativeCCZUseReplyArgs_polytime true
+  obtain ⟨h6,hH6,hh6⟩ := nativeCCZUseHadamardStep_polytime 6 0 1
+  obtain ⟨h2,hH2,hh2⟩ := nativeCCZUseHadamardStep_polytime 2 0 1
+  obtain ⟨directX,hDirectX,hx⟩ := nativeCCZUseDirectStep_polytime .x 2 0
+  obtain ⟨directZ,hDirectZ,hz⟩ := nativeCCZUseDirectStep_polytime .z 1 0
+  choose ctrl hCtrl hc using nativeCCZUseControlledStep_polytime split tracks
+  obtain ⟨first,hFirst,hf⟩ := nativeCCZUsePreludedStep_polytime 0 (hH6.comp hPadArgs)
+  obtain ⟨second,hSecond,hs⟩ := nativeCCZUsePreludedStep_polytime 1 (hDirectX.comp hControlArgs)
+  let one : Fin 10 → Str → Str := ![first,second,h2 ∘ padArgs,ctrl 0 ∘ padArgs,h2 ∘ padArgs,
+    directZ ∘ controlArgs,ctrl 1 ∘ padArgs,directZ ∘ controlArgs,ctrl 2 ∘ padArgs,h2 ∘ padArgs]
+  have hOne (j : Fin 10) : PolyTimeComputable (one j) := by
+    fin_cases j
+    · exact hFirst
+    · exact hSecond
+    · exact hH2.comp hPadArgs
+    · exact (hCtrl 0).comp hPadArgs
+    · exact hH2.comp hPadArgs
+    · exact hDirectZ.comp hControlArgs
+    · exact (hCtrl 1).comp hPadArgs
+    · exact hDirectZ.comp hControlArgs
+    · exact (hCtrl 2).comp hPadArgs
+    · exact hH2.comp hPadArgs
+  obtain ⟨lookup,hLookup,hl⟩ := unaryTupleLookup_polytime
+  choose pair hPair hp using (fun j : Fin 2 => tupField_polytime j)
+  let cs (w : Str) := tup (List.ofFn fun j => one j (pair 1 w))
+  have hCs : PolyTimeComputable cs := by
+    have h := tuple_polytime (List.ofFn fun j => one j ∘ pair 1) (fun g hg => by
+      obtain ⟨j,rfl⟩ := List.mem_ofFn.mp hg
+      exact (hOne j).comp (hPair 1))
+    simpa only [cs,List.map_ofFn,Function.comp_def] using h
+  refine ⟨fun w => lookup (tup [pair 0 w,cs w]),hLookup.comp ((hPair 0).tup2 hCs),?_⟩
+  intro v ambient roster stage P π s raw decoded order cell hLen hIndex
+  let ctx := cczUseReplyContext π raw decoded order
+  let payload := P.payload ctx cell
+  let request := tup [payload,s.verifierState.code]
+  let w := tup [unary stage.val,request]
+  have h0 : pair 0 w = unary stage.val := hp 0 ![unary stage.val,request]
+  have h1 : pair 1 w = request := hp 1 ![unary stage.val,request]
+  have hCs' : cs w = tup (List.ofFn fun j => one j request) := by
+    change tup (List.ofFn fun j => one j (pair 1 w)) = _
+    rw [h1]
+  change lookup (tup [pair 0 w,cs w]) = _
+  rw [h0,hCs',hl _ _ (by simp),List.getElem_ofFn]
+  have hPost (t : Fin 10) (W : ℕ) (B : NativeCCZPlacedUse v (cczUseReadRoleCount t) W ambient roster) :
+      (B.prelude t s).pads.length = ambient := (s.writePads_length _ _).trans hLen
+  fin_cases stage
+  · change first request = _
+    rw [show first request = h6 (padArgs (tup [P.payload ctx cell,(P.prelude 0 s).verifierState.code])) from hf P ctx cell s hLen,hPad]
+    exact hh6 P π (P.prelude 0 s) raw decoded order (hPost 0 1 P)
+  · change second request = _
+    rw [show second request = directX (controlArgs (tup [P.payload ctx cell,(P.prelude 1 s).verifierState.code])) from hs P ctx cell s hLen,hControl]
+    rw [if_pos rfl]
+    have he := hx P π (P.prelude 1 s) raw decoded order cell (hPost 1 0 P) hIndex
+    change directX (P.controlInput ctx (P.prelude 1 s) cell) = _ at he
+    rw [he]
+    simp only [nativeCCZUseAdvance,useControlAdvance,Option.map_map,Function.comp_def]
+    rfl
+  · change h2 (padArgs request) = _
+    rw [show padArgs request = P.input ctx s from hPad P ctx cell s]
+    exact hh2 P π s raw decoded order hLen
+  · change ctrl 0 (padArgs request) = _
+    rw [show padArgs request = P.input ctx s from hPad P ctx cell s]
+    exact hc 0 P π s raw decoded order hLen
+  · change h2 (padArgs request) = _
+    rw [show padArgs request = P.input ctx s from hPad P ctx cell s]
+    exact hh2 P π s raw decoded order hLen
+  · change directZ (controlArgs request) = _
+    rw [show controlArgs request = P.controlInput ctx s cell from hControl P ctx cell s]
+    have he := hz P π s raw decoded order cell hLen hIndex
+    change directZ (P.controlInput ctx s cell) = _ at he
+    rw [he]
+    simp only [nativeCCZUseAdvance,useControlAdvance,Option.map_map,Function.comp_def]
+    rfl
+  · change ctrl 1 (padArgs request) = _
+    rw [show padArgs request = P.input ctx s from hPad P ctx cell s]
+    exact hc 1 P π s raw decoded order hLen
+  · change directZ (controlArgs request) = _
+    rw [show controlArgs request = P.controlInput ctx s cell from hControl P ctx cell s]
+    have he := hz P π s raw decoded order cell hLen hIndex
+    change directZ (P.controlInput ctx s cell) = _ at he
+    rw [he]
+    simp only [nativeCCZUseAdvance,useControlAdvance,Option.map_map,Function.comp_def]
+    rfl
+  · change ctrl 2 (padArgs request) = _
+    rw [show padArgs request = P.input ctx s from hPad P ctx cell s]
+    exact hc 2 P π s raw decoded order hLen
+  · change h2 (padArgs request) = _
+    rw [show padArgs request = P.input ctx s from hPad P ctx cell s]
+    exact hh2 P π s raw decoded order hLen
+
+end QSampVerif.TriorthogonalCCZ
