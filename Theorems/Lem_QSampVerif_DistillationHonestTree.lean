@@ -110,7 +110,9 @@ theorem acceptedHonestNode {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ)
   · rename_i h
     rw [honestReportAmplitude_reject_eq_zero V s r h, mul_zero, mul_zero]
 
-private theorem honestReportAmplitude_weight {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ)
+/-- The complete strict CSS report law carries unit mass for a
+normalized input ciphertext. -/
+theorem honestReportAmplitude_weight {n : ℕ} (V : AddSubgroup (Word n)) (s : ℂ)
     (hNorm : vectorWeight (cssAmplitudes V s) = 1) :
     (∑ r, ‖honestReportAmplitude V s r‖ ^ 2) = 1 := by
   let a := cssAmplitudes V s

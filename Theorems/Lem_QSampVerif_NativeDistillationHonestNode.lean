@@ -150,6 +150,33 @@ theorem nativeDistillationAccepted_honestWeight {n ambient : ℕ} (p : Fin n →
   have hLive : (∑ u, ‖L u‖ ^ 2) = 1 := (wordPad_weight _ _).trans hNorm
   rw [← Finset.sum_mul,hLive,one_mul]
 
+/-- Summing once over every native report gives the full reference mass.
+The equality tracks the unnormalized reference through the node. -/
+theorem nativeDistillationAccepted_honestMass {n ambient : ℕ} (p : Fin n → Bool)
+    (place : Fin 4 × Fin n ↪ Fin ambient) (check : Reports n → Prop) (key : Fin 4 → Key n)
+    (V : AddSubgroup (Word n)) (a : ℂ) (physical : Word n → ℂ)
+    (hFrame : mixedSingleWalsh (publicFrameSplit p) physical = cssAmplitudes V a)
+    (hCheck : ∀ r, check r ↔ r 0 ∈ V ∧ r 1 ∈ cssPhaseStabilizers V ∧ r 2 ∈ V)
+    (hNorm : vectorWeight physical = 1)
+    (ref : DistillationReference place → ℂ) (ψ : QState ambient)
+    (hInput : ∀ x, ψ x = (∏ j : Fin 4, (wordPadMatrix (key j) *ᵥ physical) ((distillationBasisChart place x).1 j)) *
+      ref (distillationBasisChart place x).2) (msg : Str) :
+    (∑ r : Qubits (3*n), bornWeight
+      (nativeDistillationAccepted p place check key ((distillationRawEquiv n).symm r) msg ψ)) =
+      bornWeight ref := by
+  let update := distillationMixedKeySplit p key
+  let decode := decodeGadgetReport update.2
+  have hWeight (r : Reports n) :
+      bornWeight (nativeDistillationAccepted p place check key r msg ψ) =
+        ‖honestReportAmplitude V a (decode r)‖ ^ 2 * bornWeight ref :=
+    nativeDistillationAccepted_honestWeight p place check key V a physical hFrame hCheck hNorm ref ψ hInput r msg
+  have hCss : vectorWeight (cssAmplitudes V a) = 1 := by
+    rw [← hFrame,mixedSingleWalsh_weight,hNorm]
+  rw [← (distillationRawEquiv n).sum_comp
+    (fun r => bornWeight (nativeDistillationAccepted p place check key ((distillationRawEquiv n).symm r) msg ψ))]
+  simp only [Equiv.symm_apply_apply,hWeight,← Finset.sum_mul]
+  rw [Equiv.sum_comp decode (fun r => ‖honestReportAmplitude V a r‖ ^ 2),honestReportAmplitude_weight V a hCss,one_mul]
+
 end
 
 end QSampVerif.Distillation

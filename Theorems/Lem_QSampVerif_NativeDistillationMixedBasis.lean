@@ -251,6 +251,14 @@ def distillationRawBits {n : ℕ} (r : Fin 3 → Word n) : Qubits (3*n) := fun i
 /-- Encode the actual three measured words as the native reply string. -/
 def distillationRawReport {n : ℕ} (r : Fin 3 → Word n) : Str := List.ofFn (distillationRawBits r)
 
+/-- The measured three-copy words enumerate each native report once. -/
+def distillationRawEquiv (n : ℕ) : (Fin 3 → Word n) ≃ Qubits (3*n) :=
+  (Equiv.piCongrRight (fun _ : Fin 3 => bitsEquiv n)).trans
+    ((Equiv.curry (Fin 3) (Fin n) Bool).symm.trans (Equiv.arrowCongr finProdFinEquiv (Equiv.refl Bool)))
+
+theorem distillationRawEquiv_apply {n : ℕ} (r : Fin 3 → Word n) :
+    distillationRawEquiv n r = distillationRawBits r := rfl
+
 theorem distillationRawReport_injective {n : ℕ} : Function.Injective (@distillationRawReport n) := by
   intro a b h
   funext j
