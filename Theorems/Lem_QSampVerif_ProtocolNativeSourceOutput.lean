@@ -66,7 +66,8 @@ theorem protocolNativeSourceMessage_at {S : QFHEScheme} {b : ℕ} {front V : Cla
   rw [hRawLen] at hIndexed
   exact hIndexed
 
-private theorem protocolNativeSourceRounds_le {S : QFHEScheme} {b : ℕ} {front : ClassicalVerifier}
+/-- The complete source-attempt prefix precedes the preparation decision. -/
+theorem protocolNativeSourceRounds_le {S : QFHEScheme} {b : ℕ} {front : ClassicalVerifier}
     {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
     (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
     (lam : ℕ) (C : TargetCircuit) : 2*protocolPreparationPublicAttempts lam C ≤ front.rounds (commonInput lam C) := by

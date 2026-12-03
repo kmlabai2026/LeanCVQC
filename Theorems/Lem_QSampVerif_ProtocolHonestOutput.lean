@@ -12,6 +12,36 @@ open scoped Classical
 
 noncomputable section
 
+/-- Testing a finite set of accepted strings is exactly the sum of their
+literal outcome probabilities on the same adaptive physical experiment. -/
+theorem runFrom_event_eq_sum (P : Prover) (next : Transcript → Str) (output : Transcript → Option Str)
+    (start tail : ℕ) (history : Transcript) (ψ : QState P.n) (event : Finset Str) :
+    let accept (tr : Transcript) := ((output tr).map (fun s => decide (s ∈ event))).getD false
+    runFrom (party next accept) P (some [true]) start tail history ψ =
+      ∑ s ∈ event, runFrom (adaptiveParty next output) P (some s) start tail history ψ := by
+  intro accept
+  change runFrom (adaptiveParty next (fun tr => some [accept tr])) P (some [true]) start tail history ψ = _
+  simp only [runFrom_eq_adaptivePaths]
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro path _
+  let leaf := adaptivePath P next start tail path history ψ
+  change (if some [accept leaf.1] = some [true] then bornWeight leaf.2 else 0) =
+    ∑ s ∈ event, if output leaf.1 = some s then bornWeight leaf.2 else 0
+  cases h : output leaf.1 with
+  | none => simp [accept,h]
+  | some s =>
+    by_cases hs : s ∈ event
+    · rw [Finset.sum_eq_single_of_mem s hs]
+      · simp [accept,h,hs]
+      · intro q _ hq
+        simp [Ne.symm hq]
+    · rw [Finset.sum_eq_zero]
+      · simp [accept,h,hs]
+      · intro q hq
+        have hne : s ≠ q := fun he => hs (he.symm ▸ hq)
+        simp [hne]
+
 /-- A lower bound for each accepted output event controls honest rejection
 and total variation with the same additive error. The event can group as
 many distinct samples as the honest source comparison requires. -/
@@ -122,30 +152,7 @@ theorem outDist_sum_eq_preparation_event (V : ClassicalVerifier) (P : Prover)
   intro a _
   let init := initial seed a
   rw [← runFrom_eq_adaptiveEffect]
-  change (∑ s ∈ event,
-    runFrom (adaptiveParty (next seed) (output seed)) P (some s) start tail init.1 init.2) =
-    runFrom (adaptiveParty (next seed) (fun tr => some [accept seed tr]))
-      P (some [true]) start tail init.1 init.2
-  simp only [runFrom_eq_adaptivePaths]
-  rw [Finset.sum_comm]
-  apply Finset.sum_congr rfl
-  intro path _
-  let leaf := adaptivePath P (next seed) start tail path init.1 init.2
-  change (∑ s ∈ event, if output seed leaf.1 = some s then bornWeight leaf.2 else 0) =
-    if some [accept seed leaf.1] = some [true] then bornWeight leaf.2 else 0
-  cases h : output seed leaf.1 with
-  | none => simp [accept,h]
-  | some s =>
-    by_cases hs : s ∈ event
-    · rw [Finset.sum_eq_single_of_mem s hs]
-      · simp [accept,h,hs]
-      · intro q _ hq
-        simp [Ne.symm hq]
-    · rw [Finset.sum_eq_zero]
-      · simp [accept,h,hs]
-      · intro q hq
-        have hne : s ≠ q := fun he => hs (he.symm ▸ hq)
-        simp [hne]
+  exact (runFrom_event_eq_sum P (next seed) (output seed) start tail init.1 init.2 event).symm
 
 end
 
