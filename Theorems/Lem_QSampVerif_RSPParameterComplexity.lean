@@ -18,6 +18,14 @@ theorem rspCalibrationNumerator_program :
   mul (argument 0) (sub (mul (constant (2 * rspCalibrationScale)) (powerProgram (argument 1) 2))
     (powerProgram (argument 2) 2))
 
+theorem rspKeepNumerator_program :
+    HasProgram (fun a : Fin 3 → ℕ => rspKeepNumerator (a 1) (a 2)) :=
+  mul (argument 1) (powerProgram (argument 2) 3)
+
+theorem rspKeepDenominator_program :
+    HasProgram (fun a : Fin 3 → ℕ => rspKeepDenominator (a 0) (a 1) (a 2)) :=
+  powerProgram rspCalibrationNumerator_program 2
+
 theorem rspAttemptCount_program :
     HasProgram (fun a : Fin 3 → ℕ => rspAttemptCount (a 0) (a 1) (a 2)) := by
   let den (a : Fin 3 → ℕ) := (a 2)^3

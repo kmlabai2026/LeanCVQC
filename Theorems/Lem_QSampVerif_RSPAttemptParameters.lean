@@ -59,6 +59,17 @@ theorem rspKeepNumerator_le_denominator (C₀ K d : ℕ) (hC₀ : 1 ≤ C₀) (h
     _ = (K ^ 2) ^ 2 := by ring
     _ ≤ _ := Nat.pow_le_pow_left (hK.trans hl) 2
 
+theorem rspKeepNumerator_lt_denominator (C₀ K d : ℕ) (hC₀ : 1 ≤ C₀) (hK : 0 < K) (hdK : d ≤ K) :
+    rspKeepNumerator K d < rspKeepDenominator C₀ K d := by
+  have hScale : K ^ 2 < rspCalibrationScale * K ^ 2 := by
+    simpa only [one_mul] using Nat.mul_lt_mul_of_pos_right
+      (show 1 < rspCalibrationScale by decide) (pow_pos hK 2)
+  have hC := hScale.trans_le (rspCalibrationNumerator_lower C₀ K d hC₀ hdK)
+  calc
+    rspKeepNumerator K d ≤ K * K ^ 3 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hdK 3)
+    _ = (K ^ 2) ^ 2 := by ring
+    _ < rspKeepDenominator C₀ K d := Nat.pow_lt_pow_left hC (by decide)
+
 /-- The rational verification parameters coincide with their formulas in
 the paper. A single integer numerator supplies both divisions. -/
 theorem rspAttemptParameters_exact (C₀ K d : ℕ) (hC₀ : 1 ≤ C₀) (hd : 0 < d) (hdK : d ≤ K) :

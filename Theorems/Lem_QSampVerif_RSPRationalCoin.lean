@@ -39,7 +39,7 @@ def rationalCoinCompare (d : ℕ) : (n : ℕ) → Qubits n → ℕ → Bool
       rationalCoinCompare d n (Fin.tail coin) (rationalCoinRemainder d u)
     else !(coin 0)
 
-private theorem bitsToNat_cons (n : ℕ) (x : Qubits (n + 1)) :
+theorem bitsToNat_cons (n : ℕ) (x : Qubits (n + 1)) :
     bitsToNat x = (x 0).toNat * 2^n + bitsToNat (Fin.tail x) := by
   unfold bitsToNat
   rw [Fin.sum_univ_succ]
