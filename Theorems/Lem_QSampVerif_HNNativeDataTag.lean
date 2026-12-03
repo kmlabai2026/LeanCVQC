@@ -112,7 +112,7 @@ private theorem phaseOnTags_Z (j : Fin 9) (v : QState regularTagCount) :
 def retainedDataBasis (n : ℕ) : Layered (regularTagWidth n) :=
   centralFlagBasis n 9 ++ Steane.embedCircuit (selectorWire (n + 1) regularTagCount) retainedDataTagCircuit
 
-private theorem retainedDataBasis_apply {n : ℕ} (v : RegularPauliBasis n → ℂ) :
+theorem retainedDataBasis_apply {n : ℕ} (v : RegularPauliBasis n → ℂ) :
     runLayered (retainedDataBasis n) (headedRegularState v) =
       state regularTagCount (fun b a => runLayered retainedDataTagCircuit
         (runLayered runPhaseOnTags (fun t => regularTagAmplitudes v t a)) b) := by

@@ -21,7 +21,7 @@ private theorem bornWeight_bodyFibers {k d : ℕ} (e : Fin k ↪ Fin d) {I : Typ
       exact Finset.sum_congr rfl fun i _ => sum_payloadFibers e (fun x => ‖ψ (i, x)‖ ^ 2)
     _ = _ := Finset.sum_comm
 
-private theorem compiledFirstState_place_body {k d : ℕ} (e : Fin k ↪ Fin d) (S : QFHEScheme)
+theorem compiledFirstState_place_body {k d : ℕ} (e : Fin k ↪ Fin d) (S : QFHEScheme)
     (κ L ℓ : ℕ) (first : RoundStep k) (q : Str) (r : CompiledCHSHRecord S κ L ℓ first.outW.length)
     (ψ : QState d) (a : Qubits k) (t : PayloadSpectators e) :
     compiledCHSHFirstState S κ L ℓ (placeSourceRound e first) q ψ (placeFirstRecord e S κ L ℓ first r)
