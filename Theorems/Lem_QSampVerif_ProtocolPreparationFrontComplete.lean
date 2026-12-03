@@ -62,19 +62,21 @@ private theorem fairTape_length_lower {a b : ℕ} (h : a = b) (f : Str → ℝ) 
   subst b
   exact bound
 
-/-- Honest preparation acceptance over the original tape, with the
-counter, finite-precision coins and QFHE errors made explicit. -/
+noncomputable def protocolPreparationError (lam : ℕ) (C : TargetCircuit) (ε : ℝ) : ℝ :=
+  let μ := protocolScale lam C.encode.length
+  let pub := protocolPreparationPublicSetup lam C
+  let N := protocolPreparationPublicAttempts lam C
+  Real.exp (-((8*μ : ℕ) : ℝ)/8) + Real.exp (-(9*(pub.modes.length : ℝ)/8)) +
+      N*(ε+2*((2 : ℝ)^protocolCoinPrecision μ)⁻¹) + (pub.side*pub.side : ℕ)*ε
+
+/-- Honest preparation acceptance over the original tape. -/
 def ProtocolPreparationCompleteBound (V : ClassicalVerifier) (Pstar : ℕ → TargetCircuit → Prover)
     (lam : ℕ) (C : TargetCircuit) (ε : ℝ) : Prop :=
-    let x := commonInput lam C
-    let μ := protocolScale lam C.encode.length
-    let pub := protocolPreparationPublicSetup lam C
-    let N := protocolPreparationPublicAttempts lam C
-    let error := Real.exp (-((8*μ : ℕ) : ℝ)/8) + Real.exp (-(9*(pub.modes.length : ℝ)/8)) +
-      N*(ε+2*((2 : ℝ)^protocolCoinPrecision μ)⁻¹) + (pub.side*pub.side : ℕ)*ε
-    (Pstar lam C).steps.length = V.rounds x ∧
-    1-error ≤ rspFairAverage (fun tape : Qubits (V.coinLen x) =>
-      runParty (V.party x (List.ofFn tape)) (Pstar lam C) (V.rounds x) (some []))
+  let x := commonInput lam C
+  let error := protocolPreparationError lam C ε
+  (Pstar lam C).steps.length = V.rounds x ∧
+  1-error ≤ rspFairAverage (fun tape : Qubits (V.coinLen x) =>
+    runParty (V.party x (List.ofFn tape)) (Pstar lam C) (V.rounds x) (some []))
 
 /-- The preparation acceptance bound applies to the original pair inside
 the full protocol using its own source and tag compiler witnesses. -/
@@ -93,7 +95,10 @@ theorem protocolPreparationFront_complete {S : QFHEScheme} {b : ℕ}
   let Pstar := protocolPreparationFrontProver B M family hCircuit
   change ProtocolPreparationCompleteBound V Pstar lam C ε
   unfold ProtocolPreparationCompleteBound
-  intro x μ pub N error
+  intro x error
+  let μ := protocolScale lam C.encode.length
+  let pub := protocolPreparationPublicSetup lam C
+  let N := protocolPreparationPublicAttempts lam C
   let src := family lam C
   let suffixCap := (suffix x).length
   let copies := protocolPreparationGeometry lam C

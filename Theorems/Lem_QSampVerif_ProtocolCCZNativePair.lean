@@ -56,7 +56,7 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
         (∀ (lam : ℕ) (C : TargetCircuit) (ε : ℝ), 0 ≤ ε →
           S.CorrectWithin ((protocolScale lam C.encode.length)^b) protocolSourceDepth sourceCircuit.size ε →
           ProtocolPreparationCompleteBound front Pprep lam C ε) ∧
-        ∀ lam C tape (tr : List (Str × Str)),
+        (∀ lam C tape (tr : List (Str × Str)),
           let x := commonInput lam C
           let μ := protocolScale lam C.encode.length
           let v := Nat.clog 3 (μ^3)
@@ -75,11 +75,11 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
             V.output view = (if accepted then current.map (fun _ => []) else none) ∧
             ∀ (_after : beforeCCZ.rounds x ≤ tr.length) (h : tr.length-beforeCCZ.rounds x < R.horizon),
               V.next view = if accepted then (current.map (R.command split tracks (tr.length-beforeCCZ.rounds x)
-                (protocolFourGateSlots lam C) (protocolFourReportSlots lam C) h)).getD [] else [] := by
+                (protocolFourGateSlots lam C) (protocolFourReportSlots lam C) h)).getD [] else []) ∧ ProtocolSharedEvalFits V Pprep := by
   obtain ⟨front,W,Pprep,_,setup,offset,config,source,suffix,geometry,physicalBase,family,
       reveal,bank,context,bounds,fourSend,terminalSend,terminalCommand,send,fourCheck,check,decode,M,alphabet,
       hFront,hW,hPrep,_,hFrontSpec,hBank,hContext,hBounds,hGeo,hBase,hAuth,_,_,
-      hMsg,hCoin,hDecode,_,hReveal,hGeometry,hMonitor,_,hContextAt,_,_,hPrepComplete⟩ := protocolFourAndGadgetPair hS b
+      hMsg,hCoin,hDecode,_,hReveal,hGeometry,hMonitor,_,hContextAt,_,_,hPrepComplete,hFits⟩ := protocolFourAndGadgetPair hS b
   let _ := alphabet
   have hBoundsAt (lam : ℕ) (C : TargetCircuit) := (hGeometry lam C).2.2.2.1
   have hEarlier (lam : ℕ) (C : TargetCircuit) : W.rounds (commonInput lam C) =
@@ -87,9 +87,13 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
     rw [(hGeometry lam C).1,(hGeometry lam C).2.1]
   obtain ⟨V,P,state,hV,hP,hState,hVMsg,hVCoin,hVSize,hVBefore,hR⟩ := protocolAppendCCZRuntimePair Pprep hW hPrep M
     hBounds hContext hBoundsAt hEarlier split tracks
+  have hFitsV : ProtocolSharedEvalFits V Pprep := by
+    unfold ProtocolSharedEvalFits at hFits ⊢
+    rw [hVMsg]
+    exact hFits
   refine ⟨front,W,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,bounds,state,decode,check,family,M,alphabet,
     hFront,hW,hV,hPrep,hP,hState,hBounds,hBank,hGeo,hBase,hFrontSpec,hAuth,hVMsg.trans hMsg,hVCoin.trans hCoin,hDecode,
-    ?_,?_,?_,?_,hPrepComplete,?_⟩
+    ?_,?_,?_,?_,hPrepComplete,?_,hFitsV⟩
   · intro lam C x core
     have hG := hGeometry lam C
     have hSize := hVSize lam C

@@ -12,6 +12,31 @@ open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeEvalProgra
 attribute [local irreducible] protocolScale protocolPreparationJobs protocolPreparationRunTapes
 attribute [local irreducible] protocolPreparationFrontProver protocolPreparationFrontSchedule routedComputationBase
 
+/-- The actual message cap retains the entire reveal and the full Eval
+command and report words on the original preparation core. -/
+def ProtocolSharedEvalFits (V : ClassicalVerifier) (Pprep : ℕ → TargetCircuit → Prover) : Prop :=
+  ∀ lam C,
+    let cap := V.msgBound (commonInput lam C)
+    protocolPreparationRevealCap lam C ≤ cap ∧
+    sharedEvalInputSize (Pprep lam C).n (protocolFourGateSlots lam C) (protocolFourReportSlots lam C) ≤ cap ∧
+    protocolFourReportSlots lam C ≤ cap
+
+theorem ProtocolSharedEvalFits.takeProgram {V : ClassicalVerifier} {Pprep : ℕ → TargetCircuit → Prover}
+    (hCap : ProtocolSharedEvalFits V Pprep) (lam : ℕ) (C : TargetCircuit)
+    (E : EvalCircuit) (hFit : E.N ≤ (Pprep lam C).n) :
+    let msg := NativeProgramEncoding.evalProgram (Pprep lam C).n (protocolFourGateSlots lam C)
+      (protocolFourReportSlots lam C) E hFit
+    msg.take (V.msgBound (commonInput lam C)) = msg := by
+  intro msg
+  apply List.take_of_length_le
+  exact (evalProgram_inputLength _ _ _ _ _).le.trans (hCap lam C).2.1
+
+theorem ProtocolSharedEvalFits.takeReport {V : ClassicalVerifier} {Pprep : ℕ → TargetCircuit → Prover}
+    (hCap : ProtocolSharedEvalFits V Pprep) (lam : ℕ) (C : TargetCircuit) (report : Str)
+    (hReport : report.length ≤ protocolFourReportSlots lam C) :
+    report.take (V.msgBound (commonInput lam C)) = report :=
+  List.take_of_length_le (hReport.trans (hCap lam C).2.2)
+
 /-- The original common geometry and private preparation handoff. -/
 structure ProtocolFourDistillationBaseData (S : QFHEScheme) (b : ℕ) where
   front : ClassicalVerifier
@@ -35,6 +60,7 @@ structure ProtocolFourDistillationBaseData (S : QFHEScheme) (b : ℕ) where
   prepComplete : ∀ (lam : ℕ) (C : TargetCircuit) (ε : ℝ), 0 ≤ ε →
     S.CorrectWithin ((protocolScale lam C.encode.length)^b) protocolSourceDepth sourceCircuit.size ε →
     ProtocolPreparationCompleteBound front Pprep lam C ε
+  messageFits : ProtocolSharedEvalFits front Pprep
   geometryPPT : PolyTimeComputable geometry
   basePPT : PolyTimeComputable physicalBase
   sizesPPT : PolyTimeComputable sizes
@@ -95,7 +121,7 @@ theorem protocolFourDistillationBase {S : QFHEScheme} (hS : S.Efficient) (b : �
     change field 1 (layout (commonInput lam C)) = _
     rw [hl]
     exact hSecondAt _ _
-  obtain ⟨suffix,hSuffix,_⟩ := protocolFourDistillationSuffixCap_polytime core hWidth hCore
+  obtain ⟨suffix,hSuffix,hSuffixAt⟩ := protocolFourDistillationSuffixCap_polytime core hWidth hCore
   obtain ⟨front,setup,offset,config,hFront,hSetup,hOffset,hConfig,hFrontSpec⟩ :=
     protocolPreparationFrontVerifierFromSource hS b family hSource hs hSuffix
   obtain ⟨geo,hGeo,hGeoAt⟩ := protocolPreparationGeometry_polytime
@@ -126,8 +152,24 @@ theorem protocolFourDistillationBase {S : QFHEScheme} (hS : S.Efficient) (b : �
       protocolRosterPlansFromTape_geometry lam C (offset x).length []
     have h := protocolPreparationFrontProver_rounds B T family hCircuit b lam C (suffix x).length plans hGeo'
     exact h.trans ((hFrontSpec lam C []).2.2.2.2.2.2.1).symm
+  have hFits : ProtocolSharedEvalFits front prep := by
+    intro lam C cap
+    let x := commonInput lam C
+    let plans := protocolRosterPlansFromTape lam C (offset x).length []
+    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+    have hGeo' : plans.map MBQCCopyPlan.dimensions = protocolPreparationGeometry lam C :=
+      protocolRosterPlansFromTape_geometry lam C (offset x).length []
+    have hCap : cap = p.messageCap := (hFrontSpec lam C []).2.2.2.2.2.2.2.2.1
+    have hPub := protocolPreparationFrontSetup_cap (family lam C) b lam C (suffix x).length plans hGeo'
+    have hLen := congrArg List.length (hSuffixAt lam C)
+    simp only [unary,List.length_replicate] at hLen
+    change (suffix x).length = protocolPreparationRevealCap lam C+
+      sharedEvalInputSize (prep lam C).n (protocolFourGateSlots lam C) (protocolFourReportSlots lam C)+
+      protocolFourReportSlots lam C at hLen
+    change p.messageCap = _ at hPub
+    omega
   refine ⟨⟨front,prep,setup,offset,config,source,suffix,geo,base,sizes,reveal,bank,context,bounds,family,
-    hFront,hPrep,hFrontSpec,protocolPreparationFront_complete hFrontSpec B T hCircuit hCompiler hTag,
+    hFront,hPrep,hFrontSpec,protocolPreparationFront_complete hFrontSpec B T hCircuit hCompiler hTag,hFits,
     hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,?_,?_,?_⟩⟩
   · intro lam C x
     refine ⟨hPrepRounds lam C,hSizesAt lam C,hBoundsAt lam C,hGeoAt lam C,?_,?_⟩
