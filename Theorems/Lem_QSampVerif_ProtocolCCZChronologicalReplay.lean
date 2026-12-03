@@ -93,8 +93,10 @@ theorem nativeCCZChronologicalReplay_polytime {machine : Str → Str} (hMachine 
     ∃ f : Str → Str, PolyTimeComputable f ∧
       ∀ {context : Str} {wires nodes width : ℕ}
         {advance : ℕ → Str → NativeCCZVerifierState → Option NativeCCZVerifierState},
-        (∀ r raw s, s.Fits wires nodes width → ∀ s' ∈ advance r raw s, s'.Fits wires nodes width) →
-        (∀ r raw s, s.Fits wires nodes width →
+        ∀ (valid : NativeCCZVerifierState → Prop), valid (NativeCCZVerifierState.initial wires nodes) →
+        (∀ r raw s, s.Fits wires nodes width → valid s →
+          ∀ s' ∈ advance r raw s, s'.Fits wires nodes width ∧ valid s') →
+        (∀ r raw s, s.Fits wires nodes width → valid s →
           machine (tup [verifierReplayRecord context r raw,s.code]) = encOpt ((advance r raw s).map NativeCCZVerifierState.code)) →
         ∀ start horizon lengthCap (tr : List (Str × Str)),
           let capacity := nativeCCZReplayCapacity wires nodes width
@@ -106,7 +108,7 @@ theorem nativeCCZChronologicalReplay_polytime {machine : Str → Str} (hMachine 
   obtain ⟨step,hStep,hSeed,hStepAt⟩ := cczReplayStep_polytime hMachine
   obtain ⟨replay,hReplay,hr⟩ := boundedVerifierReplay_polytime hStep
   refine ⟨replay,hReplay,?_⟩
-  intro context wires nodes width advance hFit hMachineAt start horizon lengthCap tr capacity completed raw state
+  intro context wires nodes width advance valid hValid hFit hMachineAt start horizon lengthCap tr capacity completed raw state
   let code (s : Option NativeCCZVerifierState) := encOpt (s.map NativeCCZVerifierState.code)
   let initial := NativeCCZVerifierState.initial wires nodes
   let seed := cczReplaySeed capacity wires nodes
@@ -124,17 +126,17 @@ theorem nativeCCZChronologicalReplay_polytime {machine : Str → Str} (hMachine 
     rw [hSeed]
     apply List.take_of_length_le
     exact (NativeCCZVerifierState.code_fits hInitial).trans (cczReplayRecord_room _ true _ [] 0)
-  have hAll (rs : List ℕ) (s : Option NativeCCZVerifierState) (hS : ∀ q ∈ s, q.Fits wires nodes width) :
+  have hAll (rs : List ℕ) (s : Option NativeCCZVerifierState) (hS : ∀ q ∈ s, q.Fits wires nodes width ∧ valid q) :
       (rs.map record).foldl stepRecord (code s) =
         code (rs.foldl (fun s r => s.bind (advance r (raw r))) s) := by
     induction rs generalizing s with
     | nil => rfl
     | cons r rs ih =>
       let next := s.bind (advance r (raw r))
-      have hNext (q : NativeCCZVerifierState) (hq : q ∈ next) : q.Fits wires nodes width := by
+      have hNext (q : NativeCCZVerifierState) (hq : q ∈ next) : q.Fits wires nodes width ∧ valid q := by
         cases s with
         | none => contradiction
-        | some value => exact hFit r (raw r) value (hS value rfl) q hq
+        | some value => exact hFit r (raw r) value (hS value rfl).1 (hS value rfl).2 q hq
       have hOne : stepRecord (code s) (record r) = code next := by
         change (step (tup [record r,code s])).take (record r).length = _
         have hStep' : step (tup [record r,code s]) = code next := by
@@ -143,14 +145,14 @@ theorem nativeCCZChronologicalReplay_polytime {machine : Str → Str} (hMachine 
           rw [hStepAt]
           cases s with
           | none => rfl
-          | some q => exact hMachineAt r (raw r) q (hS q rfl)
+          | some q => exact hMachineAt r (raw r) q (hS q rfl).1 (hS q rfl).2
         rw [hStep']
-        exact List.take_of_length_le ((hCode next hNext).trans (cczReplayRecord_room _ false _ _ _))
+        exact List.take_of_length_le ((hCode next (fun q hq => (hNext q hq).1)).trans (cczReplayRecord_room _ false _ _ _))
       simp only [List.map_cons,List.foldl_cons,hOne]
       exact ih next hNext
   rw [hr]
   change (completed.map record).foldl stepRecord (boundedVerifierStep step seed []) = _
   rw [hInit]
-  exact hAll completed (some initial) (fun q hq => by cases hq; exact hInitial)
+  exact hAll completed (some initial) (fun q hq => by cases hq; exact ⟨hInitial,hValid⟩)
 
 end QSampVerif
