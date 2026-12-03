@@ -80,8 +80,8 @@ variable (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ k, Fintype (
 
 /-- With setup fixed, the literal adaptive source and tag interaction has
 exactly the prepared draw masses used by the conditional hybrid. -/
-theorem HonestRSPSchedule.setup_tag_mass_eq (C₀ depth : ℕ) (modes : List RSPComputationMode)
-    (hTag : SourceTagCompilerCorrect f) (hBounds : d.tag = rspTagBounds M r d.attempts d.tag.stride d.tag.base)
+theorem HonestRSPSchedule.setup_tag_mass_eq_of_effect (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (hTag : d.tag.BellEffectCorrect M.toTM2ComputableAux d.attempts)
     (hN : d.attempts = rspAttemptCount C₀ modes.length depth) (hGrid : r * r ≤ modes.length)
     (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
     (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length) :
@@ -97,7 +97,7 @@ theorem HonestRSPSchedule.setup_tag_mass_eq (C₀ depth : ℕ) (modes : List RSP
   apply Finset.sum_congr rfl
   intro cipher _
   let tape := sectionTape d setup cipher
-  have h := d.fixedTape_retained_acceptance M hTag hBounds S κ L bits C₀ depth modes decode tape hN hGrid
+  have h := d.fixedTape_retained_acceptance_of_effect M hTag S κ L bits C₀ depth modes decode tape hN hGrid
   dsimp only at h
   change _ = _ at h
   refine h.trans ?_
@@ -124,8 +124,8 @@ theorem HonestRSPSchedule.setup_tag_mass_eq (C₀ depth : ℕ) (modes : List RSP
 
 /-- Take the uniform private-tape average of the literal source and tag
 rounds. Setups with too few retained attempts contribute no counter-pass mass. -/
-theorem HonestRSPSchedule.fairTape_tag_acceptance_lower (C₀ depth : ℕ) (modes : List RSPComputationMode)
-    (hTag : SourceTagCompilerCorrect f) (hBounds : d.tag = rspTagBounds M r d.attempts d.tag.stride d.tag.base)
+theorem HonestRSPSchedule.fairTape_tag_acceptance_lower_of_effect (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (hTag : d.tag.BellEffectCorrect M.toTM2ComputableAux d.attempts)
     (hN : d.attempts = rspAttemptCount C₀ modes.length depth) (hGrid : r * r ≤ modes.length)
     (hCal : 0 < rspCalibrationNumerator C₀ modes.length depth) (γ : ℝ)
     (hPrep : ∀ (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
@@ -169,7 +169,7 @@ theorem HonestRSPSchedule.fairTape_tag_acceptance_lower (C₀ depth : ℕ) (mode
         r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length N).length
     · have hT : (∑ cipher, T setup cipher) =
           ∑ a : Fin N → d.AttemptDraw S κ L, d.tagDrawMass C₀ depth modes setup hKeep a :=
-        d.setup_tag_mass_eq M C₀ depth modes hTag hBounds hN hGrid setup hKeep
+        d.setup_tag_mass_eq_of_effect M C₀ depth modes hTag hN hGrid setup hKeep
       rw [hT]
       exact d.tagDrawMass_sum_lower C₀ depth modes setup hKeep hCal (hPrep setup hKeep) γ (hPass setup hKeep)
     · have hZero (a : Fin N → d.AttemptDraw S κ L) : d.counterDrawMass C₀ depth modes setup a = 0 := by
@@ -224,6 +224,43 @@ theorem HonestRSPSchedule.retained_tag_unscale (C₀ depth : ℕ) (modes : List 
     field_simp
   rw [mul_right_comm, ← mul_pow, hCancel, one_pow, one_mul] at h
   exact h
+
+theorem HonestRSPSchedule.setup_tag_mass_eq (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (hTag : SourceTagCompilerCorrect f) (hBounds : d.tag = rspTagBounds M r d.attempts d.tag.stride d.tag.base)
+    (hN : d.attempts = rspAttemptCount C₀ modes.length depth) (hGrid : r * r ≤ modes.length)
+    (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+    (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length) :
+    (∑ cipher : Fin d.attempts → RSPAttemptCipherCoins S κ L,
+      runParty (rspTagTapeParty S κ L bits C₀ depth r modes (sourceFirstDecoder sourceCircuit.code)
+        (sectionTape d setup cipher)) (d.prover M.toTM2ComputableAux) (2 * d.attempts + 1) (some [true])) =
+      ∑ a : Fin d.attempts → d.AttemptDraw S κ L, d.tagDrawMass C₀ depth modes setup hKeep a :=
+  d.setup_tag_mass_eq_of_effect M C₀ depth modes
+    (d.tag.bellEffectCorrect M d.attempts hTag hBounds) hN hGrid setup hKeep
+
+theorem HonestRSPSchedule.fairTape_tag_acceptance_lower (C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (hTag : SourceTagCompilerCorrect f) (hBounds : d.tag = rspTagBounds M r d.attempts d.tag.stride d.tag.base)
+    (hN : d.attempts = rspAttemptCount C₀ modes.length depth) (hGrid : r * r ≤ modes.length)
+    (hCal : 0 < rspCalibrationNumerator C₀ modes.length depth) (γ : ℝ)
+    (hPrep : ∀ (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+      (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+      (a : Fin d.attempts → d.AttemptDraw S κ L) (v : RSPTagVertex r),
+      let i := d.setupKept C₀ depth modes.length setup hKeep v
+      d.attemptDrawState C₀ depth modes setup a i = d.preparationDrawState (d.setupKeptAxes C₀ depth modes setup hKeep v) (a i))
+    (hPass : ∀ (setup : Fin d.attempts → RSPAttemptSetupCoins bits)
+      (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length d.attempts).length)
+      (o : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L),
+      γ * (((2 : ℝ) ^ S.genCoins κ L) * ((2 : ℝ) ^ S.encCoins κ (Question.frameWidth 9))) ^ (r * r) ≤
+        d.selectedTagSum C₀ depth modes setup hKeep o) :
+    let P := d.prover M.toTM2ComputableAux
+    let N := d.attempts
+    let decode := sourceFirstDecoder sourceCircuit.code
+    γ * rspFairAverage (fun tape : Qubits (N * rspAttemptCoinWidth S κ L bits) =>
+      runParty (rspPrefixTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)
+        (rspAttemptChecks C₀ depth modes.length)) P (2 * N) (some [true])) ≤
+      rspFairAverage (fun tape : Qubits (N * rspAttemptCoinWidth S κ L bits) =>
+        runParty (rspTagTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)) P (2 * N + 1) (some [true])) :=
+  d.fairTape_tag_acceptance_lower_of_effect M C₀ depth modes
+    (d.tag.bellEffectCorrect M d.attempts hTag hBounds) hN hGrid hCal γ hPrep hPass
 
 end
 

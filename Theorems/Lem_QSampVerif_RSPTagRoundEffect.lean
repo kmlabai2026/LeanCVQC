@@ -13,7 +13,7 @@ attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
 noncomputable section
 
-private theorem load_compiler_commutes_data {m n : ℕ} (e : Fin n ↪ Fin m) (program : Layered n)
+theorem load_compiler_commutes_data {m n : ℕ} (e : Fin n ↪ Fin m) (program : Layered n)
     (ws : List (Fin m)) (packet : Str) (hDisjoint : ∀ i, xmask ws packet (e i) = false) (ψ : QState m) :
     runLayered (Steane.embedCircuit e program) (loadX ws packet ψ) =
       loadX ws packet (runLayered (Steane.embedCircuit e program) ψ) := by

@@ -41,7 +41,7 @@ private theorem replace_compiler_data (W : CompilerWires L localWidth cap) (x : 
   funext i
   exact Steane.replaceBits_outside _ _ _ _ (fun ⟨j, h⟩ => compiler_data_disjoint W j i h)
 
-private theorem compiled_support_embedded (W : CompilerWires L localWidth cap) (c : Layered n)
+theorem CompilerWires.embedded_preserves_local_basis (W : CompilerWires L localWidth cap) (c : Layered n)
     (a : Qubits localWidth) (ψ : QState m) (hψ : ∀ x, x ∘ W.localBank ≠ a → ψ x = 0) :
     ∀ x, x ∘ W.localBank ≠ a → runLayered (Steane.embedCircuit (dataWire L) c) ψ x = 0 := by
   intro x hx
@@ -65,7 +65,7 @@ theorem CompilerWires.preparation_commutes_data (W : CompilerWires L localWidth 
   let loader := W.loader hCap
   let η := runLayered (Steane.embedCircuit e c) ψ
   let ζ := runLayered (W.preparation hCap p) ψ
-  have hη := compiled_support_embedded W c a ψ hψ
+  have hη := W.embedded_preserves_local_basis c a ψ hψ
   funext x
   let z := loader.before x
   let y := Steane.replaceBits W.localBank z a
@@ -176,7 +176,7 @@ theorem CompilerWires.circuit_selected_state (W : CompilerWires L localWidth cap
   have hψ (y : Qubits m) (hy : y ∘ W.localBank ≠ a) : ψ y = 0 := by
     by_contra h
     exact hy (hReady y h).1
-  have hη := compiled_support_embedded W c a ψ hψ
+  have hη := W.embedded_preserves_local_basis c a ψ hψ
   have hζ (y : Qubits m) (hy : ζ y ≠ 0) : ¬reportDirty L y :=
     (W.preparation_support hCap E (le_refl n) p a b hp hOutput ψ hReady y hy).2.2.1
   have hρ (y : Qubits m) (hy : ρ y ≠ 0) : y ∘ reportWire L = fun _ => false := by
@@ -223,7 +223,7 @@ theorem CompilerWires.report_mass (W : CompilerWires L localWidth cap)
   have hψ (x : Qubits m) (hx : x ∘ W.localBank ≠ a) : ψ x = 0 := by
     by_contra hy
     exact hx (hReady x hy).1
-  have hη := compiled_support_embedded W c a ψ hψ
+  have hη := W.embedded_preserves_local_basis c a ψ hψ
   have hRun : runLayered (W.circuit hCap p) ψ = runLayered (NativeEvalProgram.circuit L) ζ := by
     simp only [CompilerWires.circuit, CompilerWires.preparation, ζ, runLayered, List.foldl_append]
   rw [hRun, circuit_report_mass L c report hG hR ζ hSupport, W.preparation_commutes_data hCap p a b hp c ψ hψ]

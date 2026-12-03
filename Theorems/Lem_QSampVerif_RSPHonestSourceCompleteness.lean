@@ -17,23 +17,21 @@ variable {f tagFn : Str → Str}
 variable (B : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ k, Fintype (B.tm.Γ k)]
 variable (M : TM2ComputableInPolyTime (id : Str → Str) id tagFn) [∀ k, Fintype (M.tm.Γ k)]
 
-/-- The checked honest source pair and original adaptive tag step pass the
-literal finite-coin verifier, up to the source concentration, QFHE and
-dyadic sampling errors. -/
-theorem honestSourceTagCompleteness (κ L bits C₀ depth : ℕ) (modes : List RSPComputationMode)
-    (packetSize data gates reports stride : ℕ) (hFit : 11 ≤ data)
+theorem honestSourceTagCompleteness_of_effect (κ L bits C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (packetSize data gates reports : ℕ) (hFit : 11 ≤ data) (tag : TagRoundBounds r)
     (hStride : scheduleWidth B.toTM2ComputableAux ((sourcePublic packetSize data gates reports hFit).bounds B)
-      questionCap ≤ stride)
+      questionCap ≤ tag.stride)
+    (hBase : tag.base = ((sourcePublic packetSize data gates reports hFit).bounds B).pipeline.width B.toTM2ComputableAux)
+    (hData : rspAttemptCount C₀ modes.length depth * tag.stride ≤ tag.pipeline.data)
     (hC₀ : 1 ≤ C₀) (hd : 0 < depth) (hdK : depth ≤ modes.length) (hGrid : r * r ≤ modes.length)
     (hPackets : SourcePacketsFit S κ L packetSize data gates reports)
-    (hCompiler : SourceCompilerCorrect S f) (hTag : SourceTagCompilerCorrect tagFn)
+    (hCompiler : SourceCompilerCorrect S f) (hTag : tag.BellEffectCorrect M.toTM2ComputableAux (rspAttemptCount C₀ modes.length depth))
     (σ ε : ℝ) (hε : 0 ≤ ε) (hCorrect : S.CorrectWithin κ L σ ε)
     (hDepth : QAlgorithms.Complexity.depth sourceCircuit.circ ≤ L) (hSize : (sourceCircuit.size : ℝ) ≤ σ) :
     let N := rspAttemptCount C₀ modes.length depth
     let B₀ := B.toTM2ComputableAux
     let src := (sourcePublic packetSize data gates reports hFit).bounds B
-    let tag := rspTagBounds M r N stride (src.pipeline.width B₀)
-    let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap (by exact le_rfl) hStride rfl (by exact le_rfl)
+    let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap (by exact le_rfl) hStride hBase hData
     let P := d.prover M.toTM2ComputableAux
     let W := rspAttemptCoinWidth S κ L bits
     1 - (Real.exp (-(depth : ℝ) / 8) + Real.exp (-(9 * (modes.length : ℝ) / 8)) +
@@ -44,10 +42,9 @@ theorem honestSourceTagCompleteness (κ L bits C₀ depth : ℕ) (modes : List R
   let N := rspAttemptCount C₀ modes.length depth
   let B₀ := B.toTM2ComputableAux
   let src := (sourcePublic packetSize data gates reports hFit).bounds B
-  let tag := rspTagBounds M r N stride (src.pipeline.width B₀)
   let A := M.toTM2ComputableAux
   let hK : 11 ≤ src.source.k := by exact le_rfl
-  let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap hK hStride rfl (by exact le_rfl)
+  let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap hK hStride hBase hData
   let P := d.prover A
   let ref : Fin 11 ↪ Fin d.attempt.n := attachedReference B₀ src questionCap
   let W := rspAttemptCoinWidth S κ L bits
@@ -61,13 +58,12 @@ theorem honestSourceTagCompleteness (κ L bits C₀ depth : ℕ) (modes : List R
     (rspTagTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)) P (2 * N + 1) (some [true])
   let γ := 1 - (r * r : ℕ) * ε
   have hCal := rspCalibrationNumerator_pos C₀ modes.length depth hC₀ hd hdK
-  have hBound : d.tag = rspTagBounds M r d.attempts d.tag.stride d.tag.base := rfl
   have hRef : d.reference = nineReference ref := by
     apply Function.Embedding.ext
     intro j
     rfl
   have hPrep := sourceAttemptPreparation_draw (S := S) (κ := κ) (L := L) (bits := bits) B₀
-    tag N src questionCap hK hStride rfl (by exact le_rfl) C₀ depth modes
+    tag N src questionCap hK hStride hBase hData C₀ depth modes
   have hPass (setup : Fin N → RSPAttemptSetupCoins bits)
       (hKeep : r * r ≤ (rspKeptIndices (d.attemptSetupChoice C₀ depth modes.length setup) modes.length N).length)
       (o : Outside (d.setupKept C₀ depth modes.length setup hKeep) → d.AttemptDraw S κ L) :
@@ -77,7 +73,7 @@ theorem honestSourceTagCompleteness (κ L bits C₀ depth : ℕ) (modes : List R
     exact rspRetainedPreparationExperiment_lower B κ L packetSize data gates reports hFit hPackets hCompiler σ ε hCorrect
       hDepth hSize _
   have hTagLower : γ * rspFairAverage F ≤ rspFairAverage T :=
-    d.fairTape_tag_acceptance_lower M C₀ depth modes hTag hBound rfl hGrid hCal γ hPrep hPass
+    d.fairTape_tag_acceptance_lower_of_effect M C₀ depth modes hTag rfl hGrid hCal γ hPrep hPass
   have hScores := honestSampledCliffordScore_ge B κ L bits packetSize data gates reports hFit hPackets hCompiler σ ε
     hCorrect hDepth hSize
   let error := ε + ((2 : ℝ) ^ bits)⁻¹
@@ -117,6 +113,37 @@ theorem honestSourceTagCompleteness (κ L bits C₀ depth : ℕ) (modes : List R
     ring
   rw [hErrors] at hTail
   linarith only [hTail, hDirect, hTotal]
+
+/-- The checked honest source pair and original adaptive tag step pass the
+literal finite-coin verifier, up to the source concentration, QFHE and
+dyadic sampling errors. -/
+theorem honestSourceTagCompleteness (κ L bits C₀ depth : ℕ) (modes : List RSPComputationMode)
+    (packetSize data gates reports stride : ℕ) (hFit : 11 ≤ data)
+    (hStride : scheduleWidth B.toTM2ComputableAux ((sourcePublic packetSize data gates reports hFit).bounds B)
+      questionCap ≤ stride)
+    (hC₀ : 1 ≤ C₀) (hd : 0 < depth) (hdK : depth ≤ modes.length) (hGrid : r * r ≤ modes.length)
+    (hPackets : SourcePacketsFit S κ L packetSize data gates reports)
+    (hCompiler : SourceCompilerCorrect S f) (hTag : SourceTagCompilerCorrect tagFn)
+    (σ ε : ℝ) (hε : 0 ≤ ε) (hCorrect : S.CorrectWithin κ L σ ε)
+    (hDepth : QAlgorithms.Complexity.depth sourceCircuit.circ ≤ L) (hSize : (sourceCircuit.size : ℝ) ≤ σ) :
+    let N := rspAttemptCount C₀ modes.length depth
+    let B₀ := B.toTM2ComputableAux
+    let src := (sourcePublic packetSize data gates reports hFit).bounds B
+    let tag := rspTagBounds M r N stride (src.pipeline.width B₀)
+    let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap (by exact le_rfl) hStride rfl (by exact le_rfl)
+    let P := d.prover M.toTM2ComputableAux
+    let W := rspAttemptCoinWidth S κ L bits
+    1 - (Real.exp (-(depth : ℝ) / 8) + Real.exp (-(9 * (modes.length : ℝ) / 8)) +
+      N * (ε + 2 * ((2 : ℝ) ^ bits)⁻¹) + (r * r : ℕ) * ε) ≤
+      rspFairAverage (fun tape : Qubits (N * W) =>
+        runParty (rspTagTapeParty S κ L bits C₀ depth r modes (sourceFirstDecoder sourceCircuit.code)
+          (List.ofFn tape)) P (2 * N + 1) (some [true])) := by
+  let N := rspAttemptCount C₀ modes.length depth
+  let tag := rspTagBounds M r N stride
+    (((sourcePublic packetSize data gates reports hFit).bounds B).pipeline.width B.toTM2ComputableAux)
+  exact honestSourceTagCompleteness_of_effect B M κ L bits C₀ depth modes packetSize data gates reports hFit tag
+    hStride rfl (Nat.le_refl _) hC₀ hd hdK hGrid hPackets hCompiler (tag.bellEffectCorrect M N hTag rfl)
+    σ ε hε hCorrect hDepth hSize
 
 end
 

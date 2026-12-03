@@ -227,6 +227,88 @@ variable (M : TM2ComputableInPolyTime (id : Str → Str) id tagFn) [∀ k, Finty
 set_option maxRecDepth 12000 in
 /-- The actual PPT verifier on its source setup has the literal finite-tape
 rejection bound against the checked honest schedule. -/
+theorem honestSourceClassicalCompleteness_of_effect (hS : S.Efficient) (κ L bits C₀ depth : ℕ)
+    (modes : List RSPComputationMode)
+    (packetSize data gates reports : ℕ) (hFit : 11 ≤ data) (tag : TagRoundBounds r)
+    (hStride : scheduleWidth B.toTM2ComputableAux ((sourcePublic packetSize data gates reports hFit).bounds B)
+      questionCap ≤ tag.stride)
+    (hBase : tag.base = ((sourcePublic packetSize data gates reports hFit).bounds B).pipeline.width B.toTM2ComputableAux)
+    (hData : rspAttemptCount C₀ modes.length depth * tag.stride ≤ tag.pipeline.data)
+    (hC₀ : 1 ≤ C₀) (hd : 0 < depth) (hdK : depth ≤ modes.length) (hGrid : modes.length = r * r)
+    (hPackets : SourcePacketsFit S κ L packetSize data gates reports)
+    (hCompiler : SourceCompilerCorrect S f) (hTag : tag.BellEffectCorrect M.toTM2ComputableAux (rspAttemptCount C₀ modes.length depth))
+    (σ ε : ℝ) (hε : 0 ≤ ε) (hCorrect : S.CorrectWithin κ L σ ε)
+    (hDepth : QAlgorithms.Complexity.depth sourceCircuit.circ ≤ L) (hSize : (sourceCircuit.size : ℝ) ≤ σ) :
+    let N := rspAttemptCount C₀ modes.length depth
+    let p : RSPPublicSetup := ⟨C₀, depth, κ, L, bits, r, modes, sourceCircuit.code,
+      rspHonestMessageCap r N packetSize reports⟩
+    let B₀ := B.toTM2ComputableAux
+    let src := (sourcePublic packetSize data gates reports hFit).bounds B
+    let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap (by exact le_rfl) hStride hBase hData
+    let P := d.prover M.toTM2ComputableAux
+    ∃ V : ClassicalVerifier, V.IsPPT ∧ V.rounds p.encode = 2 * N + 1 ∧
+      V.coinLen p.encode = N * rspAttemptCoinWidth S κ L bits ∧
+      V.msgBound p.encode = p.messageCap ∧
+      rspFairAverage (fun tape : Qubits (V.coinLen p.encode) =>
+        runParty (V.party p.encode (List.ofFn tape)) P (V.rounds p.encode) none) ≤
+        Real.exp (-(depth : ℝ) / 8) + Real.exp (-(9 * (modes.length : ℝ) / 8)) +
+          N * (ε + 2 * ((2 : ℝ) ^ bits)⁻¹) + (r * r : ℕ) * ε := by
+  let N := rspAttemptCount C₀ modes.length depth
+  let p : RSPPublicSetup := ⟨C₀, depth, κ, L, bits, r, modes, sourceCircuit.code,
+    rspHonestMessageCap r N packetSize reports⟩
+  let B₀ := B.toTM2ComputableAux
+  let src := (sourcePublic packetSize data gates reports hFit).bounds B
+  let hK : 11 ≤ src.source.k := by exact le_rfl
+  let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap hK hStride hBase hData
+  let A := M.toTM2ComputableAux
+  let P := d.prover A
+  let W := rspAttemptCoinWidth S κ L bits
+  let decode := sourceFirstDecoder sourceCircuit.code
+  let error := Real.exp (-(depth : ℝ) / 8) + Real.exp (-(9 * (modes.length : ℝ) / 8)) +
+    N * (ε + 2 * ((2 : ℝ) ^ bits)⁻¹) + (r * r : ℕ) * ε
+  obtain ⟨V, hV, hSpec⟩ := uniformSourceVerifier hS
+  have hValid : p.Valid := ⟨hC₀, hd, hdK, Nat.pos_of_ne_zero (NeZero.ne r), hGrid⟩
+  obtain ⟨hRounds, hCoins, hCap, hView⟩ := hSpec p hValid
+  dsimp only [p] at hView
+  refine ⟨V, hV, hRounds, hCoins, hCap, ?_⟩
+  change rspFairAverage (fun tape : Qubits (V.coinLen p.encode) =>
+    runParty (V.party p.encode (List.ofFn tape)) P (V.rounds p.encode) none) ≤ error
+  rw [hRounds, hCoins]
+  let pass (tape : Qubits (N * W)) := runParty
+    (rspTagTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)) P (2 * N + 1) (some [true])
+  let reject (tape : Qubits (N * W)) := runParty (V.party p.encode (List.ofFn tape)) P (2 * N + 1) none
+  have hPass : 1 - error ≤ rspFairAverage pass :=
+    honestSourceTagCompleteness_of_effect B M κ L bits C₀ depth modes packetSize data gates reports hFit tag hStride hBase hData
+      hC₀ hd hdK hGrid.ge hPackets hCompiler hTag σ ε hε hCorrect hDepth hSize
+  have hTotal (seed : Qubits (N * W)) : pass seed + reject seed = 1 := by
+    let tape := List.ofFn seed
+    let next := rspVerifierNext S κ L bits C₀ depth r modes decode tape
+    let accept := rspVerifierAccepted S κ L bits C₀ depth r modes decode tape
+    have hNext (tr : Transcript) : V.next (V.view p.encode tape tr) =
+        next (tr.map fun e => e.2.take (V.msgBound p.encode)) := by
+      rw [hCap]
+      exact (hView tape tr).1
+    have hAccept (tr : Transcript) : (V.output (V.view p.encode tape tr)).isSome =
+        accept (tr.map fun e => e.2.take (V.msgBound p.encode)) := by
+      rw [hCap]
+      exact (hView tape tr).2
+    have hMessage (raw : List Str) : (next raw).length ≤ V.msgBound p.encode := by
+      rw [hCap]
+      exact rspVerifierNext_fits modes decode tape raw hPackets
+    have hReport (s : RoundStep P.n) (hs : s ∈ P.steps) : s.outW.length ≤ V.msgBound p.encode := by
+      rw [hCap]
+      exact sourceSchedule_report_fits A B₀ tag N src questionCap hK hStride hBase hData packetSize s hs
+    have hReject := runFrom_verifier_reject_eq V p.encode tape P next accept hNext hAccept hMessage hReport
+      0 (2 * N + 1) [] (by simp) (zeroState P.n)
+    change runFrom (party (fun tr => next (tr.map Prod.snd)) (fun tr => accept (tr.map Prod.snd)))
+        P (some [true]) 0 (2 * N + 1) [] (zeroState P.n) +
+      runFrom (V.party p.encode tape) P none 0 (2 * N + 1) [] (zeroState P.n) = 1
+    rw [hReject, boolean_runFrom_total, bornWeight_zeroState]
+  have hAverage := congrArg rspFairAverage (funext hTotal)
+  rw [rspFairAverage_add pass reject, rspFairAverage_const] at hAverage
+  change rspFairAverage reject ≤ error
+  linarith only [hAverage, hPass]
+
 theorem honestSourceClassicalCompleteness (hS : S.Efficient) (κ L bits C₀ depth : ℕ)
     (modes : List RSPComputationMode)
     (packetSize data gates reports stride : ℕ) (hFit : 11 ≤ data)
@@ -253,61 +335,11 @@ theorem honestSourceClassicalCompleteness (hS : S.Efficient) (κ L bits C₀ dep
         Real.exp (-(depth : ℝ) / 8) + Real.exp (-(9 * (modes.length : ℝ) / 8)) +
           N * (ε + 2 * ((2 : ℝ) ^ bits)⁻¹) + (r * r : ℕ) * ε := by
   let N := rspAttemptCount C₀ modes.length depth
-  let p : RSPPublicSetup := ⟨C₀, depth, κ, L, bits, r, modes, sourceCircuit.code,
-    rspHonestMessageCap r N packetSize reports⟩
-  let B₀ := B.toTM2ComputableAux
-  let src := (sourcePublic packetSize data gates reports hFit).bounds B
-  let tag := rspTagBounds M r N stride (src.pipeline.width B₀)
-  let hK : 11 ≤ src.source.k := by exact le_rfl
-  let d := HonestRSPSchedule.fromSource B₀ tag N src questionCap hK hStride rfl (by exact le_rfl)
-  let A := M.toTM2ComputableAux
-  let P := d.prover A
-  let W := rspAttemptCoinWidth S κ L bits
-  let decode := sourceFirstDecoder sourceCircuit.code
-  let error := Real.exp (-(depth : ℝ) / 8) + Real.exp (-(9 * (modes.length : ℝ) / 8)) +
-    N * (ε + 2 * ((2 : ℝ) ^ bits)⁻¹) + (r * r : ℕ) * ε
-  obtain ⟨V, hV, hSpec⟩ := uniformSourceVerifier hS
-  have hValid : p.Valid := ⟨hC₀, hd, hdK, Nat.pos_of_ne_zero (NeZero.ne r), hGrid⟩
-  obtain ⟨hRounds, hCoins, hCap, hView⟩ := hSpec p hValid
-  dsimp only [p] at hView
-  refine ⟨V, hV, hRounds, hCoins, hCap, ?_⟩
-  change rspFairAverage (fun tape : Qubits (V.coinLen p.encode) =>
-    runParty (V.party p.encode (List.ofFn tape)) P (V.rounds p.encode) none) ≤ error
-  rw [hRounds, hCoins]
-  let pass (tape : Qubits (N * W)) := runParty
-    (rspTagTapeParty S κ L bits C₀ depth r modes decode (List.ofFn tape)) P (2 * N + 1) (some [true])
-  let reject (tape : Qubits (N * W)) := runParty (V.party p.encode (List.ofFn tape)) P (2 * N + 1) none
-  have hPass : 1 - error ≤ rspFairAverage pass :=
-    honestSourceTagCompleteness B M κ L bits C₀ depth modes packetSize data gates reports stride hFit hStride
-      hC₀ hd hdK hGrid.ge hPackets hCompiler hTag σ ε hε hCorrect hDepth hSize
-  have hTotal (seed : Qubits (N * W)) : pass seed + reject seed = 1 := by
-    let tape := List.ofFn seed
-    let next := rspVerifierNext S κ L bits C₀ depth r modes decode tape
-    let accept := rspVerifierAccepted S κ L bits C₀ depth r modes decode tape
-    have hNext (tr : Transcript) : V.next (V.view p.encode tape tr) =
-        next (tr.map fun e => e.2.take (V.msgBound p.encode)) := by
-      rw [hCap]
-      exact (hView tape tr).1
-    have hAccept (tr : Transcript) : (V.output (V.view p.encode tape tr)).isSome =
-        accept (tr.map fun e => e.2.take (V.msgBound p.encode)) := by
-      rw [hCap]
-      exact (hView tape tr).2
-    have hMessage (raw : List Str) : (next raw).length ≤ V.msgBound p.encode := by
-      rw [hCap]
-      exact rspVerifierNext_fits modes decode tape raw hPackets
-    have hReport (s : RoundStep P.n) (hs : s ∈ P.steps) : s.outW.length ≤ V.msgBound p.encode := by
-      rw [hCap]
-      exact sourceSchedule_report_fits A B₀ tag N src questionCap hK hStride rfl (Nat.le_refl _) packetSize s hs
-    have hReject := runFrom_verifier_reject_eq V p.encode tape P next accept hNext hAccept hMessage hReport
-      0 (2 * N + 1) [] (by simp) (zeroState P.n)
-    change runFrom (party (fun tr => next (tr.map Prod.snd)) (fun tr => accept (tr.map Prod.snd)))
-        P (some [true]) 0 (2 * N + 1) [] (zeroState P.n) +
-      runFrom (V.party p.encode tape) P none 0 (2 * N + 1) [] (zeroState P.n) = 1
-    rw [hReject, boolean_runFrom_total, bornWeight_zeroState]
-  have hAverage := congrArg rspFairAverage (funext hTotal)
-  rw [rspFairAverage_add pass reject, rspFairAverage_const] at hAverage
-  change rspFairAverage reject ≤ error
-  linarith only [hAverage, hPass]
+  let tag := rspTagBounds M r N stride
+    (((sourcePublic packetSize data gates reports hFit).bounds B).pipeline.width B.toTM2ComputableAux)
+  exact honestSourceClassicalCompleteness_of_effect B M hS κ L bits C₀ depth modes packetSize data gates reports
+    hFit tag hStride rfl (Nat.le_refl _) hC₀ hd hdK hGrid hPackets hCompiler (tag.bellEffectCorrect M N hTag rfl)
+    σ ε hε hCorrect hDepth hSize
 
 end
 
