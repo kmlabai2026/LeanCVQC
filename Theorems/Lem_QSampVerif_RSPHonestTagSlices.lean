@@ -324,27 +324,18 @@ private theorem bankState_tagBasis (keep : RSPTagVertex r ↪ Fin d.attempts)
     simp only [hChosen, hUnchosen, HonestRSPSchedule.retainedProduct, mul_one]
   · rw [mul_zero]
 
-/-- Exact factorization of the physical Bell acceptance on an independent
-honest attempt bank. Unselected attempts contribute their full Born mass. -/
-theorem HonestRSPSchedule.bankState_tagEffect (keep : RSPTagVertex r ↪ Fin d.attempts)
-    (log : RSPAttemptLog) (states : Fin d.attempts → QState d.attempt.n) :
-    let ports := rspTagIncidenceWire r (d.attemptReferences A) keep
-    (quad (nativeRoundEffect (rspTagNativeStep r ports) [] (rspTagReplyAccepted r log)) (d.bankState A states)).re =
+/-- The same exact branch factorization applies to any later effect
+on the retained references, including the routed Bell and MBQC tail. -/
+theorem HonestRSPSchedule.bankState_retainedEffectSlices (keep : RSPTagVertex r ↪ Fin d.attempts)
+    (states : Fin d.attempts → QState d.attempt.n)
+    (effect : Matrix (Qubits (r*r*9)) (Qubits (r*r*9)) ℂ) :
+    let ψ := d.bankState A states
+    let split := d.tagBasis A keep
+    (∑ s : d.TagSpectators A keep, (quad effect (fun u => ψ (split.symm (u,s)))).re) =
       (∏ i : Outside keep, bornWeight (states i.val)) *
-        ∑ s : RSPTagVertex r → d.AttemptSpectator,
-          (quad (rspRetainedTagEffect r log) (d.retainedProduct keep states s)).re := by
-  let e := rspTagReferenceBank r (d.attemptReferences A) keep
-  let ports := rspTagReferencePorts r
-  let step := rspTagNativeStep r ports
-  let split := d.tagBasis A keep
-  let ψ := d.bankState A states
-  let effect := rspRetainedTagEffect r log
+        ∑ s : RSPTagVertex r → d.AttemptSpectator, (quad effect (d.retainedProduct keep states s)).re := by
+  intro ψ split
   let tagMass (s : RSPTagVertex r → d.AttemptSpectator) := (quad effect (d.retainedProduct keep states s)).re
-  have hEmbedded : (quad (nativeRoundEffect (rspTagNativeStep r (ports.trans e)) [] (rspTagReplyAccepted r log)) ψ).re =
-      ∑ s : d.TagSpectators A keep, (quad effect (fun u => ψ (split.symm (u, s)))).re := by
-    rw [rspTagNativeStep_embed]
-    exact nativeRoundEffect_customSlice e step.circ step.outW (rspTagReplyAccepted r log) ψ split
-      (tagBasis_first A d keep) (tagBasis_replace A d keep)
   have hSlice (s : d.TagSpectators A keep) :
       (quad effect (fun u => ψ (split.symm (u, s)))).re =
       if s.2.2 = (fun _ => false) then (∏ i : Outside keep, ‖states i.val (s.2.1 i)‖ ^ 2) * tagMass s.1 else 0 := by
@@ -359,9 +350,6 @@ theorem HonestRSPSchedule.bankState_tagEffect (keep : RSPTagVertex r ↪ Fin d.a
         funext u
         exact (bankState_tagBasis A d keep states s u).trans (if_neg h)
       simp [hF, h, quad]
-  change (quad (nativeRoundEffect (rspTagNativeStep r (rspTagIncidenceWire r (d.attemptReferences A) keep)) []
-    (rspTagReplyAccepted r log)) ψ).re = _
-  rw [← rspTagReferencePorts_placement r (d.attemptReferences A) keep, hEmbedded]
   simp only [hSlice, Fintype.sum_prod_type]
   have hOutside (s : RSPTagVertex r → d.AttemptSpectator) (u : Outside keep → Qubits d.attempt.n) :
       (∑ v : Outside (d.allAttemptWires A) → Bool,
@@ -377,7 +365,48 @@ theorem HonestRSPSchedule.bankState_tagEffect (keep : RSPTagVertex r ↪ Fin d.a
       ∏ i : Outside keep, bornWeight (states i.val) :=
     (Fintype.prod_sum (fun (i : Outside keep) (x : Qubits d.attempt.n) => ‖states i.val x‖ ^ 2)).symm
   simp_rw [hProd]
-  simp only [bornWeight, Finset.mul_sum, tagMass, effect]
+  simp only [bornWeight, Finset.mul_sum, tagMass]
+
+/-- Apply the branch factorization in the standard physical wire split. -/
+theorem HonestRSPSchedule.bankState_retainedEffectFibers (keep : RSPTagVertex r ↪ Fin d.attempts)
+    (states : Fin d.attempts → QState d.attempt.n)
+    (effect : Matrix (Qubits (r*r*9)) (Qubits (r*r*9)) ℂ) :
+    let e := rspTagReferenceBank r (d.attemptReferences A) keep
+    let ψ := d.bankState A states
+    (∑ s : Outside e → Bool, (quad effect (fun u => ψ ((wireSubsetBasisEquiv e).symm (u,s)))).re) =
+      (∏ i : Outside keep, bornWeight (states i.val)) *
+        ∑ s : RSPTagVertex r → d.AttemptSpectator, (quad effect (d.retainedProduct keep states s)).re := by
+  intro e ψ
+  let b := d.tagBasis A keep
+  let π := wireSubsetSpectatorEquiv e b (tagBasis_first A d keep)
+  simp_rw [wireSubsetSpectatorEquiv_slice e b (tagBasis_first A d keep) (tagBasis_replace A d keep)]
+  exact (π.sum_comp (fun s => (quad effect (fun u => ψ (b.symm (u,s)))).re)).trans
+    (d.bankState_retainedEffectSlices A keep states effect)
+
+/-- Exact factorization of the physical Bell acceptance on an independent
+honest attempt bank. Unselected attempts contribute their full Born mass. -/
+theorem HonestRSPSchedule.bankState_tagEffect (keep : RSPTagVertex r ↪ Fin d.attempts)
+    (log : RSPAttemptLog) (states : Fin d.attempts → QState d.attempt.n) :
+    let ports := rspTagIncidenceWire r (d.attemptReferences A) keep
+    (quad (nativeRoundEffect (rspTagNativeStep r ports) [] (rspTagReplyAccepted r log)) (d.bankState A states)).re =
+      (∏ i : Outside keep, bornWeight (states i.val)) *
+        ∑ s : RSPTagVertex r → d.AttemptSpectator,
+          (quad (rspRetainedTagEffect r log) (d.retainedProduct keep states s)).re := by
+  let e := rspTagReferenceBank r (d.attemptReferences A) keep
+  let ports := rspTagReferencePorts r
+  let step := rspTagNativeStep r ports
+  let split := d.tagBasis A keep
+  let ψ := d.bankState A states
+  let effect := rspRetainedTagEffect r log
+  have hEmbedded : (quad (nativeRoundEffect (rspTagNativeStep r (ports.trans e)) [] (rspTagReplyAccepted r log)) ψ).re =
+      ∑ s : d.TagSpectators A keep, (quad effect (fun u => ψ (split.symm (u, s)))).re := by
+    rw [rspTagNativeStep_embed]
+    exact nativeRoundEffect_customSlice e step.circ step.outW (rspTagReplyAccepted r log) ψ split
+      (tagBasis_first A d keep) (tagBasis_replace A d keep)
+  change (quad (nativeRoundEffect (rspTagNativeStep r (rspTagIncidenceWire r (d.attemptReferences A) keep)) []
+    (rspTagReplyAccepted r log)) ψ).re = _
+  rw [← rspTagReferencePorts_placement r (d.attemptReferences A) keep, hEmbedded]
+  exact d.bankState_retainedEffectSlices A keep states effect
 
 end
 
