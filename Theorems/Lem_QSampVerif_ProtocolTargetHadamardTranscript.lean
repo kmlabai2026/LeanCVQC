@@ -20,8 +20,8 @@ theorem targetHadamardTranscriptAdvance_polytime : ∃ f : Str → Str, PolyTime
       (L : PreparationLeafPlacement .hadamard v base ambient sourceRounds plans)
       (keys roster live : List Str) (height : ℕ) (hLeaf : 0 < L.selected.length)
       (data : Fin (3*7^v) → Fin ambient) (π : Equiv.Perm (Positions v)) (input : Pad (Positions v))
-      (tr : List (Str × Str)) (hLive : q.val < live.length)
-      (hRound : protocolThroughCCZRounds lam C+targetReadGateStart lam C i.val < tr.length),
+      (tr : List (Str × Str)) (start : ℕ) (hLive : q.val < live.length)
+      (hRound : start+targetReadGateStart lam C i.val < tr.length),
       (compiledTargetWord lam C)[i] = .h q →
       live[q.val] = targetLivePacket data input →
       4^height ≤ L.selected.length →
@@ -31,8 +31,8 @@ theorem targetHadamardTranscriptAdvance_polytime : ∃ f : Str → Str, PolyTime
       roster[targetInstructionRosterBase lam C i.val]? = some (distillationKeyRecords (L.distillationBank keys)) →
       let x := commonInput lam C
       let context := tup [V.view x tape tr,unary (7^v),unary (3*7^v),unary (4^height),
-        wireList (List.ofFn (flatTrapPermutation π)),tup roster]
-      let raw := (tr[protocolThroughCCZRounds lam C+targetReadGateStart lam C i.val]'hRound).2.take (V.msgBound x)
+        wireList (List.ofFn (flatTrapPermutation π)),tup roster,unary start]
+      let raw := (tr[start+targetReadGateStart lam C i.val]'hRound).2.take (V.msgBound x)
       let firstKey := distillationReplayPacketKey (PreparationTreeKind.hadamard.distillationOrientation v)
         (L.distillationBank keys) 0 height ⟨0,by decide⟩
       let secondKey := distillationReplayPacketKey (PreparationTreeKind.hadamard.distillationOrientation v)
@@ -45,22 +45,21 @@ theorem targetHadamardTranscriptAdvance_polytime : ∃ f : Str → Str, PolyTime
         else [false] := by
   obtain ⟨advance,hAdvance,ha⟩ := targetHadamardLiveReply_polytime
   obtain ⟨prepare,hPrepare,hp⟩ := targetHadamardPreparedPackets_polytime
-  obtain ⟨prefixStart,hPrefixStart,hPrefix⟩ := protocolThroughCCZRounds_polytime
   obtain ⟨gateStart,hGateStart,hs⟩ := targetReadGateStart_polytime
   obtain ⟨rawReply,hRawReply,hRaw⟩ := verifierClippedReply_polytime
   obtain ⟨common,hCommon,hc⟩ := tupField_polytime (0 : Fin 3)
   choose pair hPair hP using (fun j : Fin 2 => tupField_polytime j)
-  choose field hField hF using (fun j : Fin 6 => tupField_polytime j)
-  let part (j : Fin 6) := field j ∘ pair 0 ∘ pair 0
-  have hPart (j : Fin 6) : PolyTimeComputable (part j) := (hField j).comp ((hPair 0).comp (hPair 0))
+  choose field hField hF using (fun j : Fin 7 => tupField_polytime j)
+  let part (j : Fin 7) := field j ∘ pair 0 ∘ pair 0
+  have hPart (j : Fin 7) : PolyTimeComputable (part j) := (hField j).comp ((hPair 0).comp (hPair 0))
   let x := common ∘ part 0
   have hX : PolyTimeComputable x := hCommon.comp (hPart 0)
   let gate := pair 1 ∘ pair 0
   have hGate : PolyTimeComputable gate := (hPair 1).comp (hPair 0)
   let publicReq (w : Str) := tup [x w,gate w]
   have hPublicReq : PolyTimeComputable publicReq := hX.tup2 hGate
-  let absolute (w : Str) := prefixStart (x w) ++ gateStart (publicReq w)
-  have hAbsolute : PolyTimeComputable absolute := (hPrefixStart.comp hX).append (hGateStart.comp hPublicReq)
+  let absolute (w : Str) := part 6 w ++ gateStart (publicReq w)
+  have hAbsolute : PolyTimeComputable absolute := (hPart 6).append (hGateStart.comp hPublicReq)
   let raw (w : Str) := rawReply (tup [part 0 w,absolute w])
   have hRawPPT : PolyTimeComputable raw := hRawReply.comp ((hPart 0).tup2 hAbsolute)
   let prepFields := [x,gate,part 2,part 3,part 5]
@@ -78,15 +77,15 @@ theorem targetHadamardTranscriptAdvance_polytime : ∃ f : Str → Str, PolyTime
     simp only [fs,List.mem_cons,List.not_mem_nil,or_false] at hf
     rcases hf with rfl | rfl | rfl | rfl | rfl | rfl
     all_goals first | exact hPublicReq | exact hPair _ | exact hPart _ | exact hPrepared | exact hRawPPT
-  intro v base ambient sourceRounds plans V lam C tape i q L keys roster live height hLeaf data π input tr hLive hRound
+  intro v base ambient sourceRounds plans V lam C tape i q L keys roster live height hLeaf data π input tr start hLive hRound
     hInstruction hAt hFit hWidths hDigits hRoster commonInputWord context rawAt k₁ k₂ second
   let view := V.view commonInputWord tape tr
   let perm := wireList (List.ofFn (flatTrapPermutation π))
-  let b : Fin 6 → Str := ![view,unary (7^v),unary (3*7^v),unary (4^height),perm,tup roster]
+  let b : Fin 7 → Str := ![view,unary (7^v),unary (3*7^v),unary (4^height),perm,tup roster,unary start]
   let request := tup [context,unary i.val]
   let w := tup [request,tup live]
   have hReq : pair 0 w = request := hP 0 ![request,tup live]
-  have hPart' (j : Fin 6) : part j w = b j :=
+  have hPart' (j : Fin 7) : part j w = b j :=
     (congrArg (field j) ((congrArg (pair 0) hReq).trans (hP 0 ![context,unary i.val]))).trans (hF j b)
   let clipped := tup (tr.flatMap fun p => [p.1.take (V.msgBound commonInputWord),p.2.take (V.msgBound commonInputWord)])
   have hX' : x w = commonInputWord := (congrArg common (hPart' 0)).trans (hc ![commonInputWord,tape,clipped])
@@ -94,9 +93,9 @@ theorem targetHadamardTranscriptAdvance_polytime : ∃ f : Str → Str, PolyTime
   have hPublicReq' : publicReq w = tup [commonInputWord,unary i.val] := by
     change tup [x w,gate w] = _
     rw [hX',hGate']
-  have hAbsolute' : absolute w = unary (protocolThroughCCZRounds lam C+targetReadGateStart lam C i.val) := by
-    change prefixStart (x w) ++ gateStart (publicReq w) = _
-    rw [hX',hPublicReq',show prefixStart commonInputWord = unary (protocolThroughCCZRounds lam C) from hPrefix lam C,
+  have hAbsolute' : absolute w = unary (start+targetReadGateStart lam C i.val) := by
+    change part 6 w ++ gateStart (publicReq w) = _
+    rw [show part 6 w = unary start from hPart' 6,hPublicReq',
       show gateStart (tup [commonInputWord,unary i.val]) = unary (targetReadGateStart lam C i.val) from hs lam C _ i.isLt.le]
     exact (List.replicate_add _ _ true).symm
   have hRaw' : raw w = rawAt := by

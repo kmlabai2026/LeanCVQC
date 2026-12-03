@@ -108,6 +108,31 @@ theorem targetReadRound_terminal (lam : ℕ) (C : TargetCircuit) (i : Fin (targe
     List.getElem?_eq_getElem (by simpa only [List.length_range] using i.isLt),List.getElem_range]
   rfl
 
+/-- Every nonterminal native descriptor names an original compiled
+logical gate. -/
+theorem targetReadRounds_gateIndex_lt (lam : ℕ) (C : TargetCircuit) (round : TargetReadRound)
+    (h : round ∈ targetReadRounds lam C) :
+    match round with
+    | .hadamard i | .ccz i _ => i < (compiledTargetWord lam C).length
+    | .terminalZ _ => True := by
+  rw [targetReadRounds,List.mem_append] at h
+  rcases h with h | h
+  · obtain ⟨i,hi,hRound⟩ := List.mem_flatMap.mp h
+    have hLt := List.mem_range.mp hi
+    cases ht : ((compiledTargetWord lam C).map PhysicalEmitter.gateTag).getD i false with
+    | false =>
+      change round ∈ TargetReadRound.gateRounds (((compiledTargetWord lam C).map PhysicalEmitter.gateTag).getD i false) i at hRound
+      rw [ht,TargetReadRound.gateRounds_hadamard,List.mem_singleton] at hRound
+      subst round
+      exact hLt
+    | true =>
+      change round ∈ TargetReadRound.gateRounds (((compiledTargetWord lam C).map PhysicalEmitter.gateTag).getD i false) i at hRound
+      rw [ht,TargetReadRound.gateRounds_ccz] at hRound
+      obtain ⟨s,rfl⟩ := List.mem_ofFn.mp hRound
+      exact hLt
+  · obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
+    trivial
+
 private theorem const_polytime (s : Str) : PolyTimeComputable (fun _ : Str => s) := by
   have he : StringTransducers.rewriteBits s [] (fun _ => []) = fun _ : Str => s := by
     funext w

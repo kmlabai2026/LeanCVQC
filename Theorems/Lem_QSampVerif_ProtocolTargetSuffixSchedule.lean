@@ -9,12 +9,12 @@ namespace QSampVerif
 
 open QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic
 
-/-- The target suffix starts after the original preparation, four-way
-checks, gadget decoration, and Section 10 distillation rounds. -/
+/-- Number of shared Eval rounds through the target suffix. The source,
+MBQC, and disclosure rounds precede this shared Eval clock. -/
 def protocolThroughTargetRounds (lam : ℕ) (C : TargetCircuit) : ℕ :=
   protocolThroughCCZRounds lam C+(targetReadRounds lam C).length
 
-/-- Literal full protocol horizon through the final Z read. -/
+/-- The shared Eval horizon through the final Z read. -/
 theorem protocolThroughTargetRounds_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ lam C, f (commonInput lam C) = unary (protocolThroughTargetRounds lam C) := by
   obtain ⟨start,hStart,hs⟩ := protocolThroughCCZRounds_polytime
@@ -25,7 +25,7 @@ theorem protocolThroughTargetRounds_polytime : ∃ f : Str → Str, PolyTimeComp
   rw [hs,ht]
   exact (List.replicate_add _ _ true).symm
 
-/-- The actual verifier round number selects the same stage as its
+/-- An index in the shared Eval clock selects the same stage as its
 relative target suffix index. -/
 theorem protocolTargetReadRoundAt_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ lam C (i : Fin (targetReadRounds lam C).length),

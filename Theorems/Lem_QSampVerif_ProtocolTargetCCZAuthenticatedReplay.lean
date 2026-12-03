@@ -40,24 +40,24 @@ theorem targetCCZAuthenticatedReplay_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4
         (fallback : Fin 6 → NativeRosterKeyOrigin v roster) (π : Equiv.Perm (Positions v)) (order : Fin 3 → Bool)
         (keys : RegisterKeys v 6),
         (∀ r, incoming r = targetLivePacket (fun j => G.incomingPlace (r,j)) (keys r)) →
-        ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str))
+        ∀ (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (prefixStart : ℕ)
           (i : Fin (compiledTargetWord lam C).length) (horizon : Fin 11),
           let x := commonInput lam C
           let context := targetCCZReplayRequestContext (tup [unary (3*7^v),unary (4^height),unary base,tup roster])
             (tup (List.ofFn incoming)) (tup (List.ofFn fun g => (fallback g).code)) (unary (7^v))
             (wireList (List.ofFn (flatTrapPermutation π))) (tup (List.ofFn fun g => [order g]))
-          let start := protocolThroughCCZRounds lam C+targetReadGateStart lam C i.val
+          let start := prefixStart+targetReadGateStart lam C i.val
           let completed := List.range (min (tr.length-start) horizon.val)
           let raw (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take (V.msgBound x))
           let advance := targetCCZNativeAdvance G fallback split tracks π order
           let state := completed.foldl (fun s r => s.bind (advance r (raw r)))
             (some (targetCCZInitialKeyState G.incomingPlace keys))
-          f (tup [V.view x tape tr,unary i.val,unary horizon.val,unary ambient,unary (3*7^v),tup (List.ofFn incoming),context]) =
+          f (tup [V.view x tape tr,unary i.val,unary horizon.val,unary ambient,unary (3*7^v),tup (List.ofFn incoming),context,unary prefixStart]) =
             encOpt (state.map (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState)) := by
   obtain ⟨machine,hMachine,hm⟩ := targetCCZTypedReplayMachine_polytime split tracks
   obtain ⟨f,hf,hr⟩ := targetCCZTypedTranscriptReplay_polytime hMachine
   refine ⟨f,hf,?_⟩
-  intro v base height ambient roster R incoming G fallback π order keys hIncoming V lam C tape tr i horizon
+  intro v base height ambient roster R incoming G fallback π order keys hIncoming V lam C tape tr prefixStart i horizon
     x context start completed raw advance state
   have hInitial : (targetCCZInitialKeyState G.incomingPlace keys).Valid ambient 1 :=
     NativeCCZKeyState.writePads_valid (NativeCCZKeyState.initial_valid ambient 1) _ keys
@@ -70,7 +70,7 @@ theorem targetCCZAuthenticatedReplay_polytime (split : Fin 8 ≃ Fin 4 ⊕ Fin 4
       (hv : s.Valid ambient 1) : machine (tup [verifierReplayRecord context r raw,s.verifierState.code]) =
         encOpt ((advance r raw s).map (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState)) :=
     hm R incoming G fallback π order r raw s (by simp [hv.2.1]) hv.2.2 hv.1
-  have hEncoding := hr V lam C tape tr i horizon context G.incomingPlace keys (fun s => s.Valid ambient 1)
+  have hEncoding := hr V lam C tape tr prefixStart i horizon context G.incomingPlace keys (fun s => s.Valid ambient 1)
     advance hInitial hKeep hReply
   simpa only [← hIncoming] using hEncoding
 
