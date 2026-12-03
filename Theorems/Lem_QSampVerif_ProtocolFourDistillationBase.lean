@@ -37,6 +37,23 @@ theorem ProtocolSharedEvalFits.takeReport {V : ClassicalVerifier} {Pprep : ℕ �
     report.take (V.msgBound (commonInput lam C)) = report :=
   List.take_of_length_le (hReport.trans (hCap lam C).2.2)
 
+/-- The honest source and routed Bell compilers used by the actual
+preparation prover, with their computation registers on the same physical
+base as the later authentication handoff. -/
+def ProtocolHonestPreparationImplementation (S : QFHEScheme) (family : ℕ → TargetCircuit → PublicSource)
+    (Pprep : ℕ → TargetCircuit → Prover) (physicalBase : Str → Str) : Prop :=
+  ∃ (sourceFn tagFn : Str → Str)
+    (B : TM2ComputableInPolyTime (id : Str → Str) id sourceFn)
+    (T : TM2ComputableInPolyTime (id : Str → Str) id tagFn)
+    (sourceAlphabet : ∀ k, Fintype (B.tm.Γ k)) (tagAlphabet : ∀ k, Fintype (T.tm.Γ k)),
+    letI := sourceAlphabet
+    letI := tagAlphabet
+    SourceCompilerCorrect S sourceFn ∧ RoutedTagCompilerCorrect tagFn ∧
+    ∃ hCircuit : ∀ lam C, (family lam C).circuit = sourceCircuit,
+      Pprep = protocolPreparationFrontProver B T family hCircuit ∧
+      ∀ lam C, physicalBase (commonInput lam C) =
+        unary (routedComputationBase T.toTM2ComputableAux (protocolPreparationFrontSchedule B T family hCircuit lam C))
+
 /-- The original common geometry and private preparation handoff. -/
 structure ProtocolFourDistillationBaseData (S : QFHEScheme) (b : ℕ) where
   front : ClassicalVerifier
@@ -90,6 +107,7 @@ structure ProtocolFourDistillationBaseData (S : QFHEScheme) (b : ℕ) where
         offset x = unary first → bank view = tup [perm,tup roster] →
         context view = tup [preparationJobsCode (protocolPreparationJobs lam C),unary (4^depth),unary (7^v),
           tup roster,perm,tup ((protocolDistillationOrderTable lam C first tape).map fun bit => [bit])]
+  preparationImplementation : ProtocolHonestPreparationImplementation S family Pprep physicalBase
 
 /-- The accepted original preparation prover and verifier provide one
 unchanged public core, exact private handoff, and the shared Eval sizes. -/
@@ -170,7 +188,8 @@ theorem protocolFourDistillationBase {S : QFHEScheme} (hS : S.Efficient) (b : �
     omega
   refine ⟨⟨front,prep,setup,offset,config,source,suffix,geo,base,sizes,reveal,bank,context,bounds,family,
     hFront,hPrep,hFrontSpec,protocolPreparationFront_complete hFrontSpec B T hCircuit hCompiler hTag,hFits,
-    hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,?_,?_,?_⟩⟩
+    hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,?_,?_,?_,
+    ⟨sourceFn,tagFn,B,T,sourceAlphabet,tagAlphabet,hCompiler,hTag,hCircuit,rfl,hBaseAt⟩⟩⟩
   · intro lam C x
     refine ⟨hPrepRounds lam C,hSizesAt lam C,hBoundsAt lam C,hGeoAt lam C,?_,?_⟩
     · rw [hBaseAt lam C]
