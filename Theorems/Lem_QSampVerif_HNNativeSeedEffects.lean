@@ -40,7 +40,7 @@ private theorem auxiliaryBasis_clean {k n : ℕ} (h : k ≤ n) (i : Qubits k)
   have hi := d.isLt
   omega
 
-private theorem auxiliarySeed_single {k n : ℕ} (h : k ≤ n) (i : Qubits k) :
+theorem auxiliarySeed_single {k n : ℕ} (h : k ≤ n) (i : Qubits k) :
     auxiliarySeed h (Pi.single i 1) = Pi.single (auxiliaryBasis h i) (1 : ℂ) := by
   funext x
   by_cases hx : x = auxiliaryBasis h i
