@@ -51,7 +51,7 @@ theorem targetCCZCommand_fromLayout {context sendContext bank roots offset prepa
   intro x μ v depth logical cut view B R s chart pads hRoster hJobs hDepth hAt hOffset hBounds hGates hReports hFit live retained state hState
   obtain ⟨hFull,hFullBank⟩ := hAt tr (List.mem_cons_self ..)
   obtain ⟨hPast,hPastBank⟩ := hAt (tr.take cut) (List.mem_cons_of_mem _ (List.mem_singleton_self _))
-  obtain ⟨rooted,hRows⟩ := targetRootedLiveChart i operand hGate B R hJobs hRoster chart pads
+  obtain ⟨rooted,hRows,_⟩ := targetRootedLiveChart i operand hGate B R hJobs hRoster chart pads
   obtain ⟨A,incoming,G,fallback,keys,hIncoming,hRight,hFresh,hRequest,hRange,_⟩ := targetCCZRootedRequest_geometry hContext hRoots hPrepare
     V lam C tape first offsetBits split tracks i operand hGate R hJobs hDepth s rooted pads hOffset
   let hRequest := hRequest tape rfl

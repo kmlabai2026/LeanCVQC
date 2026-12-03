@@ -84,7 +84,7 @@ theorem targetDispatch_eq_of_paired_chart
     let operands : Fin 3 → Fin logical := ![a,b,c]
     let operand := targetCCZOperandEmbedding lam C i operands hGate
     have hOperand : (compiledTargetWord lam C)[i] = .ccz (operand 0) (operand 1) (operand 2) := hGate
-    obtain ⟨rooted,hRootedRows⟩ := targetRootedLiveChart i operand hOperand B R hJobs hRoster typed pads
+    obtain ⟨rooted,hRootedRows,_⟩ := targetRootedLiveChart i operand hOperand B R hJobs hRoster typed pads
     obtain ⟨A,incoming,G,fallback,initial,hIncoming,_,_,hRequest,_⟩ := targetCCZRootedRequest_geometry hSendCtx hRoots hPrepare
       V lam C leftTape first offsetBits split tracks i operand hOperand R hJobs hDepth s rooted pads hOffset
     have hRequestL := hRequest leftTape rfl left hStateL hBankL

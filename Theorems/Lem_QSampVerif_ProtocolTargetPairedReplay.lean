@@ -98,7 +98,7 @@ theorem targetActualTypedReplay_paired {context bank seed retained roots offset 
       rw [hGate,PhysicalEmitter.gateTag,TargetReadRound.gateRounds_ccz,List.length_ofFn] at hWindow
       omega
     have hReadR : clock x+targetReadGateStart lam C i.val+10 ≤ right.length := hLen ▸ hReadL
-    obtain ⟨rooted,hRows⟩ := targetRootedLiveChart i operand hOperand B R hJobs hRoster chart keys
+    obtain ⟨rooted,hRows,_⟩ := targetRootedLiveChart i operand hOperand B R hJobs hRoster chart keys
     obtain ⟨A,incoming,G,fallback,initial,hIncoming,hRightData,_,hRequest,_⟩ := targetCCZRootedRequest_geometry hContext hRoots hPrepare V lam C leftTape first
       offsetBits split tracks i operand hOperand R hJobs hDepth s rooted keys hOffset
     have hRequestL := hRequest leftTape rfl left hLeft hLeftBank
