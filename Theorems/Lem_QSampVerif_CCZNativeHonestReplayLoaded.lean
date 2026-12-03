@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_CCZNativeHonestReplayColumn
 import Theorems.Lem_QSampVerif_CCZNativeHonestReplayTrace
+import Theorems.Lem_QSampVerif_CCZNativeLocalUseBank
 
 set_option autoImplicit false
 set_option maxRecDepth 5300
@@ -9,6 +10,22 @@ namespace QSampVerif.TriorthogonalCCZ
 
 open QAlgorithms QAlgorithms.Complexity TrapCode CCZInjection GardenHose
 open scoped BigOperators
+
+
+/-- The selected unopened input bank written entirely in relative packet
+coordinates, independent of the physical ambient space. -/
+noncomputable def literalLocalUseResourceTail {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tr : Fin 4 ≃ Bool × Fin 2) (selected : Fin 3 → Bool) (i : Fin 14) (π : Equiv.Perm (Positions v))
+    (aux : LiteralUseResourceKeys v) (s : Fin 11) (a : RegisterBasis v (Fintype.card UseBankPacket)) : ℂ :=
+  (∏ h : Fin 4, if s.val ≤ (cczUseOpenHadamard h).val then
+    encryptedHadamardResource v π (aux.hadamard h 0) (aux.hadamard h 1)
+      (a (useBankPacketIndex (.inr (.inl (h,0))))) (a (useBankPacketIndex (.inr (.inl (h,1)))))
+    else 1) *
+  (∏ g : Fin 3, if s.val ≤ (cczUseControlCut g).val then
+    controlledResourceCipher split tr π (aux.left g) (aux.right g) (aux.output g) (selected g)
+      (fun j => a (nativeLocalUseWires split tr selected i (cczUseControlCut g) (cczUseControlledRoleIndex g j.val)))
+      (fun j => a (useBankPacketIndex (.inr (.inr (.inl (g,((selected g,false,(tr j).1,(tr j).2),1)))))))
+    else 1)
 
 namespace CCZGlobalPreparationLayout
 
@@ -52,6 +69,20 @@ private theorem literalControlledColumn_bank (l r : Fin 3 → Fin 8 → Pad (Pos
     unfold decoderPacketReport
     rw [ambientPacketBasis_used,P.useBankPlace_packet]
     rfl
+
+
+/-- The actual loaded original bank is the same relative tensor product
+used by the reusable local-bank injection operator. -/
+theorem literalUseResourceTail_eq_local (aux : LiteralUseResourceKeys v) (s : Fin 11) (x : Qubits ambient) :
+    P.literalUseResourceTail node member split tr i π aux.hadamard aux.left aux.right aux.output s x =
+      literalLocalUseResourceTail split tr (member node i) i π aux s (ambientPacketBasis (P.useBankPlace node member i) x).1 := by
+  unfold literalUseResourceTail literalLocalUseResourceTail
+  simp only [P.literalHadamardColumn_bank node member i π,P.literalControlledColumn_bank node member split tr i π]
+  have h (g : Fin 3) : useReadBankWires node member split tr i (cczUseControlCut g) =
+      nativeLocalUseWires split tr (member node i) i (cczUseControlCut g) := by
+    unfold useReadBankWires nativeLocalUseWires
+    rw [node.useReadBankRole_local member split tr i]
+  simp only [h]
 
 /-- The selected unopened input resources are functions of exactly this
 invocation's retained whole-bank coordinates. -/

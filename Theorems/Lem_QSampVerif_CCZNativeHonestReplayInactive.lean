@@ -38,6 +38,13 @@ private theorem useReadRole_ne_unusedMember {depth : ℕ} (node : CCZTreeNode de
     have he : (i,.inr (.inr (.inr (j,k)))) = (i,u) := node.useBankPacket_injective member h
     cases congrArg Prod.snd he
 
+
+/-- The inactive part of a relative invocation bank, retaining the entire
+unchosen resource member at each controlled cut. -/
+noncomputable def literalUseInactiveBankBasis {v : ℕ} (chosen : Fin 3 → Bool)
+    (a : RegisterBasis v (Fintype.card UseBankPacket)) : Fin 3 → GadgetMemberEndpoint 2 → Report v :=
+  fun g e => a (useBankPacketIndex (unusedUseRole chosen g e))
+
 namespace CCZGlobalPreparationLayout
 
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
@@ -48,8 +55,7 @@ variable (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (i :
 /-- Exactly the unselected resource endpoints are retained as spectator
 coordinates of each invocation. -/
 noncomputable def literalUseInactiveBasis (x : Qubits ambient) : Fin 3 → GadgetMemberEndpoint 2 → Report v :=
-  fun g e => (ambientPacketBasis (P.useBankPlace node member i) x).1
-    (useBankPacketIndex (unusedUseRole (member node i) g e))
+  literalUseInactiveBankBasis (member node i) (ambientPacketBasis (P.useBankPlace node member i) x).1
 
 /-- Every literal subgroup preserves an arbitrary entangled amplitude on
 all unselected resource member endpoints. -/
@@ -68,7 +74,7 @@ theorem preservesUseMultiplier_inactive (s : Fin 10) (φ : (Fin 3 → GadgetMemb
   obtain ⟨a,k,rfl⟩ := P.useEval_support_role node member split tr i s gate
     (List.mem_flatten.mpr ⟨l,hl,hg⟩) j hSup
   funext g e p
-  unfold literalUseInactiveBasis
+  unfold literalUseInactiveBasis literalUseInactiveBankBasis
   rw [ambientPacketBasis_used,ambientPacketBasis_used,P.useBankPlace_packet,Function.update_of_ne]
   intro he
   have hd := congrArg Prod.fst (P.place.injective he)
