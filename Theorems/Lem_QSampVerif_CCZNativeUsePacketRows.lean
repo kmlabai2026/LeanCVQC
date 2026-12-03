@@ -437,24 +437,36 @@ theorem cczUseReadRole_ne_outer (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fi
       have hRole := (resolve_hadamard m i 3 0).symm.trans h
       cases hRole
 
-/-- Every controlled-gadget operand belongs to its actually selected
-member. A command never changes the alternative member bank. -/
-theorem cczUseReadRole_selected_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
-    (member : Fin 14 → Fin 3 → Bool) (i : Fin 14) (P : CCZResolvedUsePacket → Prop)
-    (hIncoming : ∀ r, P (.inl r))
-    (hHadamard : ∀ g e, P (.inr (CCZNodeAuxPacket.useH i g e)))
+/-- Replacing the selected physical member in each controlled group only
+renames that member's actual packet coordinates. -/
+theorem cczUseReadRole_pair_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (m m' : Fin 14 → Fin 3 → Bool) (i : Fin 14) (P : CCZResolvedUsePacket → CCZResolvedUsePacket → Prop)
+    (hIncoming : ∀ r, P (.inl r) (.inl r))
+    (hHadamard : ∀ g e, P (.inr (CCZNodeAuxPacket.useH i g e)) (.inr (CCZNodeAuxPacket.useH i g e)))
     (hGadget : ∀ (g : Fin 3) (e : Distillation.GadgetMemberEndpoint 2),
-      P (.inr (CCZNodeAuxPacket.gadget i g ((member i g,e.1),e.2))))
-    (hLower : ∀ g r, P (.inr (CCZNodeAuxPacket.lower i g r)))
+      P (.inr (CCZNodeAuxPacket.gadget i g ((m i g,e.1),e.2)))
+        (.inr (CCZNodeAuxPacket.gadget i g ((m' i g,e.1),e.2))))
+    (hLower : ∀ g r, P (.inr (CCZNodeAuxPacket.lower i g r)) (.inr (CCZNodeAuxPacket.lower i g r)))
     (s : Fin 10) (r : Fin (cczUseReadRoleCount s)) :
-    P (resolveUsePacket member (cczUseReadRole split tracks i s r)) := by
-  have hControlled (g : Fin 3) (j : Fin (cczUseReadRoleCount (cczUseControlCut g))) :
-      P (resolveUsePacket member (cczUseReadRole split tracks i (cczUseControlCut g) j)) := by
+    P (resolveUsePacket m (cczUseReadRole split tracks i s r))
+      (resolveUsePacket m' (cczUseReadRole split tracks i s r)) := by
+  have H (g : Fin 4) (e : Fin 2) :
+      P (resolveUsePacket m (useHadamard i g e)) (resolveUsePacket m' (useHadamard i g e)) := by
+    rw [resolve_hadamard,resolve_hadamard]
+    exact hHadamard g e
+  have G (g : Fin 3) (e : Distillation.GadgetMemberEndpoint 2) :
+      P (resolveUsePacket m (useGadget i g e)) (resolveUsePacket m' (useGadget i g e)) := by
+    rw [resolve_gadget,resolve_gadget]
+    exact hGadget g e
+  have C (g : Fin 3) (j : Fin (cczUseReadRoleCount (cczUseControlCut g))) :
+      P (resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) j))
+        (resolveUsePacket m' (cczUseReadRole split tracks i (cczUseControlCut g) j)) := by
     have hLen : 16 = cczUseReadRoleCount (cczUseControlCut g) := by fin_cases g <;> rfl
     let e : Fin 16 ≃ Fin (cczUseReadRoleCount (cczUseControlCut g)) := finCongr hLen
     obtain ⟨k,rfl⟩ := e.surjective j
-    change P (resolveUsePacket member (cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast hLen k)))
-    rw [readRole_controlled,resolve_controlled]
+    change P (resolveUsePacket m (cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast hLen k)))
+      (resolveUsePacket m' (cczUseReadRole split tracks i (cczUseControlCut g) (Fin.cast hLen k)))
+    simp only [readRole_controlled,resolve_controlled]
     rcases controlledEndpointEquiv split tracks (.inl (bellSlots k)) with x | (x | x)
     · fin_cases g <;> fin_cases x
       · exact hIncoming 0
@@ -467,28 +479,41 @@ theorem cczUseReadRole_selected_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (track
     · exact hLower _ _
   fin_cases s
   · change Fin 6 at r
-    fin_cases r <;> first | exact hIncoming _ | exact (resolve_hadamard member i 0 0) ▸ hHadamard 0 0
+    fin_cases r <;> first | exact hIncoming _ | exact H 0 0
   · change Fin 2 at r
-    fin_cases r <;> first | exact hIncoming _ | exact (resolve_hadamard member i 0 1) ▸ hHadamard 0 1
+    fin_cases r <;> first | exact hIncoming _ | exact H 0 1
   · change Fin 2 at r
-    fin_cases r <;> first | exact hIncoming _ | exact (resolve_hadamard member i 1 0) ▸ hHadamard 1 0
-  · exact hControlled 0 r
+    fin_cases r <;> first | exact hIncoming _ | exact H 1 0
+  · exact C 0 r
   · change Fin 2 at r
     fin_cases r
-    · exact (resolve_gadget member i 0 ((false,false,1),1)) ▸ hGadget _ _
-    · exact (resolve_hadamard member i 2 0) ▸ hHadamard 2 0
+    · exact G 0 ((false,false,1),1)
+    · exact H 2 0
   · change Fin 1 at r
     fin_cases r
     exact hIncoming _
-  · exact hControlled 1 r
+  · exact C 1 r
   · change Fin 1 at r
     fin_cases r
     exact hIncoming _
-  · exact hControlled 2 r
+  · exact C 2 r
   · change Fin 2 at r
     fin_cases r
-    · exact (resolve_gadget member i 2 ((false,false,1),1)) ▸ hGadget _ _
-    · exact (resolve_hadamard member i 3 0) ▸ hHadamard 3 0
+    · exact G 2 ((false,false,1),1)
+    · exact H 3 0
+
+/-- Every controlled-gadget operand belongs to its actually selected
+member. A command never changes the alternative member bank. -/
+theorem cczUseReadRole_selected_cases (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (member : Fin 14 → Fin 3 → Bool) (i : Fin 14) (P : CCZResolvedUsePacket → Prop)
+    (hIncoming : ∀ r, P (.inl r))
+    (hHadamard : ∀ g e, P (.inr (CCZNodeAuxPacket.useH i g e)))
+    (hGadget : ∀ (g : Fin 3) (e : Distillation.GadgetMemberEndpoint 2),
+      P (.inr (CCZNodeAuxPacket.gadget i g ((member i g,e.1),e.2))))
+    (hLower : ∀ g r, P (.inr (CCZNodeAuxPacket.lower i g r)))
+    (s : Fin 10) (r : Fin (cczUseReadRoleCount s)) :
+    P (resolveUsePacket member (cczUseReadRole split tracks i s r)) :=
+  cczUseReadRole_pair_cases split tracks member member i (fun q _ => P q) hIncoming hHadamard hGadget hLower s r
 
 /-- Each resolved read role uses an incoming packet or one of the exact
 fresh injection auxiliaries at the current use coordinate. -/
