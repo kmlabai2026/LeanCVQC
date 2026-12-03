@@ -7,7 +7,7 @@ set_option maxRecDepth 10500
 
 namespace QSampVerif
 
-open QAlgorithms.Complexity HonestSourceEval RealCompilerLayout TrapCode TriorthogonalCCZ
+open QAlgorithms QAlgorithms.Complexity HonestSourceEval RealCompilerLayout TrapCode TriorthogonalCCZ CCZInjection
 open scoped Classical
 attribute [local irreducible] protocolScale
 
@@ -81,5 +81,56 @@ noncomputable def targetCCZRootIndexEquiv (lam : ℕ) (C : TargetCircuit) :
 
 @[simp] theorem targetCCZRootIndexEquiv_val (lam : ℕ) (C : TargetCircuit) (i : TargetCCZIndex lam C) :
     (targetCCZRootIndexEquiv lam C i).val = targetCCZRootOrdinal lam C i.val.val := rfl
+
+/-- The actual accepted run's root chart has the same start and end as
+the original compiled CCZ block, since it uses the same root ledger. -/
+theorem targetCCZRootIndex_run_bounds {ambient lam : ℕ} {C : TargetCircuit}
+    (i : TargetCCZIndex lam C) :
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    ∀ (R : NativeCCZRun v depth ambient) (hJobs : R.jobs = protocolPreparationJobs lam C),
+      let k := Fin.cast (congrArg (fun jobs => (cczRootJobIndices jobs).length) hJobs.symm)
+        (targetCCZRootIndexEquiv lam C i)
+      let root := R.rootAt k
+      root.before.length = targetInstructionRosterBase lam C i.val.val ∧
+      root.before.length+(gatePreparationJobs (cczDistillationNodes depth) true).length =
+        targetInstructionRosterBase lam C (i.val.val+1) := by
+  intro μ v depth R hJobs k root
+  have hi : (cczRootJobIndices R.jobs)[k.val]? = some (targetInstructionRosterBase lam C i.val.val) := by
+    change (cczRootJobIndices R.jobs)[(targetCCZRootIndexEquiv lam C i).val]? = _
+    rw [hJobs,targetCCZRootIndexEquiv_val]
+    exact targetCCZRootIndex_at i
+  rw [List.getElem?_eq_getElem k.isLt,Option.some.injEq] at hi
+  have hBase := root.prefixLength.trans hi
+  refine ⟨hBase,?_⟩
+  have ht : PhysicalEmitter.gateTag (compiledTargetWord lam C)[i.val] = true := by
+    cases h : PhysicalEmitter.gateTag (compiledTargetWord lam C)[i.val]
+    · exact (i.2 h).elim
+    · rfl
+  rw [targetInstructionRosterBase_succ lam C i.val,ht,hBase]
+
+/-- The original locked target resource for a CCZ instruction uses the
+same typed root object as the Section 10 ledger-indexed replay. -/
+theorem targetFrozenResource_ccz_rootIndex {ambient lam : ℕ} {C : TargetCircuit}
+    (i : TargetCCZIndex lam C) :
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    ∀ (B : TargetAcceptedLayout v depth ambient lam C) (R : NativeCCZRun v depth ambient)
+      (hJobs : R.jobs = protocolPreparationJobs lam C) (hDepth : 0 < depth)
+      (state : NativeCCZKeyState v) (order : Fin 3 → Bool) (resource : QState ambient) (support : Set (Fin ambient)),
+      let k := Fin.cast (congrArg (fun jobs => (cczRootJobIndices jobs).length) hJobs.symm)
+        (targetCCZRootIndexEquiv lam C i)
+      let root := R.rootAt k
+      TargetFrozenResourceAt i.val B R hJobs hDepth state order resource support →
+      ∃ A : TargetCCZAuxiliaryBank v root.before.length depth root.layout.roster,
+        resource = targetFrozenCCZResource root.layout hDepth root.keyDigits (k.val*cczDistillationNodes depth)
+          state R.π order A ∧
+        support = targetFrozenCCZWires root.layout hDepth (k.val*cczDistillationNodes depth) state := by
+  intro μ v depth B R hJobs hDepth state order resource support k root hFrozen
+  rcases hFrozen with ⟨q,h,_,_,_,_⟩ | ⟨operand,h,A,hResource,hSupport⟩
+  · exact (i.2 ((congrArg PhysicalEmitter.gateTag h).trans rfl)).elim
+  · exact ⟨A,hResource,hSupport⟩
 
 end QSampVerif
