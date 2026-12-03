@@ -80,7 +80,7 @@ theorem protocolOriginalCCZHonestTail_of_empty {S : QFHEScheme} {b : ℕ}
       simp only [NativeCCZRun.stateAt,hBegin,Nat.sub_self,Nat.zero_min,List.range_zero,List.foldl_nil]
   rw [hInitial] at hVerdict
   have hPassPrior : (prior.output (prior.view x tape tr)).isSome = true := congrArg Option.isSome hVerdict
-  obtain ⟨B,R,hJobs,hDepth,state,pads,resource,support,hPerm,hRoster,hOffset,_,_,hView,hZero,hFrozen,hWithin,hSupport,hFourData⟩ :=
+  obtain ⟨B,R,hJobs,hDepth,state,pads,resource,support,hPerm,hRoster,hOffset,_,_,hView,hZero,hFrozen,hWithin,hSupport,_,hFourData⟩ :=
     targetInitializedBank_fromAccepted_original hFront hAuth hLayout hCCZ hCap hFrontCap hContext hSeed
       lam C tape tr hClock hTr hPassPrior
   have hPlans : protocolRosterPlansFromTape lam C boundary tape = plans :=

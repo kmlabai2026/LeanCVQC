@@ -63,6 +63,7 @@ theorem targetInitializedBank_fromAccepted_original {S : QFHEScheme} {b : ℕ}
       (∀ i, TargetFrozenResourceAt i B R hJobs hDepth state (order i) (resource i) (support i)) ∧
       TargetResourceWithin B.place support ∧
       (∀ i (x y : Qubits ambient), (∀ w ∈ support i, x w = y w) → resource i x = resource i y) ∧
+      R.orders = protocolDistillationOrderTable lam C (offset x).length tape ∧
       let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length
         (protocolRosterPlansFromTape lam C (offset x).length tape)
       B.MatchesFourData (protocolCoinPrecision μ) (physicalBase x).length
@@ -71,7 +72,8 @@ theorem targetInitializedBank_fromAccepted_original {S : QFHEScheme} {b : ℕ}
         (protocolPreparationRunTapes lam C (offset x).length tape)
         (protocolCCZRecordedKeys S V lam C (offset x).length tape past p) := by
   intro x μ v depth first cut ambient hCut hLength hPass
-  obtain ⟨hPrep,R,state,hJobs,hAt⟩ := targetAcceptedPrior_extension hCont hMsg lam C tape past hCut hLength hPass
+  obtain ⟨hPrep,R,state,hJobs,hOrder,hAt⟩ := targetAcceptedPrior_extension hCont hMsg lam C tape past hCut hLength hPass
+  rw [hFront.preparationOffset_eq_coinLen_sub lam C] at hOrder
   have hFrontLen : front.rounds x ≤ past.length := by rw [hLength,hCut]; omega
   have hThis : past <+: past := ⟨[],by simp⟩
   have hBank := (hAt past hThis).2.2.2
@@ -87,7 +89,7 @@ theorem targetInitializedBank_fromAccepted_original {S : QFHEScheme} {b : ℕ}
   obtain ⟨res,support,hResource,hWithin,hSupport⟩ := targetFrozenResources_exists B R hJobs hRoster.symm hDepth state order
   obtain ⟨pads,hSeeds,hZero⟩ := targetSeedFromAcceptedRoster_forTapes hSeed v depth B.bits B.base ambient B.sourceRounds
     lam C V cut B.perm B.tapes B.keys B.tapesLength B.dataFits B.keysFit B.keyDigits
-  refine ⟨B,R,hJobs,hDepth,state,pads,res,support,hPerm,hRoster,hOffset,hBase,hPlans,?_,hZero,hResource,hWithin,hSupport,hFourData⟩
+  refine ⟨B,R,hJobs,hDepth,state,pads,res,support,hPerm,hRoster,hOffset,hBase,hPlans,?_,hZero,hResource,hWithin,hSupport,hOrder,hFourData⟩
   intro tr hPrefix view
   obtain ⟨hAccept,hState,hRetained,hBank⟩ := hAt tr hPrefix
   have hBank' : bank view = tup [wireList (List.ofFn B.perm),tup B.roster] := by rw [hPerm,hRoster]; exact hBank
@@ -147,7 +149,7 @@ theorem targetInitializedBank_fromAccepted {S : QFHEScheme} {b : ℕ}
       TargetResourceWithin B.place support ∧
       ∀ i (x y : Qubits ambient), (∀ w ∈ support i, x w = y w) → resource i x = resource i y := by
   intro x μ v depth first cut ambient hCut hLength hPass
-  obtain ⟨B,R,hJobs,hDepth,state,pads,res,support,hPerm,hRoster,hOffset,hBase,hPlans,hAt,hZero,hFrozen,hWithin,hSupport,_⟩ :=
+  obtain ⟨B,R,hJobs,hDepth,state,pads,res,support,hPerm,hRoster,hOffset,hBase,hPlans,hAt,hZero,hFrozen,hWithin,hSupport,_,_⟩ :=
     targetInitializedBank_fromAccepted_original hFront hAuth hLayout hCont hMsg hFrontMsg hContext hSeed
       lam C tape past hCut hLength hPass
   exact ⟨B,R,hJobs,hDepth,state,pads,res,support,hPerm,hRoster,hOffset,hBase,hPlans,hAt,hZero,hFrozen,hWithin,hSupport⟩

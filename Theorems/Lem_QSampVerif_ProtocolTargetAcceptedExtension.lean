@@ -27,6 +27,7 @@ theorem targetAcceptedPrior_extension {front beforeCCZ prior V : ClassicalVerifi
     (front.output (front.view x tape (past.take (front.rounds x)))).isSome = true ∧
     ∃ (R : NativeCCZRun v depth (Pprep lam C).n) (s : NativeCCZKeyState v),
       R.jobs = protocolPreparationJobs lam C ∧
+      R.orders = protocolDistillationOrderTable lam C (front.coinLen x-(protocolPreparationCoinWidths lam C).sum) tape ∧
       ∀ tr : List (Str × Str), past <+: tr →
         let view := V.view x tape tr
         (prior.output (prior.view x tape (tr.take cut))).isSome = true ∧
@@ -46,7 +47,7 @@ theorem targetAcceptedPrior_extension {front beforeCCZ prior V : ClassicalVerifi
       have hBad := hRun.1 lam C tape past hFront
       rw [hBad] at hPass
       contradiction
-  obtain ⟨R,hJobs,hHorizon,_,hRunAt⟩ := hRun.2.1 lam C tape frontPast hFrontPast hFrontPass
+  obtain ⟨R,hJobs,hHorizon,hOrder,hRunAt⟩ := hRun.2.1 lam C tape frontPast hFrontPast hFrontPass
   have hReached : first+R.horizon = cut := by
     change beforeCCZ.rounds x+R.horizon = _
     have hBefore := hRun.2.2.2.1 lam C
@@ -58,7 +59,7 @@ theorem targetAcceptedPrior_extension {front beforeCCZ prior V : ClassicalVerifi
     · simpa only [Option.isSome_map] using hPass
     · contradiction
   obtain ⟨s,hs⟩ := Option.isSome_iff_exists.mp hRState
-  refine ⟨hFrontPass,R,s,hJobs,?_⟩
+  refine ⟨hFrontPass,R,s,hJobs,hOrder,?_⟩
   intro tr hPrefix view
   have hTrim : tr.take cut = past := by
     rw [← hLen]
