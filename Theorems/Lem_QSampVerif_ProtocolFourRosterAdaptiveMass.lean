@@ -12,6 +12,106 @@ open QAlgorithms QAlgorithms.Complexity Turing HonestSourceEval NativeProgramEnc
 open Distillation NativeFixedTranscript QSampVerif.NativeEvalProgram
 open scoped Classical
 
+/-- The exact literal accepted adaptive path for a strict original
+report array, including both the authenticated physical output state
+and the spent interpreter workspaces. -/
+theorem original_fourAndDecoration_path {decode : Str → Str}
+    (M : TM2ComputableInPolyTime (id : Str → Str) id decode) [∀ k, Fintype (M.tm.Γ k)]
+    {front V : ClassicalVerifier} {context bounds reveal send check fourSend fourCheck terminalSend terminalCommand : Str → Str}
+    {Pprep : ℕ → TargetCircuit → Prover}
+    (hCB : ProtocolFourTypedCallbacks front context bounds fourSend fourCheck)
+    (hState : ProtocolFourStageState front V reveal send check)
+    (hRoute : ProtocolFourRosterRouteSpec V send fourSend check fourCheck)
+    (hTCB : ProtocolFourTerminalCallbacks context bounds terminalSend terminalCommand)
+    (hTRoute : ProtocolFourTerminalRoute V send terminalSend) (hFit : ProtocolSharedEvalFits V Pprep)
+    (lam : ℕ) (C : TargetCircuit) (tape : Str) (past : Transcript)
+    {v depth bits base sourceRounds : ℕ} {π : Equiv.Perm (Fin (3*7^v))}
+    {jobs : List PreparationTreeKind} {tapes keys : List Str}
+    (R : FourRosterReplay v depth bits base (Pprep lam C).n sourceRounds
+      (protocolFourGateSlots lam C) (protocolFourReportSlots lam C) π jobs tapes keys)
+    (hJobs : jobs = protocolPreparationJobs lam C)
+    (hRounds : rounds jobs depth = protocolFourDistillationRounds lam C)
+    (hBounds : bounds (commonInput lam C) = tup [unary (Pprep lam C).n,
+      unary (protocolFourGateSlots lam C),unary (protocolFourReportSlots lam C)])
+    (hg : 2*(3*7^v) ≤ protocolFourGateSlots lam C)
+    (hDecode : ∀ (n g r : ℕ) (E : EvalCircuit) (h : E.N ≤ n),
+      decode (evalProgram n g r E h) = rawEvalProgram n g r E h)
+    (ψ : QState (Pprep lam C).n) (raw : R.StrictReportArray) :
+    let x := commonInput lam C
+    let cut := front.rounds x
+    let start := cut+1
+    let total := protocolFourAndGadgetRounds lam C
+    let N := rounds jobs depth
+    let G := (gadgetTerminalJobIndices jobs).length
+    let gates := protocolFourGateSlots lam C
+    let reports := protocolFourReportSlots lam C
+    let P := (Pprep lam C).appendDisclosure
+    let full := appendSharedPipeline M.toTM2ComputableAux P (sharedEvalBounds M P.n gates reports) rfl total
+    let hTotal : N+G = total := congrArg₂ Nat.add hRounds (congrArg (fun js => (gadgetTerminalJobIndices js).length) hJobs)
+    let hFourFit : 0+N ≤ total := by omega
+    let wFour := sharedEvalReplyWords M P gates reports total 0 N hFourFit
+    let wTail := sharedEvalReplyWords M P gates reports total N G hTotal.le
+    let rows := fun i : Fin N => R.physical i (raw.val i) (raw.property i)
+    let padded := fun i : Fin N => (rows i).shared.reply
+    let pathFour := wFour.symm padded
+    let pathTail := wTail.symm (fun _ _ => false)
+    let path := appendPath full (P.steps.length+0) N G pathFour pathTail
+    let work := total*((sharedEvalBounds M P.n gates reports).width M.toTM2ComputableAux-P.n)
+    let initial : QState full.n := appendZeroState ψ work
+    let next (tr : Transcript) := (V.next (V.view x tape tr)).take (V.msgBound x)
+    let decide (tr : Transcript) := V.output (V.view x tape tr)
+    let leaf := adaptivePath full next (P.steps.length+0) (N+G) path past initial
+    let out := (List.ofFn rows).foldl FourPhysicalRecord.project ψ
+    let decorated := (List.ofFn fun i => R.gadgetSharedRecord i hg).foldl sharedEvalCoreStep out
+    P.steps.length = start → past.length = P.steps.length →
+    (front.output (front.view x tape (past.take cut))).isSome = true →
+    (∀ q : Transcript, cut ≤ q.length → q.take cut = past.take cut →
+      context (V.view x tape q) = contextWord v depth bits base sourceRounds π jobs tapes keys) →
+    leaf.1.length = start+total ∧ decide leaf.1 = some [] ∧ bornWeight leaf.2 = bornWeight out ∧
+      ∃ mask : Qubits full.n, (∀ j, j.val < P.n → mask j = false) ∧
+        leaf.2 = appendZeroState decorated work ∘ xorBits mask := by
+  intro x cut start total N G gates reports P full hTotal hFourFit wFour wTail rows padded pathFour pathTail path work initial
+    next decide leaf out decorated hClock hPastLen hFront hContext
+  let first := adaptivePath full next (P.steps.length+0) N pathFour past initial
+  let hist := past ++ (adaptiveRecords full next (P.steps.length+0) N pathFour past).map Prod.snd
+  obtain ⟨hHist,_,⟨carried,hCore,hCarried⟩,hContinue⟩ := R.original_adaptivePath M hCB hState hRoute hFit lam C tape past ψ
+    hRounds hBounds raw.val raw.property hDecode hClock hPastLen hFront hContext
+  change first.1 = hist at hHist
+  have hFirstLen : hist.length = start+N := by
+    have hLen := (sharedEvalReplyWords_terminal M P gates reports total next 0 N hFourFit past padded).1
+    change hist.length = past.length+N at hLen
+    exact hLen.trans (congrArg (·+N) (hPastLen.trans hClock))
+  have hPrefix : hist.take start = past := by rw [← hClock,← hPastLen]; exact List.take_append_length
+  have hCut : hist.take cut = past.take cut := by
+    exact ((List.take_take).trans (congrArg (fun n => hist.take n) (Nat.min_eq_left (Nat.le_succ cut)))).symm.trans
+      (congrArg (List.take cut) hPrefix)
+  let carriedState : QState full.n := appendZeroState out work ∘ xorBits carried
+  change first.2 = carriedState at hCarried
+  have hTailContext (q : Transcript) (hq : cut ≤ q.length) (he : q.take cut = hist.take cut) :
+      context (V.view x tape q) = contextWord v depth bits base sourceRounds π jobs tapes keys :=
+    hContext q hq (he.trans hCut)
+  have hClean (i : Fin G) : (sharedEvalPlacement M P gates reports total ⟨N+i.val,by have := i.isLt; omega⟩).WorkspaceZero
+      M.toTM2ComputableAux carriedState := by
+    let j : Fin total := ⟨N+i.val,by have := i.isLt; omega⟩
+    have hBefore : N ≤ j.val := Nat.le_add_right ..
+    have h := sharedEvalWorkspace_after_four M P gates reports total N next past ψ j hBefore pathFour
+    change (sharedEvalPlacement M P gates reports total j).WorkspaceZero M.toTM2ComputableAux first.2 at h
+    exact hCarried ▸ h
+  have hTail := R.original_terminalAdaptivePath M hTCB hTRoute hFit lam C tape hist out hJobs hRounds hBounds hg hDecode
+    hFirstLen hTailContext hContinue carried hCore hClean
+  let second := adaptivePath full next (P.steps.length+N) G pathTail hist carriedState
+  have hJoined : leaf = second :=
+    (adaptivePath_appendPath full next (P.steps.length+0) N G pathFour pathTail past initial).trans
+      (congrArg₂ (adaptivePath full next (P.steps.length+N) G pathTail) hHist hCarried)
+  have hAccept : decide second.1 = some [] := hTail.2.2.1
+  have hm : bornWeight second.2 = bornWeight out := hTail.2.2.2.2.1
+  have hLength : second.1.length = start+total := hTail.2.1
+  obtain ⟨mask,hMask,hDecorated⟩ := hTail.2.2.2.2.2
+  exact ⟨congrArg (fun a : Transcript × QState full.n => a.1.length) hJoined |>.trans hLength,
+    (congrArg (fun a : Transcript × QState full.n => decide a.1) hJoined).trans hAccept,
+    (congrArg (fun a : Transcript × QState full.n => bornWeight a.2) hJoined).trans hm,
+    ⟨mask,hMask,(congrArg (fun a : Transcript × QState full.n => a.2) hJoined).trans hDecorated⟩⟩
+
 /-- The verifier accepts the complete original Four and decoration
 suffix with at least the entire incoming honest authenticated mass. The
 probability is for the literal adaptive prover on the original tape. -/
@@ -78,43 +178,13 @@ theorem original_fourAndDecoration_mass {decode : Str → Str}
     if decide leaf.1 = some [] then bornWeight leaf.2 else 0
   have hPathMass (raw : R.StrictReportArray) :
       mass (path raw) = bornWeight ((List.ofFn (rows raw)).foldl FourPhysicalRecord.project ψ) := by
-    let out := (List.ofFn (rows raw)).foldl FourPhysicalRecord.project ψ
-    let first := adaptivePath full next (P.steps.length+0) N (pathFour raw) past initial
-    let hist := past ++ (adaptiveRecords full next (P.steps.length+0) N (pathFour raw) past).map Prod.snd
-    obtain ⟨hHist,_,⟨carried,hCore,hCarried⟩,hContinue⟩ := R.original_adaptivePath M hCB hState hRoute hFit lam C tape past ψ
-      hRounds hBounds raw.val raw.property hDecode hClock hPastLen hFront hContext
-    change first.1 = hist at hHist
-    have hFirstLen : hist.length = start+N := by
-      have hLen := (sharedEvalReplyWords_terminal M P gates reports total next 0 N hFourFit past (padded raw)).1
-      change hist.length = past.length+N at hLen
-      exact hLen.trans (congrArg (·+N) (hPastLen.trans hClock))
-    have hPrefix : hist.take start = past := by rw [← hClock,← hPastLen]; exact List.take_append_length
-    have hCut : hist.take cut = past.take cut := by
-      exact ((List.take_take).trans (congrArg (fun n => hist.take n) (Nat.min_eq_left (Nat.le_succ cut)))).symm.trans
-        (congrArg (List.take cut) hPrefix)
-    let carriedState : QState full.n := appendZeroState out work ∘ xorBits carried
-    change first.2 = carriedState at hCarried
-    have hTailContext (q : Transcript) (hq : cut ≤ q.length) (he : q.take cut = hist.take cut) :
-        context (V.view x tape q) = contextWord v depth bits base sourceRounds π jobs tapes keys :=
-      hContext q hq (he.trans hCut)
-    have hClean (i : Fin G) : (sharedEvalPlacement M P gates reports total ⟨N+i.val,by have := i.isLt; omega⟩).WorkspaceZero
-        M.toTM2ComputableAux carriedState := by
-      let j : Fin total := ⟨N+i.val,by have := i.isLt; omega⟩
-      have hBefore : N ≤ j.val := Nat.le_add_right ..
-      have h := sharedEvalWorkspace_after_four M P gates reports total N next past ψ j hBefore (pathFour raw)
-      change (sharedEvalPlacement M P gates reports total j).WorkspaceZero M.toTM2ComputableAux first.2 at h
-      exact hCarried ▸ h
-    have hTail := R.original_terminalAdaptivePath M hTCB hTRoute hFit lam C tape hist out hJobs hRounds hBounds hg hDecode
-      hFirstLen hTailContext hContinue carried hCore hClean
-    let second := adaptivePath full next (P.steps.length+N) G pathTail hist carriedState
-    have hJoined : adaptivePath full next (P.steps.length+0) (N+G) (path raw) past initial = second :=
-      (adaptivePath_appendPath full next (P.steps.length+0) N G (pathFour raw) pathTail past initial).trans
-        (congrArg₂ (adaptivePath full next (P.steps.length+N) G pathTail) hHist hCarried)
-    have hAccept : decide second.1 = some [] := hTail.2.2.1
-    have hm : bornWeight second.2 = bornWeight out := hTail.2.2.2.2.1
-    change (if decide (adaptivePath full next (P.steps.length+0) (N+G) (path raw) past initial).1 = some [] then _ else 0) = _
-    rw [hJoined,if_pos hAccept]
-    exact hm
+    obtain ⟨_,hAccept,hWeight,_⟩ := R.original_fourAndDecoration_path M hCB hState hRoute hTCB hTRoute hFit
+      lam C tape past hJobs hRounds hBounds hg hDecode ψ raw hClock hPastLen hFront hContext
+    let leaf := adaptivePath full next (P.steps.length+0) (N+G) (path raw) past initial
+    change decide leaf.1 = some [] at hAccept
+    change (if decide leaf.1 = some [] then bornWeight leaf.2 else 0) = _
+    rw [if_pos hAccept]
+    exact hWeight
   have hSum : (∑ a : Path full (P.steps.length+0) (N+G), mass a) ≤
       runFrom (adaptiveParty next decide) full (some []) (P.steps.length+0) total past initial := by
     have hr := runFrom_eq_adaptivePaths full next decide (some []) (P.steps.length+0) (N+G) past initial
