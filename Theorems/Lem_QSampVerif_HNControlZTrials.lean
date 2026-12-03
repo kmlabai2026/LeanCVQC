@@ -33,7 +33,7 @@ theorem parityReport_single {w : ℕ} (j : Fin w) :
   funext s
   simp [parityReport]
 
-private def conjugateMarginalSlot (takeB control : Bool) : Fin 4 :=
+def conjugateMarginalSlot (takeB control : Bool) : Fin 4 :=
   if control then 3 else if takeB then 1 else 0
 
 private theorem conjugateMarginal_check (p q : ParityLabel 9) (takeB control : Bool) (lab raw : Str)
