@@ -408,6 +408,10 @@ def DefectRecordLayout.dispatchLayout {n m : ℕ} (L : DefectRecordLayout n m) :
     rw [← hi]
     exact L.recordOff i
 
+theorem DefectRecordLayout.caseLayout_pattern_length {n m : ℕ} (L : DefectRecordLayout n m)
+    (s : DefectSetting) : (L.caseLayout s).pattern.length = 37 := List.length_ofFn
+
+
 theorem DefectRecordLayout.matches_iff {n m : ℕ} (L : DefectRecordLayout n m)
     (s : DefectSetting) (x : Qubits m) :
     patternMatches (L.caseLayout s) x = true ↔
@@ -461,7 +465,7 @@ def DefectRecordLayout.dirtySpace {n m : ℕ} (L : DefectRecordLayout n m) (x : 
   (x (L.scratch 0) = true ∨ ∃ j : Fin 39, x (L.scratch ⟨j.val + 3, by omega⟩) = true) ∨
     x (L.scratch 2) = true
 
-private theorem DefectRecordLayout.dirtySpace_case {n m : ℕ} (L : DefectRecordLayout n m)
+theorem DefectRecordLayout.dirtySpace_case {n m : ℕ} (L : DefectRecordLayout n m)
     (s : DefectSetting) (x : Qubits m) :
     L.dirtySpace x ↔ dirty (L.caseLayout s) x ∨ x (L.caseLayout s).target = true := by
   have hLen : (((L.pattern s) ++ [(L.scratch 2, true)]).length + 1) = 39 := by

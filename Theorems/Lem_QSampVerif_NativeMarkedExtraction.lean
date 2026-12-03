@@ -50,7 +50,7 @@ theorem nativeMarkedExtraction_fiber {n m : ℕ} (B : RoundStep n) (anchor : Fin
   rw [hFib]
   exact congrFun (nativeMarkedExtraction_apply B anchor φ) y
 
-private theorem markedExtraction_keeps_dispatchScratch {n m : ℕ} (D : DefectRecordLayout n m)
+theorem markedExtraction_keeps_dispatchScratch {n m : ℕ} (D : DefectRecordLayout n m)
     (B : RoundStep n) (anchor : Fin 9) (ψ : QState m)
     (hClean : ∀ x, D.dirtySpace x → ψ x = 0) :
     ∀ x, D.dirtySpace x →

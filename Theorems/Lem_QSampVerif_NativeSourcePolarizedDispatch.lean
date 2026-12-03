@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeRetainedDefectDispatch
 import Theorems.Lem_QSampVerif_NativeSourceDefectPolarized
+import Mathlib.Logic.Equiv.Fin.Rotate
 
 set_option autoImplicit false
 set_option maxHeartbeats 1530000
@@ -148,21 +149,94 @@ private theorem appendDispatchData_old_off {n m : ℕ} (e : Fin n ↪ Fin m) (p 
     have hlt := p.isLt
     omega
 
+private def phaseWireOrder (n : ℕ) : Fin (n+1+1) ≃ Fin (n+2) :=
+  (finSumFinEquiv.symm : Fin (n+1+1) ≃ Fin (n+1) ⊕ Fin 1).trans
+    ((Equiv.sumCongr (finRotate (n+1)).symm (Equiv.refl (Fin 1))).trans finSumFinEquiv)
+
+private theorem phaseWireOrder_core (n : ℕ) (j : Fin (n+1)) :
+    phaseWireOrder n (NativePacket.coreWire (n+1) 1 j) =
+      NativePacket.coreWire (n+1) 1 ((finRotate (n+1)).symm j) := by
+  simp only [phaseWireOrder,Equiv.trans_apply,NativePacket.coreWire,Fin.castAddEmb_apply,
+    finSumFinEquiv_symm_apply_castAdd,Equiv.sumCongr_apply,Sum.map_inl,finSumFinEquiv_apply_left]
+
+private theorem phaseWireOrder_history (n : ℕ) :
+    phaseWireOrder n (NativePacket.packetWire (n+1) 1 0) = NativePacket.packetWire n 2 1 := by
+  simp only [phaseWireOrder,Equiv.trans_apply,NativePacket.packetWire,Fin.natAddEmb_apply,
+    finSumFinEquiv_symm_apply_natAdd,Equiv.sumCongr_apply,Sum.map_inr,Equiv.refl_apply,finSumFinEquiv_apply_right]
+  rfl
+
+private theorem appendDispatchData_core {n m : ℕ} (e : Fin n ↪ Fin m) (j : Fin n) :
+    appendDispatchData e (NativePacket.coreWire n 2 j) = NativePacket.coreWire m 2 (e j) := by
+  simp only [appendDispatchData,Function.Embedding.trans_apply,Equiv.toEmbedding_apply,NativePacket.coreWire,
+    Fin.castAddEmb_apply,finSumFinEquiv_symm_apply_castAdd]
+  rfl
+
+private theorem appendDispatchData_packet {n m : ℕ} (e : Fin n ↪ Fin m) (j : Fin 2) :
+    appendDispatchData e (NativePacket.packetWire n 2 j) = NativePacket.packetWire m 2 j := by
+  simp only [appendDispatchData,Function.Embedding.trans_apply,Equiv.toEmbedding_apply,NativePacket.packetWire,
+    Fin.natAddEmb_apply,finSumFinEquiv_symm_apply_natAdd]
+  rfl
+
 /-- Extend an existing decoded-label dispatcher by two clean trailing
 wires for its local phase control and auxiliary bit. All prior record
 addresses and selector workspace retain their physical placement. -/
 def extendPolarizedDefectLayout {n m : ℕ} (L : NativeWordDispatch.Layout DefectSetting (regularTagWidth n) m) :
     NativeWordDispatch.Layout DefectSetting (regularTagWidth n+1+1) (m+1+1) where
-  data := appendDispatchData L.data
+  data := (phaseWireOrder (regularTagWidth n)).toEmbedding.trans (appendDispatchData L.data)
   branch := fun s => embedLiteralLayout (NativePacket.coreWire m 2) (L.branch s)
-  targetOff := fun s => appendDispatchData_old_off L.data _ (L.targetOff s)
-  zeroOff := fun s => appendDispatchData_old_off L.data _ (L.zeroOff s)
-  flagsOff := fun s j => appendDispatchData_old_off L.data _ (L.flagsOff s _)
+  targetOff := fun s ⟨i,hi⟩ => appendDispatchData_old_off L.data _ (L.targetOff s) ⟨phaseWireOrder _ i,hi⟩
+  zeroOff := fun s ⟨i,hi⟩ => appendDispatchData_old_off L.data _ (L.zeroOff s) ⟨phaseWireOrder _ i,hi⟩
+  flagsOff := fun s j ⟨i,hi⟩ => appendDispatchData_old_off L.data _ (L.flagsOff s _) ⟨phaseWireOrder _ i,hi⟩
   patternOff := by
     intro s p hp
     change p ∈ (L.branch s).pattern.map (fun q => (NativePacket.coreWire m 2 q.1,q.2)) at hp
     obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
-    exact appendDispatchData_old_off L.data _ (L.patternOff s q hq)
+    rintro ⟨i,hi⟩
+    exact appendDispatchData_old_off L.data _ (L.patternOff s q hq) ⟨phaseWireOrder _ i,hi⟩
+
+/-- Every original live data wire remains at the same physical
+coordinate. The two appended wires hold the control and saved outcome. -/
+theorem extendPolarizedDefectLayout_data {n m : ℕ}
+    (L : NativeWordDispatch.Layout DefectSetting (regularTagWidth n) m) (j : Fin (regularTagWidth n)) :
+    (extendPolarizedDefectLayout L).data (NativePacket.coreWire (regularTagWidth n+1) 1 j.succ) =
+      NativePacket.coreWire m 2 (L.data j) := by
+  change appendDispatchData L.data (phaseWireOrder _ (NativePacket.coreWire _ 1 j.succ)) = _
+  rw [phaseWireOrder_core]
+  have hj : (finRotate (regularTagWidth n+1)).symm j.succ = Fin.castSucc j := by
+    apply (finRotate (regularTagWidth n+1)).injective
+    rw [Equiv.apply_symm_apply]
+    exact (finRotate_of_lt j.isLt).symm
+  rw [hj]
+  exact appendDispatchData_core L.data j
+
+theorem extendPolarizedDefectLayout_control {n m : ℕ}
+    (L : NativeWordDispatch.Layout DefectSetting (regularTagWidth n) m) :
+    (extendPolarizedDefectLayout L).data (sourcePolarizationControl (regularTagWidth n)) =
+      NativePacket.packetWire m 2 0 := by
+  change appendDispatchData L.data (phaseWireOrder _ (NativePacket.coreWire _ 1 0)) = _
+  rw [phaseWireOrder_core]
+  have h : (finRotate (regularTagWidth n+1)).symm 0 = Fin.last _ := by
+    rw [← finRotate_last,Equiv.symm_apply_apply]
+  rw [h]
+  exact appendDispatchData_packet L.data 0
+
+theorem extendPolarizedDefectLayout_history {n m : ℕ}
+    (L : NativeWordDispatch.Layout DefectSetting (regularTagWidth n) m) :
+    (extendPolarizedDefectLayout L).data (NativePacket.packetWire (regularTagWidth n+1) 1 0) =
+      NativePacket.packetWire m 2 1 := by
+  change appendDispatchData L.data (phaseWireOrder _ (NativePacket.packetWire _ 1 0)) = _
+  rw [phaseWireOrder_history,appendDispatchData_packet]
+
+
+/-- Every original spectator lies outside the data, control and outcome
+register of the placed phase word. -/
+theorem extendPolarizedDefectLayout_old_off {n m : ℕ}
+    (L : NativeWordDispatch.Layout DefectSetting (regularTagWidth n) m) (i : Fin m)
+    (hi : i ∉ Set.range L.data) :
+    NativePacket.coreWire m 2 i ∉ Set.range (extendPolarizedDefectLayout L).data := by
+  rintro ⟨j,hj⟩
+  exact appendDispatchData_old_off L.data i hi ⟨phaseWireOrder _ j,hj⟩
+
 
 theorem extendPolarizedDefectLayout_pattern {n m : ℕ}
     (L : NativeWordDispatch.Layout DefectSetting (regularTagWidth n) m)
@@ -170,5 +244,39 @@ theorem extendPolarizedDefectLayout_pattern {n m : ℕ}
     patternMatches ((extendPolarizedDefectLayout L).branch s) x =
       patternMatches (L.branch s) (x ∘ NativePacket.coreWire m 2) := by
   simp only [patternMatches,extendPolarizedDefectLayout,embedLiteralLayout,List.all_map,Function.comp_def]
+
+/-- Extending the phase layout leaves the old selector's workspace and
+case-control registers in exactly the same clean subspace. -/
+theorem extendPolarizedDefectLayout_dirty {n m : ℕ}
+    (L : NativeWordDispatch.Layout DefectSetting (regularTagWidth n) m)
+    (s : DefectSetting) (x : Qubits (m+1+1)) :
+    (dirty ((extendPolarizedDefectLayout L).branch s) x ∨ x ((extendPolarizedDefectLayout L).branch s).target = true) ↔
+      (dirty (L.branch s) (x ∘ NativePacket.coreWire m 2) ∨
+        (x ∘ NativePacket.coreWire m 2) (L.branch s).target = true) := by
+  let B := L.branch s
+  let e := NativePacket.coreWire m 2
+  let E := (embedLiteralLayout e B)
+  let map (p : Fin m × Bool) := (e p.1,p.2)
+  let old := ((B.pattern++[(B.target,true)]).length+1)
+  let new := (((B.pattern.map map)++[(e B.target,true)]).length+1)
+  have hLen : new = old := by simp only [new,old,List.length_append,List.length_map,List.length_singleton]
+  let f : Fin new ↪ Fin old := Fin.castLEEmb (by omega)
+  have hf : Function.Surjective f := by
+    intro i
+    refine ⟨Fin.cast hLen.symm i,?_⟩
+    apply Fin.ext
+    rfl
+  change (dirty E x ∨ x E.target = true) ↔ (dirty B (x ∘ e) ∨ (x ∘ e) B.target = true)
+  have hFlags : (∃ j : Fin new, x (E.flags j) = true) ↔ (∃ j : Fin old, (x ∘ e) (B.flags j) = true) := by
+    constructor
+    · rintro ⟨i,hi⟩
+      exact ⟨f i,hi⟩
+    · rintro ⟨j,hj⟩
+      obtain ⟨i,he⟩ := hf j
+      exact ⟨i,by change (x ∘ e) (B.flags (f i)) = true; rw [he]; exact hj⟩
+  change ((x (e B.zero) = true ∨ ∃ j : Fin new, x (E.flags j) = true) ∨ x (e B.target) = true) ↔
+    (((x ∘ e) B.zero = true ∨ ∃ j : Fin old, (x ∘ e) (B.flags j) = true) ∨ (x ∘ e) B.target = true)
+  rw [hFlags]
+  rfl
 
 end QSampVerif.HNTest.NativeLabel
