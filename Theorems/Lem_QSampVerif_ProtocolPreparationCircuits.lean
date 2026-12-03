@@ -117,11 +117,13 @@ private def blockWithControl (k : PreparationTreeKind) (v : ℕ) (j : Fin k.logi
       exact (Nat.lt_irrefl _ hLt).elim
     · exact Fin.ext (by omega)
 
-private def inputReset (k : PreparationTreeKind) (v : ℕ) : List (Instr (k.physicalWires v)) :=
+/-- Change the data and zero-trap inputs from plus states to zeros. -/
+def inputReset (k : PreparationTreeKind) (v : ℕ) : List (Instr (k.physicalWires v)) :=
   (List.ofFn fun j : Fin k.logicalWires =>
     List.ofFn fun i : Fin (2*7^v) => Instr.h (k.physicalBlock v j (initialPart v i))).flatten
 
-private def dataEncoding (k : PreparationTreeKind) (v : ℕ) : List (Instr (k.physicalWires v)) :=
+/-- Apply the concatenated code encoder to the data part of every block. -/
+def dataEncoding (k : PreparationTreeKind) (v : ℕ) : List (Instr (k.physicalWires v)) :=
   (List.ofFn fun j : Fin k.logicalWires =>
     (Steane.embedCircuit ((firstPart v).trans (k.physicalBlock v j)) (Steane.encoder v)).flatten).flatten
 
