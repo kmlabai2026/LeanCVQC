@@ -77,6 +77,35 @@ def ProtocolFourGadgetSuffixQuotient (front V : ClassicalVerifier) (offset bank 
     V.next (V.view x leftTape left) = V.next (V.view x rightTape right) ∧
     V.output (V.view x leftTape left) = V.output (V.view x rightTape right)
 
+/-- The actual native controller callbacks are certified against the
+selected Four tree wires, original terminal pad records and exact raw
+reply at the post-disclosure clock. -/
+def ProtocolFourTypedCallbacks (front : ClassicalVerifier) (context bounds fourSend fourCheck : Str → Str) : Prop :=
+  ∃ command reply verdict : Str → Str,
+    FourRosterCommandSpec command ∧ FourRosterVerdictSpec verdict ∧ FourRosterReplySpec verdict reply ∧
+    FourRosterSendSpec context bounds command fourSend ∧
+    FourRosterCheckSpec context reply fourCheck (fun x => front.rounds x+1)
+
+/-- At the original post-preparation clock, the monitor reads exactly the
+checks of the completed Four and terminal gadget rounds. -/
+def ProtocolFourStageState (front V : ClassicalVerifier) (reveal send check : Str → Str) : Prop :=
+  ∀ lam C (tape : Str) (tr : List (Str × Str)) (accept : ℕ → Bool),
+    let x := commonInput lam C
+    let view := V.view x tape tr
+    let root := front.rounds x+1
+    let localRound := tr.length-root
+    let completed := min localRound (protocolFourAndGadgetRounds lam C)
+    let accepted := (front.output (front.view x tape (tr.take (front.rounds x)))).isSome
+    (∀ i < completed, check (tup [view,unary i]) = [accept i]) →
+    V.next view = (if tr.length < front.rounds x then front.next (front.view x tape tr)
+      else if accepted then
+        if tr.length = front.rounds x then reveal (tup [x,tape])
+        else if root ≤ tr.length ∧ localRound < protocolFourAndGadgetRounds lam C ∧
+          ((List.range completed).map accept).all id = true then send (tup [view,unary localRound])
+        else []
+      else []) ∧
+    V.output view = if accepted && ((List.range completed).map accept).all id then some [] else none
+
 /-- The actual preparation, disclosure, four-ary tree nodes, and terminal
 gadget decorations share one uniform prover core and verifier transcript. -/
 theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) :
@@ -108,22 +137,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
         physicalBase x = unary (physicalBase x).length ∧
         ∀ tape, (physicalBase x).length+
           mbqcPlanVertices (protocolRosterPlansFromTape lam C (offset x).length tape) ≤ (Pprep lam C).n) ∧
-      (∀ lam C (tape : Str) (tr : List (Str × Str)) (accept : ℕ → Bool),
-        let x := commonInput lam C
-        let view := V.view x tape tr
-        let root := front.rounds x+1
-        let localRound := tr.length-root
-        let completed := min localRound (protocolFourAndGadgetRounds lam C)
-        let accepted := (front.output (front.view x tape (tr.take (front.rounds x)))).isSome
-        (∀ i < completed, check (tup [view,unary i]) = [accept i]) →
-        V.next view = (if tr.length < front.rounds x then front.next (front.view x tape tr)
-          else if accepted then
-            if tr.length = front.rounds x then reveal (tup [x,tape])
-            else if root ≤ tr.length ∧ localRound < protocolFourAndGadgetRounds lam C ∧
-              ((List.range completed).map accept).all id = true then send (tup [view,unary localRound])
-            else []
-          else []) ∧
-        V.output view = if accepted && ((List.range completed).map accept).all id then some [] else none) ∧
+      ProtocolFourStageState front V reveal send check ∧
       (∀ lam C tape tr i, let x := commonInput lam C
         let view := V.view x tape tr
         let r := protocolFourDistillationRounds lam C
@@ -164,7 +178,8 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
       (∀ x tape (tr : List (Str × Str)),
         front.output (front.view x tape (tr.take (front.rounds x))) = none → V.output (V.view x tape tr) = none) ∧
       ProtocolFourGadgetActivePathSpec front V Pprep offset physicalBase ∧ ProtocolHonestPreparationImplementation S family Pprep physicalBase ∧
-      ProtocolFourGadgetSuffixQuotient front V offset bank := by
+      ProtocolFourGadgetSuffixQuotient front V offset bank ∧
+      ProtocolFourTypedCallbacks front context bounds fourSend fourCheck := by
   obtain ⟨⟨front,prep,setup,offset,config,source,suffix,geo,base,sizes,reveal,bank,context,bounds,family,
     hFront,hPrep,hFrontSpec,hPrepComplete,hFits,hGeo,hBase,hSizes,hReveal,hBank,hContext,hBounds,hAuth,hPublicPrep,hRevealAt,hCtx,hImpl⟩⟩ :=
     protocolFourDistillationBase hS b
@@ -174,9 +189,9 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
   have hSizesAt (lam : ℕ) (C : TargetCircuit) : sizes (commonInput lam C) =
       input (![core lam C,protocolFourGateSlots lam C,protocolFourReportSlots lam C,
         protocolFourDistillationRounds lam C] : Fin 4 → ℕ) := (hPublicPrep lam C).2.1
-  obtain ⟨command,hCommand,hCommandAt⟩ := fourDistillationRosterCircuit_compact_polytime
-  obtain ⟨verdict,hVerdict,_⟩ := fourDistillationVerdict_polytime
-  obtain ⟨verify,hVerify,_⟩ := fourDistillationReply_polytime hVerdict
+  obtain ⟨command,hCommand,hCommandExact,hCommandAt⟩ := fourDistillationRosterCircuit_compact_polytime
+  obtain ⟨verdict,hVerdict,hVerdictAt⟩ := fourDistillationVerdict_polytime
+  obtain ⟨verify,hVerify,hVerifyAt⟩ := fourDistillationReply_polytime hVerdict
   choose dim hDim hD using (fun j : Fin 4 => tupField_polytime j)
   let first (x : Str) := front.rounds x+1
   have hOne : PolyTimeComputable (fun _ : Str => unary 1) := by
@@ -243,7 +258,8 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
   refine ⟨front,V,prep,Q,setup,offset,config,source,suffix,geo,base,family,reveal,bank,context,bounds,
     fourSend,terminalSend,terminalCommand,send,fourCheck,check,decode,M,alphabet,
     hFront,hV,hPrep,hQ,hFrontSpec,hBank,hContext,hBounds,hGeo,hBase,hAuth,hTerminalSend,hTerminalCommand,
-    hMsg,hCoin,hDecode,fun _ _ => rfl,hRevealAt,?_,?_,?_,?_,hTerminalAt,hTerm,hPrepComplete,hFitsV,hReject,?_,hImpl,?_⟩
+    hMsg,hCoin,hDecode,fun _ _ => rfl,hRevealAt,?_,?_,?_,?_,hTerminalAt,hTerm,hPrepComplete,hFitsV,hReject,?_,hImpl,?_,
+    ⟨command,verify,verdict,hCommandExact,hVerdictAt,hVerifyAt,hFourSendAt,hFourCheckAt⟩⟩
   · intro lam C x
     have hR : V.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C :=
       (hRound x).trans (congrArg (fun n => front.rounds x+1+n) (hRoundsAt lam C))

@@ -8,6 +8,16 @@ namespace QSampVerif
 
 open QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic
 
+def FourRosterSendSpec (context bounds command f : Str → Str) : Prop :=
+  ∀ (V : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)) (round depth v ambient gates reports : ℕ)
+    (jobs : List PreparationTreeKind) (roster : List Str) (perm order : Str),
+    let view := V.view x tape tr
+    context view = tup [preparationJobsCode jobs,unary (4^depth),unary (7^v),tup roster,perm,order] →
+    bounds x = tup [unary ambient,unary gates,unary reports] →
+    f (tup [view,unary round]) =
+      command (tup [preparationJobsCode jobs,unary (4^depth),unary round,unary (7^v),unary ambient,
+        unary gates,unary reports,tup roster])
+
 /-- Dispatch a command from the original clipped view and the current
 local round. The private permutation and endpoint order remain in the
 controller's context, and the public compiler gets the selected wires. -/
@@ -15,14 +25,7 @@ theorem fourDistillationSendFromView_polytime {context bounds command : Str → 
     (hContext : PolyTimeComputable context) (hBounds : PolyTimeComputable bounds)
     (hCommand : PolyTimeComputable command) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ (V : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)) (round depth v ambient gates reports : ℕ)
-        (jobs : List PreparationTreeKind) (roster : List Str) (perm order : Str),
-        let view := V.view x tape tr
-        context view = tup [preparationJobsCode jobs,unary (4^depth),unary (7^v),tup roster,perm,order] →
-        bounds x = tup [unary ambient,unary gates,unary reports] →
-        f (tup [view,unary round]) =
-          command (tup [preparationJobsCode jobs,unary (4^depth),unary round,unary (7^v),unary ambient,
-            unary gates,unary reports,tup roster]) := by
+      FourRosterSendSpec context bounds command f := by
   choose pair hPair hP using (fun j : Fin 2 => tupField_polytime j)
   choose field hField hF using (fun j : Fin 6 => tupField_polytime j)
   choose number hNumber hN using (fun j : Fin 3 => tupField_polytime j)
@@ -65,17 +68,20 @@ theorem fourDistillationSendFromView_polytime {context bounds command : Str → 
   rw [hD 0,hD 1,h1,hD 2,hB 0,hB 1,hB 2,hD 3]
   rfl
 
+def FourRosterCheckSpec (context reply f : Str → Str) (start : Str → ℕ) : Prop :=
+  ∀ (V : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)) (round : ℕ)
+    (hIndex : start x+round < tr.length),
+    let view := V.view x tape tr
+    f (tup [view,unary round]) =
+      reply (tup [context view,unary round,(tr[start x+round]'hIndex).2.take (V.msgBound x)])
+
 /-- The verifier reads the original clipped reply at the absolute suffix
 round and passes it to the native authenticated report check. -/
 theorem fourDistillationCheckFromView_polytime {context reply : Str → Str} {start : Str → ℕ}
     (hContext : PolyTimeComputable context) (hReply : PolyTimeComputable reply)
     (hStart : PolyTimeComputable (fun x => unary (start x))) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ (V : ClassicalVerifier) (x tape : Str) (tr : List (Str × Str)) (round : ℕ)
-        (hIndex : start x+round < tr.length),
-        let view := V.view x tape tr
-        f (tup [view,unary round]) =
-          reply (tup [context view,unary round,(tr[start x+round]'hIndex).2.take (V.msgBound x)]) := by
+      FourRosterCheckSpec context reply f start := by
   obtain ⟨raw,hRaw,hr⟩ := verifierClippedReply_polytime
   choose pair hPair hP using (fun j : Fin 2 => tupField_polytime j)
   obtain ⟨common,hCommon,hc⟩ := tupField_polytime (0 : Fin 3)

@@ -135,6 +135,7 @@ theorem gadgetTerminalEval_compact {v base ambient sourceRounds : ℕ} {plans : 
 /-- The compiler emits the same literal four-ary commands, with the
 compact circuit carried as part of each accepted command witness. -/
 theorem fourDistillationRosterCircuit_compact_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    FourRosterCommandSpec f ∧
     ∀ (v depth bits base ambient sourceRounds gates reports round : ℕ)
       (π : Equiv.Perm (Fin (3*7^v))) (jobs : List PreparationTreeKind) (tapes : List Str) (keys : List Str)
       (_hLen : jobs.length = tapes.length)
@@ -152,7 +153,7 @@ theorem fourDistillationRosterCircuit_compact_polytime : ∃ f : Str → Str, Po
             NativeProgramEncoding.evalProgram ambient gates reports cmd.circuit cmd.dataFits ∧
         cmd.PlacedOn (wireOffset base hData) := by
   obtain ⟨f,hf,h⟩ := fourDistillationRosterCommand_polytime
-  refine ⟨f,hf,?_⟩
+  refine ⟨f,hf,h,?_⟩
   intro v depth bits base ambient sourceRounds gates reports round π jobs tapes keys hLen hData hKeys hRange hCap copies reveals roster
   let a := fourDistillationRoundAddress jobs depth round
   obtain ⟨hJob,hKind,hNode⟩ := fourDistillationRoundAddress_valid jobs depth round hRange

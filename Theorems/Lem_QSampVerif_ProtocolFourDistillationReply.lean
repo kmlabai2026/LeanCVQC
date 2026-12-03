@@ -9,23 +9,26 @@ namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity Distillation HonestSourceEval UnaryTupleArithmetic
 
+def FourRosterReplySpec (verdict f : Str → Str) : Prop :=
+  ∀ (jobs : List PreparationTreeKind) depth v round (roster : List Str) (perm : Str) (secrets : List Bool)
+    (raw : Str) (j : Fin jobs.length),
+    round < (fourPreparationJobIndices jobs).length*distillationRounds depth →
+    (fourDistillationRoundAddress jobs depth round).1 = j.val →
+    let context := tup [preparationJobsCode jobs,unary (4^depth),unary (7^v),tup roster,
+      perm,tup (secrets.map fun b => [b])]
+    let width := 3*jobs[j].resourceRows v
+    f (tup [context,unary round,raw]) =
+      if width ≤ raw.length then
+        verdict (tup [preparationJobsCode jobs,unary (4^depth),unary round,
+          tup [unary (7^v),perm,raw.take width],tup [tup roster,tup (secrets.map fun b => [b])]])
+      else [false]
+
 /-- Evaluate the checked physical record at one scheduled node. The
 report prefix has the actual width of that node's measurement, even if
 the shared honest interpreter uses more report slots. -/
 theorem fourDistillationReply_polytime {verdict : Str → Str} (hVerdict : PolyTimeComputable verdict) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
-      ∀ (jobs : List PreparationTreeKind) depth v round (roster : List Str) (perm : Str) (secrets : List Bool)
-        (raw : Str) (j : Fin jobs.length),
-        round < (fourPreparationJobIndices jobs).length*distillationRounds depth →
-        (fourDistillationRoundAddress jobs depth round).1 = j.val →
-        let context := tup [preparationJobsCode jobs,unary (4^depth),unary (7^v),tup roster,
-          perm,tup (secrets.map fun b => [b])]
-        let width := 3*jobs[j].resourceRows v
-        f (tup [context,unary round,raw]) =
-          if width ≤ raw.length then
-            verdict (tup [preparationJobsCode jobs,unary (4^depth),unary round,
-              tup [unary (7^v),perm,raw.take width],tup [tup roster,tup (secrets.map fun b => [b])]])
-          else [false] := by
+      FourRosterReplySpec verdict f := by
   obtain ⟨select,hSelect,hs⟩ := fourDistillationRoundAddress_polytime
   obtain ⟨lookup,hLookup,hl⟩ := unaryTupleLookup_polytime
   obtain ⟨resource,hResource,hr⟩ := preparationResourceRows_polytime

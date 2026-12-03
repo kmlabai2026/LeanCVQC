@@ -8,35 +8,38 @@ namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity Distillation TrapCode HonestSourceEval UnaryTupleArithmetic
 
+def FourRosterVerdictSpec (f : Str → Str) : Prop :=
+  ∀ (jobs : List PreparationTreeKind) (roster : List Str) (secrets : List Bool)
+  (depth v base ambient sourceRounds round : ℕ) (plans : List MBQCCopyPlan) (keys : List Str)
+  (j : Fin jobs.length) (L : PreparationLeafPlacement jobs[j] v base ambient sourceRounds plans)
+  (i : Fin (fourTreeNodeOrder depth).length) (_hLeaves : L.selected.length = 4^depth)
+  (π : Equiv.Perm (Positions v)) (raw : Qubits (3*(jobs[j].resourceRows v))) (secret : Bool),
+  round < (fourPreparationJobIndices jobs).length*distillationRounds depth →
+  fourDistillationRoundAddress jobs depth round = (j.val,i.val) →
+  roster.length = jobs.length →
+  roster[j.val]? = some (tup (preparationSelectedRunBank jobs[j] v base L.first
+    (mbqcVerifierCopies 0 0 sourceRounds plans) keys L.selected)) →
+  secrets[j.val]? = some secret →
+  (∀ p : Fin L.selected.length,
+    mbqcTerminalKeyIndex (mbqcVerifierCopies 0 0 sourceRounds plans) (L.copyIndex p).val 0+
+      jobs[j].resourceRows v ≤ keys.length) →
+  (∀ w ∈ keys, w.length ≤ 2) →
+  let k := jobs[j]
+  let node := (fourTreeNodeOrder depth)[i]
+  let key := node.replayedKeys (k.distillationOrientation v) (terminalDistillationLeaves (L.distillationBank keys))
+  let updated := mixedDistillationPadUpdate (k.distillationOrientation v)
+    ((fun j => (key j).1),(fun j => (key j).2))
+  f (tup [preparationJobsCode jobs,unary (4^depth),unary round,
+    tup [unary (7^v),wireList (List.ofFn (flatTrapPermutation π)),List.ofFn raw],
+    tup [tup roster,tup (secrets.map fun b => [b])]]) =
+    [((k.distillationChecks secret).map (PreparationTreeKind.distillationCheckAccept π
+      k.distillationBlockOrientation raw updated.1 updated.2)).all id]
+
 /-- Select the job, node, private endpoint order and Pauli tape at the
 same indices used by the public command. Verify the raw physical reply
 against the original authenticated leaf records. -/
 theorem fourDistillationVerdict_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
-    ∀ (jobs : List PreparationTreeKind) (roster : List Str) (secrets : List Bool)
-      (depth v base ambient sourceRounds round : ℕ) (plans : List MBQCCopyPlan) (keys : List Str)
-      (j : Fin jobs.length) (L : PreparationLeafPlacement jobs[j] v base ambient sourceRounds plans)
-      (i : Fin (fourTreeNodeOrder depth).length) (_hLeaves : L.selected.length = 4^depth)
-      (π : Equiv.Perm (Positions v)) (raw : Qubits (3*(jobs[j].resourceRows v))) (secret : Bool),
-      round < (fourPreparationJobIndices jobs).length*distillationRounds depth →
-      fourDistillationRoundAddress jobs depth round = (j.val,i.val) →
-      roster.length = jobs.length →
-      roster[j.val]? = some (tup (preparationSelectedRunBank jobs[j] v base L.first
-        (mbqcVerifierCopies 0 0 sourceRounds plans) keys L.selected)) →
-      secrets[j.val]? = some secret →
-      (∀ p : Fin L.selected.length,
-        mbqcTerminalKeyIndex (mbqcVerifierCopies 0 0 sourceRounds plans) (L.copyIndex p).val 0+
-          jobs[j].resourceRows v ≤ keys.length) →
-      (∀ w ∈ keys, w.length ≤ 2) →
-      let k := jobs[j]
-      let node := (fourTreeNodeOrder depth)[i]
-      let key := node.replayedKeys (k.distillationOrientation v) (terminalDistillationLeaves (L.distillationBank keys))
-      let updated := mixedDistillationPadUpdate (k.distillationOrientation v)
-        ((fun j => (key j).1),(fun j => (key j).2))
-      f (tup [preparationJobsCode jobs,unary (4^depth),unary round,
-        tup [unary (7^v),wireList (List.ofFn (flatTrapPermutation π)),List.ofFn raw],
-        tup [tup roster,tup (secrets.map fun b => [b])]]) =
-        [((k.distillationChecks secret).map (PreparationTreeKind.distillationCheckAccept π
-          k.distillationBlockOrientation raw updated.1 updated.2)).all id] := by
+      FourRosterVerdictSpec f := by
   obtain ⟨select,hSelect,hs⟩ := fourDistillationRoundAddress_polytime
   obtain ⟨lookup,hLookup,hl⟩ := unaryTupleLookup_polytime
   obtain ⟨nodeOrder,hNodeOrder,hn⟩ := fourTreeNodeOrder_polytime
