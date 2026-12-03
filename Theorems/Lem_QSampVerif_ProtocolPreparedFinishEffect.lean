@@ -25,6 +25,21 @@ def ProtocolPreparedFinishHistory (S : QFHEScheme) (p : RSPPublicSetup) (front V
     w.1.drop sourceBits = later ∧ log.retainedLabels = labels ∧
     (w.2.drop start).map (fun row => row.2.take (V.msgBound x)) = raw
 
+/-- A compact effect represents the native terminal event on every
+original history realizing the same protected labels and reply word. -/
+def ProtocolPreparedFinishWitness (S : QFHEScheme) (p : RSPPublicSetup) (front V : ClassicalVerifier)
+    (x later : Str) (Q : Prover) (cut rounds : ℕ) {core n r : ℕ} (active : Fin n ↪ Fin core)
+    (embedInput : QState core → QState Q.n) (event : Finset Str) (raw : Transcript → List Str) : Prop :=
+  ∃ finish : (Fin (r*r) → Fin 9 → Axis) → (Fin (r*r) → Qubits 9) → Transcript → Matrix (Qubits n) (Qubits n) ℂ,
+    (∀ axes labels tr, IndependentEnsembleHybrid.IsEffect (finish axes labels tr)) ∧
+    ∀ axes labels tr (tape : Str) (history : Transcript),
+      ProtocolPreparedFinishHistory S p front V x later (List.ofFn fun i => (axes i,labels i)) (raw tr) (tape,history) →
+      ∀ ψ : QState core,
+        let next (hist : Transcript) := (V.next (V.view x tape hist)).take (V.msgBound x)
+        let accept (hist : Transcript) := acceptedEvent (V.output (V.view x tape hist)) event
+        runFrom (party next accept) Q (some [true]) cut rounds history (embedInput ψ) =
+          (finish axes labels tr * referenceMarginal active (Matrix.vecMulVec ψ (star ψ))).trace.re
+
 /-- Choose a compact bounded finish effect from a realizing preparation
 history. The labels and post-source replies determine its action for
 every realizing history and every entangled payload. -/
@@ -52,17 +67,11 @@ theorem exists_protocolPreparedFinishEffect
     P.steps.length = cut → V.rounds x = cut+rounds →
     ProtocolEvalCommandSpecWith V lam C cut P.n gates reports
       (fun tape _ _ cmd => tape.drop sourceBits = later → cmd.PlacedOn active) →
-    ∃ finish : (Fin (r*r) → Fin 9 → Axis) → (Fin (r*r) → Qubits 9) → Transcript → Matrix (Qubits n) (Qubits n) ℂ,
-      (∀ axes labels tr, IndependentEnsembleHybrid.IsEffect (finish axes labels tr)) ∧
-      ∀ axes labels tr (tape : Str) (history : Transcript),
-        ProtocolPreparedFinishHistory S p front V x later (List.ofFn fun i => (axes i,labels i)) (raw tr) (tape,history) →
-        ∀ ψ : QState P.n,
-          let next (hist : Transcript) := (V.next (V.view x tape hist)).take (V.msgBound x)
-          let accept (hist : Transcript) := acceptedEvent (V.output (V.view x tape hist)) event
-          runFrom (party next accept) Q (some [true]) cut rounds history (appendZeroState ψ work) =
-            (finish axes labels tr * referenceMarginal active (Matrix.vecMulVec ψ (star ψ))).trace.re := by
+    ProtocolPreparedFinishWitness S p front V x later Q cut rounds (r := r) active
+      (fun ψ => appendZeroState ψ work) event raw := by
   intro x boundary plans p N sourceBits later cut Q work hPrep hRounds hSpec
   let _ : DecidableEq (Qubits n) := Classical.decEq _
+  unfold ProtocolPreparedFinishWitness
   let Ready (labels : List ((Fin 9 → Axis) × Qubits 9)) (reply : List Str) (w : Str × Transcript) :=
     ProtocolPreparedFinishHistory S p front V x later labels reply w
   let next (w : Str × Transcript) (hist : Transcript) := (V.next (V.view x w.1 hist)).take (V.msgBound x)

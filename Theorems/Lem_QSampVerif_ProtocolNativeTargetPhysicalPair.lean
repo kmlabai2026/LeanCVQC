@@ -1,5 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeTargetPair
-import Theorems.Lem_QSampVerif_NativeSharedReducedContinuation
+import Theorems.Lem_QSampVerif_ProtocolPreparedFinishPlaced
 
 set_option autoImplicit false
 set_option maxHeartbeats 1800000
@@ -62,23 +62,30 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
                   (appendZeroState ψ (rounds*(bounds.width M.toTM2ComputableAux-prep.n))) =
                   (E * referenceMarginal place (Matrix.vecMulVec ψ (star ψ))).trace.re) ∧
       ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained ∧
-      ProtocolNativeSourceSuffixCallbacks S b V suffix offset family := by
+      ProtocolNativeSourceSuffixCallbacks S b V suffix offset family ∧
+      ProtocolPreparedLabelSuffixCallbacks S b front V suffix offset family ∧
+      ProtocolNativePreparedFinishSpec S b front V suffix offset physicalBase family Pprep M := by
   obtain ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     _,_,_,_,_,decode,M,alphabet,hFront,_,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hWidth,hDecoder,
-    hComplete,hActors,_,hNext,_,_,_,_,hTargets⟩ := protocolNativeTargetPair hS b split tracks
+    hComplete,hActors,hNextPrior,hNext,_,_,_,_,hTargets⟩ := protocolNativeTargetPair hS b split tracks
   let _ := alphabet
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,hLayout,_,hImpl,hCommands,hFourQuotient,hCCZQuotient,_,_,_,hCompact,hTargetQuotient,hSourceQuotient⟩ := hTargets
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,hPriorMsg,hLayout,hAcceptPrior,hImpl,hCommands,hFourQuotient,hCCZQuotient,_,_,_,hCompact,hTargetQuotient,hSourceQuotient⟩ := hTargets
+  have hLabels : ProtocolPreparedLabelSuffixCallbacks S b front V suffix offset family :=
+    protocolPreparedLabelSuffixCallbacks_of_pair hFrontSpec hAuth hLayout hTransitions hFourQuotient hCCZQuotient
+      hTargetQuotient hPriorMsg hMsg (fun lam C => ⟨(hActors lam C).1,(hActors lam C).2.1⟩) hNextPrior hAcceptPrior
+  have hPrepLength (lam : ℕ) (C : TargetCircuit) : (Pprep lam C).steps.length = front.rounds (commonInput lam C) := by
+    obtain ⟨_,hClock,hLen,hActor⟩ := hActors lam C
+    rw [hActor,appendSharedPipeline_rounds,Prover.appendDisclosure_rounds] at hLen
+    omega
+  have hFinish := protocolNativePreparedFinishSpec_of_compact hFrontSpec hLabels M hPrepLength
+    (fun lam C => (hActors lam C).2.1) hCompact hDecoder
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     decode,M,alphabet,hFront,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hFourQuotient,hCCZQuotient,
-    hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient⟩
+    hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient,hLabels,hFinish⟩
   intro lam C x prep gates reports rounds base width bounds honest
-  obtain ⟨_,hClock,hLen,hActor⟩ := hActors lam C
+  obtain ⟨_,hClock,_,hActor⟩ := hActors lam C
   change V.rounds x = front.rounds x+1+rounds at hClock
-  change (P lam C).steps.length = V.rounds x at hLen
-  have hPrepLen : prep.steps.length = front.rounds x := by
-    rw [hActor,appendSharedPipeline_rounds,Prover.appendDisclosure_rounds] at hLen
-    change prep.steps.length+1+rounds = V.rounds x at hLen
-    omega
+  have hPrepLen : prep.steps.length = front.rounds x := hPrepLength lam C
   have hStart : prep.appendDisclosure.steps.length = front.rounds x+1 := by
     rw [Prover.appendDisclosure_rounds,hPrepLen]
   have hRounds : V.rounds x = prep.appendDisclosure.steps.length+rounds := by rw [hStart,hClock]
