@@ -162,7 +162,7 @@ theorem HonestRSPSchedule.tagEffect_eq_retainedProduct (d : HonestRSPSchedule r)
   d.tagEffect_eq_retainedProduct_of_effect M (d.tag.bellEffectCorrect M d.attempts hCompiler hBounds)
     message reports log hAttempts hKeep hb hn
 
-private theorem sourceChecks_kept_size {C₀ depth K : ℕ} {log : RSPAttemptLog}
+theorem rspAttemptChecks_kept_size {C₀ depth K : ℕ} {log : RSPAttemptLog}
     (h : rspAttemptChecks C₀ depth K log = true) : K ≤ log.retained.length := by
   simp only [rspAttemptChecks, Bool.and_eq_true, decide_eq_true_eq] at h
   exact h.1
@@ -182,7 +182,7 @@ theorem HonestRSPSchedule.fixedTape_retained_acceptance_of_effect (d : HonestRSP
         let replies := fun i => (rawAttemptReplies d a).getD i ([], [])
         let log := rspIndexedLog decode C₀ depth modes coins replies d.attempts
         if h : rspAttemptChecks C₀ depth modes.length log = true then
-          have hKeep : r * r ≤ log.retained.length := hGrid.trans (sourceChecks_kept_size h)
+          have hKeep : r * r ≤ log.retained.length := hGrid.trans (rspAttemptChecks_kept_size h)
           let hb := rspIndexedLog_retained_banks C₀ depth modes decode coins replies d.attempts
           let keep := rspTagChosenAttempts r log hKeep hb.1 hb.2
           let states := fun i => d.attemptState message a i (zeroState d.attempt.n)
@@ -218,7 +218,7 @@ theorem HonestRSPSchedule.fixedTape_retained_acceptance_of_effect (d : HonestRSP
   have hActual : actual = log := d.sourcePaths_log A S κ L bits C₀ depth modes decode tape message a
   let mass (h : rspAttemptChecks C₀ depth modes.length log = true) :=
     let hb := rspIndexedLog_retained_banks C₀ depth modes decode coins replies N
-    let keep := rspTagChosenAttempts r log (hGrid.trans (sourceChecks_kept_size h)) hb.1 hb.2
+    let keep := rspTagChosenAttempts r log (hGrid.trans (rspAttemptChecks_kept_size h)) hb.1 hb.2
     (∏ i : Outside keep, bornWeight (states i.val)) *
       ∑ s : RSPTagVertex r → d.AttemptSpectator,
         (quad (rspRetainedTagEffect r log) (d.retainedProduct keep states s)).re
@@ -227,7 +227,7 @@ theorem HonestRSPSchedule.fixedTape_retained_acceptance_of_effect (d : HonestRSP
   rw [hActual]
   by_cases h : rspAttemptChecks C₀ depth modes.length log = true
   · rw [if_pos h, dif_pos h]
-    have hKeep : r * r ≤ log.retained.length := hGrid.trans (sourceChecks_kept_size h)
+    have hKeep : r * r ≤ log.retained.length := hGrid.trans (rspAttemptChecks_kept_size h)
     have hb := rspIndexedLog_retained_banks C₀ depth modes decode coins replies N
     exact d.tagEffect_eq_retainedProduct_of_effect M hTag message a log rfl hKeep hb.1 hb.2
   · rw [if_neg h, dif_neg h]
@@ -246,7 +246,7 @@ theorem HonestRSPSchedule.fixedTape_retained_acceptance (d : HonestRSPSchedule r
         let replies := fun i => (rawAttemptReplies d a).getD i ([], [])
         let log := rspIndexedLog decode C₀ depth modes coins replies d.attempts
         if h : rspAttemptChecks C₀ depth modes.length log = true then
-          have hKeep : r * r ≤ log.retained.length := hGrid.trans (sourceChecks_kept_size h)
+          have hKeep : r * r ≤ log.retained.length := hGrid.trans (rspAttemptChecks_kept_size h)
           let hb := rspIndexedLog_retained_banks C₀ depth modes decode coins replies d.attempts
           let keep := rspTagChosenAttempts r log hKeep hb.1 hb.2
           let states := fun i => d.attemptState message a i (zeroState d.attempt.n)
