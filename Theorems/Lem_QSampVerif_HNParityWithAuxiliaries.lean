@@ -136,6 +136,38 @@ theorem parityWithAux_hermitian (b : Basis 9) (mask : Qubits 9) :
     exact congrFun (congrFun (parityMatrix_hermitian b mask) (x ∘ bankPrefix)) (y ∘ bankPrefix)
   · rw [if_neg h, if_neg (fun hh => h (he.mpr hh)), star_zero]
 
+theorem parityWithAux_aux_ne (b : Basis 9) (m : Qubits 9) (x y : Qubits 11)
+    (i : Fin 11) (hi : 9 ≤ i.val) (h : x i ≠ y i) : parityWithAux b m x y = 0 := by
+  unfold parityWithAux
+  rw [Matrix.of_apply, if_neg (fun hR => h (hR i hi))]
+
+theorem parityWithAux_flip_aux (b : Basis 9) (m : Qubits 9) (x y : Qubits 11)
+    (i : Fin 11) (hi : 9 ≤ i.val) :
+    parityWithAux b m (Function.update x i (!x i)) (Function.update y i (!y i)) = parityWithAux b m x y := by
+  let u := Function.update x i (!x i)
+  let v := Function.update y i (!y i)
+  have hRestrict (z : Qubits 11) : Function.update z i (!z i) ∘ bankPrefix = z ∘ bankPrefix := by
+    funext j
+    apply Function.update_of_ne
+    intro h
+    have hv := congrArg Fin.val h
+    change j.val = i.val at hv
+    have hj := j.isLt
+    omega
+  have hRest : restEqual u v ↔ restEqual x y := by
+    have hPoint (j : Fin 11) : u j = v j ↔ x j = y j := by
+      by_cases hj : j = i
+      · subst j
+        change Function.update x i (!x i) i = Function.update y i (!y i) i ↔ _
+        simp only [Function.update_self]
+        cases x i <;> cases y i <;> decide
+      · change Function.update x i (!x i) j = Function.update y i (!y i) j ↔ _
+        rw [Function.update_of_ne hj, Function.update_of_ne hj]
+    exact ⟨fun h j hj => (hPoint j).mp (h j hj), fun h j hj => (hPoint j).mpr (h j hj)⟩
+  unfold parityWithAux
+  simp only [Matrix.of_apply, hRestrict]
+  exact if_congr hRest rfl rfl
+
 theorem parityWithAux_matrix_native (b : Basis 9) (m : Qubits 9) :
     nativeSeedMatrix (Nat.le_refl 11) (Steane.embedCircuit bankPrefix [parityWord (b, m)]) =
       parityWithAux b m := by

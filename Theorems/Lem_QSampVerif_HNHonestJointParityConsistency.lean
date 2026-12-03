@@ -11,7 +11,7 @@ noncomputable section
 
 private abbrev dataPrefix : Fin 11 ↪ Fin secondBodyWidth := Fin.castLEEmb basisBodyFit
 
-private theorem eprOutput_selected {I A B : Type*} [Fintype I]
+theorem eprOutput_selected {I A B : Type*} [Fintype I]
     (c : ℂ) (U : Matrix A I ℂ) (V : Matrix B I ℂ) (x : A) (y : B) (i j : I)
     (P Q : Matrix I I ℂ) (hX hY : Prop) [Decidable hX] [Decidable hY]
     (hU : ∀ k, U x k = if hX then P i k else 0)

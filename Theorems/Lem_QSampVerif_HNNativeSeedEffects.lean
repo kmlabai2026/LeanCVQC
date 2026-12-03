@@ -17,7 +17,7 @@ def auxiliaryBasis {k n : ℕ} (h : k ≤ n) : Qubits k ↪ Qubits n where
     have he := congrFun hab (Fin.castLEEmb h j)
     simpa only [Steane.replaceBits_inside] using he
 
-private theorem auxiliaryBasis_of_clean {k n : ℕ} (h : k ≤ n) (x : Qubits n)
+theorem auxiliaryBasis_of_clean {k n : ℕ} (h : k ≤ n) (x : Qubits n)
     (hc : ∀ j : Fin n, k ≤ j.val → x j = false) :
     auxiliaryBasis h (x ∘ Fin.castLEEmb h) = x := by
   let e := Fin.castLEEmb h
@@ -31,7 +31,7 @@ private theorem auxiliaryBasis_of_clean {k n : ℕ} (h : k ≤ n) (x : Qubits n)
     have hi : j.val < k := by omega
     exact hj ⟨⟨j.val, hi⟩, Fin.ext rfl⟩
 
-private theorem auxiliaryBasis_clean {k n : ℕ} (h : k ≤ n) (i : Qubits k)
+theorem auxiliaryBasis_clean {k n : ℕ} (h : k ≤ n) (i : Qubits k)
     (j : Fin n) (hj : k ≤ j.val) : auxiliaryBasis h i j = false := by
   apply Steane.replaceBits_outside
   rintro ⟨d, hd⟩

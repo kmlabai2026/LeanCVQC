@@ -285,7 +285,7 @@ theorem commutation_report_check {n : ℕ} (a b : Small n) (takeSecond : Bool) (
   have he := commutation_check a b takeSecond (u.take 2) (raw.take 1) h
   rwa [reportPrefix_getD raw 0 1 (by decide), reportPrefix_getD u takeSecond.toNat 2 (by cases takeSecond <;> decide)] at he
 
-private def cell {n : ℕ} (a b : Small n) (r c : Fin 3) : Observable n :=
+def cell {n : ℕ} (a b : Small n) (r c : Fin 3) : Observable n :=
   if r = 0 ∧ c = 1 then .small a else
   if r = 1 ∧ c = 0 then .small b else .magic a b r c
 
