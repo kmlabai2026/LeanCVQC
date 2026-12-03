@@ -85,6 +85,36 @@ private theorem terminalColumn (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr
   · simp only [hSign,Pi.smul_apply,smul_eq_mul]
     exact mul_comm (nativeUseClearKernel v split tr b (Fin.last 10) d x) (branchScale : ℂ)
 
+/-- The terminal factor of any invocation with low local weight is its
+ideal encoded CCZ column times the original branch gain. -/
+theorem nativeUseLayerOneBad_goodTerminalFactors_of_locallyLow (v : ℕ)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (i : Fin 14)
+    (q : FutureUseMasks (nativeUseLayerGroupWidth v) 0 N)
+    (hLow : nativeUseLayerLocallyLow v i 0 N q)
+    (y : FutureUseOutcomes (nativeUseLayerGroupWidth v) (nativeUseLayerOriginalRawAt v split tr π raw b)
+      (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 N)
+    (aux : UseAuxiliaryPads (Pad (Positions v))) (d : Qubits 3)
+    (z : NativeUseLayerLocalAmplitudes v split tr 0)
+    (hColumn : z i = nativeUseLocalTrajectoryColumn v split tr (b i) (nativeUseMagicDataColumn d) (nativeUseLayerStage 0 i)) :
+    let s := nativeUseLayerStage N i
+    let phase : ℂ := if d 0 && d 1 && d 2 then -1 else 1
+    let d' := cast (congrArg L (nativeUseLayerStage_terminal i).symm) d
+    let c := nativeUseLayerInvocationGain v split tr π raw b i 0 N (by decide) q y
+    nativeUseLayerProductSuffix v split tr π raw b 0 N (by decide) q y z i =
+      (c * (branchScale : ℂ) * phase) • nativeUseClearKernel v split tr (b i) s d' := by
+  dsimp only
+  have hx : z i = (1 : ℂ) • nativeUseLocalTrajectoryColumn v split tr (b i) (nativeUseMagicDataColumn d)
+    (nativeUseLayerStage 0 i) := by rw [hColumn,one_smul]
+  rw [nativeUseLayerProduct_localTrajectory_exact _ _ _ _ _ _ _ 0 N (by decide) q y z _ 1 hx hLow,one_mul]
+  let c := nativeUseLayerInvocationGain v split tr π raw b i 0 N (by decide) q y
+  have hf := terminalColumn v split tr π aux (b i) d _ (nativeUseLayerStage_terminal i)
+  dsimp only at hf
+  change c • nativeUseLocalTrajectoryColumn v split tr (b i) (nativeUseMagicDataColumn d)
+    (nativeUseLayerStage N i) = _
+  rw [hf,smul_smul,mul_assoc]
+
 /-- At a decoder-first high history each of the other thirteen actual
 physical injection factors encodes its ideal CCZ column. The exceptional
 local factor remains arbitrary and is unaffected by this extraction. -/
@@ -106,17 +136,8 @@ theorem nativeUseLayerOneBad_goodTerminalFactors (v : ℕ)
     let d' := cast (congrArg L (nativeUseLayerStage_terminal i).symm) d
     let c := nativeUseLayerInvocationGain v split tr π raw b i 0 N (by decide) q y
     nativeUseLayerProductSuffix v split tr π raw b 0 N (by decide) q y z i =
-      (c * (branchScale : ℂ) * phase) • nativeUseClearKernel v split tr (b i) s d' := by
-  dsimp only
-  have hx : z i = (1 : ℂ) • nativeUseLocalTrajectoryColumn v split tr (b i) (nativeUseMagicDataColumn d)
-    (nativeUseLayerStage 0 i) := by rw [hColumn,one_smul]
-  have hLow := firstOneBadHighRead_decoder_locallyLow v split bad i hi q syndrome decoder j h
-  rw [nativeUseLayerProduct_localTrajectory_exact _ _ _ _ _ _ _ 0 N (by decide) q y z _ 1 hx hLow,one_mul]
-  let c := nativeUseLayerInvocationGain v split tr π raw b i 0 N (by decide) q y
-  have hf := terminalColumn v split tr π aux (b i) d _ (nativeUseLayerStage_terminal i)
-  dsimp only at hf
-  change c • nativeUseLocalTrajectoryColumn v split tr (b i) (nativeUseMagicDataColumn d)
-    (nativeUseLayerStage N i) = _
-  rw [hf,smul_smul,mul_assoc]
+      (c * (branchScale : ℂ) * phase) • nativeUseClearKernel v split tr (b i) s d' :=
+  nativeUseLayerOneBad_goodTerminalFactors_of_locallyLow v split tr π raw b i q
+    (firstOneBadHighRead_decoder_locallyLow v split bad i hi q syndrome decoder j h) y aux d z hColumn
 
 end QSampVerif.CCZInjection

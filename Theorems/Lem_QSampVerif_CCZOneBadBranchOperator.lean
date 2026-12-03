@@ -71,16 +71,14 @@ private theorem prod_bad_other (bad : Fin 14) (f : Fin 14 → ℂ) :
   rw [Fintype.prod_eq_mul_prod_compl bad]
   exact congrArg (f bad * ·) (Finset.prod_subtype ({bad}ᶜ) (fun i => by simp) f)
 
-/-- At a decoder-first high history the complete accepted original
-injection branch factors into one arbitrary bad-coordinate operator and
+/-- When all thirteen unflagged injections have low local weight, the
+complete accepted original branch factors into one arbitrary operator and
 thirteen ideal CCZ factors. Arbitrary coherent input and reference
 entanglement are retained across this factorization. -/
-theorem nativeUseLayerOneBad_branch_eq {BadData Ref : Type*} [Fintype BadData] [Fintype Ref] [DecidableEq Ref]
+theorem nativeUseLayerOneBad_branch_eq_of_locallyLow {BadData Ref : Type*} [Fintype BadData] [Fintype Ref] [DecidableEq Ref]
     (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
-    (bad : Fin 14) (q : M v) (syndrome : SyndromeRegisters (Pad (Positions v)))
-    (decoder : Fin 11 → Pad (Positions v) × Pad (Positions v)) (j : Fin 11 × Fin 2)
-    (h : firstOneBadHighRead v split bad (nativeUseLayerTapeTable v q) syndrome decoder = some (.inr j))
+    (bad : Fin 14) (q : M v) (hLow : ∀ i : NativeUseOtherInvocations bad, nativeUseLayerLocallyLow v i 0 N q)
     (y : Y v split tr π raw b) (aux : UseAuxiliaryPads (Pad (Positions v)))
     (badColumns : BadData → P v split tr (nativeUseLayerStage 0 bad) → ℂ)
     (φ : BadData → NativeUseOtherData bad → Ref → ℂ)
@@ -113,12 +111,39 @@ theorem nativeUseLayerOneBad_branch_eq {BadData Ref : Type*} [Fintype BadData] [
   have hGood (i : NativeUseOtherInvocations bad) : F (z a) i (x.1 i) =
       (nativeUseLayerInvocationGain v split tr π raw b i 0 N (by decide) q y * (branchScale : ℂ)) *
         nativeUseOtherIdealColumn v split tr b i (a.2 i) (x.1 i) := by
-    have hColumn := nativeUseLayerOneBad_goodTerminalFactors v split tr π raw b bad i i.2 q syndrome decoder j h
+    have hColumn := nativeUseLayerOneBad_goodTerminalFactors_of_locallyLow v split tr π raw b i q (hLow i)
       y aux (a.2 i) (z a) (by simp [z,nativeUseOneBadInputColumns,i.2])
     exact (congrFun hColumn (x.1 i)).trans (mul_assoc _ _ _)
   unfold nativeUseLayerProductState
   rw [prod_bad_other bad]
   simp only [hGood,Finset.prod_mul_distrib,nativeUseOtherBranchGain,congrFun hBad (x.1 bad)]
   ring
+
+/-- In particular, on a decoder-first high history the complete original
+injection branch has exactly the thirteen good factors and the local
+flagged operator. -/
+theorem nativeUseLayerOneBad_branch_eq {BadData Ref : Type*} [Fintype BadData] [Fintype Ref] [DecidableEq Ref]
+    (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (bad : Fin 14) (q : M v) (syndrome : SyndromeRegisters (Pad (Positions v)))
+    (decoder : Fin 11 → Pad (Positions v) × Pad (Positions v)) (j : Fin 11 × Fin 2)
+    (h : firstOneBadHighRead v split bad (nativeUseLayerTapeTable v q) syndrome decoder = some (.inr j))
+    (y : Y v split tr π raw b) (aux : UseAuxiliaryPads (Pad (Positions v)))
+    (badColumns : BadData → P v split tr (nativeUseLayerStage 0 bad) → ℂ)
+    (φ : BadData → NativeUseOtherData bad → Ref → ℂ)
+    (x : NativeUseLayerRegister v split tr N Ref) :
+    let z (a : BadData × NativeUseOtherData bad) :=
+      nativeUseOneBadInputColumns v split tr b bad (badColumns a.1) a.2
+    loadedSuffixPlain (nativeUseLayerGroupWidth v) (fun k => NativeUseLayerRegister v split tr k Ref)
+      (nativeUseLayerDecodedPrepareAt (Ref := Ref) v split tr π b) (nativeUseLayerOriginalRawAt v split tr π raw b)
+      (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 N q y
+      (∑ a : BadData × NativeUseOtherData bad, nativeUseLayerProductState v split tr 0 (z a) (φ a.1 a.2)) x =
+      nativeUseOtherBranchGain v split tr π raw b bad q y *
+        ∑ a : BadData × NativeUseOtherData bad,
+          nativeUseOneBadBranchMatrix v split tr π raw b bad q y badColumns (x.1 bad) a.1 *
+            (∏ i : NativeUseOtherInvocations bad, nativeUseOtherIdealColumn v split tr b i (a.2 i) (x.1 i)) *
+              φ a.1 a.2 x.2 :=
+  nativeUseLayerOneBad_branch_eq_of_locallyLow v split tr π raw b bad q
+    (fun i => firstOneBadHighRead_decoder_locallyLow v split bad i i.2 q syndrome decoder j h) y aux badColumns φ x
 
 end QSampVerif.CCZInjection

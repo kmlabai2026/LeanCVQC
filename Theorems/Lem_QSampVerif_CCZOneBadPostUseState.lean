@@ -50,16 +50,14 @@ private theorem code_slice_commute {Ref : Type*}
   intro d _
   ring
 
-/-- Exact whole-branch state on a decoder-first high history. The
+/-- Exact whole-branch state when every unflagged invocation is low weight. The
 thirteen unflagged outputs have their ideal CCZ action, and the flagged
 physical data operator is now supported after its ideal CCZ. The
 actual lower packets and arbitrary reference remain present. -/
-theorem nativeUseLayerOneBad_postState_eq {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+theorem nativeUseLayerOneBad_postState_eq_of_locallyLow {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
     (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
-    (bad : Fin 14) (q : M v) (syndrome : SyndromeRegisters (Pad (Positions v)))
-    (decoder : Fin 11 → Pad (Positions v) × Pad (Positions v)) (j : Fin 11 × Fin 2)
-    (h : firstOneBadHighRead v split bad (nativeUseLayerTapeTable v q) syndrome decoder = some (.inr j))
+    (bad : Fin 14) (q : M v) (hLow : ∀ i : NativeUseOtherInvocations bad, nativeUseLayerLocallyLow v i 0 N q)
     (y : Y v split tr π raw b) (aux : UseAuxiliaryPads (Pad (Positions v)))
     (magic : CoordinateTriple v → ℂ) (φ : Qubits 3 → NativeUseOtherData bad → Ref → ℂ)
     (x : NativeUseLayerRegister v split tr N Ref) :
@@ -77,7 +75,7 @@ theorem nativeUseLayerOneBad_postState_eq {Ref : Type*} [Fintype Ref] [Decidable
       (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 N q y input x =
       nativeUseOtherBranchGain v split tr π raw b bad q y * (K *ᵥ (encodeTrapCoordinate v ψ · ())) u.1 := by
   dsimp only
-  rw [nativeUseLayerOneBad_branch_eq v split tr π raw b bad q syndrome decoder j h y aux
+  rw [nativeUseLayerOneBad_branch_eq_of_locallyLow v split tr π raw b bad q hLow y aux
     (nativeUseOneBadMagicColumn v split tr (b bad) bad magic)
     (fun a d r => encodeTrapCoordinate v (fun l t => φ l d t) a r) x]
   apply congrArg (nativeUseOtherBranchGain v split tr π raw b bad q y * ·)
@@ -107,5 +105,32 @@ theorem nativeUseLayerOneBad_postState_eq {Ref : Type*} [Fintype Ref] [Decidable
     intro a _
     exact congrArg (K u.1 a * ·) (code_slice_commute v split tr bad b φ x a)
   exact hCommute.trans (congrFun (nativeUseBadIdealCCZ_post_state v K ψ ()) u.1)
+
+/-- The decoder-first high case has the exact post-CCZ factorization
+because all earlier unflagged cuts are low weight. -/
+theorem nativeUseLayerOneBad_postState_eq {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+    (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (bad : Fin 14) (q : M v) (syndrome : SyndromeRegisters (Pad (Positions v)))
+    (decoder : Fin 11 → Pad (Positions v) × Pad (Positions v)) (j : Fin 11 × Fin 2)
+    (h : firstOneBadHighRead v split bad (nativeUseLayerTapeTable v q) syndrome decoder = some (.inr j))
+    (y : Y v split tr π raw b) (aux : UseAuxiliaryPads (Pad (Positions v)))
+    (magic : CoordinateTriple v → ℂ) (φ : Qubits 3 → NativeUseOtherData bad → Ref → ℂ)
+    (x : NativeUseLayerRegister v split tr N Ref) :
+    let z (a : CoordinateTriple v × NativeUseOtherData bad) := nativeUseOneBadInputColumns v split tr b bad
+      (nativeUseOneBadMagicColumn v split tr (b bad) bad magic a.1) a.2
+    let input := ∑ a : CoordinateTriple v × NativeUseOtherData bad,
+      nativeUseLayerProductState v split tr 0 (z a) (encodeTrapCoordinate v (fun l r => φ l a.2 r) a.1)
+    let u := cast (congrArg (P v split tr) (nativeUseLayerStage_terminal bad)) (x.1 bad)
+    let K := nativeUseBadWorkingKraus v split tr π magic (nativeUseOneBadLocalMask v bad q) (b bad)
+      (nativeUseOneBadLocalWords v split tr π raw b bad y) u.2.2.1 * nativeUseBadIdealCCZ v
+    let ψ (l : Qubits 3) (_ : Unit) := (if l 0 && l 1 && l 2 then -1 else 1) * ∑ d : NativeUseOtherData bad,
+      (∏ i : NativeUseOtherInvocations bad, nativeUseOtherIdealColumn v split tr b i (d i) (x.1 i)) * φ l d x.2
+    loadedSuffixPlain (nativeUseLayerGroupWidth v) (fun k => NativeUseLayerRegister v split tr k Ref)
+      (nativeUseLayerDecodedPrepareAt (Ref := Ref) v split tr π b) (nativeUseLayerOriginalRawAt v split tr π raw b)
+      (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 N q y input x =
+      nativeUseOtherBranchGain v split tr π raw b bad q y * (K *ᵥ (encodeTrapCoordinate v ψ · ())) u.1 :=
+  nativeUseLayerOneBad_postState_eq_of_locallyLow v split tr π raw b bad q
+    (fun i => firstOneBadHighRead_decoder_locallyLow v split bad i i.2 q syndrome decoder j h) y aux magic φ x
 
 end QSampVerif.CCZInjection
