@@ -17,7 +17,8 @@ private def sourceReferenceSplit {n : ℕ} (ref : Fin 11 ↪ Fin n) :
     Qubits n ≃ Qubits 9 × (Qubits 2 × (Outside ref → Bool)) :=
   (wireSubsetBasisEquiv ref).trans ((sourceAuxSplit.prodCongr (Equiv.refl _)).trans (Equiv.prodAssoc _ _ _))
 
-private def nineReference {n : ℕ} (ref : Fin 11 ↪ Fin n) : Fin 9 ↪ Fin n :=
+/-- The nine useful source coordinates in the full eleven-wire reference. -/
+def nineReference {n : ℕ} (ref : Fin 11 ↪ Fin n) : Fin 9 ↪ Fin n :=
   (Fin.castLEEmb (by decide : 9 ≤ 11)).trans ref
 
 private theorem sourceReferenceSplit_first {n : ℕ} (ref : Fin 11 ↪ Fin n) (x : Qubits n) :

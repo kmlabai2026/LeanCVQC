@@ -133,14 +133,14 @@ theorem rspTagPreparationTest_bounded (axes : Fin (r * r) → Fin 9 → Axis) (a
     rw [← hOne, ← hDiff]
     exact (Matrix.posSemidef_submatrix_equiv e).mpr h.2
 
-/-- The abstract effect uses exactly the original replayed private labels. -/
-theorem rspTagPreparationTest_eq (axes : Fin (r * r) → Fin 9 → Axis) (a : Power Str (r * r))
+/-- The native retained effect depends only on the chronological bases and
+decoded labels. These assignments can be copied from the original log. -/
+theorem rspRetainedTagEffect_eq_labelLog (axes : Fin (r * r) → Fin 9 → Axis) (labels : Fin (r * r) → Str)
     (log : RSPAttemptLog) (hKeep : r * r ≤ log.retained.length)
     (hAxes : ∀ v : RSPTagVertex r, (keptAtTagVertex r log hKeep v).axes = axes (rspTagVertexOrder r v))
     (hLabel : ∀ v : RSPTagVertex r, (keptAtTagVertex r log hKeep v).label = fun j =>
-      (rspPowerTuple Str (r * r) a (rspTagVertexOrder r v)).getD j.val false) :
-    rspTagPreparationTest axes a = (rspRetainedTagEffect r log).submatrix (rspTagPowerBasis r) (rspTagPowerBasis r) := by
-  let labels := rspPowerTuple Str (r * r) a
+      (labels (rspTagVertexOrder r v)).getD j.val false) :
+    rspRetainedTagEffect r (rspTagLabelLog r axes labels) = rspRetainedTagEffect r log := by
   have hPrivate (p : RSPTagVertex r × Fin 8) :
       rspTagPrivateLabel r (rspTagLabelLog r axes labels) p = rspTagPrivateLabel r log p := by
     rw [rspTagPrivateLabel_kept r _ (tagLabelLog_keep axes labels), rspTagPrivateLabel_kept r _ hKeep,
@@ -150,9 +150,18 @@ theorem rspTagPreparationTest_eq (axes : Fin (r * r) → Fin 9 → Axis) (a : Po
     funext raw
     unfold rspTagReplyAccepted
     simp only [hPrivate]
-  unfold rspTagPreparationTest rspRetainedTagEffect
-  change (nativeRoundEffect _ [] (rspTagReplyAccepted r (rspTagLabelLog r axes labels))).submatrix _ _ = _
+  unfold rspRetainedTagEffect
   rw [hAccept]
+
+/-- The abstract effect uses exactly the original replayed private labels. -/
+theorem rspTagPreparationTest_eq (axes : Fin (r * r) → Fin 9 → Axis) (a : Power Str (r * r))
+    (log : RSPAttemptLog) (hKeep : r * r ≤ log.retained.length)
+    (hAxes : ∀ v : RSPTagVertex r, (keptAtTagVertex r log hKeep v).axes = axes (rspTagVertexOrder r v))
+    (hLabel : ∀ v : RSPTagVertex r, (keptAtTagVertex r log hKeep v).label = fun j =>
+      (rspPowerTuple Str (r * r) a (rspTagVertexOrder r v)).getD j.val false) :
+    rspTagPreparationTest axes a = (rspRetainedTagEffect r log).submatrix (rspTagPowerBasis r) (rspTagPowerBasis r) := by
+  unfold rspTagPreparationTest
+  rw [rspRetainedTagEffect_eq_labelLog axes _ log hKeep hAxes hLabel]
 
 /-- Expand the sequence ensemble as the direct finite sum of chronological
 products, on the exact native tag basis. -/
