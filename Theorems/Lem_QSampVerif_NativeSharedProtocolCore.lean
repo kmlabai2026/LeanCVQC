@@ -88,7 +88,7 @@ theorem sharedEvalDirect_fold_core (records : List (Fin rounds × SharedEvalReco
     rw [List.foldl_cons,List.foldl_cons,sharedEvalDirectStep_appendZero]
     exact ih _
 
-private theorem sharedEval_initialWorkspace (ψ : QState P.n) (i : Fin rounds) :
+theorem sharedEval_initialWorkspace (ψ : QState P.n) (i : Fin rounds) :
     (sharedEvalPlacement M P gates reports rounds i).WorkspaceZero M.toTM2ComputableAux
       (appendZeroState ψ (work M P gates reports rounds)) := by
   let q := work M P gates reports rounds

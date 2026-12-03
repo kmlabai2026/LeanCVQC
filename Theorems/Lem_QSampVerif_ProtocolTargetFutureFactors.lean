@@ -1,13 +1,14 @@
 import Theorems.Lem_QSampVerif_NativeSharedCoreFactors
 import Theorems.Lem_QSampVerif_CCZNativeCompactPlacement
 import Theorems.Lem_QSampVerif_ProtocolTargetCCZSharedReadout
+import Theorems.Lem_QSampVerif_ProtocolTargetHadamardGeometry
 
 set_option autoImplicit false
 set_option maxHeartbeats 1200000
 
 namespace QSampVerif
 
-open QAlgorithms QAlgorithms.Complexity TrapCode HonestSourceEval TriorthogonalCCZ
+open QAlgorithms QAlgorithms.Complexity TrapCode HonestSourceEval TriorthogonalCCZ RealCompilerLayout
 open NativeEvalProgram Steane
 
 noncomputable section
@@ -71,6 +72,56 @@ theorem targetCCZSharedUsePrefix_factor {v ambient gates reports : ℕ}
     apply hEq j
     rintro ⟨⟨r,k⟩,he⟩
     exact hj ⟨(targetCCZReadAddress split tracks (member s) s r,k),he⟩
+
+/-- Preserve any joint amplitude on roster packets after the current CCZ
+instruction. The actual injection bank addresses can depend on the
+earlier live chart and the original private member order. -/
+theorem targetCCZSharedUsePrefix_afterCut {v depth ambient gates reports cut : ℕ}
+    {jobs : List PreparationTreeKind}
+    (global : PreparedRosterAddress v depth jobs ↪ Fin ambient)
+    (place : (Fin 6 ⊕ TargetCCZAuxPacket) × Fin (3*7^v) ↪ Fin ambient)
+    (hEarlier : ∀ p, ∃ a : PreparedRosterAddress v depth jobs, a.1.val < cut ∧ global a = place p)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (member : Fin 10 → Fin 3 → Bool)
+    (raw : CCZGlobalPreparationLayout.UseBankReports v)
+    (hCount : ∀ s, (cczUseReadWord s).length*(3*7^v) ≤ reports)
+    (hGates : ∀ s, (cczUseReadGateWord s).length*(3*7^v) ≤ gates) (ψ : QState ambient)
+    (later : ({a : PreparedRosterAddress v depth jobs // cut ≤ a.1.val} → Bool) → ℂ)
+    (s : Fin 11) :
+    let factor (x : Qubits ambient) := later (fun a => x (global a.val))
+    targetCCZSharedUsePrefix place split tracks member raw hCount hGates (fun x => factor x * ψ x) s =
+      fun x => factor x * targetCCZSharedUsePrefix place split tracks member raw hCount hGates ψ s x := by
+  intro factor
+  apply targetCCZSharedUsePrefix_factor place split tracks member raw hCount hGates ψ factor _ s
+  intro x y h
+  apply congrArg later
+  funext a
+  apply h (global a.val)
+  rintro ⟨p,hp⟩
+  obtain ⟨b,hb,he⟩ := hEarlier p
+  have hEq : b = a.val := global.injective (he.trans hp)
+  exact (Nat.not_lt_of_ge a.2) (hEq ▸ hb)
+
+/-- The original live data and first H endpoint lie strictly before the
+next roster cursor, so the Bell command preserves later resource columns. -/
+theorem targetHadamardLiveBank_beforeNext {v depth ambient lam : ℕ} {C : TargetCircuit}
+    (i : Fin (compiledTargetWord lam C).length) (q : Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (hGate : (compiledTargetWord lam C)[i] = .h q)
+    (chart : LivePreparedRoster v depth (ambientWidth C.n (targetTicketBits lam C))
+      (targetInstructionRosterBase lam C i.val) (protocolPreparationJobs lam C))
+    (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin ambient) :
+    let place := (targetHadamardLiveAddress i q hGate chart).trans global
+    ∀ p, ∃ a : PreparedRosterAddress v depth (protocolPreparationJobs lam C),
+      a.1.val < targetInstructionRosterBase lam C (i.val+1) ∧ global a = place p := by
+  intro place p
+  have hCut : targetInstructionRosterBase lam C i.val < targetInstructionRosterBase lam C (i.val+1) := by
+    rw [targetInstructionRosterBase_succ,hGate,PhysicalEmitter.gateTag]
+    simp [gatePreparationJobs]
+  rcases p with ⟨r,j⟩
+  fin_cases r
+  · exact ⟨chart.place (q,j),(chart.earlier q j).trans hCut,rfl⟩
+  · refine ⟨targetHadamardResourceAddress v depth lam C i q hGate (0,j),?_,rfl⟩
+    rw [targetHadamardResourceAddress_job]
+    exact hCut
 
 end
 

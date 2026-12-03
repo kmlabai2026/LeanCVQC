@@ -162,4 +162,25 @@ theorem targetLiveCompiledTrajectory_step_at (lam : ℕ) (C : TargetCircuit) (ct
   rw [hState] at hNext
   exact hNext
 
+/-- An honest callback that returns the updated live rows advances the
+actual bounded replay by one compiled instruction. -/
+theorem targetLiveCompiledTrajectory_step_accepts (lam : ℕ) (C : TargetCircuit) (ctx seed : Str)
+    {advance : Bool → Str → Str → Option Str} (n : ℕ) (i : Fin (compiledTargetWord lam C).length) (hi : i.val < n)
+    (before after : Str) :
+    let instructions := targetLiveCompiledInstructions lam C n ctx
+    let current (j : ℕ) := (instructions.take j).foldl (targetLiveAdvance advance) (some seed)
+    current i.val = some before →
+    advance (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i]) (tup [ctx,unary i.val]) before = some after →
+    current (i.val+1) = some after := by
+  intro instructions current hBefore hAdvance
+  have hFit : i.val < instructions.length := by
+    simpa only [instructions,targetLiveCompiledInstructions,List.length_map,List.length_range] using hi
+  have hAt : instructions[i.val] = (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i],tup [ctx,unary i.val]) :=
+    (List.getElem_eq_iff hFit).mpr (targetLiveCompiledInstructions_at lam C n ctx i hi)
+  change (instructions.take (i.val+1)).foldl (targetLiveAdvance advance) (some seed) = some after
+  rw [List.take_succ_eq_append_getElem hFit,List.foldl_append,hAt]
+  change targetLiveAdvance advance (current i.val) _ = some after
+  rw [hBefore]
+  exact hAdvance
+
 end QSampVerif
