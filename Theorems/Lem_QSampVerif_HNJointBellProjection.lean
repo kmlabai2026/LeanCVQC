@@ -15,7 +15,7 @@ abbrev BellCoordinate (shifted : Bool) := Bool × Fin (bellCount 9 shifted)
 def bellPairWord (shifted : Bool) (k : BellCoordinate shifted) : ExtendedPauli 9 :=
   if k.1 then zWord (bellPairMask shifted k.2) else xWord (bellPairMask shifted k.2)
 
-private theorem bellPairWord_square (shifted : Bool) (k : BellCoordinate shifted) :
+theorem bellPairWord_square (shifted : Bool) (k : BellCoordinate shifted) :
     bellPairWord shifted k * bellPairWord shifted k = 1 := by
   rcases k with ⟨c, i⟩
   cases c
@@ -28,7 +28,7 @@ private theorem bellPairWord_square (shifted : Bool) (k : BellCoordinate shifted
     simp only [Bool.xor_self]
     rfl
 
-private theorem bellPairWord_commute (shifted : Bool) (k l : BellCoordinate shifted) :
+theorem bellPairWord_commute (shifted : Bool) (k l : BellCoordinate shifted) :
     bellPairWord shifted k * bellPairWord shifted l = bellPairWord shifted l * bellPairWord shifted k := by
   let b := bellPairMask shifted
   have hEven (i j : Fin (bellCount 9 shifted)) : dotBits (b i) (b j) = false := by
