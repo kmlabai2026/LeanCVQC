@@ -10,7 +10,8 @@ open scoped Classical
 abbrev NativeCNOTResourceEndpoint (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :=
   BellResourceSite (controlledInputSites split tracks) ⊕ Fin 4
 
-private def includeResourceEndpoint (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
+/-- Embed a resource endpoint at its original physical packet location. -/
+def includeResourceEndpoint (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
     NativeCNOTResourceEndpoint split tracks → NativeControlledEndpoint
   | .inl q => .inl q.1
   | .inr j => .inr j
