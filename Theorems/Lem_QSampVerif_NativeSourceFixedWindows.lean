@@ -27,7 +27,8 @@ def nativeUnretainedPublicRecord {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
     | .prepare _ => false
   (packet.1,tup [packet.2,secondRaw],fun j => decide (j.val = 0) && win)
 
-private noncomputable def nativeUnretainedPublicBranch {n : ℕ} {R : Type*} [Fintype R]
+/-- Apply a finite native channel and update the classical record on each branch. -/
+noncomputable def nativePublicRecordedChannel {n : ℕ} {R : Type*} [Fintype R]
     (op : R → Matrix (Qubits n) (Qubits n) ℂ)
     (join : R → List NativeSourcePublicRecord) :
     Matrix (Qubits n) (Qubits n) ℂ →ₗ[ℝ] (List NativeSourcePublicRecord →₀ Matrix (Qubits n) (Qubits n) ℂ) where
@@ -47,7 +48,7 @@ noncomputable def nativeUnretainedPublicTransform {n : ℕ} (k : ℕ) (S : QFHES
     (request : List NativeSourcePublicRecord → RSPAttemptRequest) :
     NativeSourcePublicState n k →ₗ[ℝ] NativeSourcePublicState n k :=
   Finsupp.lsum ℝ fun history =>
-    nativeUnretainedPublicBranch (nativeUnretainedAttempt S κ L first second (request history)).op
+    nativePublicRecordedChannel (nativeUnretainedAttempt S κ L first second (request history)).op
       (fun r => history ++ [nativeUnretainedPublicRecord S κ L first second decode (request history) r])
 
 /-- This transition on a single known history keeps each physical
