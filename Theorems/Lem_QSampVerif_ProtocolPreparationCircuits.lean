@@ -42,20 +42,21 @@ private theorem cnotGadgetSeedWord_length (order : Bool) : (cnotGadgetSeedWord o
   cases order <;> rfl
 
 /-- The logical preparation starts on computational zeros. CNOT gadget
-leaves are prepared in their bare order and decorated after distillation. -/
+leaves are prepared in their bare order and decorated after distillation.
+CCZ leaves use the injection convention of Section 10. -/
 def logicalWord : (k : PreparationTreeKind) → Bool → List (Instr k.logicalWires)
   | .zero,_ => []
   | .plus,_ => ([.h 0] : List (Instr 1))
   | .hadamard,_ => ([.h 0,.cnot 0 1 (by decide),.h 1] : List (Instr 2))
   | .cnotPair,order => cnotGadgetSeedWord order
-  | .ccz,_ => [.h 0,.h 1,.h 2] ++ nativeCCZWord (n := 3) 0 1 2 (by decide) (by decide) (by decide)
+  | .ccz,_ => ([.h 0,.h 1,.h 2] ++ nativeCCZWord (n := 3) 0 1 2 (by decide) (by decide) (by decide)) ++ [.h 2]
 
 def logicalWordSize : PreparationTreeKind → ℕ
   | .zero => 0
   | .plus => 1
   | .hadamard => 3
   | .cnotPair => 32
-  | .ccz => 38
+  | .ccz => 39
 
 theorem logicalWord_length (k : PreparationTreeKind) (order : Bool) :
     (k.logicalWord order).length = k.logicalWordSize := by
@@ -64,9 +65,9 @@ theorem logicalWord_length (k : PreparationTreeKind) (order : Bool) :
   · rfl
   · rfl
   · exact cnotGadgetSeedWord_length order
-  · change ([Instr.h 0,Instr.h 1,Instr.h 2] ++ nativeCCZWord (n := 3) 0 1 2
-        (by decide) (by decide) (by decide)).length = 38
-    rw [List.length_append,nativeCCZWord_length]
+  · change (([Instr.h 0,Instr.h 1,Instr.h 2] ++ nativeCCZWord (n := 3) 0 1 2
+        (by decide) (by decide) (by decide)) ++ [Instr.h 2]).length = 39
+    rw [List.length_append,List.length_append,nativeCCZWord_length]
     rfl
 
 /-- One common spare wire stays in the plus state between neighboring

@@ -44,14 +44,6 @@ theorem logicalInput_mem_resetWires (k : PreparationTreeKind) (v : ℕ) (j : Fin
   refine List.mem_flatten.mpr ⟨_,List.mem_ofFn.mpr ⟨j,rfl⟩,List.mem_ofFn.mpr ⟨i,?_⟩⟩
   rfl
 
-private theorem zeroWireProduct (n : ℕ) : wireProduct (fun _ : Fin n => (Pi.single false 1 : Bool → ℂ)) = zeroState n := by
-  funext y
-  by_cases h : y = (fun _ => false)
-  · rw [h]
-    simp [wireProduct,zeroState]
-  · obtain ⟨i,hi⟩ : ∃ i, y i ≠ false := by simpa only [funext_iff,not_forall] using h
-    rw [wireProduct,zeroState,if_neg h,Finset.prod_eq_zero (Finset.mem_univ i) (by simp [Pi.single_eq_of_ne hi])]
-
 /-- After the actual reset and resource-creation gates, the original
 logical input wires carry the full logical resource state. Every trap,
 encoder workspace and spare control retains its prepared single-wire ket. -/
@@ -71,7 +63,7 @@ theorem run_logicalPreparation (k : PreparationTreeKind) (v : ℕ) (order : Bool
     funext i
     change (if e i ∈ k.resetWires v then _ else _) = _
     rw [if_pos (k.logicalInput_mem_resetWires v i)]
-  rw [hKet,zeroWireProduct]
+  rw [hKet,wireProduct_zeroState]
   rfl
 
 end PreparationTreeKind
