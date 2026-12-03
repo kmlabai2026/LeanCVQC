@@ -360,6 +360,32 @@ noncomputable def scheduledPorts {rounds cap time : ℕ} {f : Str → Str}
     (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans ((originalStep_size_le P (2*i.val+second.toNat)).trans hWidth))
   ofProgram s M (scheduledProgramSlot P base W i second) fit
 
+/-- Distinct scheduled steps have separate input banks, loader scratch
+and raw reports. Their only shared mutable coordinates are the prover core. -/
+theorem scheduledProgramSlot_off_placedReply {rounds cap time : ℕ} {f : Str → Str}
+    (P : Prover) (base : ℕ) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (hWidth : P.size ≤ 2*cap) (i j : Fin rounds) (a b : Bool) (h : (i,a) ≠ (j,b)) :
+    let W := Padded.width M.toTM2ComputableAux cap time
+    let extra := base + (2*rounds)*(W+P.size+4)
+    let slot := scheduledProgramSlot P base W i a
+    let next := scheduledPorts (time := time) P base M hWidth j b
+    ∀ r, arenaTail P.n rounds extra (slot r) ∉ Set.range (next.placement rounds) := by
+  intro W extra slot next r
+  rintro ⟨g,hg⟩
+  rcases next.placement_mem_core_or_bank rounds g with hCore | hTape | hReply
+  · rcases hCore with ⟨k,hk⟩
+    have hv := congrArg Fin.val (hk.trans hg)
+    change k.val = P.n + 326*rounds + (slot r).val at hv
+    omega
+  · rcases hTape with ⟨k,hk⟩
+    have hh := (arenaTail P.n rounds extra).injective (hk.trans hg)
+    exact scheduledProgramSlot_disjoint P base W j i b a (fun hNe => h hNe.symm)
+      (coreWire _ _ k) r hh
+  · rcases hReply with ⟨k,hk⟩
+    have hh := (arenaTail P.n rounds extra).injective (hk.trans hg)
+    exact scheduledProgramSlot_disjoint P base W j i b a (fun hNe => h hNe.symm)
+      (packetWire _ _ k) r hh
+
 /-- An earlier original raw reply cannot be overwritten by any other
 literal prover round, including the reserved second reply of the same
 attempt. Its private continuation may use this raw report as a control. -/
@@ -371,22 +397,8 @@ theorem scheduledRawReport_off_placedReply {rounds cap time : ℕ} {f : Str → 
     let extra := base + (2*rounds)*(W+P.size+4)
     let first := scheduledPorts (time := time) P base M hWidth i a
     let next := scheduledPorts (time := time) P base M hWidth j b
-    arenaTail P.n rounds extra (first.report r) ∉ Set.range (next.placement rounds) := by
-  intro W extra first next
-  rintro ⟨g,hg⟩
-  rcases next.placement_mem_core_or_bank rounds g with hCore | hTape | hReply
-  · rcases hCore with ⟨k,hk⟩
-    have hv := congrArg Fin.val (hk.trans hg)
-    change k.val = P.n + 326*rounds + (first.report r).val at hv
-    omega
-  · rcases hTape with ⟨k,hk⟩
-    have hh := (arenaTail P.n rounds extra).injective (hk.trans hg)
-    exact scheduledProgramSlot_disjoint P base W j i b a (fun hNe => h hNe.symm)
-      (coreWire _ _ k) (packetWire _ _ r) hh
-  · rcases hReply with ⟨k,hk⟩
-    have hh := (arenaTail P.n rounds extra).injective (hk.trans hg)
-    exact scheduledProgramSlot_disjoint P base W j i b a (fun hNe => h hNe.symm)
-      (packetWire _ _ k) (packetWire _ _ r) hh
+    arenaTail P.n rounds extra (first.report r) ∉ Set.range (next.placement rounds) :=
+  scheduledProgramSlot_off_placedReply (time := time) P base M hWidth i j a b h (packetWire _ _ r)
 
 /-- The scheduled coherent attempt combines the literal two prover
 steps with the private formatter and its own extraction slot. -/
