@@ -68,7 +68,8 @@ symbols. The identity holds before taking the real part of any signed
 prefix matrix. -/
 theorem verifierAcceptedSuffix_nativeOutput_finite (V : ClassicalVerifier) (P : Prover) (x tape : Str)
     (start rounds n : ℕ) (history : Transcript) (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ)
-    (hWidth : ∀ tr s, V.output (V.view x tape tr) = some s → s.length = n) (s : Str) :
+    (hWidth : ∀ tail : Transcript, tail.length = rounds → ∀ s,
+      V.output (V.view x tape (history++tail)) = some s → s.length = n) (s : Str) :
     let next := fun tr => (V.next (V.view x tape tr)).take (V.msgBound x)
     let output := fun tr => nativeOutputWord n (V.output (V.view x tape tr))
     (verifierAcceptedSuffix V P x tape start rounds history ρ s).re =
@@ -78,10 +79,8 @@ theorem verifierAcceptedSuffix_nativeOutput_finite (V : ClassicalVerifier) (P : 
   · obtain ⟨w, rfl⟩ : ∃ w : Qubits n, nativeOutputBits n w = s :=
       ⟨fun i => s.getD i.val false,nativeOutputBits_getD s n h⟩
     rw [finiteNativeOutput_encode,verifierAcceptedSuffix_nativeOutput]
-  · have hAbsent (tr : Transcript) : decide (V.output (V.view x tape tr) = some s) = false :=
-      decide_eq_false (fun he => h (hWidth tr s he))
-    have hZero : adaptiveEffect P next (fun tr => decide (V.output (V.view x tape tr) = some s)) start rounds history = 0 :=
-      adaptiveEffect_zero_of_terminal_rejection _ _ _ _ _ _ (fun tail _ => hAbsent (history++tail))
+  · have hZero : adaptiveEffect P next (fun tr => decide (V.output (V.view x tape tr) = some s)) start rounds history = 0 :=
+      adaptiveEffect_zero_of_terminal_rejection _ _ _ _ _ _ (fun tail hTail => decide_eq_false (fun he => h (hWidth tail hTail s he)))
     change (adaptiveEffect P next (fun tr => decide (V.output (V.view x tape tr) = some s)) start rounds history * ρ).trace.re = _
     rw [hZero,Matrix.zero_mul,Matrix.trace_zero,Complex.zero_re]
     symm
@@ -112,7 +111,8 @@ theorem acceptedExpectation_nativeOutput (D : QDistinguisher) (n : ℕ) (mass : 
 effect on the literal prefix matrix. -/
 theorem acceptedExpectation_verifierAcceptedSuffix (D : QDistinguisher) (V : ClassicalVerifier) (P : Prover) (x tape : Str)
     (start rounds n : ℕ) (history : Transcript) (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ)
-    (hWidth : ∀ tr s, V.output (V.view x tape tr) = some s → s.length = n) :
+    (hWidth : ∀ tail : Transcript, tail.length = rounds → ∀ s,
+      V.output (V.view x tape (history++tail)) = some s → s.length = n) :
     let next := fun tr => (V.next (V.view x tape tr)).take (V.msgBound x)
     let out := fun tr => nativeOutputWord n (V.output (V.view x tape tr))
     let weight := fun o => D.accept (some (nativeOutputBits n o))
@@ -134,9 +134,9 @@ theorem acceptedExpectation_outDist_after_fixedPrefix (D : QDistinguisher) (V : 
     (hMessage : ∀ seed : Qubits (V.coinLen (commonInput lam C)), ∀ tr : Transcript, tr.length < frontRounds →
       let x := commonInput lam C
       (V.next (V.view x (List.ofFn seed) tr)).take (V.msgBound x) = messages (List.ofFn seed) tr.length)
-    (hWidth : ∀ (seed : Qubits (V.coinLen (commonInput lam C))) (tr : Transcript) (s : Str),
+    (hWidth : ∀ (seed : Qubits (V.coinLen (commonInput lam C))) (tr : Transcript),
       let x := commonInput lam C
-      V.output (V.view x (List.ofFn seed) tr) = some s → s.length = n) :
+      tr.length = V.rounds x → ∀ s, V.output (V.view x (List.ofFn seed) tr) = some s → s.length = n) :
     let x := commonInput lam C
     let count := V.rounds x-frontRounds
     let weight := fun o => D.accept (some (nativeOutputBits n o))
@@ -157,6 +157,15 @@ theorem acceptedExpectation_outDist_after_fixedPrefix (D : QDistinguisher) (V : 
     let tr := pathTranscript P msg 0 frontRounds a
     let ψ := pathState P msg 0 frontRounds a (zeroState P.n)
     verifierAcceptedSuffix V P x tape frontRounds count tr (Matrix.vecMulVec ψ (star ψ))
+  have hTerminal (seed : Qubits (V.coinLen x)) (a : Path P 0 frontRounds) (tail : Transcript) (hTail : tail.length = count) :
+      let tape := List.ofFn seed
+      let tr := pathTranscript P (messages tape) 0 frontRounds a ++ tail
+      ∀ s, V.output (V.view x tape tr) = some s → s.length = n := by
+    intro tape tr
+    apply hWidth seed tr
+    change (pathTranscript P (messages tape) 0 frontRounds a ++ tail).length = V.rounds x
+    rw [List.length_append,pathTranscript_length,hTail]
+    exact Nat.add_sub_of_le hRounds
   have hOut (s : Str) : outDist V P lam C (some s) =
       w * ∑ seed : Qubits (V.coinLen x), ∑ a : Path P 0 frontRounds, (phase seed a s).re := by
     have h := outDist_eq_nativeAcceptedSuffix V P lam C frontRounds hRounds messages hMessage s
@@ -164,7 +173,7 @@ theorem acceptedExpectation_outDist_after_fixedPrefix (D : QDistinguisher) (V : 
   have hPhase (seed : Qubits (V.coinLen x)) (a : Path P 0 frontRounds) (s : Str) :
       (phase seed a s).re = finiteNativeOutput (nativeOutputBits n) (fun o => (phase seed a (nativeOutputBits n o)).re) s := by
     dsimp only [phase]
-    rw [verifierAcceptedSuffix_nativeOutput_finite V P x (List.ofFn seed) frontRounds count n _ _ (hWidth seed)]
+    rw [verifierAcceptedSuffix_nativeOutput_finite V P x (List.ofFn seed) frontRounds count n _ _ (hTerminal seed a)]
     simp only [verifierAcceptedSuffix_nativeOutput]
   have hFinite : (fun s => outDist V P lam C (some s)) = finiteNativeOutput (nativeOutputBits n)
       (fun o => outDist V P lam C (some (nativeOutputBits n o))) := by
@@ -207,7 +216,7 @@ theorem acceptedExpectation_outDist_after_fixedPrefix (D : QDistinguisher) (V : 
       intro seed _
       apply Finset.sum_congr rfl
       intro a _
-      exact acceptedExpectation_verifierAcceptedSuffix D V P x (List.ofFn seed) frontRounds count n _ _ (hWidth seed)
+      exact acceptedExpectation_verifierAcceptedSuffix D V P x (List.ofFn seed) frontRounds count n _ _ (hTerminal seed a)
 
 theorem compiledTarget_finiteNativeOutput (lam : ℕ) (C : TargetCircuit) :
     let compiled := compiledTargetCircuit lam C

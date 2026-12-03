@@ -117,9 +117,9 @@ theorem acceptedExpectation_protocolNativeSource {S : QFHEScheme} {b : ℕ} {fro
     (hRounds : front.rounds (commonInput lam C) ≤ V.rounds (commonInput lam C))
     (hNext : ∀ tape (tr : Transcript), tr.length < front.rounds (commonInput lam C) →
       V.next (V.view (commonInput lam C) tape tr) = front.next (front.view (commonInput lam C) tape tr))
-    (hWidth : ∀ (seed : Qubits (V.coinLen (commonInput lam C))) (tr : Transcript) (s : Str),
+    (hWidth : ∀ (seed : Qubits (V.coinLen (commonInput lam C))) (tr : Transcript),
       let x := commonInput lam C
-      V.output (V.view x (List.ofFn seed) tr) = some s → s.length = width) :
+      tr.length = V.rounds x → ∀ s, V.output (V.view x (List.ofFn seed) tr) = some s → s.length = width) :
     let x := commonInput lam C
     let n := 2*protocolPreparationPublicAttempts lam C
     let weight := fun o => D.accept (some (nativeOutputBits width o))
