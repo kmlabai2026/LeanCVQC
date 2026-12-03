@@ -64,6 +64,46 @@ private theorem uniform_dependent_map_expectation {n : ℕ} (A B : Fin n → Typ
 def decodePriorityCoin (n bits : ℕ) (seed : Qubits (n*(2*n+bits))) : Equiv.Perm (Fin n) :=
   priorityOrder (priorityTapeEquiv n (2*n+bits) seed)
 
+private theorem priorityRankEmbedding_fits (n bits : ℕ) : n ≤ 2^(2*n+bits) := by
+  have h : n ≤ 2^n := by simpa only [Nat.choose_one_right] using Nat.choose_le_two_pow n 1
+  exact h.trans (Nat.pow_le_pow_right (by decide) (by omega))
+
+/-- Use distinct priorities equal to the desired ranks. This puts an
+exact permutation back into the original fixed-width private tape. -/
+def encodePriorityCoin (n bits : ℕ) (π : Equiv.Perm (Fin n)) : Qubits (n*(2*n+bits)) :=
+  (priorityTapeEquiv n (2*n+bits)).symm (Fin.castLE (priorityRankEmbedding_fits n bits) ∘ π)
+
+@[simp] theorem decodePriorityCoin_encode (n bits : ℕ) (π : Equiv.Perm (Fin n)) :
+    decodePriorityCoin n bits (encodePriorityCoin n bits π) = π := by
+  let e : Fin n ↪ Fin (2^(2*n+bits)) := Fin.castLEEmb (priorityRankEmbedding_fits n bits)
+  have hOrder : priorityOrder (e : Fin n → Fin (2^(2*n+bits))) = Equiv.refl (Fin n) := by
+    apply Equiv.ext
+    intro i
+    apply Fin.ext
+    rw [priorityOrder_val]
+    unfold priorityRank
+    have hPred (j : Fin n) : priorityBefore e j i ↔ j.val < i.val := by
+      unfold priorityBefore
+      constructor
+      · rintro (h | ⟨h,hlt⟩)
+        · exact h
+        · exact ((ne_of_lt hlt) (e.injective h)).elim
+      · exact Or.inl
+    simp only [hPred]
+    rw [← Fintype.card_subtype]
+    let q : {j : Fin n // j.val < i.val} ≃ Fin i.val := {
+      toFun := fun j => ⟨j.val.val,j.property⟩
+      invFun := fun j => ⟨Fin.castLE i.isLt.le j,j.isLt⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl
+    }
+    rw [Fintype.card_congr q,Fintype.card_fin]
+    rfl
+  unfold decodePriorityCoin encodePriorityCoin
+  rw [Equiv.apply_symm_apply]
+  change priorityOrder (e ∘ π) = π
+  rw [priorityOrder_precomp e.injective,hOrder,Equiv.trans_refl]
+
 private def priorityCoinLaw (n bits : ℕ) (π : Equiv.Perm (Fin n)) : ℝ :=
   priorityCoinFiber (decodePriorityCoin n bits) π
 

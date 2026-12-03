@@ -77,4 +77,29 @@ theorem faultyLeafCount_lt {K : ℕ} (defects : Finset (Fin K)) (detectable : Fi
   exact ((Finset.card_union_le _ _).trans (Nat.add_le_add hOther hTouched)).trans_lt hThreshold
 
 end PreparationLeafPlacement
+
+/-- The chosen distillation depth absorbs both source defect supports
+and the allowed detectable faults from the same selected copy indices. -/
+theorem protocolSelection_below_distillation_threshold {K : ℕ} (lam : ℕ) (C : TargetCircuit)
+    (first : ℕ) (tape : Str) (S U : Finset (Fin K)) (detectable : Finset ℕ)
+    {kind : PreparationTreeKind} {base ambient sourceRounds : ℕ} :
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let plans := protocolRosterPlansFromTape lam C first tape
+    let changed := mbqcPublicTouchedCopies (protocolPreparationGeometry lam C) (S ∪ U)
+    ∀ (L : PreparationLeafPlacement kind v base ambient sourceRounds plans),
+      S.card ≤ 8*μ → U.card ≤ 8*μ →
+      ((Finset.univ : Finset (Fin L.selected.length)).filter fun i => (L.copyIndex i).val ∈ detectable \ changed).card ≤ μ^3 →
+      ((Finset.univ : Finset (Fin L.selected.length)).filter fun i => (L.copyIndex i).val ∈ detectable ∪ changed).card < 2^depth := by
+  intro μ v depth plans changed L hS hU hOther
+  have hDefect : (S ∪ U).card ≤ 2*(8*μ) := (Finset.card_union_le _ _).trans (by omega)
+  have hThreshold : μ^3+2*(8*μ) < 2^depth :=
+    Nat.le_pow_clog (by decide) (μ^3+2*(8*μ)+1)
+  have hChanged : mbqcPublicTouchedCopies (plans.map MBQCCopyPlan.dimensions) (S ∪ U) = changed := by
+    rw [show plans.map MBQCCopyPlan.dimensions = protocolPreparationGeometry lam C from
+      protocolRosterPlansFromTape_geometry lam C first tape]
+  have hCount := L.faultyLeafCount_lt (S ∪ U) detectable (μ^3) (2*(8*μ)) depth hDefect hThreshold (by rwa [hChanged])
+  rwa [hChanged] at hCount
+
 end QSampVerif

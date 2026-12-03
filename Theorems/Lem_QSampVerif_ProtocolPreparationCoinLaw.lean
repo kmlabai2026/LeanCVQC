@@ -46,6 +46,18 @@ def decode (s : PreparationCoinSlot) (bits : ℕ) (seed : Qubits (s.width bits))
   let a := s.seedEquiv bits seed
   (a.1,decodePriorityCoin s.size bits a.2)
 
+/-- Encode exact before and after bits with canonical representatives of
+the original priority ranks. -/
+def encode (s : PreparationCoinSlot) (bits : ℕ) (exactBits : s.Exact) (π : s.Order) : Qubits (s.width bits) :=
+  (s.seedEquiv bits).symm (exactBits,encodePriorityCoin s.size bits π)
+
+@[simp] theorem decode_encode (s : PreparationCoinSlot) (bits : ℕ) (exactBits : s.Exact) (π : s.Order) :
+    s.decode bits (s.encode bits exactBits π) = (exactBits,π) := by
+  unfold decode encode
+  rw [Equiv.apply_symm_apply]
+  change (exactBits,decodePriorityCoin s.size bits (encodePriorityCoin s.size bits π)) = (exactBits,π)
+  rw [decodePriorityCoin_encode]
+
 end PreparationCoinSlot
 
 /-- Decoding the typed run word preserves the actual order bit, color
@@ -79,6 +91,20 @@ theorem preparationRunTapeFromWord_decoded (k : PreparationTreeKind) (ell bits :
   unfold PreparationRunTape.trapMask
   rw [hPriority]
   rfl
+
+/-- The physical copy plan of a run depends only on its decoded
+order bit, selected ranks and independent trap colors. -/
+theorem preparationRunPlans_of_sameCoins (k : PreparationTreeKind) (v ell bits : ℕ)
+    (π : Equiv.Perm (Fin (3*7^v))) :
+    let s : PreparationCoinSlot := ⟨1,k.copies ell,k.copies ell⟩
+    ∀ (u w : Qubits (s.width bits)), s.decode bits u = s.decode bits w →
+      preparationRunPlans v π (preparationRunTapeFromWord k ell bits (List.ofFn u)) =
+        preparationRunPlans v π (preparationRunTapeFromWord k ell bits (List.ofFn w)) := by
+  intro s u w hu
+  obtain ⟨hU,hUColor,hUMask⟩ := preparationRunTapeFromWord_decoded k ell bits u
+  obtain ⟨hW,hWColor,hWMask⟩ := preparationRunTapeFromWord_decoded k ell bits w
+  unfold preparationRunPlans
+  rw [hU,hUColor,hUMask,hu,← hW,← hWColor,← hWMask]
 
 /-- The first private word is the single shared trap-code permutation.
 The remaining words carry the original independent preparation jobs. -/
@@ -138,6 +164,20 @@ def decodePreparationCoins (s : List PreparationCoinSlot) (bits : ℕ)
     (seed : Qubits (s.map (fun x => x.width bits)).sum) : PreparationExactCoins s × PreparationPermutations s :=
   let words := preparationSlotWords s bits seed
   (fun i => (s[i].decode bits (words i)).1,fun i => (s[i].decode bits (words i)).2)
+
+/-- Realize the exact independent private choices in the original
+contiguous preparation coin interval. -/
+def encodePreparationCoins (s : List PreparationCoinSlot) (bits : ℕ)
+    (exactBits : PreparationExactCoins s) (π : PreparationPermutations s) :
+    Qubits (s.map (fun x => x.width bits)).sum :=
+  (preparationSlotWords s bits).symm (fun i => s[i].encode bits (exactBits i) (π i))
+
+@[simp] theorem decodePreparationCoins_encode (s : List PreparationCoinSlot) (bits : ℕ)
+    (exactBits : PreparationExactCoins s) (π : PreparationPermutations s) :
+    decodePreparationCoins s bits (encodePreparationCoins s bits exactBits π) = (exactBits,π) := by
+  unfold decodePreparationCoins encodePreparationCoins
+  rw [Equiv.apply_symm_apply]
+  apply Prod.ext <;> funext i <;> simp
 
 /-- The finite verifier preparation tape and the exact independent
 permutations give any bounded continued experiment within one collision
@@ -218,6 +258,45 @@ theorem protocolPreparationCoinSlots_permutation (lam : ℕ) (C : TargetCircuit)
   refine hAt.trans (congrArg row (Fin.ext ?_))
   change i.val = 0+i.val
   omega
+
+/-- Every original run uses the exact fixed-width word in its decoded
+slot, with the shared code-permutation word preceding the whole roster. -/
+theorem protocolPreparationCoinSlots_runWord (lam : ℕ) (C : TargetCircuit) (earlier : Str) :
+    let bits := protocolCoinPrecision (protocolScale lam C.encode.length)
+    let depth := Nat.clog 2 ((protocolScale lam C.encode.length)^3+2*(8*protocolScale lam C.encode.length)+1)
+    let slots := protocolPreparationCoinSlots lam C
+    let jobs := protocolPreparationJobs lam C
+    ∀ (seed : Qubits (slots.map (fun s => s.width bits)).sum) (j : Fin jobs.length),
+      let k := jobs[j]
+      let site : Fin slots.length := ⟨j.val+1,by
+        simp only [slots,protocolPreparationCoinSlots,List.length_cons,List.length_map]
+        exact Nat.succ_lt_succ j.isLt⟩
+      let s : PreparationCoinSlot := ⟨1,k.copies depth,k.copies depth⟩
+      let hSlot : slots[site] = s := by
+        change (⟨0,3*7^Nat.clog 3 ((protocolScale lam C.encode.length)^3),0⟩ ::
+          jobs.map (fun k => (⟨1,k.copies depth,k.copies depth⟩ : PreparationCoinSlot)))[j.val+1] = s
+        rw [List.getElem_cons_succ,List.getElem_map]
+        rfl
+      let word : Qubits (s.width bits) := congrArg (fun S : PreparationCoinSlot => S.width bits) hSlot ▸
+        preparationSlotWords slots bits seed site
+      (protocolPreparationRunTapes lam C earlier.length (earlier++List.ofFn seed))[j.val]? =
+        some (List.ofFn word) ∧
+      s.decode bits word = hSlot ▸ (slots[site].decode bits (preparationSlotWords slots bits seed site)) := by
+  intro bits depth slots jobs seed j k site s hSlot word
+  constructor
+  · unfold protocolPreparationRunTapes
+    rw [protocolPreparationCoinSlots_words lam C earlier seed,List.getElem?_tail,List.getElem?_ofFn,
+      dif_pos site.isLt]
+    have hWord {a : PreparationCoinSlot} (h : a = s) (w : Qubits (a.width bits)) :
+        List.ofFn w = List.ofFn (congrArg (fun S : PreparationCoinSlot => S.width bits) h ▸ w) := by
+      subst a
+      rfl
+    exact congrArg some (hWord hSlot _)
+  · have hDecode {a : PreparationCoinSlot} (h : a = s) (w : Qubits (a.width bits)) :
+        s.decode bits (congrArg (fun S : PreparationCoinSlot => S.width bits) h ▸ w) = h ▸ a.decode bits w := by
+      subst a
+      rfl
+    exact hDecode hSlot _
 
 /-- The one shared code permutation and all original preparation runs cost
 only `J+1` collision allowances. The tests may be adaptive once those
