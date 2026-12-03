@@ -17,11 +17,11 @@ noncomputable def rspProtectedAxisWord (a : Axis) (b : Bool) : Str :=
 theorem rspProtectedAxisWord_length (a : Axis) (b : Bool) :
     (rspProtectedAxisWord a b).length = 4 := by simp [rspProtectedAxisWord]
 
-private noncomputable def readProtectedAxis (w : Str) : Axis × Bool :=
+noncomputable def readProtectedAxis (w : Str) : Axis × Bool :=
   let j := bitsEquivFin 3 (fun i => w.getD i.val false)
   (if h : j.val < 5 then ⟨j.val,h⟩ else Z,w.getD 3 false)
 
-private theorem readProtectedAxis_word (a : Axis) (b : Bool) : readProtectedAxis (rspProtectedAxisWord a b) = (a,b) := by
+theorem readProtectedAxis_word (a : Axis) (b : Bool) : readProtectedAxis (rspProtectedAxisWord a b) = (a,b) := by
   let j : Fin 8 := ⟨a.val,by have h := a.isLt; omega⟩
   let bits := (bitsEquivFin 3).symm j
   have hBits : (fun i : Fin 3 => (List.ofFn bits ++ [b]).getD i.val false) = bits := by

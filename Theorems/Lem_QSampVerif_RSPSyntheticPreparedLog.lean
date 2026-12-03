@@ -62,36 +62,26 @@ private theorem rawPairs_length (rows : List Str) :
     simp only [List.flatMap_cons,List.length_append,List.length_cons,List.length_nil,Nat.zero_add,ih]
     omega
 
-/-- If every original attempt chooses preparation, the chosen coins and
-raw reports realize the prescribed first K axes and labels. Attempts
-after K keep their literal clock positions without adding to the log. -/
-theorem rspPreparedPrefix_allKeeps {S : QFHEScheme} (κ L bits C₀ d N cap : ℕ)
-    (modes : List RSPComputationMode) (decode : RSPFirstDecoder) (later : Str)
+/-- The literal verifier replay of these already packed synthetic rows has
+no tests and retains the prescribed labels. -/
+theorem rspPreparedPrefix_allKeeps_of_packed {S : QFHEScheme} (κ L bits C₀ d N : ℕ)
+    (modes : List RSPComputationMode) (decode : RSPFirstDecoder) (tape : Str)
     (coins : Fin N → RSPAttemptCoins S κ L bits) (reports : Fin N → Str)
     (axes : Fin modes.length → Fin 9 → Axis) (labels : Fin modes.length → Qubits 9)
     (hK : modes.length ≤ N) (hKeep : ∀ i, rspChoosePreparation C₀ modes.length d (coins i).keep = true)
-    (hCap : ∀ i, (reports i).length ≤ cap)
     (hAxes : ∀ i : Fin modes.length,
       rspPreparationAxes modes[i] (bitsEquivFin 2 (coins (Fin.castLE hK i)).equatorial)
         (sampleRSPTagAxes bits (coins (Fin.castLE hK i)).tags) = axes i)
     (hDecode : ∀ i : Fin modes.length,
-      rspAttemptDecode decode (.prepare (axes i)) (coins (Fin.castLE hK i)) (reports (Fin.castLE hK i)) = List.ofFn (labels i)) :
-    ∃ tape raw, tape.drop (N*rspAttemptCoinWidth S κ L bits) = later ∧ raw.length = 2*N ∧
-      (∀ w ∈ raw, w.length ≤ cap) ∧
-      let log := rspVerifierPrefixLog S κ L bits C₀ d modes decode tape raw
+      rspAttemptDecode decode (.prepare (axes i)) (coins (Fin.castLE hK i)) (reports (Fin.castLE hK i)) = List.ofFn (labels i))
+    (hCoins : ∀ i : Fin N, rspAttemptCoinsAt S κ L bits i.val tape = coins i) :
+      let log := rspVerifierPrefixLog S κ L bits C₀ d modes decode tape ((List.ofFn reports).flatMap (fun w => [w,[]]))
       log.tests = 0 ∧ log.wins = 0 ∧ log.retainedLabels = List.ofFn (fun i => (axes i,labels i)) := by
-  obtain ⟨tape,hTape,hCoins⟩ := exists_rspAttemptTape coins later
   let raw := (List.ofFn reports).flatMap (fun w => [w,[]])
   have hLen : raw.length = 2*N := by simp only [raw,rawPairs_length,List.length_ofFn]
-  have hWidth : ∀ w ∈ raw, w.length ≤ cap := by
-    intro w hw
-    obtain ⟨row,hRow,hMem⟩ := List.mem_flatMap.mp hw
-    rcases List.mem_cons.mp hMem with rfl | hEmpty
-    · obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hRow
-      exact hCap i
-    · obtain rfl := List.mem_singleton.mp hEmpty
-      exact Nat.zero_le _
-  refine ⟨tape,raw,hTape,hLen,hWidth,?_⟩
+  change let log := rspVerifierPrefixLog S κ L bits C₀ d modes decode tape raw;
+    log.tests = 0 ∧ log.wins = 0 ∧ log.retainedLabels = List.ofFn (fun i => (axes i,labels i))
+  dsimp only
   rw [rspVerifierPrefixLog_eq_indexed,hLen,show 2*N/2 = N by omega]
   let read (i : ℕ) := rspAttemptCoinsAt S κ L bits i tape
   let reply (i : ℕ) := (rspCompletedReplies raw).getD i ([],[])
@@ -153,5 +143,38 @@ theorem rspPreparedPrefix_allKeeps {S : QFHEScheme} (κ L bits C₀ d N cap : �
     funext j
     rw [List.getD_eq_getElem?_getD,List.getElem?_ofFn,dif_pos j.isLt]
     rfl
+
+/-- If every original attempt chooses preparation, the chosen coins and
+raw reports realize the prescribed first K axes and labels. Attempts
+after K keep their literal clock positions without adding to the log. -/
+theorem rspPreparedPrefix_allKeeps {S : QFHEScheme} (κ L bits C₀ d N cap : ℕ)
+    (modes : List RSPComputationMode) (decode : RSPFirstDecoder) (later : Str)
+    (coins : Fin N → RSPAttemptCoins S κ L bits) (reports : Fin N → Str)
+    (axes : Fin modes.length → Fin 9 → Axis) (labels : Fin modes.length → Qubits 9)
+    (hK : modes.length ≤ N) (hKeep : ∀ i, rspChoosePreparation C₀ modes.length d (coins i).keep = true)
+    (hCap : ∀ i, (reports i).length ≤ cap)
+    (hAxes : ∀ i : Fin modes.length,
+      rspPreparationAxes modes[i] (bitsEquivFin 2 (coins (Fin.castLE hK i)).equatorial)
+        (sampleRSPTagAxes bits (coins (Fin.castLE hK i)).tags) = axes i)
+    (hDecode : ∀ i : Fin modes.length,
+      rspAttemptDecode decode (.prepare (axes i)) (coins (Fin.castLE hK i)) (reports (Fin.castLE hK i)) = List.ofFn (labels i)) :
+    ∃ tape raw, tape.drop (N*rspAttemptCoinWidth S κ L bits) = later ∧ raw.length = 2*N ∧
+      (∀ w ∈ raw, w.length ≤ cap) ∧
+      let log := rspVerifierPrefixLog S κ L bits C₀ d modes decode tape raw
+      log.tests = 0 ∧ log.wins = 0 ∧ log.retainedLabels = List.ofFn (fun i => (axes i,labels i)) := by
+  obtain ⟨tape,hTape,hCoins⟩ := exists_rspAttemptTape coins later
+  let raw := (List.ofFn reports).flatMap (fun w => [w,[]])
+  have hLen : raw.length = 2*N := by simp only [raw,rawPairs_length,List.length_ofFn]
+  have hWidth : ∀ w ∈ raw, w.length ≤ cap := by
+    intro w hw
+    obtain ⟨row,hRow,hMem⟩ := List.mem_flatMap.mp hw
+    rcases List.mem_cons.mp hMem with rfl | hEmpty
+    · obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hRow
+      exact hCap i
+    · obtain rfl := List.mem_singleton.mp hEmpty
+      exact Nat.zero_le _
+  refine ⟨tape,raw,hTape,hLen,hWidth,?_⟩
+  exact rspPreparedPrefix_allKeeps_of_packed κ L bits C₀ d N modes decode tape coins reports
+    axes labels hK hKeep hAxes hDecode hCoins
 
 end QSampVerif.HNTest
