@@ -869,11 +869,11 @@ private instance : Fintype Tape where
   complete k := by cases k <;> decide
 
 private inductive Stage where
-  | read | prepare | collect | finish | halt
+  | read | prepare | collect | finish | halt | frameState | separator | frameRecord
   deriving DecidableEq
 
 private instance : Fintype Stage where
-  elems := {.read, .prepare, .collect, .finish, .halt}
+  elems := {.read, .prepare, .collect, .finish, .halt, .frameState, .separator, .frameRecord}
   complete k := by cases k <;> decide
 
 private abbrev MStack := A.K ⊕ Tape
@@ -981,7 +981,7 @@ private def program : MLabel A → MCmd A
   | .inr .prepare => moveCmd (.inr Tape.field) (.inl A.k₀) id inEq.symm (.inr .prepare) (.inl A.main)
   | .inr .collect => moveCmd (.inl A.k₁) (.inr Tape.reversed) outEq id (.inr .collect) (.inr .read)
   | .inr .finish => moveCmd (.inr Tape.reversed) (.inr Tape.output) id id (.inr .finish) (.inr .halt)
-  | .inr .halt => .halt
+  | .inr .halt | .inr .frameState | .inr .separator | .inr .frameRecord => .halt
 
 private abbrev MRun (a b : MConfig A) (n : ℕ) :=
   EvalsToInTime (TM2.step (program A inEq outEq)) a (some b) n
@@ -1001,26 +1001,37 @@ private theorem step_lift (source rev : Str) (c c' : A.Cfg) (hc : A.step c = som
     obtain rfl := Option.some.inj hc
     exact congrArg some (stepAux_lift A (A.m l) s F source rev)
 
-private def readOne (w source field rev : Str) :
-    MRun A inEq outEq (live A .read (selfDelim w ++ source) field rev)
+private abbrev RunWith (machine : MLabel A → MCmd A) (p q : MConfig A) (time : ℕ) :=
+  EvalsToInTime (TM2.step machine) p (some q) time
+
+private def readOneWith (machine : MLabel A → MCmd A)
+    (hRead : machine (.inr .read) = readCommand A) (w source field rev : Str) :
+    RunWith A machine (live A .read (selfDelim w ++ source) field rev)
       (live A .prepare source (w.reverse ++ field) rev) (w.length + 1) := by
   induction w generalizing field with
   | nil =>
     apply singleStep
-    change some (stepAux (readCommand A) (A.initialState, none)
+    change some (stepAux (machine (.inr .read)) (A.initialState, none)
       (store A (fun _ => []) (false :: source) field rev [])) = _
+    rw [hRead]
     simp [readCommand, stepAux, store, update_source, live, cfg, moveCfg]
   | cons b w ih =>
     let tail := selfDelim w ++ source
-    have hStep : MRun A inEq outEq (live A .read (selfDelim (b :: w) ++ source) field rev)
+    have hStep : RunWith A machine (live A .read (selfDelim (b :: w) ++ source) field rev)
         (live A .read tail (b :: field) rev) 1 := by
       apply singleStep
-      change some (stepAux (readCommand A) (A.initialState, none)
+      change some (stepAux (machine (.inr .read)) (A.initialState, none)
         (store A (fun _ => []) (true :: b :: tail) field rev [])) = _
+      rw [hRead]
       simp [readCommand, stepAux, store, update_source, update_field, live, cfg, moveCfg]
     have h := appendRun hStep (ih (b :: field))
     simpa only [List.reverse_cons, List.append_assoc, List.singleton_append, List.length_cons,
       Nat.add_comm 1] using h
+
+private def readOne (w source field rev : Str) :
+    MRun A inEq outEq (live A .read (selfDelim w ++ source) field rev)
+      (live A .prepare source (w.reverse ++ field) rev) (w.length + 1) :=
+  readOneWith A (program A inEq outEq) rfl w source field rev
 
 private def prepareRun (w source rev : Str) :
     MRun A inEq outEq (live A .prepare source w.reverse rev)
@@ -1042,15 +1053,17 @@ private def prepareRun (w source rev : Str) :
   rw [hMove] at h
   exact h
 
-private def collectRun (w source rev : Str) :
-    MRun A inEq outEq (subconfig A source rev (haltList A (w.map outEq.symm)))
+private def collectRunWith (machine : MLabel A → MCmd A)
+    (hCollect : machine (.inr .collect) = moveCmd (.inl A.k₁) (.inr Tape.reversed) outEq id
+      (.inr .collect) (.inr .read)) (w source rev : Str) :
+    RunWith A machine (subconfig A source rev (haltList A (w.map outEq.symm)))
       (live A .read source [] (w.reverse ++ rev)) (w.length + 1) := by
   let empty : ∀ k, List (A.Γ k) := fun _ => []
   let C := (haltList A (w.map outEq.symm)).stk
   let S := store A C source [] rev []
   let src : MStack A := .inl A.k₁
   let dst : MStack A := .inr .reversed
-  have h := moveRun (program A inEq outEq) src dst outEq id (.inr .collect) (.inr .read) rfl
+  have h := moveRun machine src dst outEq id (.inr .collect) (.inr .read) hCollect
     (by simp [src, dst]) A.initialState S
   have hSource : S src = w.map outEq.symm := by
     change C A.k₁ = _
@@ -1068,18 +1081,28 @@ private def collectRun (w source rev : Str) :
       Function.update_idem, Function.update_eq_self]
   rwa [hMove] at h
 
-private def finishRun (out : Str) :
-    MRun A inEq outEq (live A .read [] [] out.reverse) (final A out) (out.length + 3) := by
+private def collectRun (w source rev : Str) :
+    MRun A inEq outEq (subconfig A source rev (haltList A (w.map outEq.symm)))
+      (live A .read source [] (w.reverse ++ rev)) (w.length + 1) :=
+  collectRunWith A outEq (program A inEq outEq) rfl w source rev
+
+private def finishRunWith (machine : MLabel A → MCmd A)
+    (hRead : machine (.inr .read) = readCommand A)
+    (hFinish : machine (.inr .finish) = moveCmd (.inr Tape.reversed) (.inr Tape.output) id id
+      (.inr .finish) (.inr .halt))
+    (hHalt : machine (.inr .halt) = .halt) (out : Str) :
+    RunWith A machine (live A .read [] [] out.reverse) (final A out) (out.length + 3) := by
   let empty : ∀ k, List (A.Γ k) := fun _ => []
   let S := store A empty [] [] out.reverse []
   let src : MStack A := .inr .reversed
   let dst : MStack A := .inr .output
-  have hStart : MRun A inEq outEq (live A .read [] [] out.reverse)
+  have hStart : RunWith A machine (live A .read [] [] out.reverse)
       (live A .finish [] [] out.reverse) 1 := by
     apply singleStep
-    change some (stepAux (readCommand A) _ _) = _
+    change some (stepAux (machine (.inr .read)) _ _) = _
+    rw [hRead]
     simp [readCommand, stepAux, store, update_source, live, cfg, moveCfg]
-  have h := moveRun (program A inEq outEq) src dst id id (.inr .finish) (.inr .halt) rfl
+  have h := moveRun machine src dst id id (.inr .finish) (.inr .halt) hFinish
     (by simp [src, dst]) A.initialState S
   have hSource : S src = out.reverse := rfl
   have hTarget : S dst = [] := rfl
@@ -1091,12 +1114,18 @@ private def finishRun (out : Str) :
     dsimp only [S, src, dst]
     rw [update_reversed, update_output]
   rw [hMove] at h
-  have hStop : MRun A inEq outEq (cfg A .halt empty [] [] [] out) (final A out) 1 := by
+  have hStop : RunWith A machine (cfg A .halt empty [] [] [] out) (final A out) 1 := by
     apply singleStep
+    change some (stepAux (machine (.inr .halt)) _ _) = _
+    rw [hHalt]
     rfl
   have hRun := appendRun (appendRun hStart h) hStop
   have hTime : 1 + (out.length + 1) + 1 = out.length + 3 := by omega
   rwa [hTime] at hRun
+
+private def finishRun (out : Str) :
+    MRun A inEq outEq (live A .read [] [] out.reverse) (final A out) (out.length + 3) :=
+  finishRunWith A (program A inEq outEq) rfl rfl rfl out
 
 private def recordBudget (p q : Polynomial ℕ) (L : ℕ) : ℕ := 2 * (L + 1) + p.eval L + (q.eval L + 1)
 
@@ -1264,6 +1293,294 @@ theorem map_polytime {f : Str → Str} (hF : PolyTimeComputable f) :
         · cases key <;> rfl
       simpa only [Equiv.refl_symm, hId, List.map_id, live, cfg, moveCfg, hInit] using hClock fields)
   exact ⟨g, hg, hs⟩
+
+private def foldFrame (src : Tape) (again done : MLabel A) : MCmd A :=
+  .pop (.inr src) (fun s b => (s.1,b))
+    (.branch (fun s => s.2.isSome)
+      (.push (.inl A.k₀) (fun s => inEq.symm (s.2.getD false))
+        (.push (.inl A.k₀) (fun _ => inEq.symm true)
+          (.load (fun s => (s.1,none)) (.goto fun _ => again))))
+      (.goto fun _ => done))
+
+private def foldDelimiter (done : Stage) : MCmd A :=
+  .push (.inl A.k₀) (fun _ => inEq.symm false) (.goto fun _ => .inr done)
+
+private def foldProgram : MLabel A → MCmd A
+  | .inr .prepare => foldDelimiter A inEq .frameState
+  | .inr .frameState => foldFrame A inEq .reversed (.inr .frameState) (.inr .separator)
+  | .inr .separator => foldDelimiter A inEq .frameRecord
+  | .inr .frameRecord => foldFrame A inEq .field (.inr .frameRecord) (.inl A.main)
+  | l => program A inEq outEq l
+
+private abbrev FRun (a b : MConfig A) (n : ℕ) :=
+  EvalsToInTime (TM2.step (foldProgram A inEq outEq)) a (some b) n
+
+private def framePairs (w : Str) : Str := w.flatMap fun b => [true,b]
+
+private theorem foldFrame_step (src : Tape) (again done : MLabel A)
+    (hProg : foldProgram A inEq outEq again = foldFrame A inEq src again done)
+    (S : MStore A) :
+    TM2.step (foldProgram A inEq outEq) (moveCfg again A.initialState S) =
+      some (match S (.inr src) with
+        | [] => moveCfg done A.initialState S
+        | b :: bs => moveCfg again A.initialState
+          (Function.update (Function.update S (.inr src) bs) (.inl A.k₀)
+            (inEq.symm true :: inEq.symm b :: S (.inl A.k₀)))) := by
+  change some (stepAux (foldProgram A inEq outEq again) (A.initialState,none) S) = _
+  rw [hProg]
+  cases h : S (.inr src) with
+  | nil =>
+    have hClear : Function.update S (.inr src) [] = S := by rw [← h,Function.update_eq_self]
+    simp [foldFrame,stepAux,h,hClear,moveCfg]
+  | cons b bs =>
+    simp [foldFrame,stepAux,h,Function.update_idem,moveCfg]
+
+private def foldFrame_run (src : Tape) (again done : MLabel A)
+    (hProg : foldProgram A inEq outEq again = foldFrame A inEq src again done)
+    (bits : Str) (S : MStore A) (hBits : S (.inr src) = bits) :
+    FRun A inEq outEq (moveCfg again A.initialState S)
+      (moveCfg done A.initialState
+        (Function.update (Function.update S (.inr src) []) (.inl A.k₀)
+          ((framePairs bits.reverse).map inEq.symm ++ S (.inl A.k₀)))) (bits.length+1) := by
+  let src' : MStack A := .inr src
+  let dst : MStack A := .inl A.k₀
+  have hNe : dst ≠ src' := by simp [src',dst]
+  change S src' = bits at hBits
+  change FRun A inEq outEq (moveCfg again A.initialState S)
+    (moveCfg done A.initialState
+      (Function.update (Function.update S src' []) dst
+        ((framePairs bits.reverse).map inEq.symm ++ S dst))) (bits.length+1)
+  induction bits generalizing S with
+  | nil =>
+    apply singleStep
+    rw [foldFrame_step A inEq outEq src again done hProg]
+    change (some (match S src' with | [] => _ | b :: bs => _)) = _
+    rw [hBits]
+    have hClear : Function.update S src' [] = S := by rw [← hBits,Function.update_eq_self]
+    simp [framePairs,hClear,Function.update_eq_self]
+  | cons b bits ih =>
+    let U := Function.update (Function.update S src' bits) dst (inEq.symm true :: inEq.symm b :: S dst)
+    have hStep : FRun A inEq outEq (moveCfg again A.initialState S) (moveCfg again A.initialState U) 1 := by
+      apply singleStep
+      rw [foldFrame_step A inEq outEq src again done hProg]
+      change (some (match S src' with | [] => _ | b :: bs => _)) = _
+      rw [hBits]
+    have hSrc : U src' = bits := by simp [U]
+    have hDst : U dst = inEq.symm true :: inEq.symm b :: S dst := Function.update_self dst _ _
+    have hTail := ih U hSrc
+    have hClear : Function.update U src' [] =
+        Function.update (Function.update S src' []) dst (inEq.symm true :: inEq.symm b :: S dst) := by
+      dsimp only [U]
+      rw [Function.update_comm hNe,Function.update_idem]
+    rw [hClear,hDst,Function.update_idem] at hTail
+    simpa [framePairs,List.flatMap_append,List.map_append,List.reverse_cons,List.append_assoc,Nat.add_comm 1]
+      using appendRun hStep hTail
+
+private def foldPrepareRun (record state source : Str) :
+    FRun A inEq outEq (live A .prepare source record.reverse state.reverse)
+      (subconfig A source [] (initList A ((tup [record,state]).map inEq.symm))) (state.length+record.length+4) := by
+  let empty : ∀ k, List (A.Γ k) := fun _ => []
+  let worker (w : Str) : ∀ k, List (A.Γ k) := Function.update empty A.k₀ (w.map inEq.symm)
+  let cd (l : Stage) (w recordCodes stateCodes : Str) := cfg A l (worker w) source recordCodes stateCodes []
+  let stateCode := selfDelim state
+  have hStart : FRun A inEq outEq (live A .prepare source record.reverse state.reverse)
+      (cd .frameState [false] record.reverse state.reverse) 1 := by
+    apply singleStep
+    change some (stepAux (foldDelimiter A inEq .frameState) (A.initialState,none)
+      (store A empty source record.reverse state.reverse [])) = _
+    simp [foldDelimiter,stepAux,update_inner,store,cd,worker,empty,cfg,moveCfg]
+  have hState : FRun A inEq outEq (cd .frameState [false] record.reverse state.reverse)
+      (cd .separator stateCode record.reverse []) (state.length+1) := by
+    let S := store A (worker [false]) source record.reverse state.reverse []
+    have hRun := foldFrame_run A inEq outEq .reversed (.inr .frameState) (.inr .separator)
+      rfl state.reverse S rfl
+    have hStore : Function.update (Function.update S (.inr .reversed) []) (.inl A.k₀)
+        ((framePairs state.reverse.reverse).map inEq.symm ++ S (.inl A.k₀)) =
+        store A (worker stateCode) source record.reverse [] [] := by
+      dsimp only [S]
+      rw [update_reversed,update_inner]
+      simp only [List.reverse_reverse,worker,store,Function.update_self,Function.update_idem,stateCode,
+        framePairs,selfDelim,List.map_append,List.map_cons,List.map_nil]
+    simpa only [hStore,S,cd,cfg,List.length_reverse] using hRun
+  have hSeparator : FRun A inEq outEq (cd .separator stateCode record.reverse [])
+      (cd .frameRecord (false :: stateCode) record.reverse []) 1 := by
+    apply singleStep
+    change some (stepAux (foldDelimiter A inEq .frameRecord) (A.initialState,none)
+      (store A (worker stateCode) source record.reverse [] [])) = _
+    simp [foldDelimiter,stepAux,update_inner,store,cd,worker,empty,cfg,moveCfg,Function.update_idem]
+  have hRecord : FRun A inEq outEq (cd .frameRecord (false :: stateCode) record.reverse [])
+      (subconfig A source [] (initList A ((tup [record,state]).map inEq.symm))) (record.length+1) := by
+    let S := store A (worker (false :: stateCode)) source record.reverse [] []
+    have hRun := foldFrame_run A inEq outEq .field (.inr .frameRecord) (.inl A.main)
+      rfl record.reverse S rfl
+    have hStore : Function.update (Function.update S (.inr .field) []) (.inl A.k₀)
+        ((framePairs record.reverse.reverse).map inEq.symm ++ S (.inl A.k₀)) =
+        store A (initList A ((tup [record,state]).map inEq.symm)).stk source [] [] [] := by
+      dsimp only [S]
+      rw [update_field,update_inner,init_stacks]
+      simp only [List.reverse_reverse,worker,store,Function.update_self,Function.update_idem,stateCode,
+        framePairs,selfDelim,tup,List.flatMap_cons,List.flatMap_nil,List.map_append,List.map_cons,List.map_nil,
+        List.append_nil,List.append_assoc,List.singleton_append]
+      rfl
+    simpa only [hStore,S,cd,cfg,List.length_reverse,subconfig,moveCfg,initList,Option.elim] using hRun
+  have h := appendRun (appendRun (appendRun hStart hState) hSeparator) hRecord
+  have hTime : 1+(state.length+1)+1+(record.length+1) = state.length+record.length+4 := by omega
+  rwa [hTime] at h
+
+private def foldReadOne (w source field rev : Str) :
+    FRun A inEq outEq (live A .read (selfDelim w ++ source) field rev)
+      (live A .prepare source (w.reverse ++ field) rev) (w.length+1) :=
+  readOneWith A (foldProgram A inEq outEq) rfl w source field rev
+
+private def foldCollectRun (w source : Str) :
+    FRun A inEq outEq (subconfig A source [] (haltList A (w.map outEq.symm)))
+      (live A .read source [] w.reverse) (w.length+1) := by
+  simpa only [List.append_nil] using collectRunWith A outEq (foldProgram A inEq outEq) rfl w source []
+
+private def foldFinishRun (out : Str) :
+    FRun A inEq outEq (live A .read [] [] out.reverse) (final A out) (out.length+3) :=
+  finishRunWith A (foldProgram A inEq outEq) rfl rfl rfl out
+
+private theorem foldStep_lift (source : Str) (c c' : A.Cfg) (hc : A.step c = some c') :
+    TM2.step (foldProgram A inEq outEq) (subconfig A source [] c) =
+      some (subconfig A source [] c') := by
+  rcases c with ⟨(_ | l),s,F⟩
+  · simp [FinTM2.step] at hc
+  · change some (stepAux (A.m l) s F) = _ at hc
+    obtain rfl := Option.some.inj hc
+    exact congrArg some (stepAux_lift A (A.m l) s F source [])
+
+private def foldBudget (p : Polynomial ℕ) (L B : ℕ) : ℕ :=
+  2*L+2*B+6+p.eval (2*(L+B)+2)
+
+private noncomputable def foldRecordRun {f : Str → Str}
+    (F : TM2ComputableInPolyTime (id : Str → Str) id f)
+    (record state source : Str) (L B : ℕ)
+    (hRecord : record.length ≤ L) (hState : state.length ≤ B)
+    (hOut : (f (tup [record,state])).length ≤ B) :
+    FRun F.tm F.inputAlphabet F.outputAlphabet
+      (live F.tm .read (selfDelim record ++ source) [] state.reverse)
+      (live F.tm .read source [] (f (tup [record,state])).reverse) (foldBudget F.time L B) := by
+  let A := F.tm
+  let a := F.inputAlphabet
+  let b := F.outputAlphabet
+  let input := tup [record,state]
+  let out := f input
+  have hEval := F.outputsFun input
+  have hMain := simulate (subconfig A source []) (foldStep_lift A a b source) hEval
+  have hRead := foldReadOne A a b record source [] state.reverse
+  rw [List.append_nil] at hRead
+  have hCollect := foldCollectRun A a b out source
+  have h := appendRun (appendRun (appendRun hRead (foldPrepareRun A a b record state source)) hMain) hCollect
+  have hInput : input.length ≤ 2*(L+B)+2 := by
+    simp only [input,tup,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.length_append,framed_length]
+    omega
+  have hTime : F.time.eval input.length ≤ F.time.eval (2*(L+B)+2) := eval_monotone F.time hInput
+  refine ⟨h.toEvalsTo,h.steps_le_m.trans ?_⟩
+  unfold foldBudget
+  change record.length+1+(state.length+record.length+4)+F.time.eval input.length+(out.length+1) ≤ _
+  change out.length ≤ B at hOut
+  omega
+
+private def nextState (f : Str → Str) (state record : Str) : Str := f (tup [record,state])
+
+private noncomputable def foldRecordsRun {f : Str → Str}
+    (F : TM2ComputableInPolyTime (id : Str → Str) id f)
+    (records : List Str) (state : Str) (L B : ℕ)
+    (hRecord : ∀ w ∈ records, w.length ≤ L)
+    (hStates : ∀ i ≤ records.length, ((records.take i).foldl (nextState f) state).length ≤ B) :
+    FRun F.tm F.inputAlphabet F.outputAlphabet
+      (live F.tm .read (tup records) [] state.reverse)
+      (live F.tm .read [] [] (records.foldl (nextState f) state).reverse)
+      (records.length*foldBudget F.time L B) := by
+  induction records generalizing state with
+  | nil =>
+    simp only [tup,List.flatMap_nil,List.length_nil,Nat.zero_mul,List.foldl_nil]
+    exact EvalsToInTime.refl _ _
+  | cons r tail ih =>
+    have hState : state.length ≤ B := hStates 0 (Nat.zero_le _)
+    have hOut : (nextState f state r).length ≤ B := hStates 1 (by simp)
+    have hFirst := foldRecordRun F r state (tup tail) L B (hRecord r List.mem_cons_self) hState hOut
+    have hTail := ih (nextState f state r) (fun w hw => hRecord w (List.mem_cons_of_mem r hw))
+      (fun i hi => hStates (i+1) (Nat.succ_le_succ hi))
+    change FRun F.tm F.inputAlphabet F.outputAlphabet
+      (live F.tm .read (selfDelim r ++ tup tail) [] state.reverse)
+      (live F.tm .read [] [] (tail.foldl (nextState f) (nextState f state r)).reverse)
+      ((tail.length+1)*foldBudget F.time L B)
+    rw [Nat.add_mul,Nat.one_mul,Nat.add_comm]
+    exact appendRun hFirst hTail
+
+/-- Iterate a polynomial-time string transition over a framed tuple.
+A polynomial bound on the states of each modeled prefix suffices. The
+clocked wrapper gives a total polynomial-time string program even on
+inputs outside the modeled family. -/
+theorem boundedFoldl_polytime {D : Type} {f : Str → Str} (hF : PolyTimeComputable f)
+    (records : D → List Str) (bound : Polynomial ℕ)
+    (hBound : ∀ (d : D) (i : ℕ), i ≤ (records d).length →
+      (((records d).take i).foldl (fun s r => f (tup [r,s])) []).length ≤
+        bound.eval (tup (records d)).length) :
+    ∃ g : Str → Str, PolyTimeComputable g ∧ ∀ d : D,
+      g (tup (records d)) = (records d).foldl (fun s r => f (tup [r,s])) [] := by
+  obtain ⟨F⟩ := hF
+  let A := F.tm
+  let a := F.inputAlphabet
+  let b := F.outputAlphabet
+  let p := F.time
+  let input (d : D) := tup (records d)
+  let output (d : D) := (records d).foldl (nextState f) []
+  let size := Polynomial.X + bound
+  let time := Polynomial.X*(2*size+6+p.comp (2*size+2))+bound+3
+  obtain ⟨k,degree,hClockBound⟩ := polynomial_clock time
+  have hClock (d : D) :
+      ∃ t ≤ ((input d).length+k)^degree, ∃ c : MConfig A,
+        (flip bind (TM2.step (foldProgram A a b)))^[t+1] (some (live A .read (input d) [] [])) = some c ∧
+          c.l = none ∧ c.stk (.inr .output) = output d := by
+    let L := (input d).length
+    let B := bound.eval L
+    obtain ⟨hNum,hRecords⟩ := tuple_length_bounds (records d)
+    have hRun := foldRecordsRun F (records d) [] L B hRecords (hBound d)
+    change FRun A a b (live A .read (input d) [] [])
+      (live A .read [] [] (output d).reverse) ((records d).length*foldBudget p L B) at hRun
+    have hDone := appendRun hRun (foldFinishRun A a b (output d))
+    have hOut : (output d).length ≤ B := by
+      have h := hBound d (records d).length le_rfl
+      rw [List.take_length] at h
+      exact h
+    have hTime : (records d).length*foldBudget p L B + ((output d).length+3) ≤ time.eval L := by
+      simp only [time,size,Polynomial.eval_add,Polynomial.eval_mul,Polynomial.eval_X,
+        Polynomial.eval_ofNat,Polynomial.eval_comp]
+      change _ ≤ L*(2*(L+B)+6+p.eval (2*(L+B)+2))+B+3
+      have hBudget : 2*(L+B)+6+p.eval (2*(L+B)+2) = foldBudget p L B := by
+        unfold foldBudget
+        omega
+      rw [hBudget, Nat.add_assoc]
+      exact Nat.add_le_add (Nat.mul_le_mul_right (foldBudget p L B) hNum) (Nat.add_le_add_right hOut 3)
+    have hPositive : hDone.steps ≠ 0 := by
+      intro hz
+      have he := hDone.evals_in_steps
+      rw [hz] at he
+      cases Option.some.inj he
+    obtain ⟨t,ht⟩ := Nat.exists_eq_succ_of_ne_zero hPositive
+    have he := hDone.evals_in_steps
+    rw [ht] at he
+    have hSteps : hDone.steps ≤ ((input d).length+k)^degree :=
+      hDone.steps_le_m.trans (hTime.trans (hClockBound L))
+    rw [ht] at hSteps
+    exact ⟨t,(Nat.le_succ t).trans hSteps,final A (output d),he,rfl,rfl⟩
+  obtain ⟨g,hg,hs⟩ := QAlgorithms.DeWolf.clocked_tm2_polytime
+    (K := MStack A) (Γ := MAlphabet A) (.inr .source) (.inr .output)
+    (foldProgram A a b) (.inr .read) k degree (A.initialState,none) (Equiv.refl Bool) (Equiv.refl Bool)
+    input output (by
+      intro d
+      have hId : (Equiv.refl Bool : Bool → Bool) = id := rfl
+      have hInit : Function.update (fun k : MStack A => ([] : List (MAlphabet A k)))
+          (.inr .source) (input d) = store A (fun _ => []) (input d) [] [] [] := by
+        funext key
+        rcases key with key | key
+        · rfl
+        · cases key <;> rfl
+      simpa only [Equiv.refl_symm,hId,List.map_id,live,cfg,moveCfg,hInit] using hClock d)
+  exact ⟨g,hg,hs⟩
 
 end TupleMap
 
