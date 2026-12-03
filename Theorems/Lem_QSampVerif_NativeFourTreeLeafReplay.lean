@@ -36,6 +36,59 @@ theorem FourTreeNode.chart_leafWord {depth n ambient : ℕ} (node : FourTreeNode
   rw [distillationBasisChart_copy]
   exact ((bitsEquiv n).apply_symm_apply _).symm
 
+private theorem fourLeafProduct_split {depth : ℕ} (node : FourTreeNode depth) (f : Fin (4^depth) → ℂ) :
+    (∏ l, f l) = (∏ l ∈ Finset.univ \ Finset.univ.map node.childLeaf, f l) * ∏ j, f (node.childLeaf j) := by
+  rw [← Finset.prod_map]
+  exact (Finset.prod_sdiff (Finset.subset_univ (Finset.univ.map node.childLeaf))).symm
+
+private theorem fourLeafComplement_dependsOff {depth n ambient : ℕ} (node : FourTreeNode depth)
+    (leaves : Fin (4^depth) × Fin n ↪ Fin ambient) (columns : Fin (4^depth) → Word n → ℂ)
+    (ref : ({i : Fin ambient // i ∉ Set.range leaves} → Bool) → ℂ)
+    {x y : Qubits ambient}
+    (h : (distillationBasisChart (node.placement leaves) x).2 = (distillationBasisChart (node.placement leaves) y).2) :
+    let other := Finset.univ \ Finset.univ.map node.childLeaf
+    (∏ l ∈ other, columns l (fourLeafWord leaves x l)) * ref (fun j => x j.val) =
+      (∏ l ∈ other, columns l (fourLeafWord leaves y l)) * ref (fun j => y j.val) := by
+  intro other
+  have hWire {i : Fin ambient} (hi : i ∉ Set.range (node.placement leaves)) : x i = y i := congrFun h ⟨i,hi⟩
+  have hLeaf (l : Fin (4^depth)) (hl : l ∈ other) : fourLeafWord leaves x l = fourLeafWord leaves y l := by
+    unfold fourLeafWord
+    apply congrArg (bitsEquiv n).symm
+    funext i
+    apply hWire
+    rintro ⟨⟨j,q⟩,he⟩
+    have hChild : node.childLeaf j = l := congrArg Prod.fst (leaves.injective he)
+    exact (Finset.mem_sdiff.mp hl).2 (Finset.mem_map.mpr ⟨j,Finset.mem_univ j,hChild⟩)
+  congr 1
+  · exact Finset.prod_congr rfl (fun l hl => congrArg (columns l) (hLeaf l hl))
+  · apply congrArg ref
+    funext i
+    apply hWire
+    rintro ⟨⟨j,q⟩,he⟩
+    exact i.property ⟨(node.childLeaf j,q),he⟩
+
+/-- Split a physical leaf product into the four currently addressed
+child columns and the unchanged joint spectator amplitude. -/
+theorem FourTreeNode.leafBank_fiberFactor {depth n ambient : ℕ} (node : FourTreeNode depth)
+    (leaves : Fin (4^depth) × Fin n ↪ Fin ambient) (columns : Fin (4^depth) → Word n → ℂ)
+    (ref : ({i : Fin ambient // i ∉ Set.range leaves} → Bool) → ℂ) :
+    let C := distillationBasisChart (node.placement leaves)
+    ∃ background : DistillationReference (node.placement leaves) → ℂ,
+      ∀ x, fourLeafBankState leaves columns ref x =
+        (∏ j : Fin 4, columns (node.childLeaf j) ((C x).1 j)) * background (C x).2 := by
+  intro C
+  let other := Finset.univ \ Finset.univ.map node.childLeaf
+  let part (x : Qubits ambient) := (∏ l ∈ other, columns l (fourLeafWord leaves x l)) * ref (fun j => x j.val)
+  let rest (s : DistillationReference (node.placement leaves)) := part (C.symm (0,s))
+  refine ⟨rest,fun x => ?_⟩
+  have he : (C (C.symm (0,(C x).2))).2 = (C x).2 := by rw [Equiv.apply_symm_apply]
+  have hPart : rest (C x).2 = part x := fourLeafComplement_dependsOff node leaves columns ref he
+  rw [hPart]
+  unfold fourLeafBankState part
+  rw [fourLeafProduct_split node]
+  simp only [C,FourTreeNode.chart_leafWord]
+  ac_rfl
+
 /-- Replace the four aligned child columns with the surviving amplitude
 and three basis indicators, leaving all other leaf columns intact. -/
 def FourTreeNode.updateColumns {depth n : ℕ} (node : FourTreeNode depth)
@@ -65,28 +118,10 @@ theorem FourTreeNode.acceptedLeafBank {depth n ambient : ℕ} (node : FourTreeNo
   let remainder (x : Qubits ambient) := (∏ l ∈ other, columns l (fourLeafWord leaves x l)) * ref (fun j => x j.val)
   have hChart (x : Qubits ambient) (j : Fin 4) : (C x).1 j = fourLeafWord leaves x (node.childLeaf j) :=
     node.chart_leafWord leaves x j
-  have hOutside {x y : Qubits ambient} (h : (C x).2 = (C y).2) : remainder x = remainder y := by
-    have hWire {i : Fin ambient} (hi : i ∉ Set.range (node.placement leaves)) : x i = y i := congrFun h ⟨i,hi⟩
-    have hLeaf (l : Fin (4^depth)) (hl : l ∈ other) : fourLeafWord leaves x l = fourLeafWord leaves y l := by
-      unfold fourLeafWord
-      apply congrArg (bitsEquiv n).symm
-      funext i
-      apply hWire
-      rintro ⟨⟨j,q⟩,he⟩
-      have hChild : node.childLeaf j = l := congrArg Prod.fst (leaves.injective he)
-      apply (Finset.mem_sdiff.mp hl).2
-      exact Finset.mem_map.mpr ⟨j,Finset.mem_univ j,hChild⟩
-    unfold remainder
-    congr 1
-    · exact Finset.prod_congr rfl (fun l hl => congrArg (columns l) (hLeaf l hl))
-    · apply congrArg ref
-      funext i
-      apply hWire
-      rintro ⟨⟨j,q⟩,he⟩
-      exact i.property ⟨(node.childLeaf j,q),he⟩
-  have hSplit (f : Fin (4^depth) → ℂ) : (∏ l, f l) = (∏ l ∈ other, f l) * ∏ j, f (node.childLeaf j) := by
-    rw [← Finset.prod_map]
-    exact (Finset.prod_sdiff (Finset.subset_univ children)).symm
+  have hOutside {x y : Qubits ambient} (h : (C x).2 = (C y).2) : remainder x = remainder y :=
+    fourLeafComplement_dependsOff node leaves columns ref h
+  have hSplit (f : Fin (4^depth) → ℂ) : (∏ l, f l) = (∏ l ∈ other, f l) * ∏ j, f (node.childLeaf j) :=
+    fourLeafProduct_split node f
   have hBefore (x : Qubits ambient) :
       fourLeafBankState leaves columns ref x = remainder x * seed (C x).1 := by
     unfold fourLeafBankState

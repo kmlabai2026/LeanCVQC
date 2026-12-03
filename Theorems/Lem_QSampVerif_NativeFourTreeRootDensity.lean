@@ -15,7 +15,8 @@ private abbrev Word (n : ℕ) := Fin n → ZMod 2
 private abbrev Key (n : ℕ) := Word n × Word n
 private abbrev Reports (n : ℕ) := Fin 3 → Word n
 
-private def firstFourLeafPlacement {depth n ambient : ℕ}
+/-- The retained root occupies the original first selected leaf. -/
+def firstFourLeafPlacement {depth n ambient : ℕ}
     (leaves : Fin (4^depth) × Fin n ↪ Fin ambient) : Fin n ↪ Fin ambient where
   toFun i := leaves (⟨0,Nat.pow_pos (by decide)⟩,i)
   inj' _ _ h := congrArg Prod.snd (leaves.injective h)
@@ -82,6 +83,43 @@ theorem nativeFourTree_honestRootDensity {depth n ambient : ℕ}
     (c * root (x ∘ e)) * ref (fun j => x j.val) = _
   unfold rest
   ac_rfl
+
+/-- At any actual bottom-up node, summing its strict physical branch
+weights gives exactly the incoming mass of the previously replayed
+native tree prefix. -/
+theorem nativeFourTree_nodePreservesMass {depth n ambient : ℕ}
+    (leaves : Fin (4^depth) × Fin n ↪ Fin ambient) (p : Fin n → Bool) (check : Reports n → Prop)
+    (keys : ℕ → Key n) (report : FourTreeNode depth → Reports n) (send : Str)
+    (V : AddSubgroup (Word n)) (a : ℂ) (physical : Word n → ℂ)
+    (hFrame : mixedSingleWalsh (publicFrameSplit p) physical = cssAmplitudes V a)
+    (hCheck : ∀ r, check r ↔ r 0 ∈ V ∧ r 1 ∈ cssPhaseStabilizers V ∧ r 2 ∈ V)
+    (hNorm : vectorWeight physical = 1)
+    (ref : ({i : Fin ambient // i ∉ Set.range leaves} → Bool) → ℂ)
+    {done future : List (FourTreeNode depth)} {node : FourTreeNode depth}
+    (hOrder : fourTreeNodeOrder depth = done ++ node::future) :
+    let initial (l : Fin (4^depth)) := wordPadMatrix (keys l.val) *ᵥ physical
+    let ψ := fourLeafBankState leaves (fourTreeColumns p check keys report done initial) ref
+    (∑ r : Qubits (3*n), bornWeight
+      (nativeDistillationAccepted p (node.placement leaves) check (node.replayedKeys p keys)
+        ((distillationRawEquiv n).symm r) send ψ)) = bornWeight ψ := by
+  intro initial ψ
+  let columns := fourTreeColumns p check keys report done initial
+  let C := distillationBasisChart (node.placement leaves)
+  let live := node.replayedKeys p keys
+  obtain ⟨background,hFactor⟩ := node.leafBank_fiberFactor leaves columns ref
+  have hChildren : ∀ j : Fin 4, ∃ d : ℂ, columns (node.childLeaf j) =
+      d • (wordPadMatrix (live j) *ᵥ physical) :=
+    (fourTreeColumns_honestBoundary p check keys report V a physical hFrame hCheck hOrder).1
+  choose d hd using hChildren
+  let rest (t : DistillationReference (node.placement leaves)) := (∏ j, d j) * background t
+  have hInput (x : Qubits ambient) :
+      ψ x = (∏ j : Fin 4, (wordPadMatrix (live j) *ᵥ physical) ((C x).1 j)) * rest (C x).2 := by
+    change fourLeafBankState leaves columns ref x = _
+    rw [hFactor]
+    simp only [hd,Pi.smul_apply,smul_eq_mul,Finset.prod_mul_distrib,rest]
+    ac_rfl
+  exact nativeDistillationAccepted_preservesMass p (node.placement leaves) check live V a physical
+    hFrame hCheck hNorm rest ψ hInput send
 
 end
 

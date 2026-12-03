@@ -165,10 +165,10 @@ theorem fourTreeChild_previous {depth : ℕ} {done future : List (FourTreeNode d
   · exact Set.disjoint_left.mp (FourTreeNode.childLeaf_disjoint_level h.symm hp.1) ⟨0,hLeaf⟩ hRange
   · exact Set.disjoint_left.mp (FourTreeNode.childLeaf_disjoint_level h ho.1) hRange ⟨j,rfl⟩
 
-/-- At every native node boundary the original live first leaf carries
-the intended pure ciphertext with the verifier's replayed survivor key.
-The complex coefficient includes the entire accepted raw subtree. -/
-theorem fourTreeColumns_honestSurvivor {depth n : ℕ} (p : Fin n → Bool) (check : Reports n → Prop)
+/-- At every literal node boundary, the original child columns and the
+updated survivor carry their exact ciphertexts, up to their accumulated
+raw subtree amplitudes. -/
+theorem fourTreeColumns_honestBoundary {depth n : ℕ} (p : Fin n → Bool) (check : Reports n → Prop)
     (keys : ℕ → Key n) (report : FourTreeNode depth → Reports n)
     (V : AddSubgroup (Word n)) (a : ℂ) (physical : Word n → ℂ)
     (hFrame : mixedSingleWalsh (publicFrameSplit p) physical = cssAmplitudes V a)
@@ -176,12 +176,15 @@ theorem fourTreeColumns_honestSurvivor {depth n : ℕ} (p : Fin n → Bool) (che
     {done future : List (FourTreeNode depth)} {node : FourTreeNode depth}
     (hOrder : fourTreeNodeOrder depth = done ++ node::future) :
     let initial (l : Fin (4^depth)) := wordPadMatrix (keys l.val) *ᵥ physical
-    ∃ c : ℂ,
+    (∀ j : Fin 4, ∃ d : ℂ, fourTreeColumns p check keys report done initial (node.childLeaf j) =
+      d • (wordPadMatrix (node.replayedKeys p keys j) *ᵥ physical)) ∧ ∃ c : ℂ,
       fourTreeColumns p check keys report (done ++ [node]) initial (node.childLeaf 0) =
         c • (wordPadMatrix (distillationReplayKey p keys (node.childLeaf 0).val (node.1.val+1)) *ᵥ physical) := by
   let initial (l : Fin (4^depth)) := wordPadMatrix (keys l.val) *ᵥ physical
   suffices hAll : ∀ k (done future : List (FourTreeNode depth)) (node : FourTreeNode depth),
       done.length = k → fourTreeNodeOrder depth = done ++ node::future →
+      (∀ j : Fin 4, ∃ d : ℂ, fourTreeColumns p check keys report done initial (node.childLeaf j) =
+        d • (wordPadMatrix (node.replayedKeys p keys j) *ᵥ physical)) ∧
       ∃ c : ℂ, fourTreeColumns p check keys report (done ++ [node]) initial (node.childLeaf 0) =
         c • (wordPadMatrix (distillationReplayKey p keys (node.childLeaf 0).val (node.1.val+1)) *ᵥ physical) by
     exact hAll done.length done future node rfl hOrder
@@ -201,7 +204,7 @@ theorem fourTreeColumns_honestSurvivor {depth n : ℕ} (p : Fin n → Bool) (che
           omega
         have hPrior : fourTreeNodeOrder depth = before ++ prior::(between ++ node::future) := by
           rw [hOrder,hBefore,List.append_assoc,List.cons_append]
-        obtain ⟨d,hd⟩ := ih before.length hShort before (between ++ node::future) prior rfl hPrior
+        obtain ⟨d,hd⟩ := (ih before.length hShort before (between ++ node::future) prior rfl hPrior).2
         refine ⟨d,?_⟩
         have hReplay : columns (node.childLeaf j) =
             fourTreeColumns p check keys report (before ++ [prior]) initial (prior.childLeaf 0) := by
@@ -223,6 +226,7 @@ theorem fourTreeColumns_honestSurvivor {depth n : ℕ} (p : Fin n → Bool) (che
         change fourTreeColumns p check keys report done initial (node.childLeaf j) =
           (1 : ℂ) • (wordPadMatrix (distillationReplayKey p keys (node.childLeaf j).val node.1.val) *ᵥ physical)
         rw [fourTreeColumns_other p check keys report done _ _ hUntouched,one_smul,hZero,distillationReplayKey_leaf]
+    refine ⟨hChild,?_⟩
     choose d hd using hChild
     let seed (x : Fin 4 → Word n) := ∏ j : Fin 4, (wordPadMatrix (live j) *ᵥ physical) (x j)
     have hSeed : (fun x : Fin 4 → Word n => ∏ j : Fin 4, columns (node.childLeaf j) (x j)) =
@@ -236,6 +240,22 @@ theorem fourTreeColumns_honestSurvivor {depth n : ℕ} (p : Fin n → Bool) (che
     change node.updateColumns p check live (report node) columns (node.childLeaf 0) = _
     rw [node.updateColumns_survivor,hSeed,acceptedDistillationPadded_smul,hc,smul_smul]
     rw [node.updateColumns_liveKey p keys]
+
+/-- At every native node boundary the original live first leaf carries
+the intended pure ciphertext with the verifier's replayed survivor key.
+The complex coefficient includes the entire accepted raw subtree. -/
+theorem fourTreeColumns_honestSurvivor {depth n : ℕ} (p : Fin n → Bool) (check : Reports n → Prop)
+    (keys : ℕ → Key n) (report : FourTreeNode depth → Reports n)
+    (V : AddSubgroup (Word n)) (a : ℂ) (physical : Word n → ℂ)
+    (hFrame : mixedSingleWalsh (publicFrameSplit p) physical = cssAmplitudes V a)
+    (hCheck : ∀ r, check r ↔ r 0 ∈ V ∧ r 1 ∈ cssPhaseStabilizers V ∧ r 2 ∈ V)
+    {done future : List (FourTreeNode depth)} {node : FourTreeNode depth}
+    (hOrder : fourTreeNodeOrder depth = done ++ node::future) :
+    let initial (l : Fin (4^depth)) := wordPadMatrix (keys l.val) *ᵥ physical
+    ∃ c : ℂ,
+      fourTreeColumns p check keys report (done ++ [node]) initial (node.childLeaf 0) =
+        c • (wordPadMatrix (distillationReplayKey p keys (node.childLeaf 0).val (node.1.val+1)) *ᵥ physical) :=
+  (fourTreeColumns_honestBoundary p check keys report V a physical hFrame hCheck hOrder).2
 
 /-- The last native node retains the first original selected leaf. -/
 theorem fourTreeColumns_honestRoot {depth n : ℕ} (p : Fin n → Bool) (check : Reports n → Prop)

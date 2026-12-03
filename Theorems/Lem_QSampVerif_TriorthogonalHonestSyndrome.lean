@@ -28,7 +28,9 @@ private theorem zeroState_readZ (v : ℕ) (π : Equiv.Perm (Positions v))
   | none => simp [strictZZeroScale,h]
   | some b => cases b <;> simp [strictZZeroScale,zBranchScale,h]
 
-private theorem plusState_readX (v : ℕ) (π : Equiv.Perm (Positions v))
+/-- The encoded plus seed has exactly the strict logical-zero
+amplitude in the X readout basis. -/
+theorem plusState_readX (v : ℕ) (π : Equiv.Perm (Positions v))
     (k : Pad (Positions v)) (raw : Report v) :
     fourier (encrypt π k (encodeWithTraps v (fun b (_ : Unit) => hadamard b false))) raw () =
       strictXZeroScale v π k raw := by

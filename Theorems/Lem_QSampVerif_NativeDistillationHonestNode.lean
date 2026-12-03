@@ -177,6 +177,38 @@ theorem nativeDistillationAccepted_honestMass {n ambient : ℕ} (p : Fin n → B
   simp only [Equiv.symm_apply_apply,hWeight,← Finset.sum_mul]
   rw [Equiv.sum_comp decode (fun r => ‖honestReportAmplitude V a r‖ ^ 2),honestReportAmplitude_weight V a hCss,one_mul]
 
+/-- The original strict node passes the full incoming Born mass when
+its four live columns are the honest ciphertexts. -/
+theorem nativeDistillationAccepted_preservesMass {n ambient : ℕ} (p : Fin n → Bool)
+    (place : Fin 4 × Fin n ↪ Fin ambient) (check : Reports n → Prop) (key : Fin 4 → Key n)
+    (V : AddSubgroup (Word n)) (a : ℂ) (physical : Word n → ℂ)
+    (hFrame : mixedSingleWalsh (publicFrameSplit p) physical = cssAmplitudes V a)
+    (hCheck : ∀ r, check r ↔ r 0 ∈ V ∧ r 1 ∈ cssPhaseStabilizers V ∧ r 2 ∈ V)
+    (hNorm : vectorWeight physical = 1)
+    (ref : DistillationReference place → ℂ) (ψ : QState ambient)
+    (hInput : ∀ x, ψ x = (∏ j : Fin 4, (wordPadMatrix (key j) *ᵥ physical) ((distillationBasisChart place x).1 j)) *
+      ref (distillationBasisChart place x).2) (msg : Str) :
+    (∑ r : Qubits (3*n), bornWeight
+      (nativeDistillationAccepted p place check key ((distillationRawEquiv n).symm r) msg ψ)) =
+      bornWeight ψ := by
+  rw [nativeDistillationAccepted_honestMass p place check key V a physical hFrame hCheck hNorm ref ψ hInput]
+  let C := distillationBasisChart place
+  let w (j : Fin 4) (u : Word n) := ‖(wordPadMatrix (key j) *ᵥ physical) u‖ ^ 2
+  have hColumn (j : Fin 4) : ∑ u, w j u = 1 := (wordPad_weight _ _).trans hNorm
+  have hProduct : (∑ u : Copies n, ∏ j, w j (u j)) = 1 := by
+    rw [← Fintype.prod_sum]
+    simp [hColumn]
+  have hTerm (u : Copies n) (t : DistillationReference place) :
+      ‖ψ (C.symm (u,t))‖ ^ 2 = (∏ j, w j (u j)) * ‖ref t‖ ^ 2 := by
+    rw [hInput]
+    change ‖(∏ j : Fin 4, _) * ref (C (C.symm (u,t))).2‖ ^ 2 = _
+    simp only [C,Equiv.apply_symm_apply,norm_mul,mul_pow,norm_prod,← Finset.prod_pow,w]
+  change bornWeight ref = ∑ x, ‖ψ x‖ ^ 2
+  rw [← Equiv.sum_comp C.symm (fun x => ‖ψ x‖ ^ 2),Fintype.sum_prod_type]
+  simp only [hTerm,← Finset.mul_sum]
+  rw [← Finset.sum_mul,hProduct,one_mul]
+  rfl
+
 end
 
 end QSampVerif.Distillation
