@@ -97,4 +97,49 @@ theorem targetLiveCompiledTrajectory {v depth ambient : ℕ} (lam : ℕ) (C : Ta
       rw [h,hNone] at hFull
       cases hFull
 
+/-- Replaying earlier completed gates in a shorter view gives the same
+live state once the current gate callbacks agree on their original
+clipped reply windows. -/
+theorem targetLiveCompiledTrajectory_samePrefix (lam : ℕ) (C : TargetCircuit) (context earlier : Str)
+    {advance : Bool → Str → Str → Option Str} (seed : Str) (full take : ℕ)
+    (hFull : full ≤ (compiledTargetWord lam C).length) (hTake : take ≤ full) :
+    let history := targetLiveCompiledInstructions lam C full context
+    let earlierRecords := targetLiveCompiledInstructions lam C take earlier
+    let state (j : ℕ) := (history.take j).foldl (targetLiveAdvance advance) (some seed)
+    (∀ (i : Fin (compiledTargetWord lam C).length), i.val < take → ∀ s ∈ state i.val,
+      advance (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i]) (tup [context,unary i.val]) s =
+        advance (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i]) (tup [earlier,unary i.val]) s) →
+    earlierRecords.foldl (targetLiveAdvance advance) (some seed) = state take := by
+  intro history firstHistory state hStep
+  have hFirst : firstHistory.length = take := by simp [firstHistory,targetLiveCompiledInstructions]
+  have hHistory : history.length = full := by simp [history,targetLiveCompiledInstructions]
+  have hAt (j : ℕ) (hi : j ≤ take) :
+      (firstHistory.take j).foldl (targetLiveAdvance advance) (some seed) = state j := by
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      have hj : j < take := Nat.lt_of_succ_le hi
+      let i : Fin (compiledTargetWord lam C).length := ⟨j,(hj.trans_le hTake).trans_le hFull⟩
+      have hEarly : j < firstHistory.length := by rwa [hFirst]
+      have hLate : j < history.length := by rw [hHistory]; exact hj.trans_le hTake
+      let tag := PhysicalEmitter.gateTag (compiledTargetWord lam C)[i]
+      have hFirstRecord : firstHistory[j] = (tag,tup [earlier,unary j]) := (List.getElem_eq_iff hEarly).mpr
+        (targetLiveCompiledInstructions_at lam C take earlier i hj)
+      have hLastRecord : history[j] = (tag,tup [context,unary j]) := (List.getElem_eq_iff hLate).mpr
+        (targetLiveCompiledInstructions_at lam C full context i (hj.trans_le hTake))
+      change (firstHistory.take (j+1)).foldl (targetLiveAdvance advance) (some seed) =
+        (history.take (j+1)).foldl (targetLiveAdvance advance) (some seed)
+      rw [List.take_succ_eq_append_getElem hEarly,List.take_succ_eq_append_getElem hLate,
+        List.foldl_append,List.foldl_append,hFirstRecord,hLastRecord,ih hj.le]
+      change (state j).bind (advance tag (tup [earlier,unary j])) =
+        (state j).bind (advance tag (tup [context,unary j]))
+      cases h : state j with
+      | none => rfl
+      | some s =>
+        have hMem : s ∈ state i.val := by change s ∈ state j; rw [h]; simp
+        exact (hStep i hj s hMem).symm
+  have hComplete := hAt take le_rfl
+  rw [List.take_of_length_le hFirst.le] at hComplete
+  exact hComplete
+
 end QSampVerif

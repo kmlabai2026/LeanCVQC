@@ -13,9 +13,9 @@ open QAlgorithms.Complexity HonestSourceEval RealCompilerLayout TrapCode Distill
 /-- The exact initialized live state on a literal accepted roster. Each
 address and mask comes from the original selected zero packet, even for
 a target word containing no CCZ instruction. -/
-theorem targetSeedFromAcceptedRoster {context seed : Str → Str} (hSeed : TargetInitialFromViewSpec context seed)
+theorem targetSeedFromAcceptedRoster_stable {context seed : Str → Str} (hSeed : TargetInitialFromViewSpec context seed)
     (v depth bits base ambient sourceRounds lam : ℕ) (C : TargetCircuit)
-    (V : ClassicalVerifier) (tape : Str) (tr : List (Str × Str)) (start : ℕ)
+    (V : ClassicalVerifier) (tape : Str) (start : ℕ)
     (π : Equiv.Perm (Fin (3*7^v))) (tapes keys : List Str)
     (hLen : (protocolPreparationJobs lam C).length = tapes.length)
     (hData : base+mbqcPlanVertices (preparationRosterPlans v depth bits π (protocolPreparationJobs lam C) tapes) ≤ ambient)
@@ -27,12 +27,13 @@ theorem targetSeedFromAcceptedRoster {context seed : Str → Str} (hSeed : Targe
     let copies := mbqcVerifierCopies 0 0 sourceRounds plans
     let reveals := preparationRosterRevealRows v depth bits π jobs tapes
     let roster := preparationSelectedRosterBank v base jobs reveals copies keys
-    let view := V.view (commonInput lam C) tape tr
-    context view = tup [view,unary (7^v),unary (3*7^v),unary (4^depth),wireList (List.ofFn π),tup roster,unary start] →
     let global := preparationRosterWirePlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys
     ∃ pads : Fin (ambientWidth C.n (targetTicketBits lam C)) → Pad (Positions v),
-      seed view = tup ((targetInitialLiveGeometry v depth lam C).rows global pads) := by
-  intro jobs plans copies reveals roster view hContext global
+      ∀ tr : List (Str × Str),
+        let view := V.view (commonInput lam C) tape tr
+        context view = tup [view,unary (7^v),unary (3*7^v),unary (4^depth),wireList (List.ofFn π),tup roster,unary start] →
+        seed view = tup ((targetInitialLiveGeometry v depth lam C).rows global pads) := by
+  intro jobs plans copies reveals roster global
   let logical := ambientWidth C.n (targetTicketBits lam C)
   let addr (q : Fin logical) := targetInitialPreparedAddress v depth lam C q ⟨0,by positivity⟩
   let index (q : Fin logical) := (addr q).1
@@ -77,11 +78,13 @@ theorem targetSeedFromAcceptedRoster {context seed : Str → Str} (hSeed : Targe
   have hRoster (q : Fin logical) : roster[q.val]? = some (distillationKeyRecords ((L q).distillationBank keys)) :=
     (preparationRosterLeafPlacement_at v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys (index q)).trans
       (congrArg some (hRecord _ (hk q) (source q)))
-  have hInit := hSeed V lam C tape tr (7^v) depth (3*7^v) start (wireList (List.ofFn π)) roster hContext
-    L keys hLeaf rfl hFit hRows hDigits hRoster
   let pads (q : Fin logical) := distillationReplayPacketKey (PreparationTreeKind.zero.distillationOrientation v)
     ((L q).distillationBank keys) 0 depth ⟨0,by decide⟩
-  refine ⟨pads,hInit.trans ?_⟩
+  refine ⟨pads,?_⟩
+  intro tr view hContext
+  have hInit := hSeed V lam C tape tr (7^v) depth (3*7^v) start (wireList (List.ofFn π)) roster hContext
+    L keys hLeaf rfl hFit hRows hDigits hRoster
+  apply hInit.trans
   apply congrArg tup
   apply congrArg List.ofFn
   funext q
@@ -92,5 +95,31 @@ theorem targetSeedFromAcceptedRoster {context seed : Str → Str} (hSeed : Targe
     targetInitialPreparedAddress_wire v depth bits base ambient sourceRounds lam C π tapes keys hLen hData hKeys q j (hLeaf q)
   unfold targetPreparedPacketRecord targetLivePacket
   simp only [hWire,pads]
+
+/-- On one view of the accepted preparation roster, initialization
+produces the selected packet addresses with their replayed private masks. -/
+theorem targetSeedFromAcceptedRoster {context seed : Str → Str} (hSeed : TargetInitialFromViewSpec context seed)
+    (v depth bits base ambient sourceRounds lam : ℕ) (C : TargetCircuit)
+    (V : ClassicalVerifier) (tape : Str) (tr : List (Str × Str)) (start : ℕ)
+    (π : Equiv.Perm (Fin (3*7^v))) (tapes keys : List Str)
+    (hLen : (protocolPreparationJobs lam C).length = tapes.length)
+    (hData : base+mbqcPlanVertices (preparationRosterPlans v depth bits π (protocolPreparationJobs lam C) tapes) ≤ ambient)
+    (hKeys : ((mbqcVerifierCopies 0 0 sourceRounds (preparationRosterPlans v depth bits π (protocolPreparationJobs lam C) tapes)).map
+      MBQCVerifierCopy.terminalRounds).sum ≤ keys.length)
+    (hDigits : ∀ d ∈ keys,d.length ≤ 2) :
+    let jobs := protocolPreparationJobs lam C
+    let plans := preparationRosterPlans v depth bits π jobs tapes
+    let copies := mbqcVerifierCopies 0 0 sourceRounds plans
+    let reveals := preparationRosterRevealRows v depth bits π jobs tapes
+    let roster := preparationSelectedRosterBank v base jobs reveals copies keys
+    let view := V.view (commonInput lam C) tape tr
+    context view = tup [view,unary (7^v),unary (3*7^v),unary (4^depth),wireList (List.ofFn π),tup roster,unary start] →
+    let global := preparationRosterWirePlacement v depth bits base ambient sourceRounds π jobs tapes keys hLen hData hKeys
+    ∃ pads : Fin (ambientWidth C.n (targetTicketBits lam C)) → Pad (Positions v),
+      seed view = tup ((targetInitialLiveGeometry v depth lam C).rows global pads) := by
+  intro jobs plans copies reveals roster view hContext global
+  obtain ⟨pads,hAt⟩ := targetSeedFromAcceptedRoster_stable hSeed v depth bits base ambient sourceRounds lam C V tape start
+    π tapes keys hLen hData hKeys hDigits
+  exact ⟨pads,hAt tr hContext⟩
 
 end QSampVerif

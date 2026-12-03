@@ -169,4 +169,40 @@ theorem targetLiveReplayFromView_polytime {start capacity : Str → ℕ} {initia
   exact hr lam C completed (capacity view) (initial view) (context view)
     (targetCompletedLogicalGates_le lam C (tr.length-start x)) hCap
 
+/-- Every logical instruction counted as complete has finished all of
+its original native reads by the given relative transcript position. -/
+theorem targetCompletedLogicalGates_window (lam : ℕ) (C : TargetCircuit) (relative : ℕ) :
+    targetReadGateStart lam C (targetCompletedLogicalGates lam C relative) ≤ relative := by
+  by_cases h : relative < (targetReadRounds lam C).length
+  · let r : Fin (targetReadRounds lam C).length := ⟨relative,h⟩
+    obtain ⟨i,q,hGate,hr,hDesc⟩ | ⟨i,a,b,c,s,hGate,hr,hDesc⟩ | ⟨out,hr,hDesc⟩ :=
+      targetReadRound_cases_at lam C r
+    · unfold targetCompletedLogicalGates
+      rw [List.getElem?_eq_getElem h,show (targetReadRounds lam C)[relative] = .hadamard i.val from hDesc]
+      exact hr.ge
+    · unfold targetCompletedLogicalGates
+      rw [List.getElem?_eq_getElem h,show (targetReadRounds lam C)[relative] = .ccz i.val s from hDesc]
+      exact (Nat.le_add_right ..).trans hr.ge
+    · unfold targetCompletedLogicalGates
+      rw [List.getElem?_eq_getElem h,show (targetReadRounds lam C)[relative] = .terminalZ out.val from hDesc]
+      exact (Nat.le_add_right ..).trans hr.ge
+  · unfold targetCompletedLogicalGates
+    rw [List.getElem?_eq_none (Nat.le_of_not_gt h)]
+    change targetReadGateStart lam C (compiledTargetWord lam C).length ≤ relative
+    have hLength := targetReadRounds_length_eq lam C
+    omega
+
+theorem targetCompletedLogicalGates_after (lam : ℕ) (C : TargetCircuit) (relative : ℕ)
+    (h : (targetReadRounds lam C).length ≤ relative) :
+    targetCompletedLogicalGates lam C relative = (compiledTargetWord lam C).length := by
+  unfold targetCompletedLogicalGates
+  rw [List.getElem?_eq_none h]
+
+theorem targetReadWindow_complete (lam : ℕ) (C : TargetCircuit) (relative : ℕ)
+    (i : Fin (compiledTargetWord lam C).length) (h : i.val < targetCompletedLogicalGates lam C relative) :
+    targetReadGateStart lam C i.val+
+      (TargetReadRound.gateRounds (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i]) i.val).length ≤ relative := by
+  rw [← targetReadGateStart_succ lam C i]
+  exact (targetReadGateStart_mono lam C h).trans (targetCompletedLogicalGates_window lam C relative)
+
 end QSampVerif

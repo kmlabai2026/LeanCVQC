@@ -159,4 +159,61 @@ theorem targetCCZAdvance_onTypedView {prepare finish bounds step : Str → Str}
   rw [hAt]
   exact hFinish R incoming G fallback π order keys hIncoming V lam C tape tr prefixStart i operands live hLive hGate hData hFit
 
+/-- The completed CCZ update is frozen after its ten original replies.
+Extending the transcript cannot change its decoded masks or surviving
+physical packet addresses. -/
+theorem targetCCZAdvance_take_completed {prepare finish bounds step : Str → Str}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (hFinish : TargetCCZTranscriptAdvanceSpec split tracks finish)
+    (hStep : TargetCCZAdvanceFromViewSpec prepare finish bounds step)
+    {v base height ambient : ℕ} {roster : List Str} (R : TargetCCZAuxiliaryBank v base height roster)
+    (incoming : Fin 6 → Str) (G : TargetCCZInjectionGeometry R incoming ambient)
+    (fallback : Fin 6 → NativeRosterKeyOrigin v roster) (π : Equiv.Perm (Positions v)) (order : Fin 3 → Bool)
+    (keys : RegisterKeys v 6) (hIncoming : ∀ r, incoming r = targetLivePacket (fun j => G.incomingPlace (r,j)) (keys r))
+    (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (prefixStart gates reports cut : ℕ)
+    (i : Fin (compiledTargetWord lam C).length) (operands : Fin 3 → Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (live : List Str) (hLive : ∀ r, (operands r).val < live.length) (fullContext pastContext fullRetained pastRetained : Str)
+    (hGate : (compiledTargetWord lam C)[i] = .ccz (operands 0) (operands 1) (operands 2))
+    (hData : ∀ r : Fin 3, incoming ((finSumFinEquiv : Fin 3 ⊕ Fin 3 ≃ Fin 6) (.inr r)) = live[(operands r).val]'(hLive r)) :
+    let x := commonInput lam C
+    let start := prefixStart+targetReadGateStart lam C i.val
+    start+10 ≤ cut → cut ≤ tr.length →
+    let header := tup [unary (3*7^v),unary (4^height),unary base,tup roster]
+    let rows := tup (List.ofFn incoming)
+    let origins := tup (List.ofFn fun r => (fallback r).code)
+    let replay := targetCCZReplayRequestContext header rows origins (unary (7^v))
+      (wireList (List.ofFn (flatTrapPermutation π))) (tup (List.ofFn fun g => [order g]))
+    let complete := tup [header,rows,origins,wireList (List.ofFn operands),tup live]
+    let full := V.view x tape tr
+    let past := V.view x tape (tr.take cut)
+    prepare (tup [fullContext,unary i.val,fullRetained,tup live]) =
+      encOpt (some (tup [full,unary i.val,unary (3*7^v),rows,replay,complete,unary prefixStart])) →
+    prepare (tup [pastContext,unary i.val,pastRetained,tup live]) =
+      encOpt (some (tup [past,unary i.val,unary (3*7^v),rows,replay,complete,unary prefixStart])) →
+    bounds x = tup [unary ambient,unary gates,unary reports] →
+    step (tup [tup [tup [fullContext,fullRetained],unary i.val],tup live]) =
+      step (tup [tup [tup [pastContext,pastRetained],unary i.val],tup live]) := by
+  intro x start hFit hCut header rows origins replay complete full past hFull hPast hBounds
+  have hFullFit : start+10 ≤ tr.length := hFit.trans hCut
+  have hPastFit : start+10 ≤ (tr.take cut).length := by
+    rw [List.length_take,Nat.min_eq_left hCut]
+    exact hFit
+  have hFirst := targetCCZAdvance_onTypedView split tracks hFinish hStep R incoming G fallback π order keys hIncoming
+    V lam C tape tr prefixStart gates reports i operands live hLive fullContext fullRetained hGate hData hFullFit hFull hBounds
+  have hSecond := targetCCZAdvance_onTypedView split tracks hFinish hStep R incoming G fallback π order keys hIncoming
+    V lam C tape (tr.take cut) prefixStart gates reports i operands live hLive pastContext pastRetained hGate hData hPastFit hPast hBounds
+  let advance := targetCCZNativeAdvance G fallback split tracks π order
+  let seed := some (targetCCZInitialKeyState G.incomingPlace keys)
+  let raw (tr : List (Str × Str)) (r : ℕ) := ((((tr[start+r]?).map Prod.snd).getD []).take (V.msgBound x))
+  let state (tr : List (Str × Str)) := (List.range 10).foldl (fun s r => s.bind (advance r (raw tr r))) seed
+  let result (s : NativeCCZKeyState v) :=
+    let member := s.verifierState.member 0 0
+    let place := targetCCZSurvivorPlacement G member
+    let origin (r : Fin 3) := targetCCZUseKeyOrigin R fallback member (targetCCZSurvivorChoice r)
+    tup (targetCCZLiveUpdate operands (fun r => targetLivePacket (fun j => place (r,j)) (s.live place origin r)) live)
+  change step _ = encOpt ((state tr).map result) at hFirst
+  change step _ = encOpt ((state (tr.take cut)).map result) at hSecond
+  rw [hFirst,hSecond,show state (tr.take cut) = state tr from
+    targetNativeReplay_take advance seed start 10 (V.msgBound x) cut tr hFit]
+
 end QSampVerif

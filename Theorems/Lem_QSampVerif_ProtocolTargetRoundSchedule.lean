@@ -108,6 +108,37 @@ theorem targetReadRound_terminal (lam : ℕ) (C : TargetCircuit) (i : Fin (targe
     List.getElem?_eq_getElem (by simpa only [List.length_range] using i.isLt),List.getElem_range]
   rfl
 
+/-- The native reply windows of successive logical instructions are
+chronological and never overlap. -/
+theorem targetReadGateStart_mono (lam : ℕ) (C : TargetCircuit) : Monotone (targetReadGateStart lam C) := by
+  intro i j h
+  have hRange : List.range j = List.range i ++ (List.range (j-i)).map (i+·) := by
+    conv_lhs => rw [show j = i+(j-i) by omega]
+    exact List.range_add
+  unfold targetReadGateStart targetReadGatePrefix
+  rw [hRange,List.flatMap_append,List.length_append]
+  exact Nat.le_add_right ..
+
+/-- The completed target gate consumes exactly one H read or all ten
+CCZ stages before the next gate's absolute read window begins. -/
+theorem targetReadGateStart_succ (lam : ℕ) (C : TargetCircuit) (i : Fin (compiledTargetWord lam C).length) :
+    targetReadGateStart lam C (i.val+1) = targetReadGateStart lam C i.val +
+      (TargetReadRound.gateRounds (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i]) i.val).length := by
+  let tags := (compiledTargetWord lam C).map PhysicalEmitter.gateTag
+  let step (j : ℕ) := TargetReadRound.gateRounds (tags.getD j false) j
+  change ((List.range (i.val+1)).flatMap step).length =
+    ((List.range i.val).flatMap step).length + _
+  rw [List.range_succ,List.flatMap_append,List.length_append,List.flatMap_singleton]
+  have hTag : i.val < tags.length := by simpa only [tags,List.length_map] using i.isLt
+  unfold step
+  rw [List.getD_eq_getElem _ _ hTag,List.getElem_map]
+  rfl
+
+theorem targetReadRounds_length_eq (lam : ℕ) (C : TargetCircuit) :
+    (targetReadRounds lam C).length = targetReadGateStart lam C (compiledTargetWord lam C).length+
+      (targetTerminalWires lam C).length := by
+  simp only [targetReadRounds,targetReadGateStart,List.length_append,List.length_map,List.length_range]
+
 /-- Every nonterminal native descriptor names an original compiled
 logical gate. -/
 theorem targetReadRounds_gateIndex_lt (lam : ℕ) (C : TargetCircuit) (round : TargetReadRound)
@@ -132,6 +163,95 @@ theorem targetReadRounds_gateIndex_lt (lam : ℕ) (C : TargetCircuit) (round : T
       exact hLt
   · obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
     trivial
+
+private def targetReadGateIndex : TargetReadRound → Option ℕ
+  | .hadamard i | .ccz i _ => some i
+  | .terminalZ _ => none
+
+private theorem targetReadGateIndex_of_mem (tag : Bool) (i : ℕ) (r : TargetReadRound)
+    (hr : r ∈ TargetReadRound.gateRounds tag i) : targetReadGateIndex r = some i := by
+  cases tag
+  · rw [TargetReadRound.gateRounds_hadamard,List.mem_singleton] at hr
+    subst r
+    rfl
+  · rw [TargetReadRound.gateRounds_ccz] at hr
+    obtain ⟨_,rfl⟩ := List.mem_ofFn.mp hr
+    rfl
+
+/-- Every native target descriptor has a unique chronological index. -/
+theorem targetReadRounds_nodup (lam : ℕ) (C : TargetCircuit) : (targetReadRounds lam C).Nodup := by
+  let tags := (compiledTargetWord lam C).map PhysicalEmitter.gateTag
+  let width := (compiledTargetWord lam C).length
+  let outputs := (targetTerminalWires lam C).length
+  let step (i : ℕ) := TargetReadRound.gateRounds (tags.getD i false) i
+  change ((List.range width).flatMap step ++ (List.range outputs).map TargetReadRound.terminalZ).Nodup
+  rw [List.nodup_append]
+  refine ⟨List.nodup_flatMap.mpr ⟨?_,?_⟩,List.Nodup.map (fun a b e => TargetReadRound.terminalZ.inj e) List.nodup_range,?_⟩
+  · intro i _
+    unfold step
+    cases tags.getD i false
+    · simp
+    · rw [TargetReadRound.gateRounds_ccz]
+      exact List.nodup_ofFn_ofInjective (fun a b h => (TargetReadRound.ccz.inj h).2)
+  · apply List.nodup_range.imp
+    intro a b h
+    apply List.disjoint_left.mpr
+    intro r ha hb
+    exact h (Option.some.inj ((targetReadGateIndex_of_mem _ _ _ ha).symm.trans (targetReadGateIndex_of_mem _ _ _ hb)))
+  · intro r hGate terminal hTerminal he
+    subst terminal
+    obtain ⟨i,_,hi⟩ := List.mem_flatMap.mp hGate
+    obtain ⟨j,_,rfl⟩ := List.mem_map.mp hTerminal
+    have h := targetReadGateIndex_of_mem _ i _ hi
+    contradiction
+
+/-- Recover the exact logical instruction and native read stage from
+any actual target suffix position. -/
+theorem targetReadRound_cases_at (lam : ℕ) (C : TargetCircuit) (r : Fin (targetReadRounds lam C).length) :
+    (∃ (i : Fin (compiledTargetWord lam C).length) (q : Fin (ambientWidth C.n (targetTicketBits lam C))),
+      (compiledTargetWord lam C)[i] = .h q ∧ r.val = targetReadGateStart lam C i.val ∧
+      (targetReadRounds lam C)[r] = .hadamard i.val) ∨
+    (∃ (i : Fin (compiledTargetWord lam C).length) (a b c : Fin (ambientWidth C.n (targetTicketBits lam C))) (s : Fin 10),
+      (compiledTargetWord lam C)[i] = .ccz a b c ∧ r.val = targetReadGateStart lam C i.val+s.val ∧
+      (targetReadRounds lam C)[r] = .ccz i.val s) ∨
+    (∃ out : Fin (targetTerminalWires lam C).length,
+      r.val = targetReadGateStart lam C (compiledTargetWord lam C).length+out.val ∧
+      (targetReadRounds lam C)[r] = .terminalZ out.val) := by
+  let descriptor := (targetReadRounds lam C)[r]
+  have hMem : descriptor ∈ targetReadRounds lam C := List.getElem_mem r.isLt
+  have hPosition (j : ℕ) (hj : (targetReadRounds lam C)[j]? = some descriptor) : r.val = j := by
+    obtain ⟨hj',he⟩ := List.getElem?_eq_some_iff.mp hj
+    exact (targetReadRounds_nodup lam C).getElem_inj_iff.mp he.symm
+  rw [targetReadRounds,List.mem_append] at hMem
+  rcases hMem with h | h
+  · obtain ⟨j,hj,hDesc⟩ := List.mem_flatMap.mp h
+    let i : Fin (compiledTargetWord lam C).length := ⟨j,List.mem_range.mp hj⟩
+    have hTag : (((compiledTargetWord lam C).map PhysicalEmitter.gateTag).getD j false) =
+        PhysicalEmitter.gateTag (compiledTargetWord lam C)[i] := by
+      rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map] using i.isLt),List.getElem_map]
+      rfl
+    change descriptor ∈ TargetReadRound.gateRounds (((compiledTargetWord lam C).map PhysicalEmitter.gateTag).getD j false) j at hDesc
+    rw [hTag] at hDesc
+    cases hGate : (compiledTargetWord lam C)[i] with
+    | h q =>
+      rw [hGate,PhysicalEmitter.gateTag,TargetReadRound.gateRounds_hadamard,List.mem_singleton] at hDesc
+      refine Or.inl ⟨i,q,hGate,?_,hDesc⟩
+      apply hPosition
+      rw [hDesc]
+      exact targetReadRound_hadamard lam C i q hGate
+    | ccz a b c =>
+      rw [hGate,PhysicalEmitter.gateTag,TargetReadRound.gateRounds_ccz] at hDesc
+      obtain ⟨s,hs⟩ := List.mem_ofFn.mp hDesc
+      refine Or.inr (Or.inl ⟨i,a,b,c,s,hGate,?_,hs.symm⟩)
+      apply hPosition
+      rw [← hs]
+      exact targetReadRound_ccz lam C i a b c s hGate
+  · obtain ⟨j,hj,hDesc⟩ := List.mem_map.mp h
+    let out : Fin (targetTerminalWires lam C).length := ⟨j,List.mem_range.mp hj⟩
+    refine Or.inr (Or.inr ⟨out,?_,hDesc.symm⟩)
+    apply hPosition
+    rw [← hDesc]
+    exact targetReadRound_terminal lam C out
 
 private theorem const_polytime (s : Str) : PolyTimeComputable (fun _ : Str => s) := by
   have he : StringTransducers.rewriteBits s [] (fun _ => []) = fun _ : Str => s := by
