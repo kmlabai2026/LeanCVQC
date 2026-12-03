@@ -9,7 +9,9 @@ namespace QSampVerif.TriorthogonalCCZ
 
 open QAlgorithms QAlgorithms.Complexity CCZInjection TrapCode HNTest
 
-private theorem runLayered_mulRef_of_fiber {Ref : Type*} [DecidableEq Ref] {n : ℕ}
+/-- A circuit commutes with multiplying by a scalar function of a
+reference whose computational-basis fibers it preserves. -/
+theorem runLayered_mulRef_of_fiber {Ref : Type*} [DecidableEq Ref] {n : ℕ}
     (C : Layered n) (read : Qubits n → Ref)
     (hFiber : ∀ r φ, markedHistoryFiber read r (runLayered C φ) = runLayered C (markedHistoryFiber read r φ))
     (ψ : QState n) (f : Ref → ℂ) :
