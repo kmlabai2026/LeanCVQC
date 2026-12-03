@@ -40,7 +40,7 @@ theorem retainedCCZTreeWires_at (r : Fin 3) (p : Positions v) :
   change P.place (node.retainedPacket member (e.symm (e (r,p))).1,finProdFinEquiv (e.symm (e (r,p))).2) = _
   rw [Equiv.symm_apply_apply]
 
-private theorem root_packet_not_retired (h : 0 < depth) (r : Fin 3) (p : CCZTreeNode depth) :
+theorem root_packet_not_retired (h : 0 < depth) (r : Fin 3) (p : CCZTreeNode depth) :
     (cczTreeRoot h).retainedPacket member r ∉ p.retiredNodePackets member := by
   rintro ⟨he,hn⟩
   rcases he with ⟨a,ha⟩ | ⟨⟨i,t⟩,ht⟩
