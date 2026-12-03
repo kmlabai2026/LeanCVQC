@@ -83,4 +83,122 @@ theorem nativeSourceWindowLogStep_markedPrepare {S : QFHEScheme} {κ L bits : �
   dsimp only [nativeSourceWindowLogStep,rspRecordAttempt]
   simp only [listOfRawBits_getD,preparationBits,hLabel]
 
+/-- Read the exact source checks and retained labels directly from the
+chronological public-packet and private-verdict records. -/
+def nativeSourceWindowPrefixLog (K : ℕ) (req : ℕ → RSPAttemptRequest)
+    (record : ℕ → NativeSourcePublicRecord) : ℕ → RSPAttemptLog
+  | 0 => RSPAttemptLog.empty
+  | i+1 => nativeSourceWindowLogStep K (nativeSourceWindowPrefixLog K req record i) (req i) (record i)
+
+/-- The record of a literal source reply pair. The original ciphertext
+packet and both raw replies are kept. The output bits retain the
+private test verdict or the actual decoded label of a retained call. -/
+def nativeSourceIndexedRecord {S : QFHEScheme} {κ L bits : ℕ}
+    (decode : RSPFirstDecoder) (C₀ d : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (reply : ℕ → Str × Str) (i : ℕ) : NativeSourcePublicRecord :=
+  let req := rspIndexedRequest C₀ d modes coins i
+  let decoded := rspAttemptDecode decode req (coins i) (reply i).1
+  let bits := match req with
+    | .test trial => fun j : Fin 9 => decide (j.val = 0) && trial.acceptsReport decoded (reply i).2
+    | .prepare _ =>
+      if (rspKeptIndices (rspIndexedChoice C₀ modes.length d coins) modes.length i).length < modes.length
+      then preparationBits decoded else fun _ => false
+  (rspAttemptFirstPacket req (coins i),tup [(reply i).1,(reply i).2],bits)
+
+/-- The native recorded prefix decodes to exactly the original indexed
+source verifier log. The first-response cryptographic seeds influence
+that log only through the retained verdict and label bits. -/
+theorem nativeSourceWindowPrefixLog_indexed {S : QFHEScheme} {κ L bits : ℕ}
+    (decode : RSPFirstDecoder) (C₀ d : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (reply : ℕ → Str × Str) (i : ℕ) :
+    nativeSourceWindowPrefixLog modes.length (rspIndexedRequest C₀ d modes coins)
+      (nativeSourceIndexedRecord decode C₀ d modes coins reply) i =
+      rspIndexedLog decode C₀ d modes coins reply i := by
+  induction i with
+  | zero => simp [nativeSourceWindowPrefixLog,rspIndexedLog,RSPAttemptLog.empty,rspKeptIndices]
+  | succ i ih =>
+    rw [nativeSourceWindowPrefixLog,ih,rspIndexedLog_succ]
+    let log := rspIndexedLog decode C₀ d modes coins reply i
+    let req := rspIndexedRequest C₀ d modes coins i
+    let answer := rspAttemptDecode decode req (coins i) (reply i).1
+    have hCount : log.retained.length = (rspKeptIndices (rspIndexedChoice C₀ modes.length d coins) modes.length i).length := by
+      simp only [log,rspIndexedLog,List.length_reverse,List.length_map]
+    have hReq : rspAttemptRequest C₀ d modes log (coins i) = req := by
+      unfold rspAttemptRequest req rspIndexedRequest
+      rw [hCount]
+    change nativeSourceWindowLogStep modes.length log req (nativeSourceIndexedRecord decode C₀ d modes coins reply i) =
+      rspReplayAttempt decode C₀ d modes log (coins i) (reply i)
+    unfold rspReplayAttempt
+    rw [hReq]
+    change _ = rspRecordAttempt modes.length log req answer (reply i).2
+    cases h : req with
+    | test trial =>
+      simp [nativeSourceWindowLogStep,nativeSourceIndexedRecord,← show req = rspIndexedRequest C₀ d modes coins i from rfl,
+        h,rspRecordAttempt,answer]
+    | prepare axes =>
+      by_cases hk : log.retained.length < modes.length
+      · have hk' : (rspKeptIndices (rspIndexedChoice C₀ modes.length d coins) modes.length i).length < modes.length := hCount ▸ hk
+        simp only [nativeSourceWindowLogStep,nativeSourceIndexedRecord,
+          ← show req = rspIndexedRequest C₀ d modes coins i from rfl,h,hk',if_true,rspRecordAttempt,hk]
+        simp only [listOfRawBits_getD,preparationBits,answer,h]
+      · exact nativeSourceWindowLogStep_surplus modes.length log axes _ answer _ (Nat.le_of_not_gt hk)
+
+/-- This is the concrete state used to form the terminal tag challenge
+and check its Bell replies in the actual source verifier. -/
+theorem nativeSourceWindowPrefixLog_verifier (S : QFHEScheme) (κ L bits C₀ d : ℕ)
+    (modes : List RSPComputationMode) (decode : RSPFirstDecoder) (tape : Str) (raw : List Str) :
+    let coins := fun i => rspAttemptCoinsAt S κ L bits i tape
+    let reply := fun i => (rspCompletedReplies raw).getD i ([],[])
+    nativeSourceWindowPrefixLog modes.length (rspIndexedRequest C₀ d modes coins)
+        (nativeSourceIndexedRecord decode C₀ d modes coins reply) (raw.length/2) =
+      rspVerifierPrefixLog S κ L bits C₀ d modes decode tape raw := by
+  intro coins reply
+  rw [nativeSourceWindowPrefixLog_indexed,rspVerifierPrefixLog_eq_indexed]
+
+/-- Once the literal attempts are complete, the outgoing tag request
+is computed from the grouped records. -/
+theorem rspVerifierNext_after_windowLog (S : QFHEScheme) (κ L bits C₀ d r : ℕ)
+    (modes : List RSPComputationMode) (decode : RSPFirstDecoder) (tape : Str) (raw : List Str)
+    (hLength : raw.length = 2*rspAttemptCount C₀ modes.length d) :
+    let coins := fun i => rspAttemptCoinsAt S κ L bits i tape
+    let reply := fun i => (rspCompletedReplies raw).getD i ([],[])
+    let n := rspAttemptCount C₀ modes.length d
+    let log := nativeSourceWindowPrefixLog modes.length (rspIndexedRequest C₀ d modes coins)
+      (nativeSourceIndexedRecord decode C₀ d modes coins reply) n
+    rspVerifierNext S κ L bits C₀ d r modes decode tape raw =
+      if rspAttemptChecks C₀ d modes.length log then rspVerifierTagMessage r log else [] := by
+  intro coins reply n log
+  have hDiv : raw.length / 2 = n := by omega
+  have hLog : log = rspVerifierPrefixLog S κ L bits C₀ d modes decode tape raw := by
+    rw [← nativeSourceWindowPrefixLog_verifier]
+    dsimp only [log]
+    rw [hDiv]
+  have hCount := rspVerifierPrefixLog_count S κ L bits C₀ d modes decode tape raw
+  rw [hDiv] at hCount
+  rw [hLog]
+  simp only [rspVerifierNext, hCount, n, lt_self_iff_false, if_false, hLength, true_and]
+
+/-- After the original tag reply, all source acceptance checks depend
+on the grouped chronological records and that reply. -/
+theorem rspVerifierAccepted_after_windowLog (S : QFHEScheme) (κ L bits C₀ d r : ℕ) [NeZero r]
+    (modes : List RSPComputationMode) (decode : RSPFirstDecoder) (tape : Str) (raw : List Str)
+    (hLength : raw.length = 2*rspAttemptCount C₀ modes.length d) (tag : Str) :
+    let coins := fun i => rspAttemptCoinsAt S κ L bits i tape
+    let reply := fun i => (rspCompletedReplies raw).getD i ([],[])
+    let n := rspAttemptCount C₀ modes.length d
+    let log := nativeSourceWindowPrefixLog modes.length (rspIndexedRequest C₀ d modes coins)
+      (nativeSourceIndexedRecord decode C₀ d modes coins reply) n
+    rspVerifierAccepted S κ L bits C₀ d r modes decode tape (raw ++ [tag]) =
+      (rspAttemptChecks C₀ d modes.length log && rspTagReplyAccepted r log tag) := by
+  intro coins reply n log
+  have hDiv : raw.length / 2 = n := by omega
+  have hLog : log = rspVerifierPrefixLog S κ L bits C₀ d modes decode tape raw := by
+    rw [← nativeSourceWindowPrefixLog_verifier]
+    dsimp only [log]
+    rw [hDiv]
+  rw [hLog]
+  simp only [rspVerifierAccepted, List.length_append,List.length_singleton,hLength,decide_true]
+  rw [← hLength, List.take_left, List.getD_eq_getElem?_getD, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+  rfl
+
 end QSampVerif.HNTest.NativeLabel
