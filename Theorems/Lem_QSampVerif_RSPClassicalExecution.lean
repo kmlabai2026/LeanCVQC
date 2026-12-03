@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_RSPClassicalVerifier
 import Theorems.Lem_QSampVerif_RSPHonestSourceCompleteness
+import Theorems.Lem_QSampVerif_RSPMessageCap
 
 set_option autoImplicit false
 
@@ -110,11 +111,6 @@ namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval
 open BoundedStackExecution Turing NativeFixedTranscript
-
-/-- A shared message cap for the honest first and second source replies,
-the two source questions and the final Bell packet and reply. -/
-def rspHonestMessageCap (r attempts packetSize reports : ℕ) : ℕ :=
-  packetSize + questionCap + rspTagPacketBound r attempts + reports + 9 + 8 * r ^ 2
 
 private theorem rspRequest_first_fits {S : QFHEScheme} {κ L bits packetSize data gates reports : ℕ}
     (hPackets : SourcePacketsFit S κ L packetSize data gates reports) (C₀ depth : ℕ)
