@@ -12,37 +12,40 @@ namespace QSampVerif
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic RealCompilerLayout
 open TrapCode Distillation TriorthogonalCCZ CCZInjection
 
+/-- The completed H callback decodes the literal Bell replies and replaces one data record. -/
+def TargetHadamardTranscriptAdvanceSpec (f : Str → Str) : Prop :=
+  ∀ {v base ambient sourceRounds : ℕ} {plans : List MBQCCopyPlan} (V : ClassicalVerifier) lam C tape
+    (i : Fin (compiledTargetWord lam C).length) (q : Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (L : PreparationLeafPlacement .hadamard v base ambient sourceRounds plans)
+    (keys roster live : List Str) (height : ℕ) (hLeaf : 0 < L.selected.length)
+    (data : Fin (3*7^v) → Fin ambient) (π : Equiv.Perm (Positions v)) (input : Pad (Positions v))
+    (tr : List (Str × Str)) (start : ℕ) (hLive : q.val < live.length)
+    (hRound : start+targetReadGateStart lam C i.val < tr.length),
+    (compiledTargetWord lam C)[i] = .h q →
+    live[q.val] = targetLivePacket data input →
+    4^height ≤ L.selected.length →
+    (∀ j : Fin L.selected.length, mbqcTerminalKeyIndex (mbqcVerifierCopies 0 0 sourceRounds plans)
+      (L.copyIndex j).val 0+PreparationTreeKind.hadamard.resourceRows v ≤ keys.length) →
+    (∀ w ∈ keys, w.length ≤ 2) →
+    roster[targetInstructionRosterBase lam C i.val]? = some (distillationKeyRecords (L.distillationBank keys)) →
+    let x := commonInput lam C
+    let context := tup [V.view x tape tr,unary (7^v),unary (3*7^v),unary (4^height),
+      wireList (List.ofFn (flatTrapPermutation π)),tup roster,unary start]
+    let raw := (tr[start+targetReadGateStart lam C i.val]'hRound).2.take (V.msgBound x)
+    let firstKey := distillationReplayPacketKey (PreparationTreeKind.hadamard.distillationOrientation v)
+      (L.distillationBank keys) 0 height ⟨0,by decide⟩
+    let secondKey := distillationReplayPacketKey (PreparationTreeKind.hadamard.distillationOrientation v)
+      (L.distillationBank keys) 0 height ⟨1,by decide⟩
+    let second := preparationLeafPacket L ⟨0,hLeaf⟩ ⟨1,by decide⟩
+    f (tup [tup [context,unary i.val],tup live]) =
+      if 2*(3*7^v) ≤ raw.length then
+        encOpt ((decodeBell v π input firstKey (nativeBellRawPair (pairs := 1) (fun j => raw.getD j.val false) 0)).map
+          fun b => tup (live.set q.val (targetLivePacket second (absorbLogicalFrame π secondKey b.1 b.2))))
+      else [false]
+
 /-- Replay one H from the original verifier transcript, using its
 literal current data packet and both actual prepared H endpoints. -/
-theorem targetHadamardTranscriptAdvance_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
-    ∀ {v base ambient sourceRounds : ℕ} {plans : List MBQCCopyPlan} (V : ClassicalVerifier) lam C tape
-      (i : Fin (compiledTargetWord lam C).length) (q : Fin (ambientWidth C.n (targetTicketBits lam C)))
-      (L : PreparationLeafPlacement .hadamard v base ambient sourceRounds plans)
-      (keys roster live : List Str) (height : ℕ) (hLeaf : 0 < L.selected.length)
-      (data : Fin (3*7^v) → Fin ambient) (π : Equiv.Perm (Positions v)) (input : Pad (Positions v))
-      (tr : List (Str × Str)) (start : ℕ) (hLive : q.val < live.length)
-      (hRound : start+targetReadGateStart lam C i.val < tr.length),
-      (compiledTargetWord lam C)[i] = .h q →
-      live[q.val] = targetLivePacket data input →
-      4^height ≤ L.selected.length →
-      (∀ j : Fin L.selected.length, mbqcTerminalKeyIndex (mbqcVerifierCopies 0 0 sourceRounds plans)
-        (L.copyIndex j).val 0+PreparationTreeKind.hadamard.resourceRows v ≤ keys.length) →
-      (∀ w ∈ keys, w.length ≤ 2) →
-      roster[targetInstructionRosterBase lam C i.val]? = some (distillationKeyRecords (L.distillationBank keys)) →
-      let x := commonInput lam C
-      let context := tup [V.view x tape tr,unary (7^v),unary (3*7^v),unary (4^height),
-        wireList (List.ofFn (flatTrapPermutation π)),tup roster,unary start]
-      let raw := (tr[start+targetReadGateStart lam C i.val]'hRound).2.take (V.msgBound x)
-      let firstKey := distillationReplayPacketKey (PreparationTreeKind.hadamard.distillationOrientation v)
-        (L.distillationBank keys) 0 height ⟨0,by decide⟩
-      let secondKey := distillationReplayPacketKey (PreparationTreeKind.hadamard.distillationOrientation v)
-        (L.distillationBank keys) 0 height ⟨1,by decide⟩
-      let second := preparationLeafPacket L ⟨0,hLeaf⟩ ⟨1,by decide⟩
-      f (tup [tup [context,unary i.val],tup live]) =
-        if 2*(3*7^v) ≤ raw.length then
-          encOpt ((decodeBell v π input firstKey (nativeBellRawPair (pairs := 1) (fun j => raw.getD j.val false) 0)).map
-            fun b => tup (live.set q.val (targetLivePacket second (absorbLogicalFrame π secondKey b.1 b.2))))
-        else [false] := by
+theorem targetHadamardTranscriptAdvance_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧ TargetHadamardTranscriptAdvanceSpec f := by
   obtain ⟨advance,hAdvance,ha⟩ := targetHadamardLiveReply_polytime
   obtain ⟨prepare,hPrepare,hp⟩ := targetHadamardPreparedPackets_polytime
   obtain ⟨gateStart,hGateStart,hs⟩ := targetReadGateStart_polytime

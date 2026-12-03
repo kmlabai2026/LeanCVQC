@@ -41,6 +41,9 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
         sample.length = (targetTerminalWires lam C).length) ∧
       TargetFrontContextSpec prior.rounds bank context ∧ TargetInitialFromViewSpec context seed ∧
       TargetHadamardSendSpec context bounds hadamard ∧ TargetTerminalSendSpec context bounds terminal ∧
+      (∃ hadamardFeedback : Str → Str, TargetHadamardTranscriptAdvanceSpec hadamardFeedback ∧
+        ∀ ctx state i live, hStep (tup [tup [tup [ctx,state],unary i],live]) =
+          hadamardFeedback (tup [tup [ctx,unary i],live])) ∧
       (∀ lam C tape tr perm roster,
         let x := commonInput lam C
         let view := V.view x tape tr
@@ -86,8 +89,8 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
   obtain ⟨context,hContext,hCtx⟩ := targetFrontContext_polytime hPrefix.2.2.1 hBank
   obtain ⟨seed,hSeed,hSeedAt⟩ := targetInitialFromView_polytime hContext
   obtain ⟨cap,hCap,hCapAt⟩ := targetReplayCapacityFromView_polytime hContext hBounds
-  obtain ⟨hFeedback,hHFeedback,_⟩ := targetHadamardTranscriptAdvance_polytime
-  obtain ⟨hStep,hHStep,_⟩ := targetHadamardReplayWithRetained_polytime hHFeedback
+  obtain ⟨hFeedback,hHFeedback,hHFeedbackAt⟩ := targetHadamardTranscriptAdvance_polytime
+  obtain ⟨hStep,hHStep,hHStepAt⟩ := targetHadamardReplayWithRetained_polytime hHFeedback
   obtain ⟨hadamard,terminal,hH,hZ,hHadamardAt,hTerminalAt⟩ := targetBoundaryPrograms_polytime hContext hBounds
   obtain ⟨ccz,hC,hCAt⟩ := targetCCZCommandWithRetained_polytime hRetained hCCZSend
   obtain ⟨rawOutput,hRawOutput,hOut⟩ := targetTerminalFromView_polytime hContext
@@ -106,7 +109,7 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
   obtain ⟨viewOf,hViewOf,hv⟩ := tupField_polytime (0 : Fin 2)
   obtain ⟨V,P,hV,hP,hMsg,hCoin,hSize,hAt⟩ := protocolAppendTargetViewRuntime Pprep hPrefix hPrep
     M hBounds hRetained (hRead.comp hViewOf) hH hC hZ hOutput hBoundsAt hPrefixRounds
-  refine ⟨V,P,context,seed,hStep,hadamard,ccz,terminal,capacity,hV,hP,hMsg,hCoin,hSize,hCAt,?_,hCtx,hSeedAt,hHadamardAt,hTerminalAt,?_,?_⟩
+  refine ⟨V,P,context,seed,hStep,hadamard,ccz,terminal,capacity,hV,hP,hMsg,hCoin,hSize,hCAt,?_,hCtx,hSeedAt,hHadamardAt,hTerminalAt,⟨hFeedback,hHFeedbackAt,hHStepAt⟩,?_,?_⟩
   · intro lam C tape tr sample hSample
     rw [(hAt lam C tape tr).1] at hSample
     split at hSample
