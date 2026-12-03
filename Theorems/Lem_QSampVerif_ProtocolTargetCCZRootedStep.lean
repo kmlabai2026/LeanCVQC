@@ -78,7 +78,14 @@ theorem targetCCZRootedRequest_geometry {context bank roots offset prepare : Str
             protocolDistillationOrderTable lam C offsetBits tape →
             TargetCCZFixedRequest R s split tracks first (clock x) V x otherTape context bank prepare i.val
               root.before.length P.roster live (wireList (List.ofFn operand)) incoming fallback order) ∧
-          ∀ p, G.place p ∈ Set.range global := by
+          (∀ p, G.place p ∈ Set.range global) ∧
+          let E : Fin 3 ⊕ Fin 3 ≃ Fin 6 := finSumFinEquiv
+          let magic := targetCCZRootPlacement P hDepth (k*cczDistillationNodes depth) s
+          let origins := targetCCZRootOrigin P hDepth (k*cczDistillationNodes depth) s root.keyDigits
+          (∀ r j, G.incomingPlace (E (.inl r),j) = magic (r,j)) ∧
+          (∀ r j, G.incomingPlace (E (.inr r),j) = global (chart.place (operand r,j))) ∧
+          (∀ r, keys (E (.inl r)) = s.live magic origins r) ∧
+          ∀ r, keys (E (.inr r)) = old (operand r) := by
   intro x μ v depth R hJobs hDepth s k hk root P jobs global chart old hOffset live order
   let firstNode := k*cczDistillationNodes depth
   let magic := targetCCZRootPlacement P hDepth firstNode s
@@ -181,7 +188,15 @@ theorem targetCCZRootedRequest_geometry {context bank roots offset prepare : Str
     | inr j =>
       rw [hFresh]
       exact ⟨targetCCZFreshPreparedAddress v depth root.before root.after j r,rfl⟩
-  exact ⟨A,incoming,G,fallback,keys,hIncoming,fun r => (hRight r).trans (hAt r),hFresh,hRequest,hRange⟩
+  refine ⟨A,incoming,G,fallback,keys,hIncoming,fun r => (hRight r).trans (hAt r),hFresh,hRequest,hRange,hMagic,hData,?_,?_⟩
+  · intro r
+    change Sum.elim magicKeys (old ∘ operand) (E.symm (E (.inl r))) = magicKeys r
+    rw [Equiv.symm_apply_apply]
+    rfl
+  · intro r
+    change Sum.elim magicKeys (old ∘ operand) (E.symm (E (.inr r))) = old (operand r)
+    rw [Equiv.symm_apply_apply]
+    rfl
 
 
 /-- The actual gate preparation and ordinary logical feedback stay on
