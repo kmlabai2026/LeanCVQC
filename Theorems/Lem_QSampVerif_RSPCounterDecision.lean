@@ -39,6 +39,17 @@ private theorem rspCounterDecision_program : HasProgram (fun a : Fin 6 → ℕ =
   · simp [ht, Nat.not_le_of_gt ht]
   · simp [ht, Nat.le_of_not_gt ht]
 
+/-- Evaluate the source score and kept-count predicates from the
+trusted summary, after the original source replies have been decoded. -/
+theorem rspLoggedAttemptChecks_polytime :
+    ∃ f : Str → Str, PolyTimeComputable f ∧ ∀ (C₀ d K : ℕ) (log : RSPAttemptLog),
+      f (tup [unary C₀,unary K,unary d,unary log.retained.length,unary log.tests,unary log.wins]) =
+        unary (rspAttemptChecks C₀ d K log).toNat := by
+  obtain ⟨f,hTime,hf⟩ := rspCounterDecision_program
+  refine ⟨f,hTime,?_⟩
+  intro C₀ d K log
+  exact hf ![C₀,K,d,log.retained.length,log.tests,log.wins]
+
 /-- Apply the published score and kept-count checks using their exact
 polynomial-time computation on the original verifier view. -/
 theorem rspVerifierCounterChecks_polytime {S : QFHEScheme} (hS : S.Efficient) :

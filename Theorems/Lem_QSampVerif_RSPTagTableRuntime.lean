@@ -32,6 +32,15 @@ private theorem chronologicalTagTable (r : ℕ) [NeZero r] (log : RSPAttemptLog)
       rw [List.getElem?_eq_getElem hIndex]
     simp only [tagBankRecord,hPort]
 
+/-- Serialize the private tag rows in original chronological order. -/
+def rspLoggedTagRows (log : RSPAttemptLog) : List Str :=
+  log.retained.reverse.map tagBankRecord
+
+theorem rspLoggedTagRows_eq_table (r : ℕ) [NeZero r] (log : RSPAttemptLog)
+    (hSize : log.retained.length = r*r) :
+    tup (rspLoggedTagRows log) = rspTagPrivateTable r (rspTagPrivateLabel r log) :=
+  chronologicalTagTable r log hSize
+
 /-- Reconstruct the private full tag table directly from the original
 clipped view and the tape-selected attempts, in chronological vertex order. -/
 theorem rspVerifierTagTable_polytime {S : QFHEScheme} (hS : S.Efficient) :
