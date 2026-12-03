@@ -7,12 +7,12 @@ namespace QSampVerif.TriorthogonalCCZ
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval
 
-private def retainedChoice (r : Fin 3) : CCZPacketChoice :=
+def retainedChoice (r : Fin 3) : CCZPacketChoice :=
   ![⟨(0,1),CCZNodeAuxPacket.upper 0 1 false 0,CCZNodeAuxPacket.upper 0 1 true 0⟩,
     ⟨(0,2),CCZNodeAuxPacket.upper 0 2 false 0,CCZNodeAuxPacket.upper 0 2 true 0⟩,
     CCZPacketChoice.fixed (CCZNodeAuxPacket.decoderH 9 1)] r
 
-private theorem retainedChoice_selected (r : Fin 3) (member : Fin 14 → Fin 3 → Bool) :
+theorem retainedChoice_selected (r : Fin 3) (member : Fin 14 → Fin 3 → Bool) :
     (retainedChoice r).selected member = CCZNodeAuxPacket.retained member r := by
   fin_cases r
   · change (if member 0 1 then _ else _) = CCZNodeAuxPacket.upper 0 1 (member 0 1) 0
