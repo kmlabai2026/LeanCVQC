@@ -125,10 +125,26 @@ noncomputable def literalLoadedUseResource (p : OriginalUsePads v) (b : UseDecod
     (extra : RegisterBasis v (Fintype.card UseBankPacket) → ℂ) (a : RegisterBasis v (Fintype.card UseBankPacket)) : ℂ :=
   let aux := literalUseReplayAux split tr π p b
   let x := P.useBankBasisInput node member i a
-  let k := nativeUseBoundaryWorkingKeys split tr π p b 0
+  let k : RegisterKeys v 6 := nativeUseBoundaryWorkingKeys split tr π p b 0
   encodeRegister v 3 π (k ∘ Fin.castAdd 3) (fun y (_ : Unit) => (magicState (y 0,y 1,y 2) : ℂ))
     (fun j => a (useBankPacketIndex (.inl (j.castAdd 3)))) () *
     (P.literalUseResourceTail node member split tr i π aux.hadamard aux.left aux.right aux.output 0 x * extra a)
+
+/-- The retained loaded magic/resource column depends only on the
+relative input bank and its original keys. -/
+theorem literalLoadedUseResource_eq_local (p : OriginalUsePads v) (b : UseDecodedRecord)
+    (extra : RegisterBasis v (Fintype.card UseBankPacket) → ℂ) (a : RegisterBasis v (Fintype.card UseBankPacket)) :
+    let aux := literalUseReplayAux split tr π p b
+    let k : RegisterKeys v 6 := nativeUseBoundaryWorkingKeys split tr π p b 0
+    P.literalLoadedUseResource node member split tr i π p b extra a =
+      encodeRegister v 3 π (k ∘ Fin.castAdd 3) (fun y (_ : Unit) => (magicState (y 0,y 1,y 2) : ℂ))
+        (fun j => a (useBankPacketIndex (.inl (j.castAdd 3)))) () *
+        (literalLocalUseResourceTail split tr (member node i) i π aux 0 a * extra a) := by
+  intro aux k
+  unfold literalLoadedUseResource
+  dsimp only
+  rw [P.literalUseResourceTail_eq_local node member split tr i π aux 0 (P.useBankBasisInput node member i a),
+    P.useBankBasisInput_apply node member i a]
 
 /-- The initially prepared honest invocation is independent of its later
 raw history. The data basis is the last three working packets and the
