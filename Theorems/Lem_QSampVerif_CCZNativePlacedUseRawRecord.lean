@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_CCZNativeHonestControlledUse
 import Theorems.Lem_QSampVerif_CCZNativePlacedUseLayer
+import Theorems.Lem_QSampVerif_CCZUseHonestNormalization
 
 set_option autoImplicit false
 set_option maxRecDepth 4500
@@ -8,6 +9,7 @@ set_option maxHeartbeats 1650000
 namespace QSampVerif.TriorthogonalCCZ
 
 open QAlgorithms QAlgorithms.Complexity TrapCode CCZInjection GardenHose
+open scoped BigOperators Classical
 
 private def nativeUseDirectCut (j : Fin 3) : Fin 10 := ![1,5,7] j
 
@@ -29,6 +31,55 @@ def useBankRawRecord {v : ℕ} (raw : CCZGlobalPreparationLayout.UseBankReports 
    fun g p => (raw (cczUseControlCut g) (controlledUseReportIndex g (p,false)),
      raw (cczUseControlCut g) (controlledUseReportIndex g (p,true))),
    fun j => raw (nativeUseDirectCut j) (directUseReportIndex j))
+
+private def rawRecordUseBankReports {v : ℕ} (raw : UseRawRecord v) : CCZGlobalPreparationLayout.UseBankReports v := by
+  let H (g : Fin 4) (r : Fin 2) := ![(raw.1 g).1,(raw.1 g).2] r
+  let G (g : Fin 3) (r : Fin (cczUseReadWord (cczUseControlCut g)).length) :=
+    let p := (controlledUseReportIndex g).symm r
+    if p.2 then (raw.2.1 g p.1).2 else (raw.2.1 g p.1).1
+  intro s
+  refine Fin.cases (H 0) (fun t => ?_) s
+  refine Fin.cases (fun _ => raw.2.2 0) (fun t => ?_) t
+  refine Fin.cases (H 1) (fun t => ?_) t
+  refine Fin.cases (G 0) (fun t => ?_) t
+  refine Fin.cases (H 2) (fun t => ?_) t
+  refine Fin.cases (fun _ => raw.2.2 1) (fun t => ?_) t
+  refine Fin.cases (G 1) (fun t => ?_) t
+  refine Fin.cases (fun _ => raw.2.2 2) (fun t => ?_) t
+  refine Fin.cases (G 2) (fun t => ?_) t
+  exact Fin.cases (H 3) (fun t => t.elim0) t
+
+/-- Each native packet report appears once in the regrouped strict raw
+record, including the interleaved X and Z words of all eight Bell pairs. -/
+def useBankRawRecordEquiv (v : ℕ) : CCZGlobalPreparationLayout.UseBankReports v ≃ UseRawRecord v where
+  toFun := useBankRawRecord
+  invFun := rawRecordUseBankReports
+  left_inv raw := by
+    funext s j
+    fin_cases s
+    all_goals
+      first | change Fin 1 at j | change Fin 2 at j | change Fin 16 at j
+      fin_cases j <;> rfl
+  right_inv raw := by
+    apply Prod.ext
+    · funext g
+      fin_cases g <;> rfl
+    · apply Prod.ext
+      · funext g p
+        fin_cases g <;> fin_cases p <;> rfl
+      · funext j
+        fin_cases j <;> rfl
+
+/-- The original physical report tables and lower-track indices have the
+normalized honest branch weights of the chronological strict decoder. -/
+theorem useBankNativeAcceptedCoeff_total {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (aux : UseAuxiliaryPads (Pad (Positions v))) (initial : NativeUseKeys v) :
+    (∑ raw : CCZGlobalPreparationLayout.UseBankReports v × (Fin 3 → Fin 2 → Report v),
+      ‖nativeAcceptedCoeff split tracks π aux initial (useBankRawRecord raw.1) raw.2‖ ^ 2) = 1 := by
+  let e := (useBankRawRecordEquiv v).prodCongr (Equiv.refl (Fin 3 → Fin 2 → Report v))
+  exact (Equiv.sum_comp e (fun x => ‖nativeAcceptedCoeff split tracks π aux initial x.1 x.2‖ ^ 2)).trans
+    (nativeAcceptedCoeff_total split tracks π aux initial)
 
 /-- The two lower tracks of the actually selected controlled member remain
 as basis labels in its full physical bank. -/

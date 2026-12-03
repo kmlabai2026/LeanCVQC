@@ -133,13 +133,13 @@ theorem useReadPlace_mem_useBank (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : F
   obtain ⟨a,ha⟩ := node.readRole_mem_useBank member split tracks i s r
   exact ⟨(a,j),congrArg (fun x => P.place (x,j)) ha⟩
 
-/-- All actual gates of all ten cuts at an invocation are confined to its
-one original wire bank, for every adaptive member choice. -/
-theorem useEval_support (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+/-- Each actual gate wire is a column of one of the command's original
+packet operands, including the two prelude groups. -/
+theorem useEval_support_role (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (i : Fin 14) (s : Fin 10)
     (g : Instr ambient) (hg : g ∈ (packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s)
       (P.useReadPlace node member split tracks i s)).circ.flatten) (j : Fin ambient) (hj : j ∈ g.support) :
-    j ∈ P.useBankWires node member i := by
+    ∃ r k, P.useReadPlace node member split tracks i s (r,k) = j := by
   let q := P.useReadPlace node member split tracks i s
   change g ∈ (packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s) q).circ.flatten at hg
   rw [packetCliffordEval_circuit] at hg
@@ -152,7 +152,17 @@ theorem useEval_support (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ 
     cases op.instruction <;> simp [Steane.embedInstr,Instr.support]
   rw [he] at hj
   obtain ⟨r,_,rfl⟩ := Finset.mem_map.mp hj
-  exact P.useReadPlace_mem_useBank node member split tracks i s (op.operands r) k
+  exact ⟨op.operands r,k,rfl⟩
+
+/-- All actual gates of all ten cuts at an invocation are confined to its
+one original wire bank, for every adaptive member choice. -/
+theorem useEval_support (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (i : Fin 14) (s : Fin 10)
+    (g : Instr ambient) (hg : g ∈ (packetCliffordEval (cczUseReadGateWord s) (cczUseReadWord s)
+      (P.useReadPlace node member split tracks i s)).circ.flatten) (j : Fin ambient) (hj : j ∈ g.support) :
+    j ∈ P.useBankWires node member i := by
+  obtain ⟨r,k,rfl⟩ := P.useEval_support_role node member split tracks i s g hg j hj
+  exact P.useReadPlace_mem_useBank node member split tracks i s r k
 
 /-- The original reply list is contained in the same invocation bank. -/
 theorem useEval_reports (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)

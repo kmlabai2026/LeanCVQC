@@ -42,6 +42,31 @@ private theorem encodeRegister_codedNodePhase_scale {Ref : Type*} {v : ℕ} (π 
     split <;> simp_all only [zero_mul,mul_assoc]
   rw [h,mul_assoc]
 
+/-- The live phased outer-code amplitude used by the original syndrome
+input, evaluated in the logical reference coordinate. -/
+noncomputable abbrev placedSyndromePhase {Ref : Type*} (η : Ref → ℂ) := codedNodePhase η
+
+theorem encodedPlacedSyndromePhase_value {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))
+    (keys : RegisterKeys v 42) (η : Ref → ℂ) (a : RegisterBasis v 42) (r : Ref) :
+    encodeRegister v 42 π keys (placedSyndromePhase η) a r =
+      encodeRegister v 42 π keys (placedSyndromePhase (fun _ : Unit => 1)) a () * η r := by
+  unfold encodeRegister
+  rw [Finset.sum_mul]
+  apply Finset.sum_congr rfl
+  intro b _
+  have he : placedSyndromePhase η b r = placedSyndromePhase (fun _ : Unit => 1) b () * η r := by
+    unfold placedSyndromePhase codedNodePhase encodeThree
+    dsimp only
+    rw [mul_assoc,Finset.sum_mul]
+    apply congrArg ((PauliBinary.sign (parity (transversalBasis b).1 (transversalBasis b).2.1 (transversalBasis b).2.2)) * ·)
+    apply Finset.sum_congr rfl
+    intro j _
+    rw [Finset.sum_mul]
+    apply Finset.sum_congr rfl
+    intro g _
+    split <;> simp_all only [zero_mul,mul_assoc,mul_one]
+  rw [he,mul_assoc]
+
 namespace CCZGlobalPreparationLayout
 
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
@@ -57,6 +82,17 @@ noncomputable def honestSyndromeDecoderInput {Ref : Type*} (memory : Qubits ambi
     let x := P.syndromeFiberBase node member r
     let κ := (memory x,P.decoderFutureAmplitude node π decoderKeys 0 x)
     encodeRegister v 78 π syndromeKeys (initializedSyndromeState (codedNodePhase (fun t : Ref × ℂ => η t.1 * t.2))) a κ
+
+/-- Direct basis evaluation of the original loaded syndrome input. -/
+theorem honestSyndromeDecoderInput_evalCipher {Ref : Type*} (memory : Qubits ambient → Ref)
+    (π : Equiv.Perm (Positions v)) (syndromeKeys : RegisterKeys v 78) (decoderKeys : DecoderPairKeys v)
+    (η : Ref → ℂ) (x : Qubits ambient) :
+    let q := P.syndromePlace node member
+    let a := ambientPacketBasis q x
+    let y := P.syndromeFiberBase node member a.2
+    P.honestSyndromeDecoderInput node member memory π syndromeKeys decoderKeys η x =
+      encodeRegister v 78 π syndromeKeys (initializedSyndromeState (placedSyndromePhase (fun t : Ref × ℂ => η t.1 * t.2)))
+        a.1 (memory y,P.decoderFutureAmplitude node π decoderKeys 0 y) := rfl
 
 /-- The complete reported syndrome branch preserves its measured words in
 basis and contributes the exact fine-grained syndrome coefficient. -/
