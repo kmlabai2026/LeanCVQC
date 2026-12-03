@@ -1,4 +1,6 @@
 import Theorems.Lem_QSampVerif_NativePublicRetainedResponse
+import Theorems.Lem_QSampVerif_NativeSourceFilteredLinear
+import Theorems.Lem_QSampVerif_NativeMarkedFamilyReadout
 
 set_option autoImplicit false
 set_option maxRecDepth 6500
@@ -176,5 +178,71 @@ theorem nativePublicSourceResidual_abs_le {n : ℕ} (S : QFHEScheme) (κ L K C :
     (nativePublicResidualBody first B prep anchor axes K C body word) readout challenge hJoint σ η hFits
     (hSize word q p hq hp) hSecure
     (publicSourceChartBody_protected first prep K C (nativeMarkedExtraction B anchor ++ word.circuit n axes) body hProtected)
+
+
+private theorem residueCoinMean {k : ℕ} (f : Qubits k → ℝ) :
+    residueUniformMean f = (1 / 2 : ℝ)^k * ∑ a, f a := by
+  have h : Fintype.card (Qubits k) = 2^k := by simp [Qubits]
+  simp only [residueUniformMean,h,Nat.cast_pow,Nat.cast_ofNat,one_div,inv_pow]
+
+private theorem residualWord_reconstruct_average {n : ℕ} (axes : SourceAxisRequest) (v : Qubits 9)
+    (finish : Matrix (RetainedBasis n) (RetainedBasis n) ℂ →ₗ[ℝ] ℝ) (X : RetainedDensity n) :
+    residueUniformMean (fun phase => finish (markedAnswerRead v
+      (nativeWordChannel (PublicSourceResidualWord.circuit n axes (.reconstruct phase)) X))) =
+      finish (measureRetainedLabel n axes X v) := by
+  rw [residueCoinMean]
+  have h : ((1 / 2 : ℝ)^9) • ∑ phase : Qubits 9,
+      nativeWordChannel (PublicSourceResidualWord.circuit n axes (.reconstruct phase)) X =
+      classicalReconstruction axes X := by
+    unfold classicalReconstruction
+    rw [← reportPhaseWord_average]
+    simp only [PublicSourceResidualWord.circuit,classicalReconstructionWord,List.append_nil,nativeWordChannel_append,
+      LinearMap.comp_apply]
+  change _ = finish (markedAnswerRead v (classicalReconstruction axes X))
+  rw [← h,map_smul,map_sum,map_smul,map_sum,smul_eq_mul]
+
+/-- The chosen physical residual words reconstruct exactly the signed
+residual block in the stopped source expansion. Both the selected public
+record and the final answer are available to the linear continuation. -/
+theorem publicSourceResidualScore_eq_filtered {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (reference : Question 9)
+    (select : Question 9 → Finset (SourceRecord S κ L first)) (ρ : Matrix (Qubits n) (Qubits n) ℂ)
+    (v : Qubits 9) (finish : Matrix (RetainedBasis n) (RetainedBasis n) ℂ →ₗ[ℝ] ℝ) :
+    let X (q : Question 9) := nativeSourceFilteredQuestion S κ L first next anchor q (select q) ρ
+    let value (w : PublicSourceResidualWord) (q : Question 9) :=
+      finish (markedAnswerRead v (nativeWordChannel (w.circuit n axes) (X q)))
+    publicSourceResidualScore value axes reference =
+      finish (nativeSourceFilteredResidualMap S κ L first next anchor axes reference select ρ v) := by
+  intro X value
+  let J : RetainedDensity n →ₗ[ℝ] ℝ := finish.comp ((LinearMap.proj v).comp (measureRetainedLabel n axes))
+  let E (i : Fin 19) (b : Bool) : RetainedDensity n →ₗ[ℝ] RetainedDensity n :=
+    ((1 / 2 : ℝ)^i.val) • ∑ coins : Qubits i.val, nativeWordChannel (nativeTwirlOuterWord n i b coins)
+  let alt (i : Fin 19) := sourceAxisMean (fun W => X (forcedSourceQuestion i W))
+  let T (i : Fin 19) := sourceTwirlTerm (nativeTwirlGenerator n) i.val
+  have hRead (q : Question 9) : residueUniformMean (fun phase => value (.reconstruct phase) q) = J (X q) :=
+    residualWord_reconstruct_average axes v finish (X q)
+  have hTwirl (i : Fin 19) (b : Bool) (q : Question 9) :
+      residueUniformMean (fun coins => residueUniformMean (fun phase => value (.twirl i b coins phase) q)) = J (E i b (X q)) := by
+    have h (coins : Qubits i.val) : residueUniformMean (fun phase => value (.twirl i b coins phase) q) =
+        J (nativeWordChannel (nativeTwirlOuterWord n i b coins) (X q)) := by
+      unfold value
+      simp only [PublicSourceResidualWord.circuit,nativeWordChannel_append,LinearMap.comp_apply]
+      exact residualWord_reconstruct_average axes v finish _
+    simp only [h,residueCoinMean,E,LinearMap.smul_apply,LinearMap.sum_apply,map_smul,map_sum,smul_eq_mul]
+  have hAxis (i : Fin 19) (b : Bool) :
+      residueUniformMean (fun W => J (E i b (X (forcedSourceQuestion i W)))) = J (E i b (alt i)) := by
+    simp only [alt,sourceAxisMean,residueUniformMean,map_smul,map_sum,smul_eq_mul]
+  have hTerm (i : Fin 19) : ((1 / 2 : ℝ) *
+      ((J (E i false (X reference)) - J (E i false (alt i))) -
+       (J (E i true (X reference)) - J (E i true (alt i))))) = J (T i (X reference - alt i)) := by
+    rw [← map_sub J,← map_sub J,← map_sub J,← smul_eq_mul,← map_smul,
+      ← map_sub (E i false),← map_sub (E i true)]
+    apply congrArg J
+    simpa only [E,T,LinearMap.smul_apply,LinearMap.sum_apply] using (nativeSourceTwirlTerm_eq n i (X reference - alt i)).symm
+  unfold publicSourceResidualScore
+  simp only [hRead,hTwirl,hAxis,hTerm]
+  rw [nativeSourceFilteredResidualMap_apply]
+  change _ = J ((X (preparationQuestion 9 axes) - X reference) + ∑ i, T i (X reference - alt i))
+  simp only [map_add,map_sub,map_sum]
 
 end QSampVerif.HNTest.NativeLabel
