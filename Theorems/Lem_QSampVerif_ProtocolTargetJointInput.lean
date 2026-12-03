@@ -26,6 +26,32 @@ def TargetInitializedJoint {v depth ambient lam : ℕ} {C : TargetCircuit}
       (∏ q, cipherBasis v π (pads q) false ((ambientPacketBasis place x).1 q)) *
       history (ambientPacketBasis place x).2
 
+/-- An ambient residue with dependence only on retired coordinates
+gives the same joint handoff while preserving every physical amplitude. -/
+theorem targetInitializedJoint_of_residue {v depth ambient lam : ℕ} {C : TargetCircuit}
+    (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin ambient)
+    (resource : Fin (compiledTargetWord lam C).length → QState ambient)
+    (support : Fin (compiledTargetWord lam C).length → Set (Fin ambient))
+    (π : Equiv.Perm (Positions v))
+    (pads : RegisterKeys v (ambientWidth C.n (targetTicketBits lam C))) (φ residue : QState ambient) :
+    let place := (targetInitialLiveGeometry v depth lam C).place.trans global
+    (∀ x y, (∀ w ∉ Set.range place ∪ targetActiveFutureWires support 0, x w = y w) → residue x = residue y) →
+    (∀ x, φ x = targetRemainingResources resource 0 x *
+      (∏ q, cipherBasis v π (pads q) false ((ambientPacketBasis place x).1 q)) * residue x) →
+    TargetInitializedJoint global resource support π pads φ := by
+  intro place hAway hFactor
+  let needed := {w : Fin ambient | w ∉ Set.range place ∪ targetActiveFutureWires support 0}
+  obtain ⟨f,hf⟩ := targetHistory_restrict needed residue hAway
+  let history (r : AmbientPacketReference place) := f (fun w => r ⟨w.val,fun hw => w.2 (Or.inl hw)⟩)
+  refine ⟨history,?_,?_⟩
+  · intro r s h
+    apply congrArg f
+    funext w
+    exact h ⟨w.val,fun hw => w.2 (Or.inl hw)⟩ (fun hw => w.2 (Or.inr hw))
+  · intro x
+    rw [hFactor x,hf x]
+    congr 1
+
 /-- The original typed seed and the original joint prepared state
 supply the first literal target invariant. Earlier shared interpreter
 workspaces retain their actual basis reports. -/
