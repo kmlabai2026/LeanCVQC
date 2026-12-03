@@ -23,7 +23,9 @@ theorem cczPublicMemberBank_at {depth : ℕ} (member : CCZPublicMembers depth) (
   refine ⟨hi,?_⟩
   simp only [cczPublicMemberBank,List.getElem_map,Function.comp_apply,cczTreeNodeOrdinal_at]
 
-private theorem makeRosterRequest_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+/-- Build a node request from its original auxiliary job bank and
+the ordered public members already recorded for the tree. -/
+theorem cczMakeRosterRequest_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ (first width ordinal : ℕ) (members roster : List Str) (h : ordinal < members.length),
       f (tup [unary ordinal,tup [unary first,unary width,tup members,tup roster]]) =
         tup [unary (cczNodeRosterBase first ordinal),unary width,members[ordinal],tup roster] := by
@@ -71,7 +73,7 @@ theorem cczChildRosterRequest_polytime : ∃ f : Str → Str, PolyTimeComputable
         unary before.length,unary (3*7^v),tup (cczPublicMemberBank member),tup P.roster]) =
       P.childRosterRequest node member i := by
   obtain ⟨route,hRoute,hR⟩ := cczChildOrdinal_polytime
-  obtain ⟨request,hRequest,hQ⟩ := makeRosterRequest_polytime
+  obtain ⟨request,hRequest,hQ⟩ := cczMakeRosterRequest_polytime
   obtain ⟨lookup,hLookup,hL⟩ := unaryTupleLookup_polytime
   choose field hField hF using (fun j : Fin 7 => tupField_polytime j)
   choose pair hPair hP using (fun j : Fin 2 => tupField_polytime j)
