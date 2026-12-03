@@ -34,6 +34,15 @@ private theorem localBankOfResolved_hadamard (i : Fin 14) (g : Fin 4) (s : Fin 2
     | .inr _ => (Sum.inl 0 : UseBankPacket)) = _
   rw [Equiv.symm_apply_apply]
 
+theorem nativeLocalBankResolve_injective (i : Fin 14) : Function.Injective (nativeLocalBankResolve i) := by
+  have hInverse : Function.LeftInverse localBankOfResolved (nativeLocalBankResolve i) := by
+    rintro (r | (⟨g,s⟩ | (⟨g,e⟩ | ⟨g,r⟩)))
+    · rfl
+    · exact localBankOfResolved_hadamard i g s
+    · rfl
+    · rfl
+  exact hInverse.injective
+
 private theorem localBankResolve_readRole (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (s : Fin 10) (r : Fin (cczUseReadRoleCount s)) :
     localBankResolve i (localBankOfResolved (resolveUsePacket m (cczUseReadRole split tracks i s r))) =

@@ -162,6 +162,69 @@ noncomputable def useControlledSpectators {Ref : Type*}
     fun j p => packetBit (r ⟨P.useWorkingPlace node member i (cczUseControlCut g).castSucc (j.1,finProdFinEquiv p),
       P.working_off_control_bell node member split tracks i g j _⟩),memory r)
 
+/-- The actual pre-Bell coordinates are the two selected inputs followed
+by the matching member's measured fresh resources. -/
+noncomputable def useControlledBellPackets (x : Qubits ambient) : Fin 8 × Bool → Report v :=
+  let w := bellPacketBasis v 8 (ambientPacketBasis (P.useControlledBellPlace node member split tracks i g) x).1
+  packetData (fun j => (w j).1) (fun j => (w j).2)
+
+theorem useControlledBellPackets_at (x : Qubits ambient) (r : Fin 8 × Bool) (p : Positions v) :
+    P.useControlledBellPackets node member split tracks i g x r p =
+      packetBit (x (P.useReadPlace node member split tracks i (cczUseControlCut g)
+        (cczUseControlledRoleIndex g r,finProdFinEquiv p))) := by
+  have hPair : P.useControlledBellPackets node member split tracks i g x r p =
+      packetBit (x (P.useControlledBellPlace node member split tracks i g (cczControlBellIndex r,finProdFinEquiv p))) := by
+    rcases r with ⟨j,b⟩
+    cases b <;> rfl
+  exact hPair.trans (congrArg (fun a : Fin ambient => packetBit (x a))
+    (P.useControlledBellPlace_index node member split tracks i g r (finProdFinEquiv p)))
+
+/-- Reassemble the two measured working inputs and all untouched working
+inputs in the exact original order before the selected controlled group. -/
+theorem useControlledInputBasis_eq {Ref : Type*}
+    (memory : AmbientPacketReference (P.useControlledBellPlace node member split tracks i g) → Ref)
+    (x : Qubits ambient) :
+    let z := P.useControlledSpectators node member split tracks i g memory
+      (ambientPacketBasis (P.useControlledBellPlace node member split tracks i g) x).2
+    let site := nativeUseControlledWorkingSite g
+    (selectedRegister site (Report v)).symm
+      (P.useControlledBellPackets node member split tracks i g x ∘ controlledInputSites split tracks,z.2.1) =
+      (ambientPacketBasis (P.useWorkingPlace node member i (cczUseControlCut g).castSucc) x).1 := by
+  intro z site
+  funext j p
+  by_cases h : j ∈ Set.range site
+  · obtain ⟨r,rfl⟩ := h
+    rw [selectedRegister_symm_used,Function.comp_apply,P.useControlledBellPackets_at node member split tracks i g,
+      P.useReadPlace_controlled_data node member i split tracks g r (finProdFinEquiv p),ambientPacketBasis_used]
+  · change (selectedRegister site (Report v)).symm
+      (P.useControlledBellPackets node member split tracks i g x ∘ controlledInputSites split tracks,z.2.1)
+        (⟨j,h⟩ : NativeControlledUnselected site).1 p = _
+    rw [selectedRegister_symm_unused,ambientPacketBasis_used]
+    rfl
+
+/-- A separated honest controlled resource is the literal input of the
+physical eight-pair factor theorem, on the same entangled working basis. -/
+theorem useControlledInput_product {Ref : Type*}
+    (memory : AmbientPacketReference (P.useControlledBellPlace node member split tracks i g) → Ref)
+    (π : Equiv.Perm (Positions v)) (left right : Fin 8 → Pad (Positions v)) (out : Fin 4 → Pad (Positions v))
+    (φ : RegisterBasis v (nativeUseWorkingCount (cczUseControlCut g).castSucc) → Ref → ℂ) (x : Qubits ambient) :
+    let bell := P.useControlledBellPlace node member split tracks i g
+    let z := P.useControlledSpectators node member split tracks i g memory (ambientPacketBasis bell x).2
+    ambientHonestControlledState bell (nativeUseControlledWorkingSite g)
+      (P.useControlledSpectators node member split tracks i g memory) split tracks π left right out (member node i g) φ x =
+        φ (ambientPacketBasis (P.useWorkingPlace node member i (cczUseControlCut g).castSucc) x).1 z.2.2 *
+          controlledResourceCipher split tracks π left right out (member node i g)
+            (fun j => P.useControlledBellPackets node member split tracks i g x j.1) z.1 := by
+  intro bell z
+  have h := P.useControlledInputBasis_eq node member split tracks i g memory x
+  dsimp only at h
+  unfold ambientHonestControlledState ambientPacketState
+  dsimp only
+  change φ ((selectedRegister (nativeUseControlledWorkingSite g) (Report v)).symm
+      (P.useControlledBellPackets node member split tracks i g x ∘ controlledInputSites split tracks,z.2.1)) z.2.2 * _ = _
+  rw [h]
+  rfl
+
 /-- The controlled working output is the original live register chart for
 the next command, with the physical upper endpoints in their actual rows. -/
 theorem useControlledWorkingBasis_eq {Ref : Type*}

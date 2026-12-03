@@ -65,6 +65,8 @@ private def resolveUseBankPacket (i : Fin 14) : UseBankPacket → CCZResolvedUse
   | .inr (.inr (.inl (g,e))) => .inr (CCZNodeAuxPacket.gadget i g e)
   | .inr (.inr (.inr (g,s))) => .inr (CCZNodeAuxPacket.lower i g s)
 
+abbrev useBankResolved (i : Fin 14) : UseBankPacket → CCZResolvedUsePacket := resolveUseBankPacket i
+
 private theorem resolveUseBankWorkingPrefix (i : Fin 14) (m : Fin 14 → Fin 3 → Bool) (s : Fin 10) (r : Fin 6) :
     (useWorkingAddress i s r).map (resolveUsePacket m) =
       (useBankWorkingPrefix (m i) s.castSucc r).map (resolveUseBankPacket i) := by
@@ -79,6 +81,25 @@ private theorem resolveUseBankWorkingPrefix (i : Fin 14) (m : Fin 14 → Fin 3 �
     (some ∘ Sum.inl)) r
   exact h₂.symm
 
+/-- An active original input role corresponds to the same live working
+slot in the common relative bank. -/
+theorem useWorkingRole_eq_active (m : Fin 14 → Fin 3 → Bool) (i : Fin 14) (s : Fin 10)
+    (r : Fin (nativeUseWorkingCount s.castSucc)) :
+    let j := r.castLE (show nativeUseWorkingCount s.castSucc ≤ 6 from by fin_cases s <;> decide)
+    resolveUsePacket m (useActiveAddress i s j) = useBankResolved i (useBankWorkingRole (m i) s.castSucc r) := by
+  intro j
+  let work := useBankWorkingRole (m i) s.castSucc r
+  have h : useBankWorkingPrefix (m i) s.castSucc j = some work :=
+    (Option.some_get (useBankWorkingPrefix_live (m i) s.castSucc j r.isLt)).symm
+  have hEq := resolveUseBankWorkingPrefix i m s j
+  rw [h,Option.map_some] at hEq
+  unfold useActiveAddress
+  cases hRaw : useWorkingAddress i s j with
+  | none => simp only [hRaw,Option.map_none,reduceCtorEq] at hEq
+  | some a =>
+    simp only [hRaw,Option.map_some,Option.some.injEq] at hEq
+    exact hEq
+
 /-- The exact active original working label read by the native compiler
 agrees with the typed live bank on every genuine work coordinate. -/
 theorem CCZTreeNode.useWorkingBank_eq_active {depth : ℕ} (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
@@ -89,17 +110,7 @@ theorem CCZTreeNode.useWorkingBank_eq_active {depth : ℕ} (node : CCZTreeNode d
   intro j
   let m := member node
   let work := useBankWorkingRole (m i) s.castSucc r
-  have h : useBankWorkingPrefix (m i) s.castSucc j = some work :=
-    (Option.some_get (useBankWorkingPrefix_live (m i) s.castSucc j r.isLt)).symm
-  have hEq := resolveUseBankWorkingPrefix i m s j
-  rw [h,Option.map_some] at hEq
-  have hAt : resolveUsePacket m (useActiveAddress i s j) = resolveUseBankPacket i work := by
-    unfold useActiveAddress
-    cases hRaw : useWorkingAddress i s j with
-    | none => simp only [hRaw,Option.map_none,reduceCtorEq] at hEq
-    | some a =>
-      simp only [hRaw,Option.map_some,Option.some.injEq] at hEq
-      exact hEq
+  have hAt : resolveUsePacket m (useActiveAddress i s j) = resolveUseBankPacket i work := useWorkingRole_eq_active m i s r
   change node.useBankPacket member i work = node.resolveUseAddress member i (resolveUsePacket m (useActiveAddress i s j))
   rw [hAt]
   rcases work with r | (⟨g,t⟩ | (⟨g,e⟩ | ⟨g,t⟩)) <;> rfl
