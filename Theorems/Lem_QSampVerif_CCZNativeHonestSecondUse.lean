@@ -134,6 +134,37 @@ theorem secondUseCommand_honestPhysical {Ref : Type*} (split : Fin 8 ≃ Fin 4 �
   intro u _
   rw [P.secondUseRemaining_fiber node member i x,hRead x]
 
+/-- The second actual command gives the final verifier's strict X result
+and the encoded five-packet logical branch after the second prelude CNOT. -/
+theorem secondUseCommand_honestFactor {Ref : Type*} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (memory : Qubits ambient → Ref) (π : Equiv.Perm (Positions v)) (keys : RegisterKeys v 6)
+    (ψ : Qubits 6 → Ref → ℂ) (x : Qubits ambient)
+    (hWorking : ∀ y, memory (P.secondUseWorkingFiberBase node member i
+      (ambientPacketBasis (P.secondUseWorkingPlace node member i) y).2) = memory y)
+    (hRead : ∀ y, memory (P.secondUseReadFiberBase node member i
+      (ambientPacketBasis (P.secondUseReadPlace node member i) y).2) = memory y) :
+    let a := P.secondUseRemaining node member i x
+    let b := (ambientPacketBasis (P.secondUseReadPlace node member i) x).1 0
+    let g := useAddressPair (5 : Fin 6) 2 (by decide)
+    let k := registerCNOTKeys g keys
+    let E := packetCliffordEval (cczUseReadGateWord 1) (cczUseReadWord 1) (P.useReadPlace node member split tracks i 1)
+    runLayered E.circ (fun y => encodeRegister v 6 π keys ψ
+      (ambientPacketBasis (P.secondUseWorkingPlace node member i) y).1 (memory y)) x =
+      match decodeRawX (strictDecX (Steane.checks v)) π (k 5) b with
+      | none => 0
+      | some label => xBranchScale v (k 5) b *
+          encodeRegister v 5 π (fun j => k j.castSucc) (logicalReadLast .x label (logicalCNOTAt g ψ)) a (memory x) := by
+  intro a b g k E
+  have hCipher : physicalCNOTAt g (encodeRegister v 6 π keys ψ) =
+      encodeRegister v 6 π k (logicalCNOTAt g ψ) := by
+    funext y m
+    exact physicalCNOTAt_factor g π keys ψ y m
+  refine (P.secondUseCommand_honestPhysical node member i split tracks memory (encodeRegister v 6 π keys ψ)
+    x hWorking hRead).trans ?_
+  change physicalReadLast .x b (physicalCNOTAt g (encodeRegister v 6 π keys ψ)) a (memory x) = _
+  rw [hCipher]
+  exact physicalReadLast_x π k (logicalCNOTAt g ψ) b a (memory x)
+
 end CCZGlobalPreparationLayout
 
 end QSampVerif.TriorthogonalCCZ
