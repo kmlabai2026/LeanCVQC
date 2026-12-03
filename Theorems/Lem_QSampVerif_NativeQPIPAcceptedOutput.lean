@@ -196,7 +196,7 @@ theorem outDist_eq_nativeAcceptedSuffix (V : ClassicalVerifier) (P : Prover) (la
     frontRounds (hMessage seed) 0 frontRounds suffix [] rfl (by simp) (zeroState P.n)
   simpa only [zero_add, List.nil_append, Complex.re_sum, Nat.add_sub_cancel_left] using hSplice
 
-private theorem adaptiveEffect_output_sum {O : Type*} [Fintype O] [DecidableEq O]
+theorem adaptiveEffect_output_sum {O : Type*} [Fintype O] [DecidableEq O]
     (P : Prover) (next : Transcript → Str) (output : Transcript → Option O) (start rounds : ℕ) (history : Transcript) :
     (∑ o, adaptiveEffect P next (fun h => decide (output h = some o)) start rounds history) =
       adaptiveEffect P next (fun h => (output h).isSome) start rounds history := by
