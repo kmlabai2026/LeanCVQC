@@ -48,9 +48,15 @@ theorem literalSyndromeTail_honest
         (fun t => P.literalDecoderReplayPrefix split tracks node first π orders hDigits rawH t 11) = some q ∧
       q.controls = s.controls ∧ q.pads.length = ambient ∧
       (∀ j, P.liveTreePad hDigits q (node.decoderWorkingPackets (cczStateMembers first q.verifierState) 11 j) = final j) ∧
-      ∀ a, (∀ j, node.decoderInputPacket (cczStateMembers first s.verifierState) j ≠ a) →
+      (∀ a, (∀ j, node.decoderInputPacket (cczStateMembers first s.verifierState) j ≠ a) →
         (∀ g, a ≠ .inr (node,CCZNodeAuxPacket.decoderH g 1)) →
-        P.liveTreePad hDigits q a = P.liveTreePad hDigits s a := by
+        P.liveTreePad hDigits q a = P.liveTreePad hDigits s a) ∧
+      ∃ (mid : NativeCCZKeyState v) (D : Fin 12 → NativeCCZKeyState v),
+        P.roundAdvance split tracks node first π orders hDigits ⟨141,by decide⟩ rawSyndrome s = some mid ∧
+        P.roundAdvance split tracks node first π orders hDigits ⟨142,by decide⟩ rawClifford mid = some (D 0) ∧
+        D 11 = q ∧ mid.controls = s.controls ∧ (∀ d, (D d).controls = s.controls) ∧
+        ∀ g : Fin 11, P.roundAdvance split tracks node first π orders hDigits
+          ⟨143+g.val,by have := g.isLt; change 143+g.val < 154; omega⟩ (rawH g) (D g.castSucc) = some (D g.succ) := by
   obtain ⟨mid,hMid,hMidControl,hMidLength,hMidKeys,hMidAway⟩ :=
     P.roundAdvance_syndrome_honest split tracks node first π orders hDigits rawSyndrome s hLen keys syndrome
       hRawSyndrome hSyndrome hAccept hRead
@@ -68,7 +74,7 @@ theorem literalSyndromeTail_honest
   have hMembers : cczStateMembers (depth := depth) first mid.verifierState = cczStateMembers first s.verifierState := by
     unfold cczStateMembers NativeCCZVerifierState.member
     rw [show mid.verifierState.controls = s.verifierState.controls from hMidControl]
-  refine ⟨finalState,?_,hFinalControl.trans (hReadyControl.trans hMidControl),hFinalLen,hFinalKeys,?_⟩
+  refine ⟨finalState,?_,hFinalControl.trans (hReadyControl.trans hMidControl),hFinalLen,hFinalKeys,?_,?_⟩
   · rw [hMid]
     change ((P.roundAdvance split tracks node first π orders hDigits ⟨142,by decide⟩ rawClifford mid).bind
       (fun t => P.literalDecoderReplayPrefix split tracks node first π orders hDigits rawH t 11)) = _
@@ -78,6 +84,10 @@ theorem literalSyndromeTail_honest
     rw [hFinalAway a (fun g _ => hH g),hReadyAway a,hMidAway a hOutside]
     rw [hMembers]
     exact hOutside
+  · obtain ⟨D,hZero,hLast,hSteps,hControls⟩ := P.literalDecoderReplayPrefix_path split tracks node first π orders hDigits
+      rawH ready finalState hFinal
+    exact ⟨mid,D,hMid,hZero.symm ▸ hReady,hLast,hMidControl,
+      fun d => (hControls d).trans (hReadyControl.trans hMidControl),hSteps⟩
 
 end
 

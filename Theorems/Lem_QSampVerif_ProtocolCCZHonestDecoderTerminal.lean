@@ -28,6 +28,57 @@ def literalDecoderReplayPrefix
   Fin.induction (some s) (fun g previous => previous.bind
     (P.roundAdvance split tracks node first π orders hDigits (decoderRound g) (raw g))) endAt
 
+/-- A completed literal decoder history contains an accepted state at
+each original reply boundary, with the same controls throughout. -/
+theorem literalDecoderReplayPrefix_path
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (node : CCZTreeNode depth) (first : ℕ) (π : Equiv.Perm (Positions v)) (orders : List Bool)
+    (hDigits : ∀ k ∈ P.keys,k.length ≤ 2) (raw : Fin 11 → Str) (s finish : NativeCCZKeyState v)
+    (hFinish : P.literalDecoderReplayPrefix split tracks node first π orders hDigits raw s 11 = some finish) :
+    ∃ state : Fin 12 → NativeCCZKeyState v, state 0 = s ∧ state 11 = finish ∧
+      (∀ g : Fin 11, P.roundAdvance split tracks node first π orders hDigits
+        ⟨143+g.val,by have := g.isLt; change 143+g.val < 154; omega⟩ (raw g) (state g.castSucc) = some (state g.succ)) ∧
+      ∀ j, (state j).controls = s.controls := by
+  let replay := P.literalDecoderReplayPrefix split tracks node first π orders hDigits raw s
+  let advance (g : Fin 11) (q : NativeCCZKeyState v) :=
+    P.roundAdvance split tracks node first π orders hDigits (decoderRound g) (raw g) q
+  have hStep (g : Fin 11) : replay g.succ = (replay g.castSucc).bind (advance g) := by
+    unfold replay literalDecoderReplayPrefix
+    rw [Fin.induction_succ]
+  have hSome (j : Fin 12) : ∃ q, replay j = some q := by
+    induction j using Fin.reverseInduction with
+    | last => exact ⟨finish,hFinish⟩
+    | cast g ih =>
+      obtain ⟨t,ht⟩ := ih
+      rw [hStep] at ht
+      cases h : replay g.castSucc with
+      | none => rw [h] at ht; contradiction
+      | some q => exact ⟨q,rfl⟩
+  choose state hState using hSome
+  have hInit : state 0 = s := (Option.some.inj (hState 0)).symm
+  have hLast : state 11 = finish := Option.some.inj ((hState 11).symm.trans hFinish)
+  have hNext (g : Fin 11) : advance g (state g.castSucc) = some (state g.succ) := by
+    have h := hStep g
+    rw [hState g.succ,hState g.castSucc,Option.bind_some] at h
+    exact h.symm
+  have hControl (g : Fin 11) : (state g.succ).controls = (state g.castSucc).controls := by
+    have h := hNext g
+    unfold advance CCZGlobalPreparationLayout.roundAdvance at h
+    rw [show cczDistillationRoundAt (decoderRound g) = .decoderH g from cczDistillationRoundAt_hadamard g] at h
+    let q := state g.castSucc
+    let member : CCZPublicMembers depth := cczStateMembers first q.verifierState
+    let chart := P.typedPacketContext (cczDecoderHKeyPacket node member g) (cczDecoderHRecipient node g) hDigits
+    change chart.applyPatch q (nativeCCZAuthenticatedHKeys π (chart.readKeys q) 0 1 (chart.readKeys q 2) (raw g)) = _ at h
+    generalize nativeCCZAuthenticatedHKeys π (chart.readKeys q) 0 1 (chart.readKeys q 2) (raw g) = patch at h
+    cases patch with
+    | none => contradiction
+    | some keys => exact (congrArg NativeCCZKeyState.controls (Option.some.inj h)).symm
+  refine ⟨state,hInit,hLast,hNext,?_⟩
+  intro j
+  induction j using Fin.induction with
+  | zero => rw [hInit]
+  | succ g ih => exact (hControl g).trans ih
+
 private theorem decoderH_group_of_eq {g j : Fin 11} {b c : Fin 2}
     (h : CCZNodeAuxPacket.decoderH g b = CCZNodeAuxPacket.decoderH j c) : g = j := by
   change CCZNodeAuxPacket.hadamard (CCZNodeAuxPacket.hadamardRoster (.inr g)) b =
