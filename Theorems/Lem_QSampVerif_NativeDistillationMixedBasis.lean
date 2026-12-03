@@ -130,6 +130,39 @@ private theorem patternMeasurement_product {n : ℕ} (pattern : Fin n → Bool) 
     simp only [ha,hb,Bool.false_eq_true,if_false,if_true,hx,hy,ha',hb',wordIdentity_product,wordHadamard_product,
       basisComplement,Matrix.submatrix_apply,Matrix.kroneckerMap_apply,p]
 
+/-- Pulling back the wire coordinates pulls back the public partial
+Hadamard pattern on exactly the same wires. -/
+theorem mixedSingleWalsh_wireReindex {n m : ℕ} (e : Fin n ≃ Fin m) (p : Fin m → Bool)
+    (ψ : Word n → ℂ) (x : Word m) :
+    mixedSingleWalsh (publicFrameSplit p) (fun y => ψ (y ∘ e)) x =
+      mixedSingleWalsh (publicFrameSplit (p ∘ e)) ψ (x ∘ e) := by
+  have hEntry (y : Word m) :
+      basisRotate (publicFrameSplit p) x y = basisRotate (publicFrameSplit (p ∘ e)) (x ∘ e) (y ∘ e) := by
+    rw [← (patternMeasurement_product p x y).1,← (patternMeasurement_product (p ∘ e) (x ∘ e) (y ∘ e)).1]
+    exact (Equiv.prod_comp e (fun i => (if p i then hMat else 1) (bitsEquiv m x i) (bitsEquiv m y i))).symm
+  rw [← productSplit_word,← productSplit_word]
+  simp only [Matrix.mulVec,dotProduct,hEntry]
+  let E : Word m ≃ Word n := Equiv.arrowCongr e.symm (Equiv.refl _)
+  exact Equiv.sum_comp E (fun y => basisRotate (publicFrameSplit (p ∘ e)) (x ∘ e) y * ψ y)
+
+theorem mixedSingleWalsh_allFalse {n : ℕ} (ψ : Word n → ℂ) :
+    mixedSingleWalsh (publicFrameSplit (fun _ : Fin n => false)) ψ = ψ := by
+  have h : basisRotate (publicFrameSplit (fun _ : Fin n => false)) = 1 := by
+    ext x y
+    rw [← (patternMeasurement_product (fun _ : Fin n => false) x y).1]
+    exact wordIdentity_product x y
+  funext x
+  rw [← productSplit_word,h,Matrix.one_mulVec]
+
+theorem mixedSingleWalsh_allTrue {n : ℕ} (ψ : Word n → ℂ) :
+    mixedSingleWalsh (publicFrameSplit (fun _ : Fin n => true)) ψ = binaryWalsh ψ := by
+  have h : basisRotate (publicFrameSplit (fun _ : Fin n => true)) = wordHadamard n := by
+    ext x y
+    rw [← (patternMeasurement_product (fun _ : Fin n => true) x y).1]
+    exact wordHadamard_product x y
+  funext x
+  rw [← productSplit_word,h,wordHadamard_apply]
+
 private theorem distillationReadMatrix_outside {n ambient : ℕ} (pattern : Fin n → Bool)
     (place : Fin 4 × Fin n ↪ Fin ambient) (q : Fin ambient) (h : q ∉ Set.range place) :
     distillationReadMatrix pattern place q = 1 := by
