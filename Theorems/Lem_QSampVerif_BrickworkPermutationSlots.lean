@@ -7,13 +7,14 @@ namespace QSampVerif
 
 open QAlgorithms.Complexity
 
-private theorem neighboringSlot_inBounds {n : ℕ} (π : Equiv.Perm (Fin n)) (s : ℕ × Bool)
+theorem neighboringSlot_inBounds {n : ℕ} (π : Equiv.Perm (Fin n)) (s : ℕ × Bool)
     (hs : s ∈ fixedAdjacentSwitches (List.ofFn π)) : s.1+1 < n := by
   apply fixedAdjacentPositions_inBounds
   rw [← List.length_ofFn (f := π),← fixedAdjacentSwitches_positions]
   exact List.mem_map_of_mem hs
 
-private def expandPermutationSwitch {n : ℕ} (s : ℕ × Bool) (hs : s.1+1 < n) : List (Option (Instr (n+1))) :=
+/-- Instantiate one slot of the fixed neighboring permutation network. -/
+def expandPermutationSwitch {n : ℕ} (s : ℕ × Bool) (hs : s.1+1 < n) : List (Option (Instr (n+1))) :=
   fixedSecretControlledSwap (Fin.last n) ⟨s.1,by omega⟩ ⟨s.1+1,by omega⟩
     (by intro h; have hv := congrArg Fin.val h; change n = s.1 at hv; omega)
     (by intro h; have hv := congrArg Fin.val h; change n = s.1+1 at hv; omega)

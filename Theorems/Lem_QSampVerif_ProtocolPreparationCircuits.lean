@@ -93,7 +93,8 @@ def logicalInput (k : PreparationTreeKind) (v : ℕ) : Fin k.logicalWires ↪ Fi
       (finProdFinEquiv (j,firstPart v (Steane.encoderInput v))).val at hRows
     exact congrArg Prod.fst (finProdFinEquiv.injective (Fin.ext hRows))
 
-private def blockWithControl (k : PreparationTreeKind) (v : ℕ) (j : Fin k.logicalWires) :
+/-- Embed a resource block together with the common last control wire. -/
+def blockWithControl (k : PreparationTreeKind) (v : ℕ) (j : Fin k.logicalWires) :
     Fin (3*7^v+1) ↪ Fin (k.physicalWires v) where
   toFun i := if h : i.val < 3*7^v then k.physicalBlock v j ⟨i.val,h⟩ else (⟨k.logicalWires*(3*7^v),by simp [physicalWires]⟩ : Fin (k.physicalWires v))
   inj' := by
@@ -127,7 +128,8 @@ def dataEncoding (k : PreparationTreeKind) (v : ℕ) : List (Instr (k.physicalWi
   (List.ofFn fun j : Fin k.logicalWires =>
     (Steane.embedCircuit ((firstPart v).trans (k.physicalBlock v j)) (Steane.encoder v)).flatten).flatten
 
-private def privatePermutation (k : PreparationTreeKind) (v : ℕ)
+/-- The copies of the same private permutation network on every resource block. -/
+def privatePermutation (k : PreparationTreeKind) (v : ℕ)
     (π : Equiv.Perm (Fin (3*7^v))) : List (Option (Instr (k.physicalWires v))) :=
   (List.ofFn fun j : Fin k.logicalWires =>
     (fixedSecretPermutationSlots π).map (Option.map (Steane.embedInstr (blockWithControl k v j)))).flatten
