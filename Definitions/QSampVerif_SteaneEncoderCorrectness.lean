@@ -136,10 +136,10 @@ private lemma run_each_block {v : ℕ} (c : Layered (7 ^ v)) (ψ : Fin 7 → QSt
   rw [List.ofFn_eq_map, h, run_blocks _ (List.nodup_finRange 7)]
   simp
 
-private def outsideZero {n m : ℕ} (e : Fin n ↪ Fin m) (x : Qubits m) : Prop :=
+def outsideZero {n m : ℕ} (e : Fin n ↪ Fin m) (x : Qubits m) : Prop :=
   ∀ j, (¬∃ i, e i = j) → x j = false
 
-private noncomputable def onRegister {n m : ℕ} (e : Fin n ↪ Fin m) (ψ : QState n) : QState m :=
+noncomputable def onRegister {n m : ℕ} (e : Fin n ↪ Fin m) (ψ : QState n) : QState m :=
   open Classical in fun x => if outsideZero e x then ψ (x ∘ e) else 0
 
 private lemma outsideZero_replace {n m : ℕ} (e : Fin n ↪ Fin m) (x : Qubits m) (y : Qubits n) :
@@ -188,7 +188,7 @@ private lemma onRegister_input {n m : ℕ} (e : Fin n ↪ Fin m) (i : Fin n) (b 
     · rw [if_pos ho, if_neg (fun h => hx (hEq.1 ⟨ho, h⟩))]
     · rw [if_neg ho]
 
-private lemma run_onRegister {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n) (ψ : QState n) :
+theorem run_onRegister {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n) (ψ : QState n) :
     runLayered (embedCircuit e c) (onRegister e ψ) = onRegister e (runLayered c ψ) := by
   classical
   funext x
