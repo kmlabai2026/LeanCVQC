@@ -137,4 +137,38 @@ theorem protocolPreparationError_eventually_le {S : QFHEScheme} {b : ℕ} (η : 
   rw [add_mul] at hCryptoError
   linarith only [hTail,hCryptoError,hRoundError]
 
+/-- The same uniform correctness threshold can require the bounds used
+to realize an accepted original history for each canonical copy trace. -/
+theorem protocolPreparationError_eventually_with_finish {S : QFHEScheme} {b : ℕ} (η : ℕ → ℝ)
+    (hη : ∀ μ, 0 ≤ η μ)
+    (hSecurity : ∀ budget loss : ℝ, ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
+      (∀ L, S.CorrectWithin (μ^b) L (Real.exp (budget*(μ : ℝ)^2)) (η μ)) ∧
+      Real.exp (loss*(μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ)))
+    {V : ClassicalVerifier} {suffix setup offset config encodeSource : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource}
+    (hV : V.IsPPT) (hFront : ProtocolPreparationFrontSpec S b suffix V setup offset config encodeSource family) :
+    ∃ lam₀ : ℕ, ∀ lam C, lam₀ ≤ lam →
+      let μ := protocolScale lam C.encode.length
+      S.CorrectWithin (μ^b) protocolSourceDepth sourceCircuit.size (η μ) ∧
+      η μ < (1/512 : ℝ) ∧
+      protocolPreparationError lam C (η μ) ≤
+        4*Real.exp (-(μ : ℝ)) ∧ protocolPreparationError lam C (η μ) ≤ 1 := by
+  obtain ⟨t₀,hError⟩ := protocolPreparationError_eventually_le η hη hSecurity hV hFront
+  obtain ⟨t₁,hCrypto⟩ := hSecurity 0 0
+  refine ⟨max (max t₀ t₁) 512,?_⟩
+  intro lam C hLam μ
+  have hScale : lam ≤ μ := by unfold μ; delta protocolScale; omega
+  have ht : max t₀ t₁ ≤ lam := le_trans (le_max_left ..) hLam
+  have hg : (512 : ℝ) ≤ μ := by
+    exact_mod_cast le_trans (le_trans (le_max_right (max t₀ t₁) 512) hLam) hScale
+  have hExp : (512 : ℝ) < Real.exp μ := by linarith [Real.add_one_le_exp (μ : ℝ)]
+  have hInv : Real.exp (-(μ : ℝ)) < (1/512 : ℝ) := by
+    rw [Real.exp_neg,one_div]
+    exact (inv_lt_inv₀ (Real.exp_pos _) (by norm_num : (0 : ℝ) < 512)).mpr hExp
+  have hηBound : η μ ≤ Real.exp (-(μ : ℝ)) := by
+    simpa only [zero_mul,Real.exp_zero,one_mul] using
+      (hCrypto μ ((le_max_right t₀ t₁).trans (ht.trans hScale))).2
+  obtain ⟨hCorrect,hBound⟩ := hError lam C ((le_max_left t₀ t₁).trans ht)
+  exact ⟨hCorrect,hηBound.trans_lt hInv,hBound,hBound.trans (by linarith)⟩
+
 end QSampVerif.HNTest.NativeMeasurement

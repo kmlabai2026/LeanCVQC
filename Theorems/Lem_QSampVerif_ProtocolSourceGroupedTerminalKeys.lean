@@ -22,12 +22,13 @@ private theorem privateTape_getD_eq_of_drop (left right : Str) (start : ℕ)
   rw [hIndex] at h
   simp only [List.getD_eq_getElem?_getD,h]
 
-/-- The actual preparation roster and its private permutation are read
-after the source tape. Changing that earlier prefix preserves the plans. -/
-theorem protocolRosterPlansFromTape_eq_of_drop (lam : ℕ) (C : TargetCircuit)
+/-- Changing the source tape leaves the original permutation word and
+all private run tapes unchanged. -/
+theorem protocolPreparationTapes_eq_of_drop (lam : ℕ) (C : TargetCircuit)
     (start boundary : ℕ) (left right : Str) (hBoundary : start ≤ boundary)
     (hTape : left.drop start = right.drop start) :
-    protocolRosterPlansFromTape lam C boundary left = protocolRosterPlansFromTape lam C boundary right := by
+    protocolPermutationTape lam C boundary left = protocolPermutationTape lam C boundary right ∧
+    protocolPreparationRunTapes lam C boundary left = protocolPreparationRunTapes lam C boundary right := by
   have hPermutation : protocolPermutationTape lam C boundary left = protocolPermutationTape lam C boundary right := by
     funext j
     exact privateTape_getD_eq_of_drop left right start hTape _ (by omega)
@@ -39,8 +40,17 @@ theorem protocolRosterPlansFromTape_eq_of_drop (lam : ℕ) (C : TargetCircuit)
     apply congrArg List.ofFn
     funext j
     exact privateTape_getD_eq_of_drop left right start hTape _ (by omega)
-  unfold protocolRosterPlansFromTape protocolPreparationRunTapes
-  rw [hPermutation,hSegments]
+  exact ⟨hPermutation,congrArg List.tail hSegments⟩
+
+/-- The actual preparation roster and its private permutation are read
+after the source tape. Changing that earlier prefix preserves the plans. -/
+theorem protocolRosterPlansFromTape_eq_of_drop (lam : ℕ) (C : TargetCircuit)
+    (start boundary : ℕ) (left right : Str) (hBoundary : start ≤ boundary)
+    (hTape : left.drop start = right.drop start) :
+    protocolRosterPlansFromTape lam C boundary left = protocolRosterPlansFromTape lam C boundary right := by
+  obtain ⟨hPermutation,hRuns⟩ := protocolPreparationTapes_eq_of_drop lam C start boundary left right hBoundary hTape
+  unfold protocolRosterPlansFromTape
+  rw [hPermutation,hRuns]
 
 /-- The literal original terminal key bank depends on the source prefix
 through its retained axes and labels. The remaining private tape and raw sweep
