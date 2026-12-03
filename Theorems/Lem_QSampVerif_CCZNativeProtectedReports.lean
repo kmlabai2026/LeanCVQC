@@ -37,6 +37,12 @@ private theorem cczUseReadWord_role (s : Fin 10) (r : Fin (cczUseReadWord s).len
   · exact Fin.ext (finRange_get_val 16 r)
   · exact Fin.ext (finRange_get_val 2 r)
 
+/-- The original readout list consists of the command's measured roles in
+their literal grouped order. -/
+theorem cczUseReadWord_measuredRole (s : Fin 10) (r : Fin (cczUseReadWord s).length) :
+    (cczUseReadWord s).get r = cczUseMeasuredRole s (r.cast (cczUseReadWord_count s)) :=
+  cczUseReadWord_role s r
+
 namespace CCZTreeNode
 
 private theorem readRole_not_outer {depth : ℕ} (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
