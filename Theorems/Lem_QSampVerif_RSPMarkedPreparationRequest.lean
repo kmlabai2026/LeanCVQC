@@ -416,11 +416,10 @@ def rspMarkedPolicyWord (prior d : ℕ) (marked : Bool) (family : Option SourceD
   [decide (prior < d), marked] ++
     List.ofFn fun j : Fin 121 => decide (sourceDefectFamilyIndex family = j)
 
-private def rspMarkedPolicyRead (w : Str) : Str :=
+private def rspMarkedPolicyRead (emit : SourceSubstitution SourceDefectFamily → Str) (w : Str) : Str :=
   let category := (List.finRange 121).find? (fun j => w.getD (j.val + 2) false)
   let family := category.bind sourceDefectFamilyIndex.symm
-  unary (markedPreparationChoice (sourceSubstitution 0 (if w.getD 0 false then 1 else 0)
-    (w.getD 1 false) family)).val
+  emit (sourceSubstitution 0 (if w.getD 0 false then 1 else 0) (w.getD 1 false) family)
 
 private theorem find_one_hot {i : Fin 121} (choices : List (Fin 121)) (hi : i ∈ choices) :
     choices.find? (fun j => decide (i = j)) = some i := by
@@ -433,14 +432,13 @@ private theorem find_one_hot {i : Fin 121} (choices : List (Fin 121)) (hi : i �
     · have hMem := (List.mem_cons.mp hi).resolve_left h
       simp [List.find?, h, ih hMem]
 
-/-- Compute the original marked question policy from the live budget bit,
-pre-sampled mark, and one-hot family, before the prover sees a question. -/
-theorem rspMarkedRequestPolicy_polytime :
+/-- Read the branch policy from the live budget, mark and one-hot family
+record, then emit its finite code for the question or continuation. -/
+theorem rspMarkedPolicyFunction_polytime (emit : SourceSubstitution SourceDefectFamily → Str) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
       ∀ (prior d : ℕ) (marked : Bool) (family : Option SourceDefectFamily),
-        f (rspMarkedPolicyWord prior d marked family) =
-          unary (markedPreparationChoice (sourceSubstitution prior d marked family)).val := by
-  obtain ⟨f, hf, h⟩ := FiniteStateReadout.bounded_polytime 123 rspMarkedPolicyRead
+        f (rspMarkedPolicyWord prior d marked family) = emit (sourceSubstitution prior d marked family) := by
+  obtain ⟨f, hf, h⟩ := FiniteStateReadout.bounded_polytime 123 (rspMarkedPolicyRead emit)
   refine ⟨f, hf, ?_⟩
   intro prior d marked family
   let j := sourceDefectFamilyIndex family
@@ -462,5 +460,14 @@ theorem rspMarkedRequestPolicy_polytime :
   by_cases hc : prior < d
   · simp [sourceSubstitution, hc]
   · simp [sourceSubstitution, hc]
+
+/-- Compute the original marked question policy before sending its
+ciphertext to the prover. -/
+theorem rspMarkedRequestPolicy_polytime :
+    ∃ f : Str → Str, PolyTimeComputable f ∧
+      ∀ (prior d : ℕ) (marked : Bool) (family : Option SourceDefectFamily),
+        f (rspMarkedPolicyWord prior d marked family) =
+          unary (markedPreparationChoice (sourceSubstitution prior d marked family)).val :=
+  rspMarkedPolicyFunction_polytime (fun policy => unary (markedPreparationChoice policy).val)
 
 end QSampVerif.HNTest
