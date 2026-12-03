@@ -9,7 +9,7 @@ open scoped Matrix Classical
 
 noncomputable section
 
-private theorem both_native_mass (A B : Layered secondBodyWidth) :
+theorem nativePair_mass (A B : Layered secondBodyWidth) :
     let U := nativeSeedMatrix basisBodyFit A
     let V := nativeSeedMatrix basisBodyFit B
     let c : ℂ := (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ 11
@@ -164,7 +164,7 @@ private theorem bell_trial_perfect (s : Bool) (b : Basis 9) (check : Str → Str
       simp only [hh, zero_mul, Finset.sum_const_zero, mul_zero]
   change (∑ x : Qubits secondBodyWidth, ∑ y : Qubits secondBodyWidth,
     if t.acceptsReport (bodyReport x) (bodyReport y) then ‖eprOutput c U V y x‖ ^ 2 else 0) = _
-  rw [← both_native_mass (bellCircuit fixedBasisLayout s) (basisCircuit fixedBasisLayout b)]
+  rw [← nativePair_mass (bellCircuit fixedBasisLayout s) (basisCircuit fixedBasisLayout b)]
   refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
   by_cases h : t.acceptsReport (bodyReport x) (bodyReport y) = true
   · rw [if_pos h]
