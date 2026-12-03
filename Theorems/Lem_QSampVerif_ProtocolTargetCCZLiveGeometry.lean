@@ -11,7 +11,7 @@ namespace QSampVerif
 
 open QAlgorithms.Complexity TriorthogonalCCZ TrapCode
 
-private theorem targetCCZRootJob_after {v depth : ℕ} {before after : List PreparationTreeKind}
+theorem targetCCZRootJob_after {v depth : ℕ} {before after : List PreparationTreeKind}
     (hDepth : 0 < depth) (member : CCZPublicMembers depth) (r : Fin 3) (j : Fin (3*7^v)) :
     before.length+cczEvaluationJobs.length ≤
       (cczTreePreparedAddress v depth before after ((cczTreeRoot hDepth).retainedPacket member r,j)).1.val := by

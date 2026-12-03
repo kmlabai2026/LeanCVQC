@@ -58,7 +58,7 @@ theorem encodeRegister_select {Ref : Type*} {v m n : ℕ} (select : Fin m ↪ Fi
   simp only [selectedBankSplit_chosen, selectedBankSplit_remaining, selectedRegister_symm_used,
     selectedRegister_symm_unused, mul_assoc]
 
-private theorem focusSelectedRegister_ccz {Ref : Type*} {v n : ℕ} (select : Fin 3 ↪ Fin n)
+theorem focusSelectedRegister_ccz {Ref : Type*} {v n : ℕ} (select : Fin 3 ↪ Fin n)
     (π : Equiv.Perm (Positions v)) (k : RegisterKeys v n) (ψ : Qubits n → Ref → ℂ) :
     focusSelectedRegister select π k (logicalInstruction (.ccz (select 0) (select 1) (select 2)) ψ) =
       logicalInstruction (.ccz (0 : Fin 3) 1 2) (focusSelectedRegister select π k ψ) := by
