@@ -58,7 +58,7 @@ private theorem prepareSecretControl {n : ℕ} (control : Fin n) (enable : Bool)
   rw [applyControlH,runControlPhase,runControlPhase,Function.update_self,Function.update_self,hPlus,hPlus]
   cases enable <;> cases x control <;> simp <;> ring
 
-private theorem secretSwapBasis_update_control {n : ℕ} (control a b : Fin n) (hca : control ≠ a) (hcb : control ≠ b)
+theorem secretSwapBasis_update_control {n : ℕ} (control a b : Fin n) (hca : control ≠ a) (hcb : control ≠ b)
     (enable : Bool) (x : Qubits n) (bit : Bool) :
     secretSwapBasis a b enable (Function.update x control bit) = Function.update (secretSwapBasis a b enable x) control bit := by
   cases enable

@@ -15,7 +15,7 @@ private theorem wireProduct_eq_prod_erase_mul {n : ℕ} (ket : Fin n → Bool �
     wireProduct ket x = (∏ i ∈ Finset.univ.erase q, ket i (x i)) * ket q (x q) :=
   (Finset.prod_erase_mul _ _ (Finset.mem_univ q)).symm
 
-private theorem apply1_wireProduct {n : ℕ} (H : Matrix Bool Bool ℂ) (q : Fin n) (ket : Fin n → Bool → ℂ) :
+theorem apply1_wireProduct {n : ℕ} (H : Matrix Bool Bool ℂ) (q : Fin n) (ket : Fin n → Bool → ℂ) :
     apply1 H q (wireProduct ket) = wireProduct (Function.update ket q (H *ᵥ ket q)) := by
   funext x
   simp only [apply1,wireProduct_eq_prod_erase_mul ket q,Function.update_self]
