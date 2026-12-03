@@ -44,6 +44,10 @@ noncomputable def useBankPlace : Fin (Fintype.card UseBankPacket) × Fin (3*7^v)
       have hh : (i,a) = (i,b) := node.useBankPacket_injective member h
       exact congrArg Prod.snd hh⟩) P.place
 
+theorem useBankPlace_mem (p : Fin (Fintype.card UseBankPacket) × Fin (3*7^v)) :
+    P.useBankPlace node member i p ∈ P.useBankWires node member i :=
+  ⟨(bankPacketNumber.symm p.1,p.2),rfl⟩
+
 /-- The full bank is fixed once its child outputs have been chosen. Current
 member choices select gate and read operands within that same bank. -/
 theorem useBankPlace_agrees (m' : CCZPublicMembers depth)
