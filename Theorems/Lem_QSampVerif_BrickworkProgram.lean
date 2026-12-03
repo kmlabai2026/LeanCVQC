@@ -112,4 +112,56 @@ theorem brickworkRoutedProgram_length {n : ℕ} (c : Layered n) :
   simpa only [brickworkRoutedProgram, List.length_map, List.length_attach, List.length_flatten, numInstr] using
     brickworkNearestCircuit_numInstr_le (brickworkPaddedCircuit c)
 
+
+/-- A CNOT's public row pair and its tile order determine the direction
+of the logical CNOT on those two neighboring rows. -/
+theorem brickworkPairGate_cnot_tile {rows : ℕ} (hr : 2 ≤ rows) (i j : Fin rows) (h : i ≠ j)
+    (ha : BrickworkAdjacent (.cnot i j h)) :
+    let p := brickworkPairGate hr (.cnot i j h) ha
+    p.upper.val = min i.val j.val ∧
+      brickworkNativeTileWord p.instr = [if i.val < j.val then .upperCNOT else .lowerCNOT] := by
+  change (onAdjacentCNOT i j ha).upper.val = _ ∧ brickworkNativeTileWord (onAdjacentCNOT i j ha).instr = _
+  by_cases he : i.val+1 = j.val
+  · have hLt : i.val < j.val := by omega
+    unfold onAdjacentCNOT
+    rw [dif_pos he,Nat.min_eq_left hLt.le,if_pos hLt]
+    exact ⟨rfl,rfl⟩
+  · have hLt : j.val < i.val := by
+      have he' := ha.resolve_left he
+      omega
+    unfold onAdjacentCNOT
+    rw [dif_neg he,Nat.min_eq_right hLt.le,if_neg hLt.not_gt]
+    exact ⟨rfl,rfl⟩
+
+/-- With a spare row below it, a single-wire gate is always on the upper
+endpoint of the pair starting at its own row. -/
+theorem brickworkPairGate_h_tile {rows : ℕ} (hr : 2 ≤ rows) (i : Fin rows) (hi : i.val+1 < rows) :
+    let p := brickworkPairGate hr (.h i) (by trivial)
+    p.upper.val = i.val ∧ brickworkNativeTileWord p.instr = [.upperH] := by
+  change (onRow hr i .h).upper.val = _ ∧ brickworkNativeTileWord (onRow hr i .h).instr = _
+  rw [onRow,dif_pos hi]
+  exact ⟨rfl,rfl⟩
+
+theorem brickworkPairGate_s_tile {rows : ℕ} (hr : 2 ≤ rows) (i : Fin rows) (hi : i.val+1 < rows) :
+    let p := brickworkPairGate hr (.s i) (by trivial)
+    p.upper.val = i.val ∧ brickworkNativeTileWord p.instr = [.upperT,.upperT] := by
+  change (onRow hr i .s).upper.val = _ ∧ brickworkNativeTileWord (onRow hr i .s).instr = _
+  rw [onRow,dif_pos hi]
+  exact ⟨rfl,rfl⟩
+
+theorem brickworkPairGate_t_tile {rows : ℕ} (hr : 2 ≤ rows) (i : Fin rows) (hi : i.val+1 < rows) :
+    let p := brickworkPairGate hr (.t i) (by trivial)
+    p.upper.val = i.val ∧ brickworkNativeTileWord p.instr = [.upperT] := by
+  change (onRow hr i .t).upper.val = _ ∧ brickworkNativeTileWord (onRow hr i .t).instr = _
+  rw [onRow,dif_pos hi]
+  exact ⟨rfl,rfl⟩
+
+theorem brickworkPairGate_x_tile {rows : ℕ} (hr : 2 ≤ rows) (i : Fin rows) (hi : i.val+1 < rows) :
+    let p := brickworkPairGate hr (.x i) (by trivial)
+    p.upper.val = i.val ∧ brickworkNativeTileWord p.instr =
+      [.upperH,.upperT,.upperT,.upperT,.upperT,.upperH] := by
+  change (onRow hr i .x).upper.val = _ ∧ brickworkNativeTileWord (onRow hr i .x).instr = _
+  rw [onRow,dif_pos hi]
+  exact ⟨rfl,rfl⟩
+
 end QSampVerif
