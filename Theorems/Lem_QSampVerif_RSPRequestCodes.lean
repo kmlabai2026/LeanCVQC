@@ -36,8 +36,8 @@ private def preparationEquator (j : Fin 8) : Fin 4 := ⟨j.val % 4, Nat.mod_lt _
   change (4 * mode.codeBit.toNat + choice.val) % 4 = choice.val
   rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt choice.isLt]
 
-/-- Zero is the test sampler. The other indices specify the publicly
-prescribed computation mode and the two private equatorial bits. -/
+/-- Zero is the test sampler. The other indices specify the verifier's
+computation mode and the two equatorial bits. -/
 def rspRequestCodeIndex (prepare : Bool) (mode : RSPComputationMode) (choice : Fin 4) : Fin 9 :=
   if prepare then (preparationIndex mode choice).succ else 0
 

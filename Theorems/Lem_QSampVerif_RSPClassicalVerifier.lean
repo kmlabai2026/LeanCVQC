@@ -9,7 +9,7 @@ open QAlgorithms QAlgorithms.Complexity
 open HonestSourceEval UnaryTupleArithmetic
 
 /-- The source and tag phase is a concrete classical PPT verifier on its
-public setup encoding. Its accepted output is the empty acknowledgment. -/
+encoded setup. Its accepted output is the empty acknowledgment. -/
 theorem uniformSourceVerifier {S : QFHEScheme} (hS : S.Efficient) :
     ∃ V : ClassicalVerifier, V.IsPPT ∧
       ∀ (p : RSPPublicSetup) [NeZero p.side], p.Valid →

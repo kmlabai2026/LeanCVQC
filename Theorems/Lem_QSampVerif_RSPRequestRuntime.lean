@@ -10,7 +10,7 @@ open QAlgorithms QAlgorithms.Complexity
 open HonestSourceEval UnaryTupleArithmetic
 
 /-- The input for one source request consists of its indexed tape record
-and the ordered public computation modes. -/
+and the verifier's ordered computation modes. -/
 def rspIndexedRequestInput (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape : Str) : Str :=
   tup [tup [rspReplayHeader C₀ modes.length d κ L bits tape, unary i], rspModeWord modes]
 
@@ -115,7 +115,7 @@ theorem rspIndexedCodeIndex_polytime {S : QFHEScheme} (hS : S.Efficient) :
   exact hg ![_,_]
 
 /-- Emit the original plaintext and second-round questions directly from
-one indexed tape record and the public computation modes. -/
+one indexed tape record and the verifier's computation modes. -/
 theorem rspIndexedRequestCodes_polytime {S : QFHEScheme} (hS : S.Efficient) :
     ∃ f : Str → Str, PolyTimeComputable f ∧
       ∀ (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (tape : Str),
