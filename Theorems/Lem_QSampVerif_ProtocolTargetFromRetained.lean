@@ -46,11 +46,13 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
           (tup [context view,retained view])
         let current := instructions.foldl (targetLiveAdvance advance) (some (seed view))
         (tr.length < start → V.next view = prior.next (prior.view x tape tr)) ∧
+        (accepted = false → V.output view = none) ∧
         ((∀ pre : List (Bool × Str), pre <+: instructions →
           (encOpt (pre.foldl (targetLiveAdvance advance) (some (seed view)))).length ≤ capacity view) →
           (∀ (i : Fin (targetReadRounds lam C).length), start+i.val = tr.length →
             V.next view = if accepted then (current.map fun s =>
               TargetReadRound.dispatch hadamard ccz terminal (targetReadRounds lam C)[i] (tup [view,s])).getD [] else []) ∧
+          (current = none → V.output view = none) ∧
           ∀ (roster : List Str),
             let μ := protocolScale lam C.encode.length
             let v := Nat.clog 3 (μ^3)
@@ -97,15 +99,21 @@ theorem protocolAppendTargetFromRetained {prior : ClassicalVerifier} (Pprep : �
   refine ⟨V,P,context,seed,hStep,hadamard,ccz,terminal,capacity,hV,hP,hMsg,hCoin,hSize,hCAt,?_⟩
   intro lam C tape tr x view start accepted advance' instructions current
   obtain ⟨hFinish,hBefore,hNext⟩ := hAt lam C tape tr
-  refine ⟨hBefore,?_⟩
+  refine ⟨hBefore,?_,?_⟩
+  · intro hReject
+    rw [hFinish,show (prior.output (prior.view x tape (tr.take start))).isSome = false from hReject]
+    rfl
   intro hFit
   have hCurrent : targetVerifierOption ((read ∘ viewOf) (tup [view,retained view])) = current := by
     change targetVerifierOption (read (viewOf (tup [view,retained view]))) = _
     rw [show viewOf (tup [view,retained view]) = view from hv ![view,retained view],hr V lam C tape tr hFit]
     exact targetVerifierOption_encOpt current
-  refine ⟨?_,?_⟩
+  refine ⟨?_,?_,?_⟩
   · intro i hi
     rw [hNext i hi,hCurrent]
+  · intro hRejected
+    rw [hFinish,hCurrent,hRejected]
+    simp
   intro roster μ v π live place key hLive hRounds hlive hBankAt hPacket raw answers
   let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
   have hc := hCtx V lam C tape tr (wireList (List.ofFn (flatTrapPermutation π))) roster hBankAt
