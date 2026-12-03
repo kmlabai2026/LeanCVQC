@@ -18,15 +18,33 @@ private theorem finAppendFromSum {A : Type} (a b : Fin 3 → A) (r : Fin 6) :
   | inl q => exact Fin.append_left a b q
   | inr q => exact Fin.append_right a b q
 
-/-- The actual gate preparation and ordinary logical feedback stay on
-the typed live chart when the original Section 10 root is supplied. -/
-theorem targetCCZRootedStep_preservesTypedChart {context bank roots offset prepare feedback bounds step : Str → Str} {clock : Str → ℕ}
+def TargetCCZFixedRequest {v depth ambient : ℕ} (R : NativeCCZRun v depth ambient) (s : NativeCCZKeyState v)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (first clock : ℕ)
+    (V : ClassicalVerifier) (x tape : Str) (context bank prepare : Str → Str) (i before : ℕ)
+    (roster live : List Str) (operandCode : Str) (incoming : Fin 6 → Str)
+    (fallback : Fin 6 → NativeRosterKeyOrigin v roster) (order : Fin 3 → Bool) : Prop :=
+  let header := tup [unary (3*7^v),unary (4^depth),unary before,tup roster]
+  let rows := tup (List.ofFn incoming)
+  let origins := tup (List.ofFn fun r => (fallback r).code)
+  let replay := targetCCZReplayRequestContext header rows origins (unary (7^v))
+    (wireList (List.ofFn (flatTrapPermutation R.π))) (tup (List.ofFn fun g => [order g]))
+  let complete := tup [header,rows,origins,operandCode,tup live]
+  ∀ tr : List (Str × Str),
+    R.stateAt split tracks first (V.msgBound x) tr = some s →
+    bank (V.view x tape tr) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] →
+    let view := V.view x tape tr
+    let retained := encOpt (some s.verifierState.code)
+    prepare (tup [context view,unary i,retained,tup live]) =
+      encOpt (some (tup [view,unary i,unary (3*7^v),rows,replay,complete,unary clock]))
+
+/-- Fix one typed target injection geometry from the accepted root and
+the current logical table. Every view with that original retained state
+uses the same physical packets, masks and private switch order. -/
+theorem targetCCZRootedRequest_geometry {context bank roots offset prepare : Str → Str} {clock : Str → ℕ}
     (hContext : TargetFrontContextSpec clock bank context) (hRoots : TargetCCZRootFromViewSpec roots)
     (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
-    {ambient : ℕ} (V : ClassicalVerifier) lam C tape (tr : List (Str × Str)) (first offsetBits gates reports cut : ℕ)
+    {ambient : ℕ} (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (tape : Str) (first offsetBits : ℕ)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
-    (hFeedback : TargetCCZTranscriptAdvanceSpec split tracks feedback)
-    (hStep : TargetCCZAdvanceFromViewSpec prepare feedback bounds step)
     (i : Fin (compiledTargetWord lam C).length)
     (operand : Fin 3 ↪ Fin (ambientWidth C.n (targetTicketBits lam C)))
     (hGate : (compiledTargetWord lam C)[i] = .ccz (operand 0) (operand 1) (operand 2)) :
@@ -34,7 +52,6 @@ theorem targetCCZRootedStep_preservesTypedChart {context bank roots offset prepa
     let μ := protocolScale lam C.encode.length
     let v := Nat.clog 3 (μ^3)
     let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
-    let view := V.view x tape tr
     ∀ (R : NativeCCZRun v depth ambient) (hJobs : R.jobs = protocolPreparationJobs lam C) (hDepth : 0 < depth)
       (s : NativeCCZKeyState v),
       let k := targetCCZRootOrdinal lam C i.val
@@ -46,20 +63,20 @@ theorem targetCCZRootedStep_preservesTypedChart {context bank roots offset prepa
       let global := preparationRosterWirePlacement v depth P.bits P.base ambient P.sourceRounds P.π
         jobs P.tapes P.keys P.tapes_length P.dataFits P.keysFit
       ∀ (chart : LivePreparedRoster v depth (ambientWidth C.n (targetTicketBits lam C)) root.before.length jobs)
-        (old : Fin (ambientWidth C.n (targetTicketBits lam C)) → Pad (Positions v)) (state : Str),
-        R.stateAt split tracks first (V.msgBound x) tr = some s →
+        (old : Fin (ambientWidth C.n (targetTicketBits lam C)) → Pad (Positions v)),
         offset x = unary offsetBits →
-        bank view = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] →
-        root.before.length+cczEvaluationJobs.length ≤ cut →
-        clock x+targetReadGateStart lam C i.val+10 ≤ tr.length →
-        bounds x = tup [unary ambient,unary gates,unary reports] →
-        let retained := encOpt (some s.verifierState.code)
         let live := chart.rows global old
-        targetVerifierOption (step (tup [tup [tup [context view,retained],unary i.val],tup live])) = some state →
-        ∃ (next : LivePreparedRoster v depth (ambientWidth C.n (targetTicketBits lam C)) cut jobs)
-          (pads : Fin (ambientWidth C.n (targetTicketBits lam C)) → Pad (Positions v)),
-          state = tup (next.rows global pads) := by
-  intro x μ v depth view R hJobs hDepth s k hk root P jobs global chart old state hs hOffset hBank hCut hRound hBounds retained live hResult
+        let order : Fin 3 → Bool := targetCCZSecretOrder (targetInstructionRosterBase lam C i.val) (protocolDistillationOrderTable lam C offsetBits tape)
+        ∃ (A : TargetCCZAuxiliaryBank v root.before.length depth P.roster) (incoming : Fin 6 → Str)
+          (G : TargetCCZInjectionGeometry A incoming ambient) (fallback : Fin 6 → NativeRosterKeyOrigin v P.roster)
+          (keys : RegisterKeys v 6),
+          (∀ r : Fin 6, incoming r = targetLivePacket (fun j : Fin (3*7^v) => G.incomingPlace (r,j)) (keys r)) ∧
+          (∀ r : Fin 3, incoming ((finSumFinEquiv : Fin 3 ⊕ Fin 3 ≃ Fin 6) (.inr r)) =
+            targetLivePacket (fun j => global (chart.place (operand r,j))) (old (operand r))) ∧
+          (∀ p : TargetCCZAuxPacket, ∀ j : Fin (3*7^v), G.place (.inr p,j) = P.targetUseFreshPlacement (p,j)) ∧
+          TargetCCZFixedRequest R s split tracks first (clock x) V x tape context bank prepare i.val
+            root.before.length P.roster live (wireList (List.ofFn operand)) incoming fallback order := by
+  intro x μ v depth R hJobs hDepth s k hk root P jobs global chart old hOffset live order
   let firstNode := k*cczDistillationNodes depth
   let magic := targetCCZRootPlacement P hDepth firstNode s
   let origin := targetCCZRootOrigin P hDepth firstNode s root.keyDigits
@@ -82,7 +99,6 @@ theorem targetCCZRootedStep_preservesTypedChart {context bank roots offset prepa
     | .inr r => right r
   let keys (r : Fin 6) := Sum.elim magicKeys (old ∘ operand) (E.symm r)
   let fallback (r : Fin 6) := Sum.elim origin origin (E.symm r)
-  let order := targetCCZSecretOrder (targetInstructionRosterBase lam C i.val) (protocolDistillationOrderTable lam C offsetBits tape)
   obtain ⟨A,G,hMagic,hData,hFresh⟩ := targetCCZLiveGeometry_exists P hDepth chart operand firstNode s root.keyDigits old
   have hIncoming (r : Fin 6) : incoming r = targetLivePacket (fun j => G.incomingPlace (r,j)) (keys r) := by
     obtain ⟨q,rfl⟩ := E.surjective r
@@ -122,21 +138,28 @@ theorem targetCCZRootedStep_preservesTypedChart {context bank roots offset prepa
       cases E.symm r <;> rfl
     rw [h,List.ofFn_fin_append]
     exact List.flatMap_append
-  have hPrepared := targetCCZPrepareOnTypedView hContext hRoots hPrepare V lam C tape tr first offsetBits split tracks i operand
-    hGate live hLive R hJobs hDepth s hs hOffset hBank
   let header := tup [unary (3*7^v),unary (4^depth),unary root.before.length,tup P.roster]
   let rows := tup (List.ofFn incoming)
   let origins := tup (List.ofFn fun r => (fallback r).code)
   let replay := targetCCZReplayRequestContext header rows origins (unary (7^v))
     (wireList (List.ofFn (flatTrapPermutation R.π))) (tup (List.ofFn fun g => [order g]))
   let complete := tup [header,rows,origins,wireList (List.ofFn operand),tup live]
-  have hRequest : prepare (tup [context view,unary i.val,retained,tup live]) =
-      encOpt (some (tup [view,unary i.val,unary (3*7^v),rows,replay,complete,unary (clock x)])) := by
-    unfold replay complete origins rows header
-    rw [hRootJob,hCode,hOriginCode]
+  have hHeader : header = tup [unary (3*7^v),unary (4^depth),unary (targetInstructionRosterBase lam C i.val),tup P.roster] := by
+    change tup [unary (3*7^v),unary (4^depth),unary root.before.length,tup P.roster] = _
+    rw [hRootJob]
+  have hRequest (history : List (Str × Str))
+      (hs : R.stateAt split tracks first (V.msgBound x) history = some s)
+      (hBank : bank (V.view x tape history) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster]) :
+      let view := V.view x tape history
+      prepare (tup [context view,unary i.val,encOpt (some s.verifierState.code),tup live]) =
+        encOpt (some (tup [view,unary i.val,unary (3*7^v),rows,replay,complete,unary (clock x)])) := by
+    intro view
+    have hPrepared := targetCCZPrepareOnTypedView hContext hRoots hPrepare V lam C tape history first offsetBits split tracks i operand
+      hGate live hLive R hJobs hDepth s hs hOffset hBank
+    dsimp only [replay,complete,origins,rows]
+    rw [hHeader,hCode,hOriginCode]
     exact hPrepared
-  exact (targetCCZStep_preservesTypedChart split tracks hFeedback hStep P lam C chart old A incoming G fallback R.π order keys
-    hIncoming hFresh V tape tr (clock x) gates reports cut i operand hGate (context view) retained state hCut
-    hRound hRight hRequest hBounds hResult).2
+  exact ⟨A,incoming,G,fallback,keys,hIncoming,fun r => (hRight r).trans (hAt r),hFresh,hRequest⟩
+
 
 end QSampVerif

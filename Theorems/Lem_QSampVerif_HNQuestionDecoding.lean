@@ -15,7 +15,8 @@ private theorem tuple_nonempty {s : Str} {ss : List Str} : tup (s :: ss) ≠ [] 
   rw [List.length_append, selfDelim_length] at h
   omega
 
-private theorem tup_inj : Function.Injective tup := by
+/-- The self-delimiting tuple encoding uniquely determines every field. -/
+theorem tup_inj : Function.Injective tup := by
   obtain ⟨first, _, hf⟩ := TupleFieldEmitter.extractField_polytime 0
   intro a
   induction a with

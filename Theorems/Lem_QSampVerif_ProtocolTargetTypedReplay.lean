@@ -142,4 +142,24 @@ theorem targetLiveCompiledTrajectory_samePrefix (lam : ℕ) (C : TargetCircuit) 
   rw [List.take_of_length_le hFirst.le] at hComplete
   exact hComplete
 
+/-- A literal successor in the accepted compiled replay is precisely the
+corresponding compiled gate callback on its preceding live record. -/
+theorem targetLiveCompiledTrajectory_step_at (lam : ℕ) (C : TargetCircuit) (ctx seed : Str)
+    {advance : Bool → Str → Str → Option Str} (n : ℕ) (i : Fin (compiledTargetWord lam C).length) (hi : i.val < n)
+    (state next : Str) :
+    let instructions := targetLiveCompiledInstructions lam C n ctx
+    let current (j : ℕ) := (instructions.take j).foldl (targetLiveAdvance advance) (some seed)
+    current i.val = some state → current (i.val+1) = some next →
+    advance (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i]) (tup [ctx,unary i.val]) state = some next := by
+  intro instructions current hState hNext
+  have hFit : i.val < instructions.length := by
+    simpa only [instructions,targetLiveCompiledInstructions,List.length_map,List.length_range] using hi
+  have hAt : instructions[i.val] = (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i],tup [ctx,unary i.val]) :=
+    (List.getElem_eq_iff hFit).mpr (targetLiveCompiledInstructions_at lam C n ctx i hi)
+  change (instructions.take (i.val+1)).foldl (targetLiveAdvance advance) (some seed) = some next at hNext
+  rw [List.take_succ_eq_append_getElem hFit,List.foldl_append,hAt] at hNext
+  change targetLiveAdvance advance (current i.val) _ = some next at hNext
+  rw [hState] at hNext
+  exact hNext
+
 end QSampVerif
