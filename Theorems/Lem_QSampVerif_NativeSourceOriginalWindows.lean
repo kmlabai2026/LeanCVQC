@@ -81,6 +81,26 @@ noncomputable def nativeSourceOriginalWindows (P : Prover) (S : QFHEScheme) (κ 
   (nativeSourceWithWindows P.n ρ windows fixed).compLinearMap fun i =>
     finishRetained (nativeRetainedSecondTransform i.val (nativeOriginalRetainedStep P windows true i.val) (anchor i.val))
 
+/-- The fixed tests and the original second replies occur at their
+literal positions in the retained window schedule. -/
+theorem nativeSourceOriginalWindows_apply (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ) (windows : RSPKeepWindows) (anchor : ℕ → Fin 9)
+    (decode : RSPFirstDecoder) (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (retained : ∀ i : Fin windows.before.length,
+      NativeSourcePublicState P.n i.val →ₗ[ℝ] NativeSourcePublicState P.n (i.val+1)) :
+    let fixed k i := nativeUnretainedPublicTransform k S κ L (nativeOriginalSourceStep P k i false)
+      (nativeOriginalSourceStep P k i true) decode (request i)
+    nativeSourceOriginalWindows P S κ L ρ windows anchor decode request retained =
+      nativeAttemptWindow (fixed windows.before.length) windows.after
+        (nativeSourcePublicChronologicalApply P.n ρ windows.before.length (fun i =>
+          ((nativeRetainedSecondTransform i.val (nativeOriginalRetainedStep P windows true i.val) (anchor i.val)).comp
+            (retained i)).comp (nativeAttemptWindow (fixed i.val) (windows.before.get i).1))) := by
+  intro fixed
+  unfold nativeSourceOriginalWindows
+  rw [MultilinearMap.compLinearMap_apply, nativeSourceWithWindows_apply]
+  rw [nativeAttemptWindow_apply]
+  rfl
+
 /-- Both choices use the same outer axes, fixed reference question,
 original decoder and extraction anchor. Each of these can be chosen
 before the challenged key generation. -/
