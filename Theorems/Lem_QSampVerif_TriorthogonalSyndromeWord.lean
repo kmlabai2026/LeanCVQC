@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_AddressedCNOT
 import Theorems.Lem_QSampVerif_TriorthogonalJointHonestSyndrome
+import Theorems.Lem_QSampVerif_CCZRegisterPadTransport
 
 set_option autoImplicit false
 set_option maxHeartbeats 600000
@@ -200,8 +201,145 @@ def runSyndromeCipher {Ref : Type*} {v : ℕ} (f : RegisterBasis v 78 → Ref �
     RegisterBasis v 78 → Ref → ℂ :=
   runAddressedCnotCipher zGate (checkGates zCheck) (runAddressedCnotCipher xGate (checkGates xCheck) f)
 
+private def addressCnotPackets {v n : ℕ} (address : Fin 2 ↪ Fin n) (a : RegisterBasis v n) :
+    RegisterBasis v n := Function.update a (address 1) (a (address 1) + a (address 0))
+
+private theorem physical_pullback {G Ref : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n)
+    (gates : List G) (φ : RegisterBasis v n → Ref → ℂ) (a : RegisterBasis v n) (r : Ref) :
+    runAddressedCnotCipher address gates φ a r =
+      φ (gates.reverse.foldl (fun x g => addressCnotPackets (address g) x) a) r := by
+  induction gates generalizing φ with
+  | nil => rfl
+  | cons g gs ih =>
+    have h : runAddressedCnotCipher address (g::gs) φ =
+        runAddressedCnotCipher address gs (physicalCNOTAt (address g) φ) := rfl
+    rw [h,ih,List.reverse_cons,List.foldl_append]
+    rfl
+
+private theorem packet_slice {v n : ℕ} (g : Fin 2 ↪ Fin n) (a : RegisterBasis v n) (u : Positions v) :
+    (fun j => addressCnotPackets g a j u) = addressCnotBinary g (fun j => a j u) := by
+  funext j
+  by_cases h : j = g 1
+  · subst j
+    rw [addressCnotPackets,addressCnotBinary,Function.update_self,Function.update_self]
+    rfl
+  · rw [addressCnotPackets,addressCnotBinary,Function.update_of_ne h,Function.update_of_ne h]
+
+private theorem fold_packet_slice {G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n)
+    (gates : List G) (a : RegisterBasis v n) (u : Positions v) :
+    (fun j => gates.foldl (fun x g => addressCnotPackets (address g) x) a j u) =
+      gates.foldl (fun x g => addressCnotBinary (address g) x) (fun j => a j u) := by
+  induction gates generalizing a with
+  | nil => rfl
+  | cons g gs ih =>
+    simp only [List.foldl_cons,ih,packet_slice]
+
+private theorem observe_bits (p q : Fin 78 → ZMod 2)
+    (h : ∀ j, (if bitsEquiv 78 p j then 1 else 0 : ℂ) = if bitsEquiv 78 q j then 1 else 0) : p = q := by
+  apply (bitsEquiv 78).injective
+  funext j
+  specialize h j
+  cases hp : bitsEquiv 78 p j <;> cases hq : bitsEquiv 78 q j <;> simp_all
+
+private theorem binary_x_pullback (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels) :
+    (checkGates xCheck).reverse.foldl (fun a g => addressCnotBinary (xGate g) a) (syndromeBinaryWord p x z) =
+      syndromeBinaryWord (fun i => p i + xCheckShift (x i)) x z := by
+  apply observe_bits
+  intro j
+  let test (a : Qubits 78) (_ : Unit) : ℂ := if a j then 1 else 0
+  have h := x_pullback test p x z ()
+  rw [addressedCnot_logical_pullback] at h
+  exact h
+
+private theorem binary_z_pullback (p : OuterBlockLabels) (x : SyndromeXLabels) (z : SyndromeZLabels) :
+    (checkGates zCheck).reverse.foldl (fun a g => addressCnotBinary (zGate g) a) (syndromeBinaryWord p x z) =
+      syndromeBinaryWord p x (z + fun i => zCheckSyndrome (p i)) := by
+  apply observe_bits
+  intro j
+  let test (a : Qubits 78) (_ : Unit) : ℂ := if a j then 1 else 0
+  have h := z_pullback test p x z ()
+  rw [addressedCnot_logical_pullback] at h
+  exact h
+
+/-- An arbitrary physical packet in each original syndrome location,
+with the same bit ordering used by the exact 78-address circuit. -/
+def syndromePacketWord {v : ℕ} (p : Fin 3 → Fin 14 → Report v)
+    (x : Fin 3 → Fin 3 → Report v) (z : Fin 3 → Fin 9 → Report v) : RegisterBasis v 78 :=
+  fun j u => syndromeBinaryWord (fun r i => p r i u) (fun r c => x r c u) (fun r c => z r c u) j
+
+private def packetZ {v : ℕ} (a : RegisterBasis v 78) : RegisterBasis v 78 :=
+  (checkGates zCheck).reverse.foldl (fun a g => addressCnotPackets (zGate g) a) a
+
+private def packetX {v : ℕ} (a : RegisterBasis v 78) : RegisterBasis v 78 :=
+  (checkGates xCheck).reverse.foldl (fun a g => addressCnotPackets (xGate g) a) a
+
+private def binaryZ (a : Fin 78 → ZMod 2) : Fin 78 → ZMod 2 :=
+  (checkGates zCheck).reverse.foldl (fun a g => addressCnotBinary (zGate g) a) a
+
+private def binaryX (a : Fin 78 → ZMod 2) : Fin 78 → ZMod 2 :=
+  (checkGates xCheck).reverse.foldl (fun a g => addressCnotBinary (xGate g) a) a
+
+private theorem packetZSlices {v : ℕ} (a : RegisterBasis v 78) (u : Positions v) :
+    (fun j => packetZ a j u) = binaryZ (fun j => a j u) :=
+  fold_packet_slice zGate (checkGates zCheck).reverse a u
+
+private theorem packetXSlices {v : ℕ} (a : RegisterBasis v 78) (u : Positions v) :
+    (fun j => packetX a j u) = binaryX (fun j => a j u) :=
+  fold_packet_slice xGate (checkGates xCheck).reverse a u
+
+private theorem packetPullback {v : ℕ} (p : Fin 3 → Fin 14 → Report v)
+    (x : Fin 3 → Fin 3 → Report v) (z : Fin 3 → Fin 9 → Report v) :
+    packetX (packetZ (syndromePacketWord p x z)) = syndromePacketWord
+      (fun j i u => p j i u + xCheckShift (fun c => x j c u) i) x
+      (fun j c u => z j c u + zCheckSyndrome (fun i => p j i u) c) := by
+  funext j u
+  let pp (r : Fin 3) (i : Fin 14) := p r i u
+  let xx (r c : Fin 3) := x r c u
+  let zz (r : Fin 3) (c : Fin 9) := z r c u
+  let z' := zz + fun r => zCheckSyndrome (pp r)
+  have hZ : (fun j => packetZ (syndromePacketWord p x z) j u) = syndromeBinaryWord pp xx z' :=
+    (packetZSlices (syndromePacketWord p x z) u).trans (binary_z_pullback pp xx zz)
+  have hX := (packetXSlices (packetZ (syndromePacketWord p x z)) u).trans (congrArg binaryX hZ)
+  exact congrFun (hX.trans (binary_x_pullback pp xx z')) j
+
+/-- The actual syndrome CNOT word has the exact packetwise parity
+pullback even on arbitrary physical ciphertext and arbitrary reference. -/
+theorem runSyndromeCipher_packet_pullback {Ref : Type*} {v : ℕ} (φ : RegisterBasis v 78 → Ref → ℂ)
+    (p : Fin 3 → Fin 14 → Report v) (x : Fin 3 → Fin 3 → Report v) (z : Fin 3 → Fin 9 → Report v) (r : Ref) :
+    runSyndromeCipher φ (syndromePacketWord p x z) r = φ (syndromePacketWord
+      (fun j i u => p j i u + xCheckShift (fun c => x j c u) i) x
+      (fun j c u => z j c u + zCheckSyndrome (fun i => p j i u) c)) r := by
+  let a := syndromePacketWord p x z
+  let f := runAddressedCnotCipher xGate (checkGates xCheck) φ
+  have hz : runSyndromeCipher φ a r = f (packetZ a) r := physical_pullback zGate (checkGates zCheck) f a r
+  have hx : f (packetZ a) r = φ (packetX (packetZ a)) r := physical_pullback xGate (checkGates xCheck) φ _ r
+  exact hz.trans (hx.trans (congrArg (fun b => φ b r) (packetPullback p x z)))
+
 noncomputable def runSyndromeKeys {v : ℕ} (k : RegisterKeys v 78) : RegisterKeys v 78 :=
   runAddressedCnotKeys zGate (checkGates zCheck) (runAddressedCnotKeys xGate (checkGates xCheck) k)
+
+private theorem addressedCipher_applyPads {Ref G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n)
+    (gs : List G) (π : Equiv.Perm (Positions v)) (k : RegisterKeys v n) (f : RegisterBasis v n → Ref → ℂ) :
+    runAddressedCnotCipher address gs (applyRegisterPads π k f) =
+      applyRegisterPads π (runAddressedCnotKeys address gs k) (runAddressedCnotCipher address gs f) := by
+  induction gs generalizing k f with
+  | nil => rfl
+  | cons g gs ih =>
+    change runAddressedCnotCipher address gs (physicalCNOTAt (address g) (applyRegisterPads π k f)) =
+      applyRegisterPads π (runAddressedCnotKeys address gs (registerCNOTKeys (address g) k))
+        (runAddressedCnotCipher address gs (physicalCNOTAt (address g) f))
+    have h := funext fun a => funext fun r => physicalCNOTAt_applyRegisterPads (address g) π k f a r
+    rw [h]
+    exact ih (registerCNOTKeys (address g) k) (physicalCNOTAt (address g) f)
+
+/-- Transport the exact original pad table through the syndrome CNOTs
+on every physical state, including arbitrary corrupted code columns. -/
+theorem runSyndromeCipher_applyRegisterPads {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))
+    (k : RegisterKeys v 78) (f : RegisterBasis v 78 → Ref → ℂ) :
+    runSyndromeCipher (applyRegisterPads π k f) =
+      applyRegisterPads π (runSyndromeKeys k) (runSyndromeCipher f) := by
+  unfold runSyndromeCipher runSyndromeKeys
+  rw [addressedCipher_applyPads,addressedCipher_applyPads]
 
 noncomputable def syndromeRegisterState {Ref : Type*}
     (φ : OuterBlockLabels → SyndromeXLabels → SyndromeZLabels → Ref → ℂ) (a : Qubits 78) (r : Ref) : ℂ :=
