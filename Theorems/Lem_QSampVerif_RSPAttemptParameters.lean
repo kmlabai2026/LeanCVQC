@@ -43,7 +43,7 @@ private theorem rspCalibrationNumerator_lower (C₀ K d : ℕ) (hC₀ : 1 ≤ C�
     _ ≤ C₀ * (2 * rspCalibrationScale * K ^ 2 - d ^ 2) := by
       simpa only [one_mul] using Nat.mul_le_mul_right (2 * rspCalibrationScale * K ^ 2 - d ^ 2) hC₀
 
-private theorem rspCalibrationNumerator_pos (C₀ K d : ℕ) (hC₀ : 1 ≤ C₀) (hd : 0 < d) (hdK : d ≤ K) :
+theorem rspCalibrationNumerator_pos (C₀ K d : ℕ) (hC₀ : 1 ≤ C₀) (hd : 0 < d) (hdK : d ≤ K) :
     0 < rspCalibrationNumerator C₀ K d :=
   (Nat.mul_pos (by decide : 0 < rspCalibrationScale) (pow_pos (hd.trans_le hdK) _)).trans_le
     (rspCalibrationNumerator_lower C₀ K d hC₀ hdK)
