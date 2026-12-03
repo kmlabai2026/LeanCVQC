@@ -209,4 +209,71 @@ theorem nativeSourcePublicStopped_family_sum {n : ℕ} {Y : Type*} [AddCommGroup
   rw [hChoice]
   exact multilinear_selected_family_sum P A outside coeff term
 
+/-- A selected residual cut keeps its literal ciphertext packet and
+ordered measured first reply, together with the reconstructed label.
+The output carries the same earlier public records as its input. -/
+theorem nativeSourceResidualTransform_single {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : (i : ℕ) → RoundStep (nativeSourceWidth n i))
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice) (k : ℕ)
+    (history : List NativeSourcePublicRecord)
+    (ρ : Matrix (Qubits (nativeSourceWidth n k)) (Qubits (nativeSourceWidth n k)) ℂ) :
+    let c := choose k history
+    let e := (retainedLayoutBasis (nativeSourceWidth n k)).symm
+    nativeSourceResidualTransform S κ L first next choose k (Finsupp.single history ρ) =
+      ∑ r ∈ nativeSourceQuestionSupport S κ L (first k) c.reference,
+        let select := nativeSourcePublicSelection S κ L (first k) (r.1,r.2.1)
+        let R := nativeSourceFilteredResidualMap S κ L (first k) (next k) c.anchor c.axes c.reference select ρ r.2.2
+        Finsupp.single (history++[r]) (Matrix.reindex e e R) := by
+  intro c e
+  unfold nativeSourceResidualTransform appendSourceQuestion
+  simp only [LinearMap.coe_mk,AddHom.coe_mk,Finsupp.lsum_single,LinearMap.sum_apply,LinearMap.comp_apply]
+  rfl
+
+/-- The physical left/right family shares the same earlier history,
+public challenge packet, measured first report, and retained label. -/
+theorem nativeSourceFamilyTransform_single {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : (i : ℕ) → RoundStep (nativeSourceWidth n i))
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice) (k : ℕ) (f : SourceDefectFamily)
+    (history : List NativeSourcePublicRecord)
+    (ρ : Matrix (Qubits (nativeSourceWidth n k)) (Qubits (nativeSourceWidth n k)) ℂ) :
+    let c := choose k history
+    let e := (retainedLayoutBasis (nativeSourceWidth n k)).symm
+    nativeSourceFamilyTransform S κ L first next choose k f (Finsupp.single history ρ) =
+      ∑ r ∈ nativeSourceQuestionSupport S κ L (first k) c.reference,
+        let select := nativeSourcePublicSelection S κ L (first k) (r.1,r.2.1)
+        let R := nativeSourceFilteredFamilyMap S κ L (first k) (next k) c.anchor c.axes c.decode select f ρ r.2.2
+        Finsupp.single (history++[r]) (Matrix.reindex e e R) := by
+  intro c e
+  unfold nativeSourceFamilyTransform appendSourceQuestion
+  simp only [LinearMap.coe_mk,AddHom.coe_mk,Finsupp.lsum_single,LinearMap.sum_apply,LinearMap.comp_apply]
+  rfl
+
+/-- The exact continuation value of a selected residual sums over full
+protected report fibers with the incoming unnormalized operator. -/
+theorem nativeSourceResidualTransform_observable {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : (i : ℕ) → RoundStep (nativeSourceWidth n i))
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice) (k : ℕ)
+    (x : NativeSourcePublicState n k) (finish : NativeSourcePublicState n (k+1) →ₗ[ℝ] ℝ) :
+    finish (nativeSourceResidualTransform S κ L first next choose k x) =
+      ∑ history ∈ x.support,
+        let c := choose k history
+        let e := (retainedLayoutBasis (nativeSourceWidth n k)).symm
+        ∑ r ∈ nativeSourceQuestionSupport S κ L (first k) c.reference,
+          let select := nativeSourcePublicSelection S κ L (first k) (r.1,r.2.1)
+          let R := nativeSourceFilteredResidualMap S κ L (first k) (next k) c.anchor c.axes c.reference select (x history) r.2.2
+          finish (Finsupp.single (history++[r]) (Matrix.reindex e e R)) := by
+  have hDecomp : (∑ h ∈ x.support,Finsupp.single h (x h)) = x := by
+    ext h : 1
+    simp only [Finsupp.finsetSum_apply,Finsupp.single_apply,Finset.sum_ite_eq']
+    by_cases hh : h ∈ x.support
+    · simp only [hh,if_true]
+    · simp only [hh,if_false,Finsupp.notMem_support_iff.mp hh]
+  conv_lhs => rw [← hDecomp]
+  simp only [map_sum]
+  apply Finset.sum_congr rfl
+  intro history _
+  have h := nativeSourceResidualTransform_single S κ L first next choose k history (x history)
+  dsimp only at h
+  rw [h,map_sum]
+
 end QSampVerif.HNTest.NativeLabel
