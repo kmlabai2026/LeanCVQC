@@ -141,7 +141,7 @@ private theorem triple_fields :
   exact ⟨hsA [] rfl x (tup [y, z]), by simpa [tup, List.append_assoc] using hsB [x] rfl y (tup [z]),
     by simpa [tup, List.append_assoc] using hsC [x, y] rfl z []⟩
 
-private theorem count_rows_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+theorem count_rows_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ rows : List Str, f (tup rows) = unary rows.length := by
   let token := StringTransducers.rewriteBits [true] [] (fun _ => [])
   have hToken : PolyTimeComputable token := StringTransducers.rewriteBits_polytime _ _ _
