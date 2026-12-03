@@ -31,7 +31,7 @@ def MeasurementBasis.unchecked {ι : Type*} [Fintype ι] [DecidableEq ι]
     (basis : MeasurementBasis) : Finset (Fin 3 × ι) :=
   ((Finset.univ : Finset (Fin 3)).erase basis.trapSlot).product Finset.univ
 
-private theorem unchecked_card {ι : Type*} [Fintype ι] [DecidableEq ι] (basis : MeasurementBasis) :
+theorem unchecked_card {ι : Type*} [Fintype ι] [DecidableEq ι] (basis : MeasurementBasis) :
     (basis.unchecked : Finset (Fin 3 × ι)).card = 2 * Fintype.card ι := by
   simp [MeasurementBasis.unchecked, Finset.card_erase_of_mem (Finset.mem_univ basis.trapSlot)]
 

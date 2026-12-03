@@ -37,7 +37,7 @@ private theorem directLoaded_trap_zero {Ref : Type*} [Fintype Ref] [DecidableEq 
       Equiv.coe_refl, Function.comp_id, τ]
   exact physicalDirectRead_acceptedSlice_trap_zero v basis π P ψ τ hInput w b e hW hTrap x
 
-private theorem hadamardLoaded_trap_zero {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+theorem hadamardLoaded_trap_zero {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
     (v n : ℕ) (π : Equiv.Perm (Positions v)) (i : Fin n)
     (φ : Qubits n → Ref → ℂ) (w : Fin (1 * (3 * 7^v + 3 * 7^v)) → ZMod 2) (b : BellLabel)
     (e f : Pad (Positions v)) (hW : w ∈ strictBellWords v 1 π (fun _ => b))
