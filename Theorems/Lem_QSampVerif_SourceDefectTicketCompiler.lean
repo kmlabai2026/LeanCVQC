@@ -82,6 +82,34 @@ theorem sourceMarkTicketCount_true (m K d : ℕ) :
   have h : (2 : ℝ) * ↑K = ((2 * K : ℕ) : ℝ) := by norm_num
   rw [h, Nat.floor_div_natCast, Nat.floor_natCast]
 
+/-- The sampled true mark probability is at most the paper's exact
+probability because the rounding remainder belongs to the false mark. -/
+theorem sourceMarkTicketMass_le (m : ℕ) (hm : 0 < m) (r : ℝ) (hr : 0 ≤ r) :
+    ((tickets m (sourceMarkCoin r) false true : ℕ) : ℝ) / m ≤ r := by
+  have hm' : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
+  change (↑(tickets m (sourceMarkCoin r) false true) : ℝ) / (m : ℝ) ≤ r
+  apply (div_le_iff₀ hm').2
+  simp only [tickets, Bool.true_eq_false, if_false, sourceMarkCoin, if_true]
+  exact (Nat.floor_le (mul_nonneg hm'.le hr)).trans_eq (mul_comm ..)
+
+/-- The physical mark law can be used in a certificate scaled by the
+exact paper mark rate, by shrinking all active-setting weights uniformly. -/
+theorem sourceMarkTicketMass_scale (m : ℕ) (hm : 0 < m) (r : ℝ) (hr : 0 ≤ r) :
+    ∃ scale : ℝ, scale ∈ Set.Icc 0 1 ∧
+      ((tickets m (sourceMarkCoin r) false true : ℕ) : ℝ) / m = r * scale := by
+  let p := ((tickets m (sourceMarkCoin r) false true : ℕ) : ℝ) / m
+  have hp : 0 ≤ p := by dsimp [p]; positivity
+  have hp' : p ≤ r := sourceMarkTicketMass_le m hm r hr
+  by_cases h : r = 0
+  · exact ⟨0, ⟨le_rfl, zero_le_one⟩, by
+      change p = r * 0
+      rw [mul_zero]
+      exact le_antisymm (hp'.trans_eq h) hp⟩
+  · have hr' : 0 < r := lt_of_le_of_ne hr (Ne.symm h)
+    exact ⟨p / r, ⟨div_nonneg hp hr, (div_le_iff₀ hr').mpr (by simpa using hp')⟩,
+      by change p = r * (p / r); rw [mul_comm, div_mul_cancel₀ _ h]⟩
+
+
 theorem sourceMarkSample_polytime :
     ∃ f : Str → Str, PolyTimeComputable f ∧
       ∀ (K d bits : ℕ) (_hK : 0 < K) (_hdK : d ≤ K) (coins : Qubits bits),
