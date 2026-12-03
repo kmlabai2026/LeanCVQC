@@ -253,4 +253,15 @@ theorem nativeOuterDecoderEval_polytime : ∃ f : Str → Str, PolyTimeComputabl
       f (tup [unary ambient,packetColumns place]) = (nativeOuterDecoderEval place).encode :=
   packetCliffordEval_polytime _ _
 
+/-- The node begins with the actual reversed CNOT word on its fresh data
+packets before any of the fourteen injected CCZ uses. -/
+def nativeOuterEncoderEval {n ambient : ℕ} (place : Fin 42 × Fin n ↪ Fin ambient) : EvalCircuit :=
+  packetCliffordEval ((threeBlockCNOTWord outerEncoderGates).map PacketGate.cnot) [] place
+
+theorem outerEncoderWord_length : (threeBlockCNOTWord outerEncoderGates).length = 177 := by
+  have hCount (gs : List OuterCnot) : (threeBlockCNOTWord gs).length = 3*gs.length := by
+    simp [threeBlockCNOTWord,Nat.succ_mul]
+    omega
+  rw [hCount,outerEncoderGates,List.length_reverse,← hCount,outerDecoderWord_length]
+
 end QSampVerif.TriorthogonalCCZ

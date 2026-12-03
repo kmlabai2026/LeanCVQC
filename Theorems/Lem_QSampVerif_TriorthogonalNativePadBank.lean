@@ -16,7 +16,7 @@ preserved in the verifier's private table. -/
 def nativePacketKeys {v roles : ℕ} (keys : RegisterKeys v roles) : Str :=
   tup (List.ofFn fun r => nativePacketKey (keys r))
 
-private theorem alignedWordSum_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+theorem alignedWordSum_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
     ∀ {n : ℕ} (a b : Fin n → ZMod 2),
       f (tup [unary n,wordStr a,wordStr b]) = wordStr (a+b) := by
   obtain ⟨addWord,hAddWord,ha⟩ := permutedPauliReport_polytime
@@ -53,19 +53,19 @@ private theorem alignedWordSum_polytime : ∃ f : Str → Str, PolyTimeComputabl
   rw [hAddr,hA,hA,hA]
   exact ha id a b
 
-private theorem nativeRegisterCNOTKey_control {v roles : ℕ} (select : Fin 2 ↪ Fin roles)
+theorem nativeRegisterCNOTKey_control {v roles : ℕ} (select : Fin 2 ↪ Fin roles)
     (keys : RegisterKeys v roles) : registerCNOTKeys select keys (select 0) =
       ⟨(keys (select 0)).x,(keys (select 0)).z + (keys (select 1)).z⟩ := by
   simp only [registerCNOTKeys,selectedRegister_symm_used]
   rfl
 
-private theorem nativeRegisterCNOTKey_target {v roles : ℕ} (select : Fin 2 ↪ Fin roles)
+theorem nativeRegisterCNOTKey_target {v roles : ℕ} (select : Fin 2 ↪ Fin roles)
     (keys : RegisterKeys v roles) : registerCNOTKeys select keys (select 1) =
       ⟨(keys (select 1)).x + (keys (select 0)).x,(keys (select 1)).z⟩ := by
   simp only [registerCNOTKeys,selectedRegister_symm_used]
   rfl
 
-private theorem nativeRegisterCNOTKey_other {v roles : ℕ} (select : Fin 2 ↪ Fin roles)
+theorem nativeRegisterCNOTKey_other {v roles : ℕ} (select : Fin 2 ↪ Fin roles)
     (keys : RegisterKeys v roles) (r : Fin roles) (h0 : r ≠ select 0) (h1 : r ≠ select 1) :
     registerCNOTKeys select keys r = keys r := by
   have h : r ∉ Set.range select := by
@@ -175,6 +175,12 @@ theorem nativeOuterDecoderKeys_polytime : ∃ f : Str → Str, PolyTimeComputabl
     ∀ {v : ℕ} (keys : RegisterKeys v 42),
       f (tup [unary (3*7^v),nativePacketKeys keys]) = nativePacketKeys (runThreeBlockCnotKeys outerDecoderGates keys) := by
   obtain ⟨f,hf,h⟩ := nativePacketCNOTWordKeys_polytime (threeBlockCNOTWord outerDecoderGates)
+  exact ⟨f,hf,fun keys => (h keys).trans (congrArg nativePacketKeys (runThreeBlockCnotKeys_eq_word _ keys).symm)⟩
+
+theorem nativeOuterEncoderKeys_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ {v : ℕ} (keys : RegisterKeys v 42),
+      f (tup [unary (3*7^v),nativePacketKeys keys]) = nativePacketKeys (runThreeBlockCnotKeys outerEncoderGates keys) := by
+  obtain ⟨f,hf,h⟩ := nativePacketCNOTWordKeys_polytime (threeBlockCNOTWord outerEncoderGates)
   exact ⟨f,hf,fun keys => (h keys).trans (congrArg nativePacketKeys (runThreeBlockCnotKeys_eq_word _ keys).symm)⟩
 
 end QSampVerif.TriorthogonalCCZ

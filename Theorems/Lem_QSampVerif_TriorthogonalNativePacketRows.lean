@@ -115,4 +115,14 @@ theorem nativeOuterDecoderProgram_polytime : ∃ f : Str → Str, PolyTimeComput
   exact ⟨f,hf,fun place gates reports hg => h place gates reports (by simpa only [List.length_map] using hg)
     (by simp)⟩
 
+theorem nativeOuterEncoderProgram_polytime : ∃ f : Str → Str, PolyTimeComputable f ∧
+    ∀ {n ambient : ℕ} (place : Fin 42 × Fin n ↪ Fin ambient) (gates reports : ℕ),
+      177*n ≤ gates →
+      f (tup [unary ambient,unary gates,unary reports,packetRows place,unary n]) =
+        NativeProgramEncoding.evalProgram ambient gates reports (nativeOuterEncoderEval place) le_rfl := by
+  obtain ⟨f,hf,h⟩ := packetCliffordProgramFromRows_polytime
+    ((threeBlockCNOTWord outerEncoderGates).map PacketGate.cnot) []
+  exact ⟨f,hf,fun place gates reports hg => h place gates reports
+    (by simpa only [List.length_map,outerEncoderWord_length] using hg) (by simp)⟩
+
 end QSampVerif.TriorthogonalCCZ
