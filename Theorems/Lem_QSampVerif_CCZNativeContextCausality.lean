@@ -9,7 +9,8 @@ namespace QSampVerif.TriorthogonalCCZ
 
 open QAlgorithms
 
-private theorem useInput_agrees {depth : ℕ} (node : CCZTreeNode depth) (m m' : CCZPublicMembers depth)
+/-- A use's six incoming packet addresses are fixed by already completed child nodes. -/
+theorem CCZTreeNode.useInputPacket_agrees {depth : ℕ} (node : CCZTreeNode depth) (m m' : CCZPublicMembers depth)
     (i : Fin 14) (hEarlier : ∀ u : CCZTreeNode depth, (cczTreeNodeOrdinal u).val < (cczTreeNodeOrdinal node).val → m u = m' u) :
     node.useInputPacket m i = node.useInputPacket m' i := by
   have hChild (r : Fin 3) : node.childPacket m i r = node.childPacket m' i r := by
@@ -51,7 +52,7 @@ theorem CCZGlobalPreparationLayout.usePacketContext_agrees {v depth ambient : �
     (hKnown : ∀ g, (cczUseControlCut g).val ≤ s.val → m node i g = m' node i g) :
     P.packetContext (node.readRole m split tracks i s) (node.updateRole m tracks i s) =
       P.packetContext (node.readRole m' split tracks i s) (node.updateRole m' tracks i s) := by
-  have hInputs := useInput_agrees node m m' i hEarlier
+  have hInputs := node.useInputPacket_agrees m m' i hEarlier
   have hRead : node.readRole m split tracks i s = node.readRole m' split tracks i s := by
     apply Function.Embedding.ext
     intro r
