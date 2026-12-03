@@ -10,7 +10,7 @@ open scoped Classical
 
 noncomputable section
 
-private theorem adaptivePath_sharedSuffix (P : Prover) (A B : Transcript → Str) (i k : ℕ)
+theorem adaptivePath_sharedSuffix (P : Prover) (A B : Transcript → Str) (i k : ℕ)
     (p q : Transcript) (a : Path P i k) (ψ : QState P.n)
     (hSend : ∀ tail : Transcript, tail.length < k → A (p ++ tail) = B (q ++ tail)) :
     ∃ tail : Transcript, ∃ φ : QState P.n, tail.length = k ∧

@@ -104,6 +104,32 @@ private theorem rspTagReplyAccepted_labelLog (log : RSPAttemptLog) (hKeep : r*r 
   unfold rspTagReplyAccepted
   simp only [hPrivate]
 
+theorem retainedNext_afterBell (plans : List MBQCCopyPlan) (hM : mbqcPlanVertices plans ≤ r*r)
+    (V : ClassicalVerifier) (x keyTape maskTape : Str) (log : RSPAttemptLog) (hKeep : r*r ≤ log.retained.length)
+    (raw : Str) (tail : Transcript) :
+    let T := mbqcRetainedContinuation plans hM V x keyTape maskTape
+    let axes := RetainedContinuation.axes log hKeep
+    let labels := RetainedContinuation.labels log hKeep
+    let keys := rspMBQCKeyList log (mbqcPlanVertices plans) keyTape
+    T.next axes labels (([],raw) :: tail) = retainedNext plans keys maskTape V x tail := by
+  intro T axes labels keys
+  change retainedNext plans (rspMBQCKeyList (keyLog axes labels) (mbqcPlanVertices plans) keyTape) maskTape V x tail = _
+  rw [rspMBQCKeyList_labelLog log hKeep _ hM]
+
+theorem retainedAccept_afterBell (plans : List MBQCCopyPlan) (hM : mbqcPlanVertices plans ≤ r*r)
+    (V : ClassicalVerifier) (x keyTape maskTape : Str) (log : RSPAttemptLog) (hKeep : r*r ≤ log.retained.length)
+    (raw : Str) (tail : Transcript) :
+    let T := mbqcRetainedContinuation plans hM V x keyTape maskTape
+    let axes := RetainedContinuation.axes log hKeep
+    let labels := RetainedContinuation.labels log hKeep
+    let keys := rspMBQCKeyList log (mbqcPlanVertices plans) keyTape
+    T.accept axes labels (([],raw) :: tail) =
+      (rspTagReplyAccepted r log raw && validateCopies plans 0 keys maskTape V x tail) := by
+  intro T axes labels keys
+  change (rspTagReplyAccepted r (keyLog axes labels) raw &&
+    validateCopies plans 0 (rspMBQCKeyList (keyLog axes labels) (mbqcPlanVertices plans) keyTape) maskTape V x tail) = _
+  rw [rspMBQCKeyList_labelLog log hKeep _ hM,rspTagReplyAccepted_labelLog log hKeep raw]
+
 /-- Each canonical Bell report selects the same compact retained effect
 as the actual private tag check and chronological initial pads. This
 equality is independent of the data density on the selected bank. -/
@@ -119,28 +145,20 @@ theorem retainedController_effect_afterBell (plans : List MBQCCopyPlan) (hM : mb
       if rspTagReplyAccepted r log raw then adaptiveEffect P (retainedNext plans keys maskTape V x)
         (validateCopies plans 0 keys maskTape V x) 0 k [] else 0 := by
   intro T P axes labels keys
-  let K := keyLog axes labels
-  have hKeys : rspMBQCKeyList K (mbqcPlanVertices plans) keyTape = keys :=
-    rspMBQCKeyList_labelLog log hKeep (mbqcPlanVertices plans) hM keyTape
-  have hTag : rspTagReplyAccepted r K raw = rspTagReplyAccepted r log raw := rspTagReplyAccepted_labelLog log hKeep raw
   by_cases hPass : rspTagReplyAccepted r log raw = true
   · rw [if_pos hPass]
     apply adaptiveEffect_congr_prefix
     · intro tail _
-      change retainedNext plans (rspMBQCKeyList K (mbqcPlanVertices plans) keyTape) maskTape V x tail = _
-      rw [hKeys]
-      rfl
+      exact retainedNext_afterBell plans hM V x keyTape maskTape log hKeep raw tail
     · intro tail _
-      change (rspTagReplyAccepted r K raw &&
-        validateCopies plans 0 (rspMBQCKeyList K (mbqcPlanVertices plans) keyTape) maskTape V x tail) = _
-      rw [hTag,hPass,Bool.true_and,hKeys]
-      rfl
+      rw [List.singleton_append,retainedAccept_afterBell plans hM V x keyTape maskTape log hKeep raw tail,
+        hPass,Bool.true_and,List.nil_append]
   · rw [if_neg hPass]
     apply adaptiveEffect_zero_of_terminal_rejection
     intro tail _
-    change (rspTagReplyAccepted r K raw && _) = false
     have hFail : rspTagReplyAccepted r log raw = false := Bool.eq_false_iff.mpr hPass
-    rw [hTag,hFail,Bool.false_and]
+    rw [List.singleton_append,retainedAccept_afterBell plans hM V x keyTape maskTape log hKeep raw tail,
+      hFail,Bool.false_and]
 
 /-- The actual placed continuation after a passing tag reads the
 arbitrary physical input through the same retained effect as the

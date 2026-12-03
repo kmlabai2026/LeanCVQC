@@ -15,7 +15,7 @@ noncomputable section
 variable {r : ℕ} [NeZero r]
 
 omit [NeZero r] in
-private theorem tagLabelLog_banks (axes : Fin (r*r) → Fin 9 → Axis) (labels : Fin (r*r) → Str) :
+theorem tagLabelLog_banks (axes : Fin (r*r) → Fin 9 → Axis) (labels : Fin (r*r) → Str) :
     let log := rspTagLabelLog r axes labels
     (∀ p ∈ log.retained, p.attempt < log.attempts) ∧ (log.retained.map RSPRetainedPreparation.attempt).Nodup := by
   intro log
