@@ -168,7 +168,7 @@ theorem publicResidualSuffixMatches_of_savedLabel {n : ℕ} (S : QFHEScheme) (κ
   rw [hFiber]
   exact (publicResidualProtectedFinish_branch first prep K C complete answer keys.2 ct r.2.2 v state).symm
 
-private theorem publicResidualCopyLabel_preserves_raw {n : ℕ} (first : RoundStep n) (prep : Layered n) (K C : ℕ)
+theorem publicResidualCopyLabel_preserves_raw {n : ℕ} (first : RoundStep n) (prep : Layered n) (K C : ℕ)
     (l : List (Instr ((nativePublicRetainedBase first prep).dataSize K C))) (hl : l ∈ publicResidualCopyLabel first prep K C)
     (g : Instr ((nativePublicRetainedBase first prep).dataSize K C)) (hg : g ∈ l)
     (u : Fin ((nativePublicRetainedBase first prep).dataSize K C)) (hMix : historyMixingWire g = some u)

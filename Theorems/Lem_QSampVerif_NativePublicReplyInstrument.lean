@@ -177,6 +177,45 @@ theorem nativePublicSourceBase_replyValue {n m : ℕ} (first : RoundStep n) (pre
   change accept (run (runLayered T.prepare (zeroState (m + out.length)))) = _
   exact (congrArg accept hRun).trans (publicReplyContinuation_event out ψ bank body (fun x => x readout) hOut)
 
+/-- The two actual physical challenge experiments give exactly the
+IND-CPA advantage of their common native continuation. -/
+theorem nativePublicSourceBranchValue_eq_indcpa {n m : ℕ} (S : QFHEScheme) (κ L K C : ℕ)
+    (first : RoundStep n) (prep : Layered n) (core : Fin n ↪ Fin m) (sink : Fin m)
+    (body : Layered ((nativePublicSourceBase first prep core sink).dataSize K C))
+    (readout : Fin ((nativePublicSourceBase first prep core sink).dataSize K C))
+    (q : Bool → Question 9) (hQ : ∀ b, (q b).jointSize ≤ 3)
+    (hCap : ∀ (b : Bool) (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9))),
+      let keys := S.gen κ L (List.ofFn g)
+      keys.2.length ≤ K ∧ (S.enc κ keys.1 ((q b).fixedCode (Question.frameWidth 9)) (List.ofFn e)).length ≤ C)
+    (hProtected : ∀ l ∈ body, ∀ g ∈ l, ∀ u, historyMixingWire g = some u →
+      ∀ r : Fin (first.outW.map core).length,
+        coreWire (m + (first.outW.map core).length)
+          ((nativePublicSourceBase first prep core sink).packetSize K C)
+          (packetWire m (first.outW.map core).length r) ≠ u) :
+    let ℓ := Question.frameWidth 9
+    let value (b : Bool) :=
+      ((2 : ℝ)^S.genCoins κ L)⁻¹ * ∑ g : Qubits (S.genCoins κ L),
+        let keys := S.gen κ L (List.ofFn g)
+        ((2 : ℝ)^S.encCoins κ ℓ)⁻¹ * ∑ e : Qubits (S.encCoins κ ℓ),
+          nativePublicSourceBranchValue first prep core sink K C body readout keys.2
+            (S.enc κ keys.1 ((q b).fixedCode ℓ) (List.ofFn e))
+    |value false - value true| =
+      indcpaAdvantage S κ L ((nativePublicSourceBase first prep core sink).publicCpaProver K C
+        (publicReplyContinuation (first.outW.map core) body) readout
+        (true :: (q false).fixedCode (Question.frameWidth 9) ++ (q true).fixedCode (Question.frameWidth 9))) := by
+  intro ℓ value
+  let T := nativePublicSourceBase first prep core sink
+  let c := publicReplyContinuation (first.outW.map core) body
+  let question (b : Bool) := (q b).fixedCode ℓ
+  have hLen (b : Bool) : (question b).length = ℓ := sourceQuestion_frame_length (q b) (hQ b)
+  have hValue (b : Bool) : T.publicEncryptedPacketValue K C c readout S κ L ℓ (question b) = value b := by
+    unfold FixedPacketTest.publicEncryptedPacketValue
+    simp only [c,T,question,value,nativePublicSourceBase_replyValue first prep core sink K C body readout _ _ hProtected]
+  rw [← hValue false,← hValue true]
+  rw [← T.publicCpaProver_accept K C c readout S κ L ℓ question hLen false (hCap false),
+    ← T.publicCpaProver_accept K C c readout S κ L ℓ question hLen true (hCap true)]
+  rfl
+
 /-- The IND-CPA bound applies to the actual outcome-forgotten
 first-response sum, with the original opaque challenge and raw reply
 available to one common admissible continuation. -/
@@ -205,15 +244,7 @@ theorem nativePublicSourceBranchValue_hiding {n m : ℕ} (S : QFHEScheme) (κ L 
           nativePublicSourceBranchValue first prep core sink K C body readout keys.2
             (S.enc κ keys.1 ((q b).fixedCode ℓ) (List.ofFn e))
     |value false - value true| ≤ η := by
-  intro ℓ value
-  let T := nativePublicSourceBase first prep core sink
-  let c := publicReplyContinuation (first.outW.map core) body
-  let question (b : Bool) := (q b).fixedCode ℓ
-  have hLen (b : Bool) : (question b).length = ℓ := sourceQuestion_frame_length (q b) (hQ b)
-  have hValue (b : Bool) : T.publicEncryptedPacketValue K C c readout S κ L ℓ (question b) = value b := by
-    unfold FixedPacketTest.publicEncryptedPacketValue
-    simp only [c,T,question,value,nativePublicSourceBase_replyValue first prep core sink K C body readout _ _ hProtected]
-  rw [← hValue false,← hValue true]
-  exact T.publicEncryptedPacketValue_hiding K C c readout S κ L ℓ question hLen hCap σ η hSize hSecure
+  have h := nativePublicSourceBranchValue_eq_indcpa S κ L K C first prep core sink body readout q hQ hCap hProtected
+  exact h.trans_le (hSecure _ ((nativePublicSourceBase first prep core sink).publicCpaProver_valid K C _ _ _) hSize)
 
 end QSampVerif.HNTest
