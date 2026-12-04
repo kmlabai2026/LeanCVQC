@@ -84,36 +84,42 @@ private theorem natPolynomial_eval_le_monomial (p : Polynomial ℕ) (m : ℕ) :
   exact Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left (Nat.le_succ m) i).trans
     (Nat.pow_le_pow_right (Nat.succ_pos _) hDegree))
 
-/-- A fixed natural-coefficient polynomial of an exponentially bounded resource
-is still exponentially bounded on the same quadratic scale. -/
-theorem natPolynomial_eval_le_exp (p : Polynomial ℕ) {m μ : ℕ} {scale : ℝ}
-    (hμ : 1 ≤ μ) (hScale : 0 ≤ scale) (hm : (m : ℝ) ≤ Real.exp (scale * (μ : ℝ)^2)) :
-    ((p.eval m : ℕ) : ℝ) ≤
-      Real.exp ((((p.eval 1 : ℕ) : ℝ) + (p.natDegree : ℝ) * (scale + 1)) * (μ : ℝ)^2) := by
-  have hμR : (1 : ℝ) ≤ μ := by exact_mod_cast hμ
-  have hsquare : (1 : ℝ) ≤ (μ : ℝ)^2 := by nlinarith
-  have hExpOne : (1 : ℝ) ≤ Real.exp (scale * (μ : ℝ)^2) := by
+/-- A fixed natural-coefficient polynomial preserves an exponential
+resource bound at any scale bounded below by one. -/
+theorem natPolynomial_eval_le_exp_of_one_le (p : Polynomial ℕ) {m : ℕ} {a scale : ℝ}
+    (ha : 1 ≤ a) (hScale : 0 ≤ scale) (hm : (m : ℝ) ≤ Real.exp (scale * a)) :
+    ((p.eval m : ℕ) : ℝ) ≤ Real.exp ((((p.eval 1 : ℕ) : ℝ) + (p.natDegree : ℝ) * (scale + 1)) * a) := by
+  have hExpOne : (1 : ℝ) ≤ Real.exp (scale * a) := by
     rw [← Real.exp_zero]
-    exact Real.exp_le_exp.mpr (mul_nonneg hScale (sq_nonneg _))
-  have hExpTwo : (2 : ℝ) ≤ Real.exp ((μ : ℝ)^2) :=
-    (show (2 : ℝ) ≤ (μ : ℝ)^2 + 1 by linarith).trans (Real.add_one_le_exp _)
-  have hmOne : (m : ℝ) + 1 ≤ Real.exp ((scale + 1) * (μ : ℝ)^2) := calc
-    _ ≤ Real.exp (scale * (μ : ℝ)^2) + Real.exp (scale * (μ : ℝ)^2) := add_le_add hm hExpOne
-    _ = 2 * Real.exp (scale * (μ : ℝ)^2) := by ring
-    _ ≤ Real.exp ((μ : ℝ)^2) * Real.exp (scale * (μ : ℝ)^2) :=
+    exact Real.exp_le_exp.mpr (mul_nonneg hScale (zero_le_one.trans ha))
+  have hExpTwo : (2 : ℝ) ≤ Real.exp a :=
+    (show (2 : ℝ) ≤ a + 1 by linarith).trans (Real.add_one_le_exp _)
+  have hmOne : (m : ℝ) + 1 ≤ Real.exp ((scale + 1) * a) := calc
+    _ ≤ Real.exp (scale * a) + Real.exp (scale * a) := add_le_add hm hExpOne
+    _ = 2 * Real.exp (scale * a) := by ring
+    _ ≤ Real.exp a * Real.exp (scale * a) :=
       mul_le_mul_of_nonneg_right hExpTwo (Real.exp_pos _).le
     _ = _ := by rw [← Real.exp_add]; congr 1; ring
-  have hCoeff : ((p.eval 1 : ℕ) : ℝ) ≤ Real.exp (((p.eval 1 : ℕ) : ℝ) * (μ : ℝ)^2) := by
+  have hCoeff : ((p.eval 1 : ℕ) : ℝ) ≤ Real.exp (((p.eval 1 : ℕ) : ℝ) * a) := by
     have hc : 0 ≤ ((p.eval 1 : ℕ) : ℝ) := Nat.cast_nonneg _
-    exact (le_mul_of_one_le_right hc hsquare).trans
+    exact (le_mul_of_one_le_right hc ha).trans
       ((le_add_of_nonneg_right zero_le_one).trans (Real.add_one_le_exp _))
   have hPoly : ((p.eval m : ℕ) : ℝ) ≤ ((p.eval 1 : ℕ) : ℝ) * ((m : ℝ) + 1) ^ p.natDegree := by
     exact_mod_cast natPolynomial_eval_le_monomial p m
   calc
     _ ≤ ((p.eval 1 : ℕ) : ℝ) * ((m : ℝ) + 1) ^ p.natDegree := hPoly
-    _ ≤ Real.exp (((p.eval 1 : ℕ) : ℝ) * (μ : ℝ)^2) *
-        (Real.exp ((scale + 1) * (μ : ℝ)^2)) ^ p.natDegree := by
+    _ ≤ Real.exp (((p.eval 1 : ℕ) : ℝ) * a) *
+        (Real.exp ((scale + 1) * a)) ^ p.natDegree := by
       exact mul_le_mul hCoeff (pow_le_pow_left₀ (by positivity) hmOne _) (by positivity) (Real.exp_pos _).le
     _ = _ := by rw [← Real.exp_nat_mul, ← Real.exp_add]; congr 1; ring
+
+/-- In particular, the quadratic security scale is preserved by a
+fixed polynomial bound. -/
+theorem natPolynomial_eval_le_exp (p : Polynomial ℕ) {m μ : ℕ} {scale : ℝ}
+    (hμ : 1 ≤ μ) (hScale : 0 ≤ scale) (hm : (m : ℝ) ≤ Real.exp (scale * (μ : ℝ)^2)) :
+    ((p.eval m : ℕ) : ℝ) ≤
+      Real.exp ((((p.eval 1 : ℕ) : ℝ) + (p.natDegree : ℝ) * (scale + 1)) * (μ : ℝ)^2) := by
+  have hμR : (1 : ℝ) ≤ μ := by exact_mod_cast hμ
+  exact natPolynomial_eval_le_exp_of_one_le p (by nlinarith : (1 : ℝ) ≤ (μ : ℝ)^2) hScale hm
 
 end QSampVerif
