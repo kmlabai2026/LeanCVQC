@@ -74,6 +74,25 @@ private theorem targetReadGateStart_lt_terminal (lam : ℕ) (C : TargetCircuit) 
       TargetReadRound.gateRounds_ccz,List.length_singleton,List.length_ofFn] <;> decide
   omega
 
+theorem targetReadGateStart_lt_of_lt {lam : ℕ} {C : TargetCircuit} {i j : ℕ}
+    (hij : i < j) (hj : j ≤ Last lam C) :
+    targetReadGateStart lam C i < targetReadGateStart lam C j := by
+  let a : Fin (Last lam C) := ⟨i,hij.trans_le hj⟩
+  have hs := targetReadGateStart_succ lam C a
+  have hPos : 0 < (TargetReadRound.gateRounds (PhysicalEmitter.gateTag (compiledTargetWord lam C)[a]) a.val).length := by
+    cases hGate : (compiledTargetWord lam C)[a] <;> simp only [PhysicalEmitter.gateTag,TargetReadRound.gateRounds_hadamard,
+      TargetReadRound.gateRounds_ccz,List.length_singleton,List.length_ofFn] <;> decide
+  have hm : targetReadGateStart lam C (i+1) ≤ targetReadGateStart lam C j := targetReadGateStart_mono lam C hij
+  change targetReadGateStart lam C (i+1) = targetReadGateStart lam C i + _ at hs
+  omega
+
+theorem targetReadGateStart_injOn {lam : ℕ} {C : TargetCircuit} {i j : ℕ} (hi : i ≤ Last lam C) (hj : j ≤ Last lam C)
+    (e : targetReadGateStart lam C i = targetReadGateStart lam C j) : i = j := by
+  rcases lt_trichotomy i j with h | h | h
+  · exact ((ne_of_lt (targetReadGateStart_lt_of_lt h hj)) e).elim
+  · exact h
+  · exact ((ne_of_gt (targetReadGateStart_lt_of_lt h hi)) e).elim
+
 theorem targetChronologicalBasis_boundary (v lam : ℕ) (C : TargetCircuit) (R : Type) (hOut : C.outW.Nodup)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (i : ℕ) (hi : i ≤ Last lam C) :
     targetChronologicalBasis v lam C R hOut split tracks (targetReadGateStart lam C i) =

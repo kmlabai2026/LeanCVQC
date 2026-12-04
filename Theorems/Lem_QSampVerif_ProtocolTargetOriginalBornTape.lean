@@ -24,7 +24,7 @@ private noncomputable instance targetRetiredPadSuffixFintype (retired : ℕ → 
   | _,0 => inferInstanceAs (Fintype Unit)
   | k,h+1 => @instFintypeProd _ _ inferInstance (targetRetiredPadSuffixFintype retired (k+1) h)
 
-private abbrev OriginalTargetPadTape {v lam : ℕ} {C : TargetCircuit} (π : Equiv.Perm (Positions v))
+abbrev OriginalTargetPadTape {v lam : ℕ} {C : TargetCircuit} (π : Equiv.Perm (Positions v))
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (b : TargetPadRefinement lam C) :=
   (Fin (ambientWidth C.n (targetTicketBits lam C)) → Report v × Report v) ×
     targetFreshPadSuffix (targetCompiledGatePadCut π split tracks b) 0 (compiledTargetWord lam C).length
