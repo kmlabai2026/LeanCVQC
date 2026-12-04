@@ -10,7 +10,7 @@ namespace QSampVerif.TriorthogonalCCZ
 open QAlgorithms TrapCode CCZInjection NativeFixedTranscript Distillation
 open scoped Classical Matrix
 
-private theorem fixedDirectReadPath_guard_irrel {n : ℕ} {C : ℕ → Type*} [∀ k, Fintype (C k)]
+theorem fixedDirectReadPath_guard_irrel {n : ℕ} {C : ℕ → Type*} [∀ k, Fintype (C k)]
     {m : ℕ → ℕ} (F : NativePacketPathFields n)
     (select : ∀ k, Qubits (F.step k).outW.length → NativeMeasuredWord (m k))
     (lhs rhs : ∀ k, Finset (NativeMeasuredWord (m k)))

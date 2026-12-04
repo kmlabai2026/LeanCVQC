@@ -1,0 +1,89 @@
+import Theorems.Lem_QSampVerif_CCZNativeOriginalNodePauliTape
+import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderActivePads
+
+set_option autoImplicit false
+set_option maxHeartbeats 1820000
+set_option maxRecDepth 9500
+set_option backward.isDefEq.respectTransparency false
+
+namespace QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
+
+open QAlgorithms TrapCode CCZInjection Distillation NativeFixedTranscript
+open scoped Classical
+
+attribute [local irreducible] originalNodeSyndromeKeys originalDecoderInputPadTape nativeCCZOriginalLayerTapeEquiv
+
+variable {v depth : ℕ}
+
+private abbrev Word (v : ℕ) := NativeMeasuredWord (36*(3*7^v))
+private abbrev BellTape (v : ℕ) := FutureUseMasks (fun _ => 1*(3*7^v+3*7^v)) 0 11
+private abbrev UseTape (v : ℕ) := FutureUseMasks (nativeUseLayerGroupWidth v) 0 (14*10)
+private abbrev Lower (v : ℕ) := Fin 14 → UseDiscardedPads (Report v × Report v)
+private abbrev OriginalKeys (v : ℕ) :=
+  (Fin 14 → OriginalUsePads v) × (SyndromeRegisters (Pad (Positions v)) × DecoderPairKeys v)
+
+/-- The whole original node pad tape, retaining the next node's actual
+three output keys and exposing the independent discarded key bank. -/
+noncomputable def originalNodeRetainedTapeEquiv (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b : Fin 14 → UseDecodedRecord) (bell : Fin 11 → BellLabel) :
+    OriginalKeys v ≃ UseTape v × ((Word v × Word v) × (BellTape v ×
+      (Lower v × ((OriginalDecoderInactiveSlot → Pad (Positions v)) × RegisterKeys v 3)))) :=
+  (originalNodePauliTapeEquiv π split tr b).trans
+    ((Equiv.refl _).prodCongr ((Equiv.refl _).prodCongr ((Equiv.refl _).prodCongr
+      ((Equiv.refl _).prodCongr (originalDecoderFinalActivePadTape π bell)))))
+
+theorem originalNodeRetainedTapeEquiv_active (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b : Fin 14 → UseDecodedRecord) (bell : Fin 11 → BellLabel) (p : OriginalKeys v) :
+    (originalNodeRetainedTapeEquiv π split tr b bell p).2.2.2.2.2 =
+      (originalDecoderFinalActivePadTape π bell (originalNodePauliTapeEquiv π split tr b p).2.2.2.2).2 := by
+  rfl
+
+attribute [local irreducible] originalNodeRetainedTapeEquiv originalDecoderFinalActivePadTape
+  originalNodePauliTapeEquiv originalDecoderFinalKeys decoderFramePrefix
+
+/-- The actual strict original terminal decoder table uses the same
+parent input key extracted by the whole native node tape. -/
+theorem originalNodeRetainedTape_decrypt (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b : Fin 14 → UseDecodedRecord) (K : CCZNodeAuxPacket → Pad (Positions v)) (child : Fin 14 → RegisterKeys v 3)
+    (raw : Fin 11 → BellRecord v) (bell : Fin 11 → BellLabel) :
+    let key := runThreeBlockCnotKeys outerDecoderGates
+      (syndromeDataKeys (runSyndromeKeys (originalNodeSyndromeKeys node member split tr π K child b)))
+    let aux := originalNodeDecoderKeys K
+    let tape := originalNodeRetainedTapeEquiv π split tr b bell
+      (originalNodeUsePads node member tr K child,originalNodeCheckKeys K,aux)
+    decodeBellPairs v 11 π (fun j => key (decoderHData j)) (fun j => (aux j).1) raw = some bell →
+    ∃ (final : RegisterKeys v 42) (s : ℂ), decoderFramePrefix π aux raw key 11 = some (final,s) ∧
+      tape.2.2.2.2.2 = final ∘ firstCandidateAddress := by
+  intro key aux tape hDecode
+  obtain ⟨s,hs⟩ := decoderFramePrefix_originalDecoderFinalKeys π key aux raw bell hDecode
+  refine ⟨originalDecoderFinalKeys π (fun j => key j.val,fun j => (aux j).2) bell,s,hs,?_⟩
+  let p := originalNodeUsePads node member tr K child
+  let v₀ := nativeCCZOriginalLayerTapeEquiv π split tr b p
+  let e := originalNodePauliTapeEquiv π split tr b
+  let k := runSyndromeKeys (interleaveSyndromeKeys (nativeUseLayerSyndromeKeys v v₀.2.1) (originalNodeCheckKeys K))
+  let out := originalDecoderInputPadTape v (syndromeDataKeys k,aux)
+  have hTape := originalNodePauliTapeEquiv_apply π split tr b p (originalNodeCheckKeys K) aux
+  change e (p,originalNodeCheckKeys K,aux) =
+    (v₀.1,nativeOriginalSyndromeMaskEquiv v (syndromeReportKeys k),out.1,v₀.2.2,out.2) at hTape
+  have hAux : (e (p,originalNodeCheckKeys K,aux)).2.2.2.2 = out.2 :=
+    congrArg (fun x => x.2.2.2.2) hTape
+  have hActive := originalNodeRetainedTapeEquiv_active π split tr b bell (p,originalNodeCheckKeys K,aux)
+  change tape.2.2.2.2.2 =
+    (originalDecoderFinalActivePadTape π bell (e (p,originalNodeCheckKeys K,aux)).2.2.2.2).2 at hActive
+  have hk : k = runSyndromeKeys (originalNodeSyndromeKeys node member split tr π K child b) :=
+    congrArg runSyndromeKeys (originalNodePauliTape_syndromeKeys node member π split tr b K child)
+  have h := congrArg (fun a => (originalDecoderInputPadTape v (syndromeDataKeys a,aux)).2) hk
+  change out.2 =
+    (originalDecoderInputPadTape v (syndromeDataKeys (runSyndromeKeys (originalNodeSyndromeKeys node member split tr π K child b)),aux)).2 at h
+  rw [originalDecoderInputPadTape_apply] at h
+  change out.2 = (fun j => key j.val,fun j => (aux j).2) at h
+  calc
+    tape.2.2.2.2.2 = (originalDecoderFinalActivePadTape π bell (e (p,originalNodeCheckKeys K,aux)).2.2.2.2).2 := hActive
+    _ = (originalDecoderFinalActivePadTape π bell out.2).2 := congrArg (fun a => (originalDecoderFinalActivePadTape π bell a).2) hAux
+    _ = originalDecoderFinalKeys π out.2 bell ∘ firstCandidateAddress := originalDecoderFinalActivePadTape_key π out.2 bell
+    _ = _ := congrArg (fun a => originalDecoderFinalKeys π a bell ∘ firstCandidateAddress) h
+
+end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
