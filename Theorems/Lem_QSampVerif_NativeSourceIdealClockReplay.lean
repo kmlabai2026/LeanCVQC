@@ -78,4 +78,31 @@ theorem nativeSourceIdealClock_exact {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L 
     sourceIdealClock_projectedCase k S κ L (first k) (next k) c work a q history ψ (T (a,q)) (hT (a,q))
   exact nativeSourceIdealClockCall_ofProjectedDraws (n := n) k S κ L first next choose history ψ hIdeal T hProject
 
+/-- The original ideal call uses one fixed local circuit family across
+all prior histories of the same original preparation choice. -/
+theorem nativeSourceIdealClock_replay_onStage {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : (j : ℕ) → RoundStep (nativeSourceWidth n j))
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice) (c : NativeSourceChoice)
+    (hChoice : ∀ history, choose k history = c) (hIdeal : ∀ history, (choose k history).ideal = true)
+    (work : ℕ) :
+    let T := nativeSourceIdealClockCall S κ L (first k) (next k) c.anchor c.axes c.reference work
+    let K := (nativeSourceSecondKetStep (n := n) k (next k) c.anchor).comp
+      (nativeSourcePreparationKetStep (n := n) k S κ L (first k) (next k) (choose k))
+    ∀ (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n k)),
+      nativeSourceLabelKetDensity n (k+1) (K (Finsupp.single (history,ψ) 1)) =
+        ∑ a : NativeSourceRetainedAdvice S κ L (.inl false), nativeSourceRetainedAdviceWeight S κ L (.inl false) •
+          (T a).labelStep (Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))) := by
+  intro T K history ψ
+  let run (c' : NativeSourceChoice) (a : NativeSourceRetainedAdvice S κ L (.inl false)) :=
+    (nativeSourceIdealClockCall S κ L (first k) (next k) c'.anchor c'.axes c'.reference work a).labelStep
+  have hDensity (a : NativeSourceRetainedAdvice S κ L (.inl false)) :
+      (T a).labelStep = run (choose k history) a := congrArg (run · a) (hChoice history).symm
+  let initial : NativeSourceKetHistory n k := Finsupp.single (history,ψ) 1
+  let prepare := nativeSourcePreparationKetStep (n := n) k S κ L (first k) (next k) (choose k)
+  let read (a : Fin 9) := nativeSourceLabelKetDensity n (k+1) (nativeSourceSecondKetStep (n := n) k (next k) a (prepare initial))
+  have hAnchor : c.anchor = (choose k history).anchor := congrArg NativeSourceChoice.anchor (hChoice history).symm
+  have hReplay := nativeSourceIdealClock_exact (n := n) k S κ L first next choose work history ψ (hIdeal history)
+    (fun a => (T a).labelStep) hDensity
+  exact (congrArg read hAnchor).trans hReplay
+
 end QSampVerif.HNTest.NativeLabel
