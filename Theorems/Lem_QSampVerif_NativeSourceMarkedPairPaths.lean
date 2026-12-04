@@ -1,0 +1,158 @@
+import Theorems.Lem_QSampVerif_HNNativeLabelIdeal
+import Theorems.Lem_QSampVerif_NativeSourcePhysicalWindowPaths
+import Theorems.Lem_QSampVerif_NativeMarkedFamilyRecords
+
+set_option autoImplicit false
+set_option maxHeartbeats 2200000
+set_option maxRecDepth 9000
+
+namespace QSampVerif.HNTest.NativeLabel
+
+open QAlgorithms QAlgorithms.Complexity
+open scoped Classical Matrix
+
+/-- Each branch shares a public history and carries its two independently
+evolved states. Its nonnegative classical weight includes only common draws. -/
+abbrev NativeSourcePairedHistory (n k : ℕ) :=
+  (List NativeSourcePublicRecord × (QState (nativeSourceWidth n k) ×
+    QState (nativeSourceWidth n k))) →₀ ℝ
+
+noncomputable def nativeSourcePairedDensity (n k : ℕ) :
+    NativeSourcePairedHistory n k →ₗ[ℝ] NativeSourcePublicState n k :=
+  Finsupp.linearCombination ℝ fun r => Finsupp.single r.1 (Matrix.vecMulVec r.2.1 (star r.2.2))
+
+/-- The two sides of a marked call start from their own input and apply
+their chosen G/B alternatives to the same literal encrypted reply. -/
+noncomputable def nativeSourceMarkedPairKet {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (c : NativeSourceChoice) (f : SourceDefectFamily)
+    (axes : SourceAxisRequest) (r : SourceRecord S κ L first) (ψ φ : QState n) :
+    QState (regularTagWidth n) × QState (regularTagWidth n) :=
+  let pair := sourceDefectPair f.2
+  let label := preparationBits (oldSourceLabel S κ L first axes c.decode r)
+  let code := (preparationQuestion 9 axes).fixedCode (Question.frameWidth 9)
+  (MarkedKeepLayout.signedBranch next c.anchor (axes,label) true pair.1
+      (compiledCHSHFirstState S κ L (Question.frameWidth 9) first code ψ r),
+   MarkedKeepLayout.signedBranch next c.anchor (axes,label) true pair.2
+      (compiledCHSHFirstState S κ L (Question.frameWidth 9) first code φ r))
+
+private abbrev NonnegativeSourceWeights (A : Type*) := {f : A →₀ ℝ // ∀ p, 0 ≤ f p}
+
+private def zeroWeights {A : Type*} : NonnegativeSourceWeights A := ⟨0,fun _ => le_rfl⟩
+
+private noncomputable def singleWeight {A : Type*} (p : A) : NonnegativeSourceWeights A :=
+  ⟨Finsupp.single p 1,fun q => by rw [Finsupp.single_apply]; exact ite_nonneg zero_le_one le_rfl⟩
+
+private noncomputable def sumWeights {A I : Type*} (s : Finset I)
+    (f : I → NonnegativeSourceWeights A) : NonnegativeSourceWeights A :=
+  ⟨∑ i ∈ s, (f i).val,fun p => by
+    rw [Finset.sum_apply']
+    exact Finset.sum_nonneg fun i _ => (f i).property p⟩
+
+private noncomputable def scaleWeights {A : Type*} (c : ℝ) (hc : 0 ≤ c)
+    (f : NonnegativeSourceWeights A) : NonnegativeSourceWeights A :=
+  ⟨c • f.val,fun p => mul_nonneg hc (f.property p)⟩
+
+private noncomputable def nativeSourceMarkedPairWeights {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (c : NativeSourceChoice)
+    (f : SourceDefectFamily) (h : List NativeSourcePublicRecord) (r : NativeSourcePublicRecord)
+    (ψ φ : QState (nativeSourceWidth n k)) :
+    NonnegativeSourceWeights (List NativeSourcePublicRecord × (QState (nativeSourceWidth n (k+1)) ×
+      QState (nativeSourceWidth n (k+1)))) :=
+  let w := nativeSourceWidth n k
+  let select := nativeSourcePublicSelection S κ L first (r.1,r.2.1)
+  let save (label : Qubits 9) (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :=
+    let pair := nativeSourceMarkedPairKet S κ L first next c f axes s ψ φ
+    let C := nativeMarkedContinuationWord w (.paired f) c.axes twirl false
+    singleWeight (h++[r],(retainedRecordedKet label (runLayered C pair.1) ∘ retainedLayoutBasis w,
+      retainedRecordedKet label (runLayered C pair.2) ∘ retainedLayoutBasis w))
+  let read (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :=
+    if markedReconstructsLabel (.paired f) then save r.2.2 axes s twirl
+    else if r.2.2 = preparationBits (oldSourceLabel S κ L first axes c.decode s) then
+      save (fun _ => false) axes s twirl else zeroWeights
+  match f.1.1 with
+  | none => sumWeights (select (preparationQuestion 9 c.axes)) fun s => read c.axes s (fun _ => false)
+  | some i => scaleWeights ((5 : ℝ)^8)⁻¹ (inv_nonneg.mpr (pow_nonneg (by norm_num) 8)) <|
+      sumWeights (Finset.univ : Finset (Fin 8 → Axis)) fun tags =>
+        let axes := independentForcedAxes i tags
+        sumWeights (select (preparationQuestion 9 axes)) fun s =>
+          scaleWeights ((1 / 2 : ℝ)^19) (pow_nonneg (by norm_num) 19) <|
+            sumWeights (Finset.univ : Finset (Qubits 19)) fun twirl => read axes s twirl
+
+/-- Refine a selected signed family into its literal pair histories. The
+unused forced settings occur only on families that physically sample them. -/
+noncomputable def nativeSourceMarkedPairPacketPaths {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (c : NativeSourceChoice)
+    (f : SourceDefectFamily) (h : List NativeSourcePublicRecord) (r : NativeSourcePublicRecord)
+    (ψ φ : QState (nativeSourceWidth n k)) : NativeSourcePairedHistory n (k+1) :=
+  (nativeSourceMarkedPairWeights k S κ L first next c f h r ψ φ).val
+
+private theorem sourceWeights_ite_val {A : Type*} (p : Prop) [Decidable p] (a b : NonnegativeSourceWeights A) :
+    (if p then a else b).val = if p then a.val else b.val := by split <;> rfl
+
+theorem nativeSourceMarkedPairPacketPaths_density {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (c : NativeSourceChoice)
+    (f : SourceDefectFamily) (h : List NativeSourcePublicRecord) (r : NativeSourcePublicRecord)
+    (ψ φ : QState (nativeSourceWidth n k)) :
+    let e := (retainedLayoutBasis (nativeSourceWidth n k)).symm
+    nativeSourcePairedDensity n (k+1) (nativeSourceMarkedPairPacketPaths k S κ L first next c f h r ψ φ) =
+      Finsupp.single (h++[r]) (Matrix.reindex e e
+        (nativeSourceFilteredFamily S κ L first next c.anchor c.axes c.decode
+          (nativeSourcePublicSelection S κ L first (r.1,r.2.1)) (Matrix.vecMulVec ψ (star φ)) f r.2.2)) := by
+  intro e
+  let w := nativeSourceWidth n k
+  let lift := (Finsupp.lsingle (h++[r])).comp
+    (Matrix.reindexLinearEquiv ℝ ℂ e e).toLinearMap
+  let D := nativeSourcePairedDensity n (k+1)
+  let select := nativeSourcePublicSelection S κ L first (r.1,r.2.1)
+  let ρ := Matrix.vecMulVec ψ (star φ)
+  have hSave (label : Qubits 9) (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :
+      let pair := nativeSourceMarkedPairKet S κ L first next c f axes s ψ φ
+      let C := nativeMarkedContinuationWord w (.paired f) c.axes twirl false
+      D (Finsupp.single (h++[r],(retainedRecordedKet label (runLayered C pair.1) ∘ retainedLayoutBasis w,
+        retainedRecordedKet label (runLayered C pair.2) ∘ retainedLayoutBasis w)) 1) =
+        lift (markedAnswerRead label (nativeWordChannel C (nativeMarkedRawCross S κ L first next c.anchor
+          axes c.decode s f.2 ρ))) := by
+    intro pair C
+    rw [show nativeMarkedRawCross S κ L first next c.anchor axes c.decode s f.2 ρ =
+      Matrix.vecMulVec pair.1 (star pair.2) from
+      nativeMarkedRawCross_actual S κ L first next c.anchor axes c.decode s f.2 ψ φ]
+    rw [nativeWordChannel_dyad,markedAnswerRead_apply,retainedAnswerBlock_vecMulVec]
+    simp only [D,nativeSourcePairedDensity,Finsupp.linearCombination_single,one_smul,lift,
+      LinearMap.comp_apply,LinearEquiv.coe_coe,Matrix.coe_reindexLinearEquiv,Finsupp.lsingle_apply]
+    rfl
+  change D (nativeSourceMarkedPairPacketPaths k S κ L first next c f h r ψ φ) =
+    lift (nativeSourceFilteredFamily S κ L first next c.anchor c.axes c.decode select ρ f r.2.2)
+  rw [nativeSourceFilteredFamily_eq_markedRecords]
+  rcases f with ⟨⟨i,b⟩,pair⟩
+  cases i with
+  | none =>
+    simp only [nativeSourceMarkedPairPacketPaths,nativeSourceMarkedPairWeights,nativeMarkedFamilyRecordValue,
+      sumWeights,sourceWeights_ite_val,singleWeight,zeroWeights,map_sum]
+    apply Finset.sum_congr rfl
+    intro s _
+    split
+    · exact hSave _ _ _ _
+    · split
+      · exact hSave _ _ _ _
+      · simp only [map_zero]
+  | some i =>
+    simp only [nativeSourceMarkedPairPacketPaths,nativeSourceMarkedPairWeights,nativeMarkedFamilyRecordValue,
+      sumWeights,scaleWeights,sourceWeights_ite_val,singleWeight,zeroWeights,map_smul,map_sum]
+    apply congrArg (fun x : NativeSourcePublicState n (k+1) => ((5 : ℝ)^8)⁻¹ • x)
+    apply Finset.sum_congr rfl
+    intro tags _
+    apply Finset.sum_congr rfl
+    intro s _
+    apply congrArg (fun x : NativeSourcePublicState n (k+1) => (1 / 2 : ℝ)^19 • x)
+    apply Finset.sum_congr rfl
+    intro twirl _
+    exact hSave _ _ _ _
+
+theorem nativeSourceMarkedPairPacketPaths_nonneg {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (c : NativeSourceChoice)
+    (f : SourceDefectFamily) (h : List NativeSourcePublicRecord) (r : NativeSourcePublicRecord)
+    (ψ φ : QState (nativeSourceWidth n k)) :
+    ∀ p, 0 ≤ nativeSourceMarkedPairPacketPaths k S κ L first next c f h r ψ φ p :=
+  (nativeSourceMarkedPairWeights k S κ L first next c f h r ψ φ).property
+
+end QSampVerif.HNTest.NativeLabel
