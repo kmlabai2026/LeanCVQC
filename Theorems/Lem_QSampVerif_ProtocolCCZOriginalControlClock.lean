@@ -48,6 +48,60 @@ private theorem roundAt_use_address (k : Fin cczDistillationNodeRounds) (i : Fin
     · cases h
     split at h <;> cases h
 
+/-- An original typed local round alters only its scheduled private
+control cell, through the exact original direct-read command. -/
+theorem CCZGlobalPreparationLayout.roundAdvance_control_away {v depth ambient : ℕ}
+    {before after : List PreparationTreeKind} (P : CCZGlobalPreparationLayout v depth ambient before after)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (node : CCZTreeNode depth) (first : ℕ) (π : Equiv.Perm (Positions v)) (orders : List Bool)
+    (digits : ∀ d ∈ P.keys, d.length ≤ 2) (localRound : Fin cczDistillationNodeRounds)
+    (raw : Str) (s t : NativeCCZKeyState v) (n : ℕ) (i : Fin 14) (g : Fin 3)
+    (hAway : ¬ (first+(cczTreeNodeOrdinal node).val = n ∧ localRound.val = cczMemberSignalRound i g))
+    (h : P.roundAdvance split tracks node first π orders digits localRound raw s = some t) :
+    t.controls[NativeCCZVerifierState.controlIndex n i g]? = s.controls[NativeCCZVerifierState.controlIndex n i g]? := by
+  let slot := NativeCCZVerifierState.controlIndex n i g
+  let abs := first+(cczTreeNodeOrdinal node).val
+  let member : CCZPublicMembers depth := cczStateMembers first s.verifierState
+  unfold CCZGlobalPreparationLayout.roundAdvance at h
+  have hPatch {roster : List Str} {reads writes : ℕ}
+      (C : NativeCCZPlacedUse v reads writes ambient roster) (data : Option (RegisterKeys v writes))
+      (he : C.applyPatch s data = some t) : t.controls[slot]? = s.controls[slot]? := by
+    obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp he
+    rfl
+  cases hRound : cczDistillationRoundAt localRound with
+  | use j stage =>
+    rw [hRound] at h
+    let group := cczUseControlGroup stage
+    let cell := NativeCCZVerifierState.controlIndex abs j group
+    apply nativeCCZUseAdvance_control_at split tracks π stage
+      (P.typedUseContext split tracks node member j stage digits) s t raw
+      (s.verifierState.privateControl abs j group)
+      (orders.getD (cczUseControlJob (CCZGlobalPreparationLayout.firstNodeJob before node) j group) false)
+      cell slot _ h
+    intro hDirect same
+    have he : (abs,j,group) = (n,i,g) := controlIndex_inj same
+    have hn : abs = n := congrArg Prod.fst he
+    have hji : j = i := congrArg (fun z : ℕ × Fin 14 × Fin 3 => z.2.1) he
+    have hg : group = g := congrArg (fun z : ℕ × Fin 14 × Fin 3 => z.2.2) he
+    have hStage : stage = nativeCCZControlReportIndex g := by
+      rw [← hg]
+      change stage = nativeCCZControlReportIndex (cczUseControlGroup stage)
+      rcases hDirect with h | h | h
+      · rw [show stage = 1 from Fin.ext h]
+        rfl
+      · rw [show stage = 5 from Fin.ext h]
+        rfl
+      · rw [show stage = 7 from Fin.ext h]
+        rfl
+    apply hAway ⟨hn,?_⟩
+    have hAt := roundAt_use_address localRound j stage hRound
+    rw [hji,hStage] at hAt
+    exact hAt
+  | outerEncoder => rw [hRound] at h; exact hPatch _ _ h
+  | syndrome => rw [hRound] at h; exact hPatch _ _ h
+  | outerDecoder => rw [hRound] at h; exact hPatch _ _ h
+  | decoderH j => rw [hRound] at h; exact hPatch _ _ h
+
 namespace NativeCCZRun
 
 /-- Every passing original native CCZ command preserves this exact
@@ -58,7 +112,6 @@ theorem advance_control_away {v depth ambient : ℕ} (R : NativeCCZRun v depth a
     (hAway : k ≠ cczControlSignalAt n i g)
     (h : R.advance split tracks k raw s = some t) :
     t.controls[NativeCCZVerifierState.controlIndex n i g]? = s.controls[NativeCCZVerifierState.controlIndex n i g]? := by
-  let slot := NativeCCZVerifierState.controlIndex n i g
   unfold NativeCCZRun.advance at h
   split at h
   next hk =>
@@ -75,53 +128,17 @@ theorem advance_control_away {v depth ambient : ℕ} (R : NativeCCZRun v depth a
         (cczTreeNodeOrdinal node).val = _
       rw [he,Nat.mul_comm]
       exact Nat.div_add_mod _ _
-    let member : CCZPublicMembers depth := cczStateMembers first s.verifierState
-    change root.layout.roundAdvance split tracks node first R.π R.orders root.keyDigits localRound raw s = some t at h
-    unfold CCZGlobalPreparationLayout.roundAdvance at h
-    have hPatch {roster : List Str} {reads writes : ℕ}
-        (C : NativeCCZPlacedUse v reads writes ambient roster) (data : Option (RegisterKeys v writes))
-        (he : C.applyPatch s data = some t) : t.controls[slot]? = s.controls[slot]? := by
-      obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp he
-      rfl
-    cases hRound : cczDistillationRoundAt localRound with
-    | use j stage =>
-      rw [hRound] at h
-      let group := cczUseControlGroup stage
-      let cell := NativeCCZVerifierState.controlIndex abs j group
-      apply nativeCCZUseAdvance_control_at split tracks R.π stage
-        (root.layout.typedUseContext split tracks node member j stage root.keyDigits) s t raw
-        (s.verifierState.privateControl abs j group)
-        (R.orders.getD (cczUseControlJob (CCZGlobalPreparationLayout.firstNodeJob root.before node) j group) false)
-        cell slot _ h
-      intro hDirect same
-      have he : (abs,j,group) = (n,i,g) := controlIndex_inj same
-      have hn : abs = n := congrArg Prod.fst he
-      have hji : j = i := congrArg (fun z : ℕ × Fin 14 × Fin 3 => z.2.1) he
-      have hg : group = g := congrArg (fun z : ℕ × Fin 14 × Fin 3 => z.2.2) he
-      have hStage : stage = nativeCCZControlReportIndex g := by
-        rw [← hg]
-        change stage = nativeCCZControlReportIndex (cczUseControlGroup stage)
-        rcases hDirect with h | h | h
-        · rw [show stage = 1 from Fin.ext h]
-          rfl
-        · rw [show stage = 5 from Fin.ext h]
-          rfl
-        · rw [show stage = 7 from Fin.ext h]
-          rfl
-      have hAt := roundAt_use_address localRound j stage hRound
-      change k%cczDistillationNodeRounds = _ at hAt
+    have hLocal : ¬ (abs = n ∧ localRound.val = cczMemberSignalRound i g) := by
+      rintro ⟨hn,ht⟩
       apply hAway
-      rw [hji,hStage] at hAt
       calc
         k = cczDistillationNodeRounds*(k/cczDistillationNodeRounds)+k%cczDistillationNodeRounds :=
           (Nat.div_add_mod _ _).symm
         _ = cczControlSignalAt n i g := by
-          rw [← hLive,hn,hAt,cczControlSignalAt,cczMemberSignalRound]
+          rw [← hLive,hn,show k%cczDistillationNodeRounds = localRound.val from rfl,ht,cczControlSignalAt]
           ac_rfl
-    | outerEncoder => rw [hRound] at h; exact hPatch _ _ h
-    | syndrome => rw [hRound] at h; exact hPatch _ _ h
-    | outerDecoder => rw [hRound] at h; exact hPatch _ _ h
-    | decoderH j => rw [hRound] at h; exact hPatch _ _ h
+    exact root.layout.roundAdvance_control_away split tracks node first R.π R.orders root.keyDigits localRound
+      raw s t n i g hLocal h
   · contradiction
 
 /-- Each original control cell retains its initial value until its sole

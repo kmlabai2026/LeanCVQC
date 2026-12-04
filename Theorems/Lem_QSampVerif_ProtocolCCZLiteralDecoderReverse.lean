@@ -27,9 +27,12 @@ theorem literalDecoderReplayPrefix_recoverFrame (P : CCZGlobalPreparationLayout 
       if r = 0 then (fresh g).1 else (fresh g).2)
     (hAccept : P.literalDecoderReplayPrefix split tracks node first π orders hDigits raw s 11 = some t) :
     let record (g : Fin 11) := nativeSingleBellRawEquiv v (fun j => (raw g).getD j.val false)
+    (∀ g : Fin 11, 2*(3*7^v) ≤ (raw g).length) ∧
     ∃ z, decoderFramePrefix π fresh record keys 11 = some z ∧ t.controls = s.controls ∧
-      ∀ j, P.liveTreePad hDigits t
-        (node.decoderWorkingPackets (cczStateMembers first t.verifierState) 11 j) = z.1 j := by
+      (∀ j, P.liveTreePad hDigits t
+        (node.decoderWorkingPackets (cczStateMembers first t.verifierState) 11 j) = z.1 j) ∧
+      ∀ a, (∀ g : Fin 11, a ≠ .inr (node,CCZNodeAuxPacket.decoderH g 1)) →
+        P.liveTreePad hDigits t a = P.liveTreePad hDigits s a := by
   intro record
   obtain ⟨state,hZero,hLast,hSteps,_⟩ :=
     P.literalDecoderReplayPrefix_path split tracks node first π orders hDigits raw s t hAccept
@@ -80,11 +83,12 @@ theorem literalDecoderReplayPrefix_recoverFrame (P : CCZGlobalPreparationLayout 
       simp only [hBell]
       exact ⟨_,rfl⟩
   obtain ⟨z,hFrame⟩ := hAnalytic 11
-  obtain ⟨last,hReplay,hControls,_,hWorking,_⟩ :=
+  obtain ⟨last,hReplay,hControls,_,hWorking,hOutside⟩ :=
     P.literalDecoderReplayPrefix_honest split tracks node first π orders hDigits raw s hLen hWidth fresh record
       hReport keys hInitial hFresh 11 z hFrame
   have hEq : last = t := Option.some.inj (hReplay.symm.trans hAccept)
-  exact ⟨z,hFrame,hEq ▸ hControls,hEq ▸ hWorking⟩
+  exact ⟨hWidth,z,hFrame,hEq ▸ hControls,hEq ▸ hWorking,fun a ha =>
+    hEq ▸ hOutside a (fun g _ => ha g)⟩
 
 /-- On any accepted original node suffix, the literal syndrome reply
 and eleven decoder replies determine their exact strict mathematical
@@ -105,11 +109,15 @@ theorem literalSyndromeTail_recoverFrame (P : CCZGlobalPreparationLayout v depth
     let syndrome := nativeSyndromeRawEquiv v (fun j => rawSyndrome.getD j.val false)
     let record (g : Fin 11) := nativeSingleBellRawEquiv v (fun j => (rawH g).getD j.val false)
     36*(3*7^v) ≤ rawSyndrome.length ∧ zeroSyndromeAccepted v π (syndromeReportKeys (runSyndromeKeys keys)) syndrome ∧
+      (∀ g : Fin 11, 2*(3*7^v) ≤ (rawH g).length) ∧
       ∃ z, decoderFramePrefix π fresh record
         (runThreeBlockCnotKeys outerDecoderGates (syndromeDataKeys (runSyndromeKeys keys))) 11 = some z ∧
         t.controls = s.controls ∧
-        ∀ j, P.liveTreePad hDigits t
-          (node.decoderWorkingPackets (cczStateMembers first t.verifierState) 11 j) = z.1 j := by
+        (∀ j, P.liveTreePad hDigits t
+          (node.decoderWorkingPackets (cczStateMembers first t.verifierState) 11 j) = z.1 j) ∧
+        ∀ a, (∀ j, node.decoderInputPacket (cczStateMembers first s.verifierState) j ≠ a) →
+          (∀ g, a ≠ .inr (node,CCZNodeAuxPacket.decoderH g 1)) →
+          P.liveTreePad hDigits t a = P.liveTreePad hDigits s a := by
   intro syndrome record
   obtain ⟨ready,hReady,hDecoder⟩ := Option.bind_eq_some_iff.mp hAccept
   obtain ⟨mid,hMid,hClifford⟩ := Option.bind_eq_some_iff.mp hReady
@@ -134,8 +142,15 @@ theorem literalSyndromeTail_recoverFrame (P : CCZGlobalPreparationLayout v depth
       if r = 0 then (fresh g).1 else (fresh g).2 := by
     rw [hReadyAway _ (fun j => decoderInput_ne_fresh node _ j g r),
       hMidAway _ (fun j => decoderInput_ne_fresh node _ j g r),hFresh]
-  obtain ⟨z,hFrame,hControl,hFinal⟩ := P.literalDecoderReplayPrefix_recoverFrame split tracks node first π orders
+  obtain ⟨hWidths,z,hFrame,hControl,hFinal,hDecoderAway⟩ := P.literalDecoderReplayPrefix_recoverFrame split tracks node first π orders
     hDigits rawH ready t hReadyLen fresh _ hReadyKeys hFresh' hDecoder
-  exact ⟨hWidth,hSyndrome,z,hFrame,hControl.trans (hReadyControl.trans hMidControl),hFinal⟩
+  refine ⟨hWidth,hSyndrome,hWidths,z,hFrame,hControl.trans (hReadyControl.trans hMidControl),hFinal,?_⟩
+  intro a hOutside hH
+  have hMembers : cczStateMembers (depth := depth) first mid.verifierState = cczStateMembers first s.verifierState := by
+    unfold cczStateMembers NativeCCZVerifierState.member
+    rw [show mid.verifierState.controls = s.verifierState.controls from hMidControl]
+  rw [hDecoderAway a hH,hReadyAway a,hMidAway a hOutside]
+  rw [hMembers]
+  exact hOutside
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

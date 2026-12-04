@@ -48,8 +48,11 @@ theorem literalUseReplay_recoverDecoded (P : CCZGlobalPreparationLayout v depth 
         decodeNativeUse split tracks π (originalNativeUseAux pads) (originalNativeUseKeys pads) (useBankRawRecord raw) = some decoded ∧
           RelativeNativeUsePads G origin (S 10) last ∧
           cczStateMembers first (S 10).verifierState node i = chosen ∧
-          targetCCZNativeWorkingKeys G origin last chosen 10 =
-            nativeUseBoundaryWorkingKeys split tracks π pads decoded 10 := by
+          (targetCCZNativeWorkingKeys G origin last chosen 10 =
+            nativeUseBoundaryWorkingKeys split tracks π pads decoded 10) ∧
+          (∀ j < ambient, j ∉ Set.range (relativeSlot G) → (S 10).pads[j]? = (S 0).pads[j]?) ∧
+          ∀ j, (∀ g, j ≠ NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g) →
+            (S 10).controls[j]? = (S 0).controls[j]? := by
   intro raw
   let t := targetCCZInitialKeyState G.incomingPlace keys
   let actual (j : ℕ) := if h : j < 10 then reply ⟨j,h⟩ else []
@@ -59,22 +62,25 @@ theorem literalUseReplay_recoverDecoded (P : CCZGlobalPreparationLayout v depth 
   let cell (g : Fin 3) := NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g
   have hStart : t.Valid ambient 1 := NativeCCZKeyState.writePads_valid (NativeCCZKeyState.initial_valid ambient 1) _ keys
   have hAt (j : Fin 11) : ∃ z, replay j = some z ∧ z.Valid ambient 1 ∧ RelativeNativeUsePads G origin (S j) z ∧
-      ∀ g : Fin 3, (S j).controls[cell g]? = z.controls[g.val]? := by
+      (∀ g : Fin 3, (S j).controls[cell g]? = z.controls[g.val]?) ∧
+      (∀ k < ambient, k ∉ Set.range (relativeSlot G) → (S j).pads[k]? = (S 0).pads[k]?) ∧
+      ∀ k, (∀ g, k ≠ cell g) → (S j).controls[k]? = (S 0).controls[k]? := by
     induction j using Fin.induction with
-    | zero => exact ⟨t,rfl,hStart,hSeed,hCells⟩
+    | zero => exact ⟨t,rfl,hStart,hSeed,hCells,fun _ _ _ => rfl,fun _ _ => rfl⟩
     | succ s ih =>
-      obtain ⟨z,hz,hzValid,hzPad,hzCell⟩ := ih
+      obtain ⟨z,hz,hzValid,hzPad,hzCell,hzAway,hzOther⟩ := ih
       have hCapacity (g : Fin 3) : cell g < (S s.castSucc).controls.length := by
         rw [(hValid s.castSucc).2.1]
         exact NativeCCZVerifierState.controlIndex_lt hNode i g
       have hzCapacity : 3 ≤ z.controls.length := by rw [hzValid.2.1]; decide
-      obtain ⟨next,hNext,hPad,hCell⟩ := P.roundAdvance_use_to_relative G origin node fixed i first hG hDigits hOriginal
+      obtain ⟨next,hNext,hPad,hCell,hAway,hOther⟩ := P.roundAdvance_use_to_relative G origin node fixed i first hG hDigits hOriginal
         split tracks π orders order hOrder s (reply s) (S s.castSucc) z (S s.succ) hzPad
-        ((hValid s.castSucc).1.trans hzValid.1.symm) (hInputs s) hzCell hCapacity hzCapacity (hSteps s)
+        ((hValid s.castSucc).1.trans hzValid.1.symm) (hValid s.castSucc).1 (hInputs s) hzCell hCapacity hzCapacity (hSteps s)
       have hNextValid := targetCCZNativeAdvance_valid G origin split tracks π order s (reply s)
         (next := next) hzValid
         (by simp only [hNext,Option.mem_some])
-      refine ⟨next,?_,hNextValid,hPad,hCell⟩
+      refine ⟨next,?_,hNextValid,hPad,hCell,fun k hk h => (hAway k hk h).trans (hzAway k hk h),
+        fun k h => (hOther k h).trans (hzOther k h)⟩
       change (List.range (s.val+1)).foldl advance (some t) = _
       rw [List.range_succ,List.foldl_append,List.foldl_cons,List.foldl_nil]
       change advance (replay s) s = _
@@ -85,13 +91,13 @@ theorem literalUseReplay_recoverDecoded (P : CCZGlobalPreparationLayout v depth 
   have hReports (s : Fin 10) : (cczUseReadWord s).length*(3*7^v) ≤ 16*(3*7^v) := by
     apply Nat.mul_le_mul_right
     fin_cases s <;> decide
-  obtain ⟨last,hLast,_,hPad,hCell⟩ := hAt (Fin.last 10)
+  obtain ⟨last,hLast,_,hPad,hCell,hAway,hOther⟩ := hAt (Fin.last 10)
   obtain ⟨hWidth,decoded,hDecode,hMember,hWorking⟩ :=
     targetCCZReplay_nativeDecode_of_clipped_working G origin split tracks π order keys actual hReports last hLast
   have hActual : (fun s : Fin 10 => actual s) = reply := funext fun s => dif_pos s.isLt
   rw [hActual] at hDecode
   refine ⟨fun s => by simpa only [show actual s = reply s from dif_pos s.isLt] using hWidth s,
-    decoded,last,hDecode,hPad,?_,hWorking⟩
+    decoded,last,hDecode,hPad,?_,hWorking,hAway,hOther⟩
   rw [← hMember]
   funext g
   have hZero : NativeCCZVerifierState.controlIndex 0 0 g = g.val := by fin_cases g <;> rfl
@@ -127,8 +133,11 @@ theorem literalUseReplay_recoverOriginal (P : CCZGlobalPreparationLayout v depth
         let pack := nodeUseOriginalPads tracks selected i K keys
         OriginalUseDecoded split tracks π i order K keys raw decoded ∧
           selected = orderedNativeUseMembers (useDecodedBit decoded.2.2) order ∧
-          ∀ r : Fin 3, P.liveTreePad hDigits (S 10) (.inr (node,CCZNodeAuxPacket.useOutput selected i r)) =
-            nativeUseBoundaryWorkingKeys split tracks π pack decoded 10 r := by
+          (∀ r : Fin 3, P.liveTreePad hDigits (S 10) (.inr (node,CCZNodeAuxPacket.useOutput selected i r)) =
+            nativeUseBoundaryWorkingKeys split tracks π pack decoded 10 r) ∧
+          (∀ p, (∀ w, p ≠ originalUseBankPacket node fixed i w) → P.liveTreePad hDigits (S 10) p = P.liveTreePad hDigits (S 0) p) ∧
+          ∀ j, (∀ g, j ≠ NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g) →
+            (S 10).controls[j]? = (S 0).controls[j]? := by
   intro raw K
   obtain ⟨R,G,origin,hG,hOriginal⟩ := P.relativeUseGeometry_exists node fixed i hDigits keys
   let init := targetCCZInitialKeyState G.incomingPlace keys
@@ -148,7 +157,7 @@ theorem literalUseReplay_recoverOriginal (P : CCZGlobalPreparationLayout v depth
     rw [hCells]
     change some [] = (List.replicate (42*1) ([] : Str))[g.val]?
     simp only [List.getElem?_replicate,if_pos (g.isLt.trans (by decide : 3 < 42*1))]
-  obtain ⟨hWidth,b,last,hDecode,hPad,hMember,hWork⟩ := P.literalUseReplay_recoverDecoded G origin node fixed i first hNode hG
+  obtain ⟨hWidth,b,last,hDecode,hPad,hMember,hWork,hAway,hOther⟩ := P.literalUseReplay_recoverDecoded G origin node fixed i first hNode hG
     hDigits hOriginal split tracks π orders order hOrder reply keys S hValid hSeed hSeedCells hInputs hSteps
   let chosen := orderedNativeUseMembers (useDecodedBit b.2.2) order
   let selected := fixed node i
@@ -160,7 +169,7 @@ theorem literalUseReplay_recoverOriginal (P : CCZGlobalPreparationLayout v depth
       rcases p with r | (g | ⟨g,j⟩) <;> rfl
     · rfl
   have hSelect : selected = chosen := hFinal.symm.trans hMember
-  refine ⟨hWidth,b,?_,hSelect,?_⟩
+  refine ⟨hWidth,b,?_,hSelect,?_,?_,hOther⟩
   · change decodeNativeUse split tracks π (originalNativeUseAux (nodeUseOriginalPads tracks chosen i K keys))
       (originalNativeUseKeys (nodeUseOriginalPads tracks chosen i K keys)) (useBankRawRecord raw) = some b
     rw [← hPack]
@@ -174,5 +183,15 @@ theorem literalUseReplay_recoverOriginal (P : CCZGlobalPreparationLayout v depth
       targetCCZNativeWorkingKeys G origin last selected 10 r at hAt
     rw [hAt,hSelect,congrFun hWork r,hPack]
     rw [show fixed node i = chosen from hSelect]
+  · intro p hOutside
+    let slot : Fin ambient := P.place (p,⟨0,by positivity⟩)
+    have hSlot : slot.val ∉ Set.range (relativeSlot G) := by
+      rintro ⟨w,hw⟩
+      apply hOutside w
+      change (G.place (w,⟨0,by positivity⟩)).val = slot.val at hw
+      rw [hG,P.relativeUseGeometryPlace_apply] at hw
+      exact (congrArg Prod.fst (P.place.injective (Fin.ext hw))).symm
+    unfold liveTreePad
+    rw [hAway slot.val slot.isLt hSlot]
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

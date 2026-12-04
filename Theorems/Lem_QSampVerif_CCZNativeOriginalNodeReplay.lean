@@ -20,7 +20,7 @@ private theorem encoderPacket_is (node : CCZTreeNode depth) (j : Fin 42) :
     cczEncoderPacket node j = .inr (node,CCZNodeAuxPacket.outer ((finProdFinEquiv : Fin 3 × Fin 14 ≃ Fin 42).symm j).1
       ((finProdFinEquiv : Fin 3 × Fin 14 ≃ Fin 42).symm j).2) := rfl
 
-private theorem useInputPacket_is (node : CCZTreeNode depth) (fixed : CCZPublicMembers depth)
+theorem useInputPacket_is (node : CCZTreeNode depth) (fixed : CCZPublicMembers depth)
     (i : Fin 14) (r : Fin 6) :
     node.useInputPacket fixed i r =
       match (finSumFinEquiv : Fin 3 ⊕ Fin 3 ≃ Fin 6).symm r with
@@ -41,7 +41,7 @@ private theorem useInputPacket_is (node : CCZTreeNode depth) (fixed : CCZPublicM
         (finProdFinEquiv.symm (finProdFinEquiv (j,i))).2)
     rw [Equiv.symm_apply_apply]
 
-private theorem encoderPacket_ne_relativeAux (node : CCZTreeNode depth)
+theorem encoderPacket_ne_relativeAux (node : CCZTreeNode depth)
     (j : Fin 42) (i : Fin 14) (p : TargetCCZAuxPacket) :
     cczEncoderPacket node j ≠ .inr (node,nodeUseAuxAddress i p) := by
   rw [encoderPacket_is]
@@ -49,14 +49,14 @@ private theorem encoderPacket_ne_relativeAux (node : CCZTreeNode depth)
   have he := congrArg Prod.snd (Sum.inr.inj h)
   cases p <;> cases he
 
-private theorem postUseFresh_ne_encoderPacket (node : CCZTreeNode depth) (j : Fin 42) (f : NodePostUseFresh) :
+theorem postUseFresh_ne_encoderPacket (node : CCZTreeNode depth) (j : Fin 42) (f : NodePostUseFresh) :
     cczEncoderPacket node j ≠ .inr (node,nodePostUseFreshPacket f) := by
   rw [encoderPacket_is]
   intro h
   have he := congrArg Prod.snd (Sum.inr.inj h)
   rcases f with ⟨r,c⟩ | (⟨r,c⟩ | ⟨g,b⟩) <;> cases he
 
-private theorem interleaveSyndromeKeys_apply (data : RegisterKeys v 42)
+theorem interleaveSyndromeKeys_apply (data : RegisterKeys v 42)
     (checks : SyndromeRegisters (Pad (Positions v))) (j : Fin 78) :
     interleaveSyndromeKeys data checks j = match syndromeSites.symm j with
       | .inl c => data (transversalAddress c.2 c.1)

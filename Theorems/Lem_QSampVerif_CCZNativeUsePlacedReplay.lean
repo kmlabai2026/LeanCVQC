@@ -359,6 +359,7 @@ theorem roundAdvance_use_to_relative {base height : ℕ} {roster : List Str}
     (hOrder : ∀ g, orders.getD (cczUseControlJob (firstNodeJob before node) i g) false = order g)
     (stage : Fin 10) (raw : Str) (s t after : NativeCCZKeyState v)
     (hAgree : RelativeNativeUsePads G origin s t) (hSize : s.pads.length = t.pads.length)
+    (hAmbient : s.pads.length = ambient)
     (hInputs : ∀ r, node.useInputPacket (cczStateMembers first s.verifierState) i r = node.useInputPacket fixed i r)
     (hCells : ∀ g : Fin 3, s.controls[NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g]? =
       t.controls[g.val]?)
@@ -367,8 +368,11 @@ theorem roundAdvance_use_to_relative {base height : ℕ} {roster : List Str}
     (hStep : P.roundAdvance split tracks node first π orders hDigits (useNodeRound i stage) raw s = some after) :
     ∃ next, targetCCZNativeAdvance G origin split tracks π order stage.val raw t = some next ∧
       RelativeNativeUsePads G origin after next ∧
-      ∀ g : Fin 3, after.controls[NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g]? =
-        next.controls[g.val]? := by
+      (∀ g : Fin 3, after.controls[NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g]? =
+        next.controls[g.val]?) ∧
+      (∀ j < ambient, j ∉ Set.range (relativeSlot G) → after.pads[j]? = s.pads[j]?) ∧
+      ∀ j, (∀ g, j ≠ NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g) →
+        after.controls[j]? = s.controls[j]? := by
   let absolute := first+(cczTreeNodeOrdinal node).val
   let g := cczUseControlGroup stage
   let cell (j : Fin 3) := NativeCCZVerifierState.controlIndex absolute i j
@@ -426,7 +430,7 @@ theorem roundAdvance_use_to_relative {base height : ℕ} {roster : List Str}
     (t.verifierState.privateControl 0 0 g) (order g) (cell g) g.val hAgree hSize hCharts.1 hCharts.2
     (fun r => ⟨rr r,(hr r).symm⟩) (fun r => ⟨ww r,(hw r).symm⟩) orARead orBRead orAWrite orBWrite
     (hCells g) (hCapacity g) (g.isLt.trans_le hCapacity') hs
-  refine ⟨next,?_,hPads,?_⟩
+  refine ⟨next,?_,hPads,?_,?_,?_⟩
   · unfold targetCCZNativeAdvance
     rw [dif_pos stage.isLt]
     exact hNext
@@ -444,6 +448,18 @@ theorem roundAdvance_use_to_relative {base height : ℕ} {roster : List Str}
         (t.verifierState.privateControl 0 0 g) (order g) g.val j.val
         (fun _ h => hj (Fin.ext h.symm)) hNext
       exact hA.trans ((hCells j).trans hB.symm)
+  · intro j hFit hAway
+    apply nativeCCZUseAdvance_pad_away split tracks π stage a s after raw
+      (t.verifierState.privateControl 0 0 g) (order g) (cell g) j hAmbient hFit _ _ hs
+    · intro r he
+      rw [hr] at he
+      exact hAway ⟨rr r,he⟩
+    · intro r he
+      rw [hw] at he
+      exact hAway ⟨ww r,he⟩
+  · intro j hAway
+    exact nativeCCZUseAdvance_control_at split tracks π stage a s after raw
+      (t.verifierState.privateControl 0 0 g) (order g) (cell g) j (fun _ => (hAway g).symm) hs
 
 end
 
