@@ -12,6 +12,15 @@ open Turing NativeTapeTemplate BoundedStackExecution E261Clock HonestSourceEval
 open scoped Classical Matrix
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
+theorem nativeSourceIndexedRequest_trial {S : QFHEScheme} {κ L bits : ℕ}
+    (C₀ d : ℕ) (modes : List RSPComputationMode) (coins : ℕ → RSPAttemptCoins S κ L bits)
+    (i : ℕ) (trial : Trial 9) (h : rspIndexedRequest C₀ d modes coins i = .test trial) :
+    trial = sourceTrial (sampleSourceCoins (bits+120) (coins i).test) := by
+  unfold rspIndexedRequest rspAttemptRequestAtCount at h
+  split at h
+  · cases h
+  · exact (RSPAttemptRequest.test.inj h).symm
+
 /-- A test or surplus preparation uses the two original prover
 responses, with exactly the literal test vote on its protected port. -/
 theorem nativeSourceUnretainedClockCall_compile {κ L bits : ℕ} {S : QFHEScheme}
