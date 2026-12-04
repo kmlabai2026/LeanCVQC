@@ -39,7 +39,8 @@ noncomputable def mbqcOriginalCopyAngles (rows cols : ℕ) : (k h : ℕ) →
   | _,0,_,j => mbqcOriginalDefaultAngle rows cols j
   | k,h+1,(a,tail),j => if he : k = j then he ▸ a else mbqcOriginalCopyAngles rows cols (k+1) h tail j
 
-private def stepKeyEquiv {A B M N F G J P Q : Type} (e : (A × M) ≃ B × F × P) (f : (B × N) ≃ G × J × Q) :
+/-- Join a native first cut and its complete future tape reindexing. -/
+def nativeMBQCKeyTapeCons {A B M N F G J P Q : Type} (e : (A × M) ≃ B × F × P) (f : (B × N) ≃ G × J × Q) :
     (A × M × N) ≃ G × (F × J) × (P × Q) :=
   { toFun := fun (x,m,n) => let b := e (x,m); let g := f (b.1,n); (g.1,(b.2.1,g.2.1),(b.2.2,g.2.2))
     invFun := fun (g,(a,j),(p,q)) => let b := f.symm (g,j,q); let x := e.symm (b.1,a,p); (x.1,x.2,b.2)
@@ -64,7 +65,7 @@ noncomputable def mbqcOriginalCopyFixedRawKeyTape {n rows cols : ℕ} (cap : ℕ
   | k,0,hk =>
     let _ : Unique (Unit × Unit) := uniqueOfSubsingleton ((),())
     (Equiv.cast (congrArg (Keys rows cols) (show k = ed from hk))).prodCongr (Equiv.ofUnique Unit (Unit × Unit))
-  | k,h+1,hk => stepKeyEquiv (mbqcOriginalCopyFixedRawKeyStep (by omega) cap mode (step k) (raw k))
+  | k,h+1,hk => nativeMBQCKeyTapeCons (mbqcOriginalCopyFixedRawKeyStep (by omega) cap mode (step k) (raw k))
       (mbqcOriginalCopyFixedRawKeyTape cap mode step raw ed he (k+1) h (by omega))
 
 private theorem deferredKeys_eqAngles {n rows cols : ℕ} (cap : ℕ) (mode : ℕ → ℕ → MBQCHorizontalMode)

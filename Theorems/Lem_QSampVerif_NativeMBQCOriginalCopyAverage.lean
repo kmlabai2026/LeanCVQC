@@ -15,7 +15,8 @@ private abbrev Angle := mbqcOriginalCopyPublicAngle
 private abbrev Mask := mbqcOriginalCopyFreshMask
 private abbrev Den (n : ℕ) := Matrix (Qubits n) (Qubits n) ℂ
 
-private theorem uniform_reindex_split {T A B M : Type*} [Fintype T] [Fintype A] [Fintype B]
+/-- Reindex a uniform finite ensemble and condition on its outer coordinate. -/
+theorem nativeMBQCUniform_reindex_split {T A B M : Type*} [Fintype T] [Fintype A] [Fintype B]
     [AddCommMonoid M] [Module ℂ M] (E : T ≃ A × B) (f : T → M) (g : A → B → M)
     (h : ∀ a b, f (E.symm (a,b)) = g a b) :
     (Fintype.card T : ℂ)⁻¹ • (∑ t, f t) =
@@ -78,7 +79,7 @@ theorem nativeMBQCOriginalCopyUniform_average {n rows cols : ℕ} {S : Type*} [F
       rw [show finishedKeys (k+h) a.1 (k+h) = a.1 by simp [finishedKeys]] at hInv
       exact hInv
     simp only [f,g,ht,he]
-  rw [uniform_reindex_split E f g hTerm]
+  rw [nativeMBQCUniform_reindex_split E f g hTerm]
   congr 1
   apply Finset.sum_congr rfl
   intro a _
