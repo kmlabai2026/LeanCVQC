@@ -9,7 +9,9 @@ namespace QSampVerif
 
 open QAlgorithms.Complexity Distillation TriorthogonalCCZ TrapCode
 
-private theorem targetAuxJobRow_injective :
+/-- The original auxiliary job and its in-job physical packet row
+uniquely identify the resource packet. -/
+theorem TargetCCZAuxPacket.jobRow_injective :
     Function.Injective (fun p : TargetCCZAuxPacket => (p.jobOffset,p.row.val)) := by
   intro p q h
   have hf := congrArg Prod.fst h
@@ -73,7 +75,7 @@ theorem targetCCZFreshPreparedAddress_injective (v depth : ℕ) (before after : 
     have he := congrArg (fun k => k/n) hRow
     simpa only [Nat.add_mul_div_left _ _ hn,Nat.div_eq_of_lt (show i.val < n from i.isLt),
       Nat.div_eq_of_lt (show j.val < n from j.isLt),Nat.zero_add] using he
-  have hp : p = q := targetAuxJobRow_injective (Prod.ext (Nat.add_left_cancel hJob) hOrd)
+  have hp : p = q := TargetCCZAuxPacket.jobRow_injective (Prod.ext (Nat.add_left_cancel hJob) hOrd)
   have hi : i = j := Fin.ext (by rw [hOrd] at hRow; exact Nat.add_right_cancel hRow)
   exact Prod.ext hp hi
 
