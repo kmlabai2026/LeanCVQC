@@ -213,13 +213,13 @@ noncomputable def nativePreparedPacketDirectHistoryOperator {n : ℕ} {C : ℕ �
 
 /-- The exact adaptive reference budget uses the same complete prover
 replies as the direct ciphertext coefficient at each original cut. -/
-theorem nativePreparedPacketDirectHistory_reference {n : ℕ} {C : ℕ → Type*} [∀ k, Fintype (C k)]
+theorem nativePreparedPacketDirectHistory_reference_on {n : ℕ} {C : ℕ → Type*} [∀ k, Fintype (C k)]
     (m : ℕ → ℕ) (step : ℕ → RoundStep n)
     (select : ∀ k, Transcript → Qubits (step k).outW.length → NativeMeasuredWord (m k))
     (next : Transcript → Str) (initial : Transcript)
     (W : ∀ k, Transcript → Matrix (NativeMeasuredWord (m k) × C (k+1)) (C k) ℂ)
     (K : Matrix (Qubits n) (C 0) ℂ) (Ω : ∀ k, Matrix (C k) (C k) ℂ)
-    (hReference : ∀ k tr, Ω k = nativePreparedPacketReference (W k tr) (Ω (k+1))) (rounds : ℕ) :
+    (rounds : ℕ) (hReference : ∀ k < rounds, ∀ tr, Ω k = nativePreparedPacketReference (W k tr) (Ω (k+1))) :
     (∑ history : NativePacketPauliHistory m step rounds, refMass (Ω rounds)
       (nativePreparedPacketDirectHistoryOperator m step select next initial W K rounds history)) =
         refMass (Ω 0) K := by
@@ -228,7 +228,7 @@ theorem nativePreparedPacketDirectHistory_reference {n : ℕ} {C : ℕ → Type*
     change (∑ _ : Unit, refMass (Ω 0) K) = _
     simp
   | succ k ih =>
-    rw [← ih]
+    rw [← ih (fun j hj => hReference j (hj.trans (Nat.lt_succ_self k)))]
     let Label := NativeMeasuredWord (m k) × NativeMeasuredWord (m k)
     change (∑ history : NativePacketPauliHistory m step k × (Qubits (step k).outW.length × Label),
       refMass (Ω (k+1)) (nativePreparedPacketDirectHistoryOperator m step select next initial W K (k+1) history)) = _
@@ -238,9 +238,21 @@ theorem nativePreparedPacketDirectHistory_reference {n : ℕ} {C : ℕ → Type*
     rw [Fintype.sum_prod_type]
     let tr := nativePacketPauliTranscript m step next initial k prev
     let prior := nativePreparedPacketDirectHistoryOperator m step select next initial W K k prev
-    rw [hReference k tr]
+    rw [hReference k (Nat.lt_succ_self k) tr]
     have h := nativePacketResponsePauli_reference (step k) (select k tr) (next tr) (prior * (W k tr)ᴴ) (Ω (k+1))
     simpa only [nativePreparedPacketDirectHistoryOperator,refMass,nativePreparedPacketReference,Matrix.conjTranspose_mul,
       Matrix.conjTranspose_conjTranspose,Matrix.mul_assoc,prior,tr] using h
+
+theorem nativePreparedPacketDirectHistory_reference {n : ℕ} {C : ℕ → Type*} [∀ k, Fintype (C k)]
+    (m : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (select : ∀ k, Transcript → Qubits (step k).outW.length → NativeMeasuredWord (m k))
+    (next : Transcript → Str) (initial : Transcript)
+    (W : ∀ k, Transcript → Matrix (NativeMeasuredWord (m k) × C (k+1)) (C k) ℂ)
+    (K : Matrix (Qubits n) (C 0) ℂ) (Ω : ∀ k, Matrix (C k) (C k) ℂ)
+    (hReference : ∀ k tr, Ω k = nativePreparedPacketReference (W k tr) (Ω (k+1))) (rounds : ℕ) :
+    (∑ history : NativePacketPauliHistory m step rounds, refMass (Ω rounds)
+      (nativePreparedPacketDirectHistoryOperator m step select next initial W K rounds history)) =
+        refMass (Ω 0) K :=
+  nativePreparedPacketDirectHistory_reference_on m step select next initial W K Ω rounds (fun k _ => hReference k)
 
 end QSampVerif.NativeFixedTranscript
