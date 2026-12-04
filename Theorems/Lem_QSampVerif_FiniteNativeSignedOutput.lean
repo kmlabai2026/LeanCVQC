@@ -45,6 +45,23 @@ theorem finiteNativeOutput_nonneg {O : Type*} [Fintype O] (encode : O ↪ Str) (
   unfold finiteNativeOutput
   exact Finset.sum_nonneg fun o _ => by split_ifs; exact hMass o; exact le_rfl
 
+/-- Taking the real part of the signed output cannot enlarge the
+centered error for a real target law. -/
+theorem acceptedL1_centerAccepted_ofReal_re_le {O : Type*} [Fintype O] (target : O → ℝ) (Y : O → ℂ) :
+    acceptedL1 (centerAccepted (fun o => (target o : ℂ)) (fun o => ((Y o).re : ℂ))) ≤
+      acceptedL1 (centerAccepted (fun o => (target o : ℂ)) Y) := by
+  unfold acceptedL1
+  refine Finset.sum_le_sum fun o _ => ?_
+  let q (i : O) : ℂ := target i
+  have h : centerAccepted q (fun i => ((Y i).re : ℂ)) o = ((centerAccepted q Y o).re : ℂ) := by
+    change (↑(Y o).re - (∑ i, ((Y i).re : ℂ)) * (target o : ℂ)) =
+      ((Y o - (∑ i, Y i) * (target o : ℂ)).re : ℂ)
+    simp only [Complex.ofReal_sum,Complex.sub_re,Complex.re_sum,Complex.mul_re,Complex.ofReal_re,Complex.ofReal_im,
+      mul_zero,sub_zero,Complex.ofReal_sub,Complex.ofReal_mul]
+  change ‖centerAccepted q (fun i => ((Y i).re : ℂ)) o‖ ≤ ‖centerAccepted q Y o‖
+  rw [h,Complex.norm_real]
+  exact Complex.abs_re_le_norm _
+
 /-- Take real output probabilities after all signed cross terms are summed.
 This cannot enlarge the finite absolute error and preserves the exact total
 needed by the string-level acceptance comparison. -/
