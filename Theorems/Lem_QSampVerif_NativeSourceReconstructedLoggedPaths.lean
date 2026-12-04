@@ -10,6 +10,68 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity
 open scoped Classical Matrix
 
+private theorem nativeSourceReconstructedPhaseKet_apply {n κ L bits : ℕ} {S : QFHEScheme}
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
+    (coins : RSPAttemptCoins S κ L bits) (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n))
+    (u : Qubits first.outW.length) (v : Qubits 9) (raw : Qubits next.outW.length) (ψ : QState n) :
+    nativeSourceReconstructedPhaseKet first next anchor axes decode coins pair z tail ψ u v raw =
+      let θ := runLayered tail
+        (nativeSourcePhaseBranchKet S κ L first next anchor axes decode pair z (coins.keygen,coins.encrypt,u) ψ ∘
+          retainedLayoutBasis n)
+      nativeMarkedSecondLinear next anchor [] raw (retainedRecordedKet v θ ∘ retainedLayoutBasis n) := rfl
+
+private theorem nativeSourceReconstructedBeforeKet_apply {n κ L : ℕ} (S : QFHEScheme)
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
+    (r : SourceRecord S κ L first) (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n))
+    (v : Qubits 9) (ψ : QState n) :
+    nativeSourceReconstructedBeforeKet S κ L first next anchor axes decode pair z tail r v ψ =
+      let θ := runLayered tail
+        (nativeSourcePhaseBranchKet S κ L first next anchor axes decode pair z r ψ ∘ retainedLayoutBasis n)
+      retainedRecordedKet v θ ∘ retainedLayoutBasis n := rfl
+
+private theorem nativeSourceReconstructedSectionRecord {n κ L bits : ℕ} {S : QFHEScheme}
+    (first : RoundStep n) (setup : RSPAttemptSetupCoins bits) (a : RSPAttemptCipherCoins S κ L)
+    (u : Qubits first.outW.length) :
+    (((rspAttemptCoinsFromSections setup a).keygen,(rspAttemptCoinsFromSections setup a).encrypt,u) :
+      SourceRecord S κ L first) = (a.1,a.2,u) := rfl
+
+private theorem nativeSourceReconstructedPhaseOutput_apply {n κ L : ℕ} (S : QFHEScheme)
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
+    (r : SourceRecord S κ L first) (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n))
+    (v : Qubits 9) (raw : Qubits next.outW.length) (ψ : QState n) :
+    nativeSourceReconstructedPhaseOutput S κ L first next anchor axes decode pair z tail r v raw ψ =
+      let θ := runLayered tail
+        (nativeSourcePhaseBranchKet S κ L first next anchor axes decode pair z r ψ ∘ retainedLayoutBasis n)
+      nativeMarkedSecondLinear next anchor [] raw (retainedRecordedKet v θ ∘ retainedLayoutBasis n) :=
+  congrArg (fun χ : QState (regularTagWidth n) => nativeMarkedSecondLinear next anchor [] raw χ)
+    (nativeSourceReconstructedBeforeKet_apply S first next anchor axes decode r pair z tail v ψ)
+
+/-- The physical reconstructed compiler's ket is the same reserved
+reply used by the retained density, with its cipher coins split out. -/
+theorem nativeSourceReconstructedCompiledKet_eq {n κ L bits : ℕ} {S : QFHEScheme}
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
+    (setup : RSPAttemptSetupCoins bits) (a : RSPAttemptCipherCoins S κ L) (pair : Fin 3) (z : Fin 4)
+    (tail : Layered (regularTagWidth n))
+    (r : Qubits first.outW.length × Qubits 9 × Qubits next.outW.length) (ψ : QState n) :
+    nativeSourceReconstructedPhaseKet first next anchor axes decode (rspAttemptCoinsFromSections setup a)
+      pair z tail ψ r.1 r.2.1 r.2.2 =
+      nativeSourceReconstructedPhaseOutput S κ L first next anchor axes decode pair z tail
+        (a.1,a.2,r.1) r.2.1 r.2.2 ψ := by
+  let c := rspAttemptCoinsFromSections setup a
+  let replay (row : SourceRecord S κ L first) :=
+    let θ := runLayered tail
+      (nativeSourcePhaseBranchKet S κ L first next anchor axes decode pair z row ψ ∘ retainedLayoutBasis n)
+    nativeMarkedSecondLinear next anchor [] r.2.2 (retainedRecordedKet r.2.1 θ ∘ retainedLayoutBasis n)
+  have hLeft : nativeSourceReconstructedPhaseKet first next anchor axes decode c pair z tail ψ r.1 r.2.1 r.2.2 =
+      replay (c.keygen,c.encrypt,r.1) :=
+    nativeSourceReconstructedPhaseKet_apply first next anchor axes decode c pair z tail r.1 r.2.1 r.2.2 ψ
+  have hRow : replay (c.keygen,c.encrypt,r.1) = replay (a.1,a.2,r.1) :=
+    congrArg replay (nativeSourceReconstructedSectionRecord first setup a r.1)
+  have hRight : nativeSourceReconstructedPhaseOutput S κ L first next anchor axes decode pair z tail
+      (a.1,a.2,r.1) r.2.1 r.2.2 ψ = replay (a.1,a.2,r.1) :=
+    nativeSourceReconstructedPhaseOutput_apply S first next anchor axes decode (a.1,a.2,r.1) pair z tail r.2.1 r.2.2 ψ
+  exact hLeft.trans (hRow.trans hRight.symm)
+
 /-- The same protected raw branch labels are read after the original
 reserved response of the guarded reconstructed circuit. -/
 theorem nativeSourceReconstructedLogged_average {n tape : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
