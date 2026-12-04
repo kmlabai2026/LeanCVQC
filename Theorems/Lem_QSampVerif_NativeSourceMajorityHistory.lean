@@ -80,11 +80,47 @@ theorem physicalMass_computationTest (x : NativeSourceOrientationHistory H κ L 
   rw [hLoad]
   rfl
 
-private def orientationPauliSignReal (p : Fin 4) : ℝ := if p = 2 then -1 else 1
+def orientationPauliSignReal (p : Fin 4) : ℝ := if p = 2 then -1 else 1
 
 private theorem orientationPauliSignReal_coe (p : Fin 4) :
     ((orientationPauliSignReal p : ℝ) : ℂ) = orientationPauliSign p := by
   by_cases h : p = 2 <;> simp [orientationPauliSignReal,orientationPauliSign,h]
+
+
+/-- The same majority Pauli expansion applies to any linear observer
+on the computation register, including a shared signed response. -/
+theorem nativeSourceMajorityComputation_eval (s : RSPTagVertex r → Bool)
+    (label : RSPTagVertex r → Axis × Bool)
+    (observe : Matrix (RSPTagVertex r → Bool) (RSPTagVertex r → Bool) ℂ →ₗ[ℝ] ℝ)
+    (t : ℕ) (ht : tagMinority S s ≤ t) :
+    let U := nativeSourceMinoritySites r S s
+    let hU : U.card ≤ t := (nativeSourceMinoritySites_card r S s).trans_le ht
+    let A := nativeSourceMajorityComputation r S s label
+    let qOf (tape : Fin t → Fin 4) := (minorityOrientationTape U hU tape).1
+    let Q (tape : Fin t → Fin 4) := orientationPauliProduct fun v => if h : v ∈ U then qOf tape ⟨v,h⟩ else 0
+    observe (orientationProduct fun v => orientedSourceTagState (s v) (label v)) =
+      (2 : ℝ)^t * (((4 : ℝ)^t)⁻¹ * ∑ tape : Fin t → Fin 4,
+        ((2 : ℝ)^U.card / (2 : ℝ)^t) * (∏ i : U, orientationPauliSignReal (qOf tape i)) *
+          observe (Q tape * orientationProduct A * (Q tape)ᴴ)) := by
+  intro U hU A qOf Q
+  have hA := minorityOrientation_tape_conjugation t U hU A
+  have hLocal (v : RSPTagVertex r) :
+      orientedSourceTagState (s v) (label v) = if v ∈ U then (A v)ᵀ else A v :=
+    nativeSourceMajorityComputation_transpose r S s label v
+  rw [funext hLocal]
+  have hScale (a : ℝ) (M : Matrix (RSPTagVertex r → Bool) (RSPTagVertex r → Bool) ℂ) :
+      (a : ℂ) • M = a • M := rfl
+  have hReal :
+      orientationProduct (fun v => if v ∈ U then (A v)ᵀ else A v) =
+        (2 : ℝ)^t • (((4 : ℝ)^t)⁻¹ • ∑ tape : Fin t → Fin 4,
+          ((2 : ℝ)^U.card / (2 : ℝ)^t) • (∏ i : U, orientationPauliSignReal (qOf tape i)) •
+            (Q tape * orientationProduct A * (Q tape)ᴴ)) := by
+    rw [hA]
+    simp only [← hScale,Complex.ofReal_pow,Complex.ofReal_inv,Complex.ofReal_div,Complex.ofReal_ofNat,
+      Complex.ofReal_prod,orientationPauliSignReal_coe]
+    rfl
+  rw [hReal]
+  simp only [map_sum,map_smul,smul_eq_mul,mul_assoc]
 
 /-- At a low-minority native history the actual physical mass is the
 signed common-tape Pauli expansion of the same majority computation
@@ -101,23 +137,7 @@ theorem physicalMass_majority (x : NativeSourceOrientationHistory H κ L n r I) 
         ((2 : ℝ)^U.card / (2 : ℝ)^t) * (∏ i : U, orientationPauliSignReal (qOf tape i)) *
           x.computationTest S a (Q tape * orientationProduct A * (Q tape)ᴴ)) := by
   intro U hU A qOf Q
-  have hA := minorityOrientation_tape_conjugation t U hU A
-  have hLocal (v : RSPTagVertex r) :
-      orientedSourceTagState (x.orientation S v) (x.labels S a v 0) = if v ∈ U then (A v)ᵀ else A v :=
-    nativeSourceMajorityComputation_transpose r S (x.orientation S) (fun v => x.labels S a v 0) v
-  rw [physicalMass_computationTest,funext hLocal]
-  have hScale (a : ℝ) (M : Matrix (RSPTagVertex r → Bool) (RSPTagVertex r → Bool) ℂ) :
-      (a : ℂ) • M = a • M := rfl
-  have hReal :
-      orientationProduct (fun v => if v ∈ U then (A v)ᵀ else A v) =
-        (2 : ℝ)^t • (((4 : ℝ)^t)⁻¹ • ∑ tape : Fin t → Fin 4,
-          ((2 : ℝ)^U.card / (2 : ℝ)^t) • (∏ i : U, orientationPauliSignReal (qOf tape i)) •
-            (Q tape * orientationProduct A * (Q tape)ᴴ)) := by
-    rw [hA]
-    simp only [← hScale,Complex.ofReal_pow,Complex.ofReal_inv,Complex.ofReal_div,Complex.ofReal_ofNat,
-      Complex.ofReal_prod,orientationPauliSignReal_coe]
-    rfl
-  rw [hReal]
-  simp only [map_sum,map_smul,smul_eq_mul,mul_assoc]
+  rw [physicalMass_computationTest]
+  exact nativeSourceMajorityComputation_eval (x.orientation S) (fun v => x.labels S a v 0) (x.computationTest S a) t ht
 
 end QSampVerif.HNTest.NativeLabel.NativeSourceOrientationHistory
