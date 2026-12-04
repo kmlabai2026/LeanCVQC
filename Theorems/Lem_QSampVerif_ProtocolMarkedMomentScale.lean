@@ -1,12 +1,13 @@
 import Theorems.Lem_QSampVerif_ProtocolPreparationDecay
 import Theorems.Lem_QSampVerif_RSPMarkedMomentCalibration
+import Theorems.Lem_QSampVerif_HNNativeConditionalDrift
 
 set_option autoImplicit false
 set_option maxHeartbeats 1700000
 
 namespace QSampVerif.HNTest.NativeMeasurement
 
-open QAlgorithms QAlgorithms.Complexity HonestSourceEval
+open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeLabel
 
 attribute [local irreducible] protocolScale
 
@@ -107,5 +108,113 @@ theorem markedMoment_errorCoefficient_le (μ K N : ℕ) (A : ℝ)
         (Real.exp (125*(μ : ℝ)^2) * Real.exp (7*(A+1)*(μ : ℝ)^2)) := by
       apply mul_le_mul (Real.exp_le_exp.mpr hTilt) (hCount.trans hBudget) (by positivity) (Real.exp_pos _).le
     _ = _ := by rw [← Real.exp_add,← Real.exp_add]; congr 1; unfold E; ring
+
+/-- The common QFHE loss and the cubic coin precision absorb the
+weighted error terms of the original marked comparison uniformly in
+the target circuit. The comparison error may already include a
+quadratic exponential factor from conditioning on a common event. -/
+theorem protocolMarkedMoment_residual_eventually {S : QFHEScheme} {b : ℕ} {V : ClassicalVerifier}
+    {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    (hV : V.IsPPT) (hFront : ProtocolPreparationFrontSpec S b suffix V setup offset config encodeSource family)
+    {η : ℕ → ℝ} (hη : ∀ μ, 0 ≤ η μ) (hSecure : QFHEPowerSecurity S b η)
+    (D J : ℝ) (hD : 0 ≤ D) :
+    ∃ E : ℝ, 0 ≤ E ∧ ∃ lam₀ : ℕ, ∀ lam C, lam₀ ≤ lam →
+      let μ := protocolScale lam C.encode.length
+      let K := (protocolPreparationPublicSetup lam C).modes.length
+      let N := protocolPreparationPublicAttempts lam C
+      let s := 2 * Real.log (128 * 63 / (((8*μ : ℕ) : ℝ) / K))
+      let γ := Real.exp (-((E+1)*(μ : ℝ)^2))
+      let ticket := ((2 : ℝ)^protocolCoinPrecision μ)⁻¹
+      ∀ comparison : ℝ, 0 ≤ comparison → comparison ≤ D*Real.exp (J*(μ : ℝ)^2)*ticket →
+        let ε := physicalDriftSlack (protocolCoinPrecision μ) (η μ) γ +
+          (1+canonicalPreparationConstant)*comparison
+        Real.exp (s*((8*μ : ℕ) : ℝ)) * (2*((N : ℝ)+1)^7*γ+2*N*ε+121*K*ticket) ≤
+          (4*(1+2*canonicalPreparationConstant)+2)*Real.exp (-(μ : ℝ)) := by
+  obtain ⟨A,hA,hClock⟩ := protocolSourceClock_exp hV hFront
+  let E := 16*(8064+A)+7*(A+1)+125
+  have hE : 0 ≤ E := by dsimp only [E]; positivity
+  obtain ⟨tη,hLoss⟩ := hSecure 0 E
+  obtain ⟨t₀,hRound⟩ := protocolCoinPrecision_weighted_error E 1 (by norm_num)
+  obtain ⟨t₁,hComparison⟩ := protocolCoinPrecision_weighted_error (E+J) D hD
+  refine ⟨E,hE,max tη (max t₀ t₁),?_⟩
+  intro lam C hLam μ K N s γ ticket comparison hComparison0 hComparisonBound ε
+  have hμNat : 1 ≤ μ := by unfold μ; delta protocolScale; omega
+  have hLamμ : lam ≤ μ := by unfold μ; delta protocolScale; omega
+  have hμ : (1 : ℝ) ≤ μ := by exact_mod_cast hμNat
+  have hsq : (μ : ℝ) ≤ (μ : ℝ)^2 := by nlinarith
+  have hThreshold := hLam.trans hLamμ
+  have hηSmall := (hLoss μ ((le_max_left _ _).trans hThreshold)).2.2
+  let M := Real.exp (E*(μ : ℝ)^2)
+  let err := Real.exp (-(μ : ℝ))
+  have hGamma : M*γ ≤ err := by
+    unfold M γ err
+    rw [← Real.exp_add]
+    exact Real.exp_le_exp.mpr (by nlinarith only [hsq])
+  have hTicket : M*ticket ≤ err := by
+    have h := hRound μ ((le_max_left _ _).trans ((le_max_right _ _).trans hThreshold))
+    simpa only [M,ticket,err,one_mul,div_eq_mul_inv] using h
+  have hCompare : M*comparison ≤ err := by
+    refine (mul_le_mul_of_nonneg_left hComparisonBound (Real.exp_pos _).le).trans ?_
+    have h := hComparison μ ((le_max_right _ _).trans ((le_max_right _ _).trans hThreshold))
+    calc
+      M*(D*Real.exp (J*(μ : ℝ)^2)*ticket) = D*Real.exp ((E+J)*(μ : ℝ)^2)*ticket := by
+        unfold M
+        rw [show (E+J)*(μ : ℝ)^2 = E*(μ : ℝ)^2+J*(μ : ℝ)^2 by ring,Real.exp_add]
+        ring
+      _ ≤ err := by simpa only [ticket,err,div_eq_mul_inv] using h
+  let R := 1+2*canonicalPreparationConstant
+  have hC : 0 ≤ canonicalPreparationConstant := by unfold canonicalPreparationConstant; positivity
+  have hR : 0 ≤ R := by unfold R; positivity
+  have hη0 := hη μ
+  have hTick0 : 0 ≤ ticket := by unfold ticket; positivity
+  have hGamma0 : 0 ≤ γ := (Real.exp_pos _).le
+  have hDen : (1 : ℝ) ≤ 24*Real.sqrt 2 := by
+    have hSqrt : (1 : ℝ) ≤ Real.sqrt 2 := by
+      have hn := Real.sqrt_nonneg (2 : ℝ)
+      have he := Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num)
+      by_contra! hh
+      nlinarith only [hn,he,hh,mul_nonneg hn (sub_nonneg.mpr hh.le)]
+    linarith
+  have hScore := div_le_self hη0 hDen
+  have hSlack : ε ≤ R*(η μ+ticket+γ+comparison) := by
+    have hScaled := mul_le_mul_of_nonneg_left hScore hC
+    have hEtaNonneg := mul_nonneg hC hη0
+    have hGammaNonneg := mul_nonneg hC hGamma0
+    have hCompNonneg := mul_nonneg hC hComparison0
+    change η μ/(24*Real.sqrt 2) + ticket +
+      canonicalPreparationConstant*(η μ/(24*Real.sqrt 2)+ticket+ticket+η μ) +
+      (1+canonicalPreparationConstant)*γ+(1+canonicalPreparationConstant)*comparison ≤
+      (1+2*canonicalPreparationConstant)*(η μ+ticket+γ+comparison)
+    nlinarith only [hScore,hScaled,hEtaNonneg,hGammaNonneg,hCompNonneg,hC,hTick0,
+      mul_nonneg hC hTick0]
+  have hM : 0 ≤ M := (Real.exp_pos _).le
+  have hEps : M*ε ≤ R*(4*err) := by
+    refine (mul_le_mul_of_nonneg_left hSlack hM).trans ?_
+    have hSum : M*(η μ+ticket+γ+comparison) ≤ 4*err := by
+      change M*η μ ≤ err at hηSmall
+      linarith only [hηSmall,hTicket,hGamma,hCompare]
+    calc
+      _ = R*(M*(η μ+ticket+γ+comparison)) := by ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left hSum hR
+  obtain ⟨hK,hKN,hN⟩ := hClock lam C
+  have hBudget := markedMoment_errorCoefficient_le μ K N A hμNat hA hK hKN hN
+  change Real.exp (s*((8*μ : ℕ) : ℝ)) * (2*((N : ℝ)+1)^7+2*N+121*K) ≤ M at hBudget
+  let F := Real.exp (s*((8*μ : ℕ) : ℝ))
+  have hF : 0 ≤ F := (Real.exp_pos _).le
+  have hN0 : (0 : ℝ) ≤ N := Nat.cast_nonneg _
+  have hK0 : (0 : ℝ) ≤ K := Nat.cast_nonneg _
+  have hN7 : (0 : ℝ) ≤ ((N : ℝ)+1)^7 := by positivity
+  have hRare : F*(2*((N : ℝ)+1)^7)*γ ≤ err :=
+    (mul_le_mul_of_nonneg_right (le_trans (mul_le_mul_of_nonneg_left (by linarith only [hN0,hK0] : 2*((N : ℝ)+1)^7 ≤
+      2*((N : ℝ)+1)^7+2*N+121*K) hF) hBudget) hGamma0).trans hGamma
+  have hEps0 : 0 ≤ ε := by unfold ε physicalDriftSlack physicalScoreSlack; dsimp only; positivity
+  have hDrift : F*(2*N)*ε ≤ R*(4*err) :=
+    (mul_le_mul_of_nonneg_right (le_trans (mul_le_mul_of_nonneg_left (by linarith only [hN7,hK0] : 2*(N : ℝ) ≤
+      2*((N : ℝ)+1)^7+2*N+121*K) hF) hBudget) hEps0).trans hEps
+  have hSampling : F*(121*K)*ticket ≤ err :=
+    (mul_le_mul_of_nonneg_right (le_trans (mul_le_mul_of_nonneg_left (by linarith only [hN7,hN0] : 121*(K : ℝ) ≤
+      2*((N : ℝ)+1)^7+2*N+121*K) hF) hBudget) hTick0).trans hTicket
+  change F*(2*((N : ℝ)+1)^7*γ+2*N*ε+121*K*ticket) ≤ (4*R+2)*err
+  nlinarith only [hRare,hDrift,hSampling]
 
 end QSampVerif.HNTest.NativeMeasurement
