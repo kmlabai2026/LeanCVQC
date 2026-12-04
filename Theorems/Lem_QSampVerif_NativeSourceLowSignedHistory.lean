@@ -59,4 +59,30 @@ theorem NativeSourceOrientationHistory.signedOriginalMass_read {V : ℕ → Type
         ({x with copied := s} : NativeSourceOrientationHistory S κ L n r I).signedPhysicalMass marks a right :=
   hRead.trans (x.signedOriginalMass_copied marks a right)
 
+/-- The observation of the original raw signed history includes the
+same trailing response and given physical effect as the orientation
+history. The marked and pristine maps are matched locally. -/
+theorem NativeSourceOrientationHistory.signedOriginalMass_native
+    (x : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (right : ∀ i : Fin (r*r), I i → Matrix (Qubits (nativeSourceWidth n (i.val+1))) (Qubits (nativeSourceWidth n i.val)) ℂ)
+    (steps : ∀ i : Fin (r*r), Matrix (Qubits (nativeSourceWidth n i.val)) (Qubits (nativeSourceWidth n i.val)) ℂ
+      →ₗ[ℝ] Matrix (Qubits (nativeSourceWidth n (i.val+1))) (Qubits (nativeSourceWidth n (i.val+1))) ℂ)
+    (trailing : Matrix (Qubits (nativeSourceWidth n (r*r))) (Qubits (nativeSourceWidth n (r*r))) ℂ)
+    (history : List NativeSourcePublicRecord) (effect : List NativeSourcePublicRecord → Matrix (Qubits n) (Qubits n) ℂ)
+    (hFinish : ∀ Y, x.finish (Y ⊗ₖ nativeSourceUnreadBankInput (x.physicalBank marks a) (r*r)) =
+        nativeSourceHistoryObservable n (r*r) effect (Finsupp.single history (trailing * Y * trailingᴴ)))
+    (hStep : ∀ i, steps i =
+      nativeSourceSignedOrientationStep (fun j => (x.calls j).withLabels (x.labels marks a ((rspTagVertexOrder r).symm j)))
+        (marks.map (rspTagVertexOrder r).toEmbedding) I x.defect right none i) :
+    let V (i : ℕ) := Matrix (Qubits (nativeSourceWidth n i)) (Qubits (nativeSourceWidth n i)) ℂ
+    let Y := dependentChronologicalApply V x.input (r*r) steps
+    nativeSourceHistoryObservable n (r*r) effect (Finsupp.single history (trailing * Y * trailingᴴ)) =
+      x.signedOriginalMass marks a right := by
+  intro V Y
+  refine (hFinish Y).symm.trans ?_
+  have hY := congrArg (dependentChronologicalApply V x.input (r*r)) (funext hStep)
+  let read (Y : V (r*r)) := x.finish (Y ⊗ₖ nativeSourceUnreadBankInput (x.physicalBank marks a) (r*r))
+  exact congrArg read hY
+
 end QSampVerif.HNTest.NativeLabel
