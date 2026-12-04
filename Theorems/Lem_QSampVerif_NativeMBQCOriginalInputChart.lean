@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolOriginalPreparationTerminalChart
 import Theorems.Lem_QSampVerif_MBQCSourceFaultSupport
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalRosterControllerKeys
 
 set_option autoImplicit false
 set_option maxHeartbeats 3800000
@@ -7,8 +8,8 @@ set_option maxRecDepth 9100
 
 namespace QSampVerif
 
-open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript
-open scoped Classical
+open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript MBQCPadWord
+open scoped Classical Matrix
 
 /-- The original input vertex indices in copy, physical row and
 physical column order, before any graph measurement. -/
@@ -102,6 +103,23 @@ private noncomputable def originalCopyInitialVertex (plans : List MBQCCopyPlan) 
   rw [h,List.take_zero]
   exact Equiv.subtypeUnivEquiv (fun _ => List.not_mem_nil)
 
+private theorem initialVertex_address {rows cols : ℕ} {done : List BrickworkEdge} (h : done = [])
+    (v : Fin rows × Fin cols) :
+    let E : MBQCOriginalLiveVertex rows cols done ≃ Fin rows × Fin cols := by
+      rw [h]
+      exact Equiv.subtypeUnivEquiv (fun _ => List.not_mem_nil)
+    (E.symm v).val = v := by
+  subst done
+  rfl
+
+private theorem originalCopyInitialVertex_address (plans : List MBQCCopyPlan) (i : Fin plans.length)
+    (v : Fin plans[i].shape.rows × Fin plans[i].shape.columns) :
+    ((originalCopyInitialVertex plans i).symm v).val = v := by
+  have h : mbqcOriginalCopyProgress plans 0 i = 0 := by simp [mbqcOriginalCopyProgress]
+  have hList : (brickworkEdges plans[i].shape.rows plans[i].shape.columns).take (mbqcOriginalCopyProgress plans 0 i) = [] := by
+    rw [h,List.take_zero]
+  exact initialVertex_address hList v
+
 /-- Tensor every original graph input with the unchanged quantum
 reference on the exact original source-to-MBQC register. -/
 noncomputable def mbqcOriginalRosterInputEquiv (plans : List MBQCCopyPlan) (S : Type*) :
@@ -138,5 +156,72 @@ theorem mbqcOriginalRosterInputEquiv_product (plans : List MBQCCopyPlan) {S : Ty
   rw [Fintype.prod_sigma] at hProd
   simp only [mbqcOriginalRosterInputEquiv_vertex] at hProd
   exact congrArg (fun z => z * aux x.2) hProd.symm
+
+private theorem initialReplayKey_at_progress {rows cols p : ℕ} (h : p = 0) (B : MBQCCopyReplay)
+    (v : MBQCOriginalLiveVertex rows cols ((brickworkEdges rows cols).take p)) :
+    mbqcOriginalCopyReplayKeys rows cols p B v = B.initial v.val.1.val v.val.2.val := by
+  subst p
+  exact mbqcOriginalCopyReplayKeys_initial rows cols B v
+
+/-- The input graph pad book uses the original source key at exactly
+the same physical slot as the retained source amplitude. -/
+theorem mbqcOriginalRosterReplayKeys_input (plans : List MBQCCopyPlan) (keys : List Key) (mask : Str)
+    (V : ClassicalVerifier) (x : Str) (tr : Transcript) (v : MBQCOriginalInputVertex plans) :
+    let B := HNTest.RSPMBQCSharedReplay.mbqcOriginalRosterReplay plans keys mask V x tr
+    (mbqcOriginalRosterReplayKeys plans 0 B) v.1 ((originalCopyInitialVertex plans v.1).symm v.2) =
+      keys.getD (mbqcOriginalInputAddress plans v).val (0,0) := by
+  intro B
+  let i := v.1
+  let j : Fin (HNTest.RSPMBQCSharedReplay.dimensions plans).length :=
+    ⟨i.val,by simpa only [HNTest.RSPMBQCSharedReplay.dimensions,List.length_map] using i.isLt⟩
+  let u := (originalCopyInitialVertex plans i).symm v.2
+  have hProgress : mbqcOriginalCopyProgress plans 0 i = 0 := by simp [mbqcOriginalCopyProgress]
+  have hKey := initialReplayKey_at_progress hProgress (B i) u
+  change mbqcOriginalCopyReplayKeys plans[i].shape.rows plans[i].shape.columns _ (B i) u = _
+  rw [hKey,originalCopyInitialVertex_address]
+  let L := (HNTest.RSPMBQCSharedReplay.copy plans 0 j).layout
+  change keys.getD (MBQCCopyLayout.vertexIndex L.rows v.2.1.val v.2.2.val L.firstVertex) (0,0) = _
+  change keys.getD (MBQCCopyLayout.vertexIndex (HNTest.RSPMBQCSharedReplay.copy plans 0 j).layout.rows v.2.1.val v.2.2.val
+    (HNTest.RSPMBQCSharedReplay.copy plans 0 j).layout.firstVertex) (0,0) = _
+  rw [HNTest.RSPMBQCSharedReplay.copy_info]
+  rfl
+
+/-- The initial original source pad matrix is the actual compiler's
+joint MBQC long-key matrix in the physical retained-prefix chart. -/
+theorem mbqcOriginalRosterReplayKeys_input_bank (plans : List MBQCCopyPlan) {S : Type*} (keys : List Key) (mask : Str)
+    (V : ClassicalVerifier) (x : Str) (tr : Transcript) (aux : Matrix S S ℂ) :
+    let B := HNTest.RSPMBQCSharedReplay.mbqcOriginalRosterReplay plans keys mask V x tr
+    let E := mbqcOriginalRosterInputEquiv plans S
+    mbqcOriginalRosterPadBank (mbqcOriginalRosterReplayKeys plans 0 B) aux =
+      (mbqcOriginalPadBank (fun i : Fin (mbqcPlanVertices plans) => keys.getD i.val (0,0)) aux).submatrix E E := by
+  intro B E
+  ext u v
+  let key := mbqcOriginalRosterReplayKeys plans 0 B
+  let sourceKey (i : Fin (mbqcPlanVertices plans)) := keys.getD i.val (0,0)
+  let g (i : Fin (mbqcPlanVertices plans)) (b : Bool) := padXT (sourceKey i).1 (sourceKey i).2 b ((E v).1 i)
+  have hProd := mbqcOriginalRosterInputEquiv_product plans g (fun t => aux t v.2) u
+  change (∏ j, ∏ z : MBQCOriginalRosterVertex plans 0 j, padXT (key j z).1 (key j z).2 (u.1 j z) (v.1 j z)) * aux u.2 v.2 =
+    (∏ i, g i ((E u).1 i)) * aux (E u).2 v.2
+  rw [hProd]
+  congr 1
+  apply Finset.prod_congr rfl
+  intro j _
+  let f (z : MBQCOriginalRosterVertex plans 0 j) :=
+    padXT (key j z).1 (key j z).2 (u.1 j z) (v.1 j z)
+  calc
+    _ = ∏ w : Fin plans[j].shape.rows × Fin plans[j].shape.columns, f ((originalCopyInitialVertex plans j).symm w) :=
+      ((originalCopyInitialVertex plans j).symm.prod_comp f).symm
+    _ = _ := by
+      apply Finset.prod_congr rfl
+      intro w _
+      let z : MBQCOriginalInputVertex plans := ⟨j,w⟩
+      have hKey := mbqcOriginalRosterReplayKeys_input plans keys mask V x tr z
+      change key j ((originalCopyInitialVertex plans j).symm w) = sourceKey (mbqcOriginalInputAddress plans z) at hKey
+      have hV := mbqcOriginalRosterInputEquiv_vertex plans v z
+      change (E v).1 (mbqcOriginalInputAddress plans z) = v.1 j ((originalCopyInitialVertex plans j).symm w) at hV
+      change f ((originalCopyInitialVertex plans j).symm w) =
+        g (mbqcOriginalInputAddress plans z) (u.1 j ((originalCopyInitialVertex plans j).symm w))
+      unfold f g
+      rw [hKey,hV]
 
 end QSampVerif
