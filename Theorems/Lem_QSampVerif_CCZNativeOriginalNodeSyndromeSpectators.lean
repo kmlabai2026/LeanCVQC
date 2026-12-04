@@ -20,14 +20,16 @@ variable (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
 private abbrev UseOutside := AmbientPacketReference (P.fullBankPlace node member)
 private abbrev SynOutside := AmbientPacketReference (P.syndromePlace node member)
 
-private theorem fullNodeBank_mem (p : NativeNodeFullBank) (j : Fin (3*7^v)) :
+/-- Each original full-bank packet wire belongs to the actual full bank. -/
+theorem fullNodeBank_mem (p : NativeNodeFullBank) (j : Fin (3*7^v)) :
     P.place (node.fullBankPacket member p,j) ∈ Set.range (P.fullBankPlace node member) := by
   let E := Fintype.equivFin NativeNodeFullBank
   refine ⟨(E p,j),?_⟩
   change P.place (node.fullBankPacket member (E.symm (E p)),j) = _
   rw [Equiv.symm_apply_apply]
 
-private theorem syndromePlace_subset_fullNodeBank :
+/-- All original syndrome wires remain inside the actual full node bank. -/
+theorem syndromePlace_subset_fullNodeBank :
     Set.range (P.syndromePlace node member) ⊆ Set.range (P.fullBankPlace node member) := by
   rintro _ ⟨⟨i,j⟩,rfl⟩
   change P.place (node.syndromePacket member i,j) ∈ _
