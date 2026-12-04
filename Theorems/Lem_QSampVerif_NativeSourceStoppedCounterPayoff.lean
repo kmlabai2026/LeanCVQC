@@ -119,13 +119,15 @@ theorem nativeSourceIndexedStoppedSide_eq_window
 weighted counter readout uses precisely the selected-family count in
 the stopped expansion. Every aborting or original rejecting branch
 contributes zero. -/
-theorem nativeSourceStoppedCounter_payoff
+theorem nativeSourceCounter_payoff_of_slots
     (decode : RSPFirstDecoder) (C₀ d N : ℕ) (modes : List RSPComputationMode)
     (coins : ℕ → RSPAttemptCoins S κ L bits) (reply : ℕ → Str × Str) (tape : RSPMarkedTape modes.length)
     (bad expectedBad : ℕ → Bool) (right : Bool) (s : ℝ)
-    (A : Finset (Fin modes.length)) (hA : A.card = d) (family : ↥A → SourceDefectFamily)
-    (hMark : ∀ i, tape.marks i = decide (i ∈ A))
-    (hFamily : ∀ i : ↥A, tape.families i.val = some (family i))
+    (A : Finset (Fin modes.length)) (family : ↥A → SourceDefectFamily)
+    (hSlot : ∀ i : Fin modes.length,
+      (match tape.substitution d i.val with
+      | .paired f => (expectedBadSide right (some f)).toNat
+      | _ => 0) = if h : i ∈ A then (expectedBadSide right (some (family ⟨i,h⟩))).toNat else 0)
     (hSide : ∀ i < N, ∀ f : SourceDefectFamily,
       rspIndexedChoice C₀ modes.length d coins i = true →
       rspIndexedMarkedKept C₀ modes.length d coins i < modes.length →
@@ -156,18 +158,6 @@ theorem nativeSourceStoppedCounter_payoff
     have hf := rspMarkedCounters_failureCount decode C₀ d N modes coins reply tape bad expectedBad
       (fun f => expectedBadSide right (some f)) hLive hSide
     rw [hRank,← Fin.sum_univ_eq_sum_range] at hf
-    have hSlot (i : Fin modes.length) :
-        (match tape.substitution d i.val with
-        | .paired f => (expectedBadSide right (some f)).toNat
-        | _ => 0) =
-          if h : i ∈ A then (expectedBadSide right (some (family ⟨i,h⟩))).toNat else 0 := by
-      rw [nativeStoppedMarkedMode_eq_static A hA family tape hMark hFamily i]
-      by_cases hi : i ∈ A
-      · have he : nativeStoppedMarkedMode A family i = .inr (family ⟨i,hi⟩) := dif_pos hi
-        rw [he,dif_pos hi]
-      · have he : nativeStoppedMarkedMode A family i = .inl (decide (∃ j ∈ A, i < j)) := dif_neg hi
-        rw [he,dif_neg hi]
-        cases decide (∃ j ∈ A, i < j) <;> rfl
     change C.failures.val = _ at hf
     have hF : C.failures.val = nativeMarkedFamilyFailures A family right := by
       refine hf.trans ?_
@@ -184,5 +174,43 @@ theorem nativeSourceStoppedCounter_payoff
       · cases h : (sourceDefectPair (family i).2).2 <;> simp [expectedBadSide,h]
     rw [hF]
   · rw [if_neg hPass,if_neg hPass]
+
+/-- A tape at the cutoff counts failures at its designated retained slots. -/
+theorem nativeSourceStoppedCounter_slot {K d : ℕ} (A : Finset (Fin K)) (hA : A.card = d)
+    (family : ↥A → SourceDefectFamily) (tape : RSPMarkedTape K) (right : Bool)
+    (hMark : ∀ i, tape.marks i = decide (i ∈ A))
+    (hFamily : ∀ i : ↥A, tape.families i.val = some (family i)) (i : Fin K) :
+    (match tape.substitution d i.val with
+    | .paired f => (expectedBadSide right (some f)).toNat
+    | _ => 0) = if h : i ∈ A then (expectedBadSide right (some (family ⟨i,h⟩))).toNat else 0 := by
+  rw [nativeStoppedMarkedMode_eq_static A hA family tape hMark hFamily i]
+  by_cases hi : i ∈ A
+  · have he : nativeStoppedMarkedMode A family i = .inr (family ⟨i,hi⟩) := dif_pos hi
+    rw [he,dif_pos hi]
+  · have he : nativeStoppedMarkedMode A family i = .inl (decide (∃ j ∈ A, i < j)) := dif_neg hi
+    rw [he,dif_neg hi]
+    cases decide (∃ j ∈ A, i < j) <;> rfl
+
+/-- A tape at the cutoff uses its stopped family count in the physical
+accepted terminal counter payoff. -/
+theorem nativeSourceStoppedCounter_payoff
+    (decode : RSPFirstDecoder) (C₀ d N : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (reply : ℕ → Str × Str) (tape : RSPMarkedTape modes.length)
+    (bad expectedBad : ℕ → Bool) (right : Bool) (s : ℝ)
+    (A : Finset (Fin modes.length)) (hA : A.card = d) (family : ↥A → SourceDefectFamily)
+    (hMark : ∀ i, tape.marks i = decide (i ∈ A))
+    (hFamily : ∀ i : ↥A, tape.families i.val = some (family i))
+    (hSide : ∀ i < N, ∀ f : SourceDefectFamily,
+      rspIndexedChoice C₀ modes.length d coins i = true →
+      rspIndexedMarkedKept C₀ modes.length d coins i < modes.length →
+      tape.substitution d (rspIndexedMarkedKept C₀ modes.length d coins i) = .paired f →
+      expectedBad i = expectedBadSide right (some f)) :
+    let C := rspIndexedMarkedCounters decode C₀ d modes coins reply tape bad expectedBad N
+    let log := rspIndexedLog decode C₀ d modes coins reply N
+    let accept := !C.aborted && rspAttemptChecks C₀ d modes.length log
+    (if accept then Real.exp (s*C.failures.val) else 0) =
+      if accept then Real.exp (s * nativeMarkedFamilyFailures A family right) else 0 := by
+  exact nativeSourceCounter_payoff_of_slots decode C₀ d N modes coins reply tape bad expectedBad right s A family
+    (nativeSourceStoppedCounter_slot A hA family tape right hMark hFamily) hSide
 
 end QSampVerif.HNTest.NativeLabel

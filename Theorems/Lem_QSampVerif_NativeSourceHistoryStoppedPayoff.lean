@@ -12,14 +12,17 @@ namespace QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval SourceMarkNativeTicket
 open scoped Classical BigOperators
 
-/-- On a stopped tape the guarded source payoff is the exact positive
-accepted mass in the retained chart times its fixed family failure
-weight. The original verifier's score and shortage checks are included. -/
-theorem NativeSourceHistoryInputs.stoppedPayoff_eq_sparse {rounds bits : ℕ} (S : QFHEScheme) (reference : Question 9)
+/-- A fixed selected family at each retained marked slot gives its
+exact positive sparse-chart mass and fixed failure weight. -/
+theorem NativeSourceHistoryInputs.familyPayoff_eq_sparse {rounds bits : ℕ} (S : QFHEScheme) (reference : Question 9)
     (right : Bool) (P : Prover) (C₀ d κ L : ℕ) (modes : List RSPComputationMode) (code : Str) (clip : ℕ)
     (anchor : Fin rounds → Fin 9) (x : NativeSourceHistoryInputs rounds modes.length bits)
-    (A : Finset (Fin modes.length)) (hA : A.card = d) (family : ↥A → SourceDefectFamily)
-    (hMarks : ∀ i, x.tape.marks i = decide (i ∈ A)) (hFamily : ∀ i : ↥A, x.tape.families i.val = some (family i)) (s : ℝ) :
+    (A : Finset (Fin modes.length)) (family : ↥A → SourceDefectFamily)
+    (hSlot : ∀ i : Fin modes.length,
+      (match x.tape.substitution d i.val with
+      | .paired f => (expectedBadSide right (some f)).toNat
+      | _ => 0) = if h : i ∈ A then (expectedBadSide right (some (family ⟨i,h⟩))).toNat else 0)
+    (s : ℝ) :
     let K := modes.length
     let pay (c : SourceCounters rounds K d) := if rspMarkedAccepted C₀ K d c.keeps.val c.tests.val c.wins.val c.aborted then
       Real.exp (s*c.failures.val) else 0
@@ -61,8 +64,8 @@ theorem NativeSourceHistoryInputs.stoppedPayoff_eq_sparse {rounds bits : ℕ} (S
     unfold pay
     change (if F (count p) then Real.exp (s*(count p).failures.val) else 0) = _
     rw [hAccept]
-    exact nativeSourceStoppedCounter_payoff decode C₀ d rounds modes seed reply x.tape bad expected right s
-      A hA family hMarks hFamily hSide
+    exact nativeSourceCounter_payoff_of_slots decode C₀ d rounds modes seed reply x.tape bad expected right s
+      A family hSlot hSide
   change (∑ p : NativeArenaHistory (ScheduledHistoryReport P) rounds, pay (count p)*bornWeight (full p)) =
     Real.exp (s*nativeMarkedFamilyFailures A family right) *
       ∑ p : NativeArenaHistory (ScheduledHistoryReport P) rounds, if F (count p) then bornWeight (ψ p) else 0
@@ -71,5 +74,25 @@ theorem NativeSourceHistoryInputs.stoppedPayoff_eq_sparse {rounds bits : ℕ} (S
   intro p _
   rw [hPay p,hBorn p]
   split <;> simp
+
+/-- The original stopped cutoff computes the selected-family failure
+weight and includes the exact accepted mass on the retained chart. -/
+theorem NativeSourceHistoryInputs.stoppedPayoff_eq_sparse {rounds bits : ℕ} (S : QFHEScheme) (reference : Question 9)
+    (right : Bool) (P : Prover) (C₀ d κ L : ℕ) (modes : List RSPComputationMode) (code : Str) (clip : ℕ)
+    (anchor : Fin rounds → Fin 9) (x : NativeSourceHistoryInputs rounds modes.length bits)
+    (A : Finset (Fin modes.length)) (hA : A.card = d) (family : ↥A → SourceDefectFamily)
+    (hMarks : ∀ i, x.tape.marks i = decide (i ∈ A)) (hFamily : ∀ i : ↥A, x.tape.families i.val = some (family i)) (s : ℝ) :
+    let K := modes.length
+    let pay (c : SourceCounters rounds K d) := if rspMarkedAccepted C₀ K d c.keeps.val c.tests.val c.wins.val c.aborted then
+      Real.exp (s*c.failures.val) else 0
+    let ψ := nativeArenaHistoryKet (x.sparseStep S reference right P C₀ d κ L modes code clip anchor (x.retain S C₀ κ L d modes))
+      (zeroState P.n) rounds
+    nativeSourceHistoryCounterPayoff S reference right P C₀ d κ L modes code clip anchor pay x =
+      Real.exp (s*nativeMarkedFamilyFailures A family right) *
+        ∑ p : NativeArenaHistory (ScheduledHistoryReport P) rounds,
+          let c := x.counters S right (sourceFirstDecoder code) C₀ d κ L clip modes p
+          if rspMarkedAccepted C₀ K d c.keeps.val c.tests.val c.wins.val c.aborted then bornWeight (ψ p) else 0 :=
+  x.familyPayoff_eq_sparse S reference right P C₀ d κ L modes code clip anchor A family
+    (nativeSourceStoppedCounter_slot A hA family x.tape right hMarks hFamily) s
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
