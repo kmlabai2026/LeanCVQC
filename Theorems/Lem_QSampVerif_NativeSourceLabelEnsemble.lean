@@ -1,0 +1,52 @@
+import Theorems.Lem_QSampVerif_NativeSourceLabelSecond
+import Theorems.Lem_QSampVerif_NativeSourceRetainedAdvice
+import Theorems.Lem_QSampVerif_NativeSourceReconstructedPhaseAverage
+
+set_option autoImplicit false
+set_option maxHeartbeats 1000000
+
+namespace QSampVerif.HNTest.NativeLabel
+
+open QAlgorithms QAlgorithms.Complexity
+open scoped Matrix Classical
+
+/-- The independent raw first replies may carry arbitrary kets. Their
+reserved second responses keep exactly the recorded verifier labels. -/
+theorem nativeSourceLabelAfterSecond_sum {n : ℕ} (k : ℕ) {R : Type*} [Fintype R]
+    (B : RoundStep (nativeSourceWidth n k)) (anchor : Fin 9) (history : List NativeSourcePublicRecord)
+    (record : R → NativeSourcePublicRecord) (ket : R → QState (nativeSourceWidth n (k+1))) :
+    nativeSourceLabelKetDensity n (k+1) (nativeSourceSecondKetStep k B anchor
+      (∑ r, Finsupp.single (history++[record r],ket r) 1)) =
+      ∑ r : R, ∑ raw : Qubits B.outW.length,
+        let φ := nativeMarkedSecondLinear B anchor [] raw (ket r)
+        Finsupp.single (nativeSourceLabels history++[(record r).2.2]) (Matrix.vecMulVec φ (star φ)) := by
+  simp only [map_sum]
+  exact Finset.sum_congr rfl fun r _ =>
+    nativeSourceLabelAfterSecond_single k B anchor history (record r).1 (record r).2.1 (record r).2.2 (ket r)
+
+/-- The raw outcome sum of a source call can be conditioned on its
+original cipher coins and converted pointwise to the normalized
+physical dyad supplied by the complete native call. -/
+theorem nativeSourceLabelCipherMix {n m : ℕ} (S : QFHEScheme) (κ L : ℕ) (first next : RoundStep n)
+    (labels : List (Qubits 9)) (w : ℝ)
+    (original : SourceRecord S κ L first → Qubits 9 → Qubits next.outW.length → QState m)
+    (normalized : RSPAttemptCipherCoins S κ L → Qubits first.outW.length × Qubits 9 × Qubits next.outW.length → QState m)
+    (h : ∀ a r, let φ := original (a.1,a.2,r.1) r.2.1 r.2.2
+      Matrix.vecMulVec φ (star φ) = w • Matrix.vecMulVec (normalized a r) (star (normalized a r))) :
+    (∑ x : SourceRecord S κ L first, ∑ v : Qubits 9, ∑ raw : Qubits next.outW.length,
+      let φ := original x v raw
+      Finsupp.single (labels++[v]) (Matrix.vecMulVec φ (star φ))) =
+      ∑ a : RSPAttemptCipherCoins S κ L, w •
+        ∑ r : Qubits first.outW.length × Qubits 9 × Qubits next.outW.length,
+          let φ := normalized a r
+          Finsupp.single (labels++[r.2.1]) (Matrix.vecMulVec φ (star φ)) := by
+  rw [nativeSourceCipherTripleSum S κ L first next (fun x v raw =>
+    Finsupp.single (labels++[v]) (Matrix.vecMulVec (original x v raw) (star (original x v raw))))]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  rw [Finset.smul_sum]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  let insert : Matrix (Qubits m) (Qubits m) ℂ →ₗ[ℝ] (List (Qubits 9) →₀ Matrix (Qubits m) (Qubits m) ℂ) :=
+    Finsupp.lsingle (labels++[r.2.1])
+  exact (congrArg insert (h a r)).trans (map_smul insert _ _)
+
+end QSampVerif.HNTest.NativeLabel
