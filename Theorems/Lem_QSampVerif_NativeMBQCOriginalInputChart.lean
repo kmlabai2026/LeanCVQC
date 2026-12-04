@@ -224,4 +224,40 @@ theorem mbqcOriginalRosterReplayKeys_input_bank (plans : List MBQCCopyPlan) {S :
       unfold f g
       rw [hKey,hV]
 
+/-- The checked source-vertex chart identifies the original initial
+long-key table with the full original contiguous source-slot table. -/
+noncomputable def mbqcOriginalRosterInputKeysEquiv (plans : List MBQCCopyPlan) :
+    MBQCOriginalRosterKeys plans 0 ≃ (Fin (mbqcPlanVertices plans) → Key) where
+  toFun K i :=
+    let v := (mbqcOriginalInputAddress plans).symm i
+    K v.1 ((originalCopyInitialVertex plans v.1).symm v.2)
+  invFun K j v := K (mbqcOriginalInputAddress plans ⟨j,originalCopyInitialVertex plans j v⟩)
+  left_inv K := by
+    funext j v
+    let w : MBQCOriginalInputVertex plans := ⟨j,originalCopyInitialVertex plans j v⟩
+    let e := mbqcOriginalInputAddress plans
+    change K (e.symm (e w)).1 ((originalCopyInitialVertex plans (e.symm (e w)).1).symm (e.symm (e w)).2) = _
+    rw [e.symm_apply_apply]
+    exact congrArg (K j) ((originalCopyInitialVertex plans j).symm_apply_apply v)
+  right_inv K := by
+    funext i
+    simp only [Equiv.apply_symm_apply,Sigma.eta]
+
+/-- Compiling the actual ordered long-key list into the initial graph
+book uses that exact equivalence, for any original replay trace. -/
+theorem mbqcOriginalRosterInputKeysEquiv_replay (plans : List MBQCCopyPlan) (keys : List Key) (mask : Str)
+    (V : ClassicalVerifier) (x : Str) (tr : Transcript) :
+    let B := HNTest.RSPMBQCSharedReplay.mbqcOriginalRosterReplay plans keys mask V x tr
+    (mbqcOriginalRosterInputKeysEquiv plans) (mbqcOriginalRosterReplayKeys plans 0 B) =
+      fun i : Fin (mbqcPlanVertices plans) => keys.getD i.val (0,0) := by
+  intro B
+  funext i
+  obtain ⟨v,rfl⟩ := (mbqcOriginalInputAddress plans).surjective i
+  change (mbqcOriginalRosterReplayKeys plans 0 B)
+    ((mbqcOriginalInputAddress plans).symm (mbqcOriginalInputAddress plans v)).1
+    ((originalCopyInitialVertex plans ((mbqcOriginalInputAddress plans).symm (mbqcOriginalInputAddress plans v)).1).symm
+      ((mbqcOriginalInputAddress plans).symm (mbqcOriginalInputAddress plans v)).2) = _
+  rw [Equiv.symm_apply_apply]
+  exact mbqcOriginalRosterReplayKeys_input plans keys mask V x tr v
+
 end QSampVerif
