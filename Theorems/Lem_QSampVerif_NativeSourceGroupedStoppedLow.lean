@@ -11,17 +11,16 @@ open QAlgorithms QAlgorithms.Complexity NativeMeasurement NativeFixedTranscript
 open scoped Classical Matrix
 attribute [local irreducible] protocolGroupedSourceEffect nativeSourceOriginalWindows nativeSourceOriginalWindowsComplex
 
-/-- The actual grouped terminal test of the original source is close
-to the same low-order finite output for every distinguisher, using
-the physical phased ciphertext tests and the high-order bound. -/
-theorem nativeSourceGroupedStoppedLow_abs_le
+/-- Subtract the signed high part before bounding the ciphertext
+switching error. This keeps its sign when averaging the original setup. -/
+theorem nativeSourceGroupedStoppedLow_compensated_abs_le
     (P : Prover) (S : QFHEScheme) (κ L : ℕ) (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ)
     (windows : RSPKeepWindows) (anchor : ℕ → Fin 9) (decode : RSPFirstDecoder)
     (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
     (reference : Question 9) (axes : ℕ → List NativeSourcePublicRecord → SourceAxisRequest)
     (V : ClassicalVerifier) (p : RSPPublicSetup) (x later : Str) (width : ℕ)
     (log : List NativeSourcePublicRecord → RSPAttemptLog) (D : QDistinguisher)
-    (d : ℕ) (bound highBound : ℝ) (hNonneg : 0 ≤ bound) :
+    (d : ℕ) (bound : ℝ) (hNonneg : 0 ≤ bound) :
     let N := windows.before.length
     let effect (records : List NativeSourcePublicRecord) := protocolGroupedSourceEffect S p V x P
       (fun s => nativeOutputWord width (some s)) (fun i => D.accept (some (nativeOutputBits width i))) later (log records)
@@ -51,11 +50,11 @@ theorem nativeSourceGroupedStoppedLow_abs_le
     (∀ A ∈ low ∪ high, ∀ i ∈ A, ∀ mode : ↥(A.erase i) → SourcePhysicalPhaseMode,
       ‖F₁ (fun j => if h : j ∈ A.erase i then sourceHybridPhaseTerm (R₁ j) (I₁ j) (phase j) (mode ⟨j,h⟩)
         else Function.update (outside₁ A) i (residual i) j)‖ ≤ bound) →
-    |∑ A ∈ high, switched A| ≤ highBound →
-    |F R - acceptedExpectation D (finiteNativeOutput (nativeOutputBits width) (fun o => (Y o).re))| ≤
-      ((∑ j ∈ Finset.range d, (N.choose j : ℝ)*(j : ℝ)*(252 : ℝ)^(j-1)*bound) +
-        (N.choose d : ℝ)*(d : ℝ)*(252 : ℝ)^(d-1)*bound)+highBound := by
-  intro N effect finish F F₁ first next choose R I R₁ I₁ family phase residual realOutside outside outside₁ low high switched Y hTest hHigh
+    |F R - acceptedExpectation D (finiteNativeOutput (nativeOutputBits width) (fun o => (Y o).re)) -
+      ∑ A ∈ high, switched A| ≤
+      (∑ j ∈ Finset.range d, (N.choose j : ℝ)*(j : ℝ)*(252 : ℝ)^(j-1)*bound) +
+        (N.choose d : ℝ)*(d : ℝ)*(252 : ℝ)^(d-1)*bound := by
+  intro N effect finish F F₁ first next choose R I R₁ I₁ family phase residual realOutside outside outside₁ low high switched Y hTest
   let charge (A : Finset (Fin N)) := ∑ _ ∈ A, (252 : ℝ)^(A.card-1)*bound
   have hSeparate : Disjoint low high := by
     apply Finset.disjoint_left.mpr
@@ -101,8 +100,77 @@ theorem nativeSourceGroupedStoppedLow_abs_le
   change (∑ A ∈ low, charge A) = _ at hLowBudget
   change (∑ A ∈ high, charge A) = _ at hHighBudget
   rw [hLowBudget,hHighBudget] at hSwitch
-  rw [hSignal,show F R-(∑ A ∈ low, switched A) =
-    (F R-((∑ A ∈ low, switched A)+(∑ A ∈ high, switched A)))+(∑ A ∈ high, switched A) by ring]
+  rw [hSignal,sub_sub]
+  exact hSwitch
+
+/-- The actual grouped terminal test of the original source is close
+to the same low-order finite output for every distinguisher, using
+the physical phased ciphertext tests and the high-order bound. -/
+theorem nativeSourceGroupedStoppedLow_abs_le
+    (P : Prover) (S : QFHEScheme) (κ L : ℕ) (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ)
+    (windows : RSPKeepWindows) (anchor : ℕ → Fin 9) (decode : RSPFirstDecoder)
+    (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (reference : Question 9) (axes : ℕ → List NativeSourcePublicRecord → SourceAxisRequest)
+    (V : ClassicalVerifier) (p : RSPPublicSetup) (x later : Str) (width : ℕ)
+    (log : List NativeSourcePublicRecord → RSPAttemptLog) (D : QDistinguisher)
+    (d : ℕ) (bound highBound : ℝ) (hNonneg : 0 ≤ bound) :
+    let N := windows.before.length
+    let effect (records : List NativeSourcePublicRecord) := protocolGroupedSourceEffect S p V x P
+      (fun s => nativeOutputWord width (some s)) (fun i => D.accept (some (nativeOutputBits width i))) later (log records)
+    let finish := nativeSourceHistoryObservable P.n N effect
+    let F := finish.compMultilinearMap (nativeSourceOriginalWindows P S κ L ρ windows anchor decode request)
+    let F₁ := (nativeSourceHistoryObservableComplex P.n N effect).compMultilinearMap
+      (nativeSourceOriginalWindowsComplex P S κ L ρ windows anchor decode request)
+    let first := nativeOriginalRetainedStep P windows false
+    let next := nativeOriginalRetainedStep P windows true
+    let choose := nativeWindowChoice reference decode anchor axes
+    let R (i : Fin N) := nativeSourcePublicTransform S κ L first next (fun j h => {choose j h with ideal := false}) i.val
+    let I (i : Fin N) := nativeSourcePublicTransform S κ L first next (fun j h => {choose j h with ideal := true}) i.val
+    let R₁ (i : Fin N) := nativeSourcePublicTransformComplex S κ L first next (fun j h => {choose j h with ideal := false}) i.val
+    let I₁ (i : Fin N) := nativeSourcePublicTransformComplex S κ L first next (fun j h => {choose j h with ideal := true}) i.val
+    let family (i : Fin N) := nativeSourceFamilyTransform S κ L first next choose i.val
+    let phase (i : Fin N) := nativeSourcePolarizedTransformComplex S κ L first next choose i.val
+    let residual (i : Fin N) := nativeSourceResidualTransformComplex S κ L first next choose i.val
+    let realOutside (A : Finset (Fin N)) (i : Fin N) := decide (¬(A.card < d ∨ ∃ j ∈ A, i < j))
+    let outside A (i : Fin N) := if realOutside A i then R i else I i
+    let outside₁ A (i : Fin N) := if realOutside A i then R₁ i else I₁ i
+    let low := (Finset.univ : Finset (Fin N)).powerset.filter (fun A => A.card < d)
+    let high := (Finset.univ : Finset (Fin N)).powersetCard d
+    let switched (A : Finset (Fin N)) := ∑ f : ↥A → SourceDefectFamily, (∏ i : ↥A, sourceDefectCoefficient (f i)) •
+      F (fun i => if h : i ∈ A then family i (f ⟨i,h⟩) else outside A i)
+    let Y := protocolNativeGroupedReadout S p V x P N width later log
+      (nativeSourceLowFamilyState P S κ L ρ windows anchor decode request choose d)
+    (∀ A ∈ low ∪ high, ∀ i ∈ A, ∀ mode : ↥(A.erase i) → SourcePhysicalPhaseMode,
+      ‖F₁ (fun j => if h : j ∈ A.erase i then sourceHybridPhaseTerm (R₁ j) (I₁ j) (phase j) (mode ⟨j,h⟩)
+        else Function.update (outside₁ A) i (residual i) j)‖ ≤ bound) →
+    |∑ A ∈ high, switched A| ≤ highBound →
+    |F R - acceptedExpectation D (finiteNativeOutput (nativeOutputBits width) (fun o => (Y o).re))| ≤
+      ((∑ j ∈ Finset.range d, (N.choose j : ℝ)*(j : ℝ)*(252 : ℝ)^(j-1)*bound) +
+        (N.choose d : ℝ)*(d : ℝ)*(252 : ℝ)^(d-1)*bound)+highBound := by
+  intro N effect finish F F₁ first next choose R I R₁ I₁ family phase residual realOutside outside outside₁ low high switched Y hTest hHigh
+  have hSwitch := nativeSourceGroupedStoppedLow_compensated_abs_le P S κ L ρ windows anchor decode request reference axes V p x later
+    width log D d bound hNonneg hTest
+  let compare := F R - acceptedExpectation D (finiteNativeOutput (nativeOutputBits width) (fun o => (Y o).re))
+  let highPart := ∑ A ∈ high, switched A
+  change |compare| ≤ _
+  rw [show compare = (compare-highPart)+highPart by ring]
   exact (abs_add_le _ _).trans (add_le_add hSwitch hHigh)
+
+/-- Average the switching error and retain the signed high contribution
+on the same original setup distribution. -/
+theorem nativeSourceCompensatedAverage_abs_le {T : Type*} [Fintype T]
+    (weight actual model high budget : T → ℝ) (hWeight : ∀ t, 0 ≤ weight t)
+    (H : ℝ) (hSwitch : ∀ t, |actual t - model t - high t| ≤ budget t)
+    (hHigh : |∑ t, weight t * high t| ≤ H) :
+    |∑ t, weight t * (actual t - model t)| ≤ (∑ t, weight t * budget t) + H := by
+  have hSplit : (∑ t, weight t * (actual t - model t)) =
+      (∑ t, weight t * (actual t - model t - high t)) + ∑ t, weight t * high t := by
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun t _ => by ring
+  rw [hSplit]
+  refine (abs_add_le _ _).trans (add_le_add ?_ hHigh)
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun t _ => ?_)
+  rw [abs_mul,abs_of_nonneg (hWeight t)]
+  exact mul_le_mul_of_nonneg_left (hSwitch t) (hWeight t)
 
 end QSampVerif.HNTest.NativeLabel

@@ -260,20 +260,18 @@ theorem stopped_high_defect_parameter_bound (K d : ℕ) (hd : 1 ≤ d) (hdK : d 
       nlinarith only [hTail, hH, mul_pos hdPos (sub_pos.mpr hLog64)])
 
 
-/-- The stopped high-defect estimate once a physical decomposition is supplied.
-The side masses must dominate each cross term through the square-root bound, and each
-branch must count at least `d` failures across the two sides. The common marking factor
-converts both weighted sums into physical moments. -/
-theorem stopped_defect_bound_of_physical_sides {ι V : Type*}
+/-- The stopped estimate keeps the geometric mean of the two physical
+moments. This allows disjoint mark counts to share one total bound. -/
+theorem stopped_defect_bound_of_physical_sides_geometric {ι V : Type*}
     [SeminormedAddCommGroup V] [NormedSpace ℝ V]
     (terms : Finset ι) (coeff : ι → ℝ) (X : ι → V) (pL pR bL bR : ι → ℝ)
-    (d : ℕ) (s markFactor B : ℝ) (hs : 0 ≤ s) (hFactor : 0 < markFactor) (hB : 0 ≤ B)
+    (d : ℕ) (s markFactor BL BR : ℝ) (hs : 0 ≤ s) (hFactor : 0 < markFactor) (hBL : 0 ≤ BL) (hBR : 0 ≤ BR)
     (hPL : ∀ j, 0 ≤ pL j) (hPR : ∀ j, 0 ≤ pR j)
     (hCross : ∀ j ∈ terms, ‖X j‖ ≤ Real.sqrt (pL j * pR j))
     (hFailures : ∀ j ∈ terms, (d : ℝ) ≤ bL j + bR j)
-    (hLeft : ∑ j ∈ terms, markFactor * |coeff j| * Real.exp (s * bL j) * pL j ≤ B)
-    (hRight : ∑ j ∈ terms, markFactor * |coeff j| * Real.exp (s * bR j) * pR j ≤ B) :
-    ‖∑ j ∈ terms, coeff j • X j‖ ≤ Real.exp (-s * d / 2) / markFactor * B := by
+    (hLeft : ∑ j ∈ terms, markFactor * |coeff j| * Real.exp (s * bL j) * pL j ≤ BL)
+    (hRight : ∑ j ∈ terms, markFactor * |coeff j| * Real.exp (s * bR j) * pR j ≤ BR) :
+    ‖∑ j ∈ terms, coeff j • X j‖ ≤ Real.exp (-s * d / 2) / markFactor * Real.sqrt BL * Real.sqrt BR := by
   let u j := |coeff j| * Real.exp (s * bL j) * pL j
   let v j := |coeff j| * Real.exp (s * bR j) * pR j
   let t := Real.exp (-s * d / 2)
@@ -309,11 +307,11 @@ theorem stopped_defect_bound_of_physical_sides {ι V : Type*}
       _ = _ := by rw [hRoots]; ring
   have hFactor_sum (f : ι → ℝ) : (∑ j ∈ terms, f j) * markFactor = ∑ j ∈ terms, markFactor * f j := by
     rw [mul_comm, Finset.mul_sum]
-  have huBound : ∑ j ∈ terms, u j ≤ B / markFactor := by
+  have huBound : ∑ j ∈ terms, u j ≤ BL / markFactor := by
     apply (le_div_iff₀ hFactor).mpr
     rw [hFactor_sum]
     simpa only [u, mul_assoc] using hLeft
-  have hvBound : ∑ j ∈ terms, v j ≤ B / markFactor := by
+  have hvBound : ∑ j ∈ terms, v j ≤ BR / markFactor := by
     apply (le_div_iff₀ hFactor).mpr
     rw [hFactor_sum]
     simpa only [v, mul_assoc] using hRight
@@ -325,10 +323,32 @@ theorem stopped_defect_bound_of_physical_sides {ι V : Type*}
     _ ≤ t * (Real.sqrt (∑ j ∈ terms, u j) * Real.sqrt (∑ j ∈ terms, v j)) := by
       rw [← Finset.mul_sum]
       exact mul_le_mul_of_nonneg_left (Real.sum_sqrt_mul_sqrt_le terms hu hv) ht
-    _ ≤ t * (Real.sqrt (B / markFactor) * Real.sqrt (B / markFactor)) := by
+    _ ≤ t * (Real.sqrt (BL / markFactor) * Real.sqrt (BR / markFactor)) := by
       exact mul_le_mul_of_nonneg_left
         (mul_le_mul (Real.sqrt_le_sqrt huBound) (Real.sqrt_le_sqrt hvBound)
           (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)) ht
-    _ = _ := by rw [Real.mul_self_sqrt (div_nonneg hB hFactor.le)]; dsimp only [t]; ring
+    _ = _ := by
+      rw [Real.sqrt_div hBL,Real.sqrt_div hBR,div_mul_div_comm,Real.mul_self_sqrt hFactor.le]
+      dsimp only [t]
+      ring
+
+/-- The stopped high-defect estimate once a physical decomposition is supplied.
+The side masses must dominate each cross term through the square-root bound, and each
+branch must count at least `d` failures across the two sides. The common marking factor
+converts both weighted sums into physical moments. -/
+theorem stopped_defect_bound_of_physical_sides {ι V : Type*}
+    [SeminormedAddCommGroup V] [NormedSpace ℝ V]
+    (terms : Finset ι) (coeff : ι → ℝ) (X : ι → V) (pL pR bL bR : ι → ℝ)
+    (d : ℕ) (s markFactor B : ℝ) (hs : 0 ≤ s) (hFactor : 0 < markFactor) (hB : 0 ≤ B)
+    (hPL : ∀ j, 0 ≤ pL j) (hPR : ∀ j, 0 ≤ pR j)
+    (hCross : ∀ j ∈ terms, ‖X j‖ ≤ Real.sqrt (pL j * pR j))
+    (hFailures : ∀ j ∈ terms, (d : ℝ) ≤ bL j + bR j)
+    (hLeft : ∑ j ∈ terms, markFactor * |coeff j| * Real.exp (s * bL j) * pL j ≤ B)
+    (hRight : ∑ j ∈ terms, markFactor * |coeff j| * Real.exp (s * bR j) * pR j ≤ B) :
+    ‖∑ j ∈ terms, coeff j • X j‖ ≤ Real.exp (-s * d / 2) / markFactor * B := by
+  have h := stopped_defect_bound_of_physical_sides_geometric terms coeff X pL pR bL bR d s markFactor B B hs hFactor
+    hB hB hPL hPR hCross hFailures hLeft hRight
+  rw [mul_assoc,Real.mul_self_sqrt hB] at h
+  exact h
 
 end QSampVerif
