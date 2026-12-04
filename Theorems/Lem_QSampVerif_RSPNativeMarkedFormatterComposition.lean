@@ -88,6 +88,53 @@ end PlacedMarkedFormat
 
 namespace MarkedReplyPorts
 
+/-- Older copied G/B, failure, abort and label wires survive every
+later original reply and formatter as protected spectators. -/
+theorem scheduledMarkedAttempt_olderAuxFiber {rounds cap time privateWidth : ℕ} {f : Str → Str}
+    {W H : Type*} [DecidableEq H] (P : Prover) (base : ℕ)
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ r, Fintype (M.tm.Γ r)]
+    (hWidth : P.size ≤ 2*cap) (i old : Fin rounds) (hOld : old ≠ i) (bank : Fin privateWidth ↪ Fin base)
+    (wire : W → Fin (width P.n)) (hOff : ∀ j, wire j ∉ Set.range (proverCore P.n))
+    (read : (W → Bool) → H) (h : H) :
+    let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
+    let extra := base+reserved
+    let baseWire := markedFormatterBaseWire P.n rounds base reserved
+    ∀ (format : PlacedMarkedFormat i (bank.trans baseWire)) (anchor : Fin 9)
+      (ψ : QState (arenaWidth P.n rounds extra)),
+    let A := scheduledMarkedAttempt (time := time) P base M hWidth i format.circuit anchor
+    let inspect := fun x => read (x ∘ attemptPlacement P.n rounds extra old ∘ wire)
+    markedHistoryFiber inspect h (runLayered (A.circuit i) ψ) =
+      runLayered (A.circuit i) (markedHistoryFiber inspect h ψ) := by
+  intro reserved extra baseWire format anchor ψ A inspect
+  let e := fun j => attemptPlacement P.n rounds extra old (wire j)
+  have hCore (j : W) : e j ∉ Set.range (arenaCore P.n rounds extra) := by
+    rintro ⟨k,hk⟩
+    rw [← attemptPlacement_core P.n rounds extra old k] at hk
+    exact hOff j ⟨k,(attemptPlacement P.n rounds extra old).injective hk⟩
+  have hTail (j : W) : e j ∉ Set.range (arenaTail P.n rounds extra) := by
+    rintro ⟨k,hk⟩
+    exact arenaTail_off_attempt P.n rounds extra old k ⟨wire j,hk.symm⟩
+  have hReply (b : Bool) (j : W) : e j ∉ Set.range ((scheduledPorts (time := time) P base M hWidth i b).placement rounds) := by
+    rintro ⟨k,hk⟩
+    have hPlace := (scheduledPorts (time := time) P base M hWidth i b).placement_mem_core_or_tail rounds k
+    rw [hk] at hPlace
+    exact hPlace.elim (hCore j) (hTail j)
+  have hKeep (j : W) : e j ∉ Set.range (attemptPlacement P.n rounds extra i) := by
+    rintro ⟨k,hk⟩
+    have hkOff : k ∉ Set.range (proverCore P.n) := by
+      rintro ⟨a,rfl⟩
+      rw [attemptPlacement_core] at hk
+      exact hCore j ⟨a,hk⟩
+    exact attemptPlacement_disjoint_ancillas P.n rounds extra old i hOld (wire j) k (hOff j) hkOff hk.symm
+  have hFmt (l : List (Instr (arenaWidth P.n rounds extra))) (hl : l ∈ format.circuit)
+      (g : Instr (arenaWidth P.n rounds extra)) (hg : g ∈ l) (u : Fin (arenaWidth P.n rounds extra))
+      (hu : historyMixingWire g = some u) (j : W) : e j ≠ u := by
+    intro he
+    rcases format.localTarget l hl g hg u hu with ⟨k,hk⟩ | hc
+    · exact hTail j ⟨NativePacket.coreWire base reserved (bank k),hk.trans he.symm⟩
+    · exact hKeep j (he.symm ▸ hc)
+  exact MarkedRuntimeAttempt.circuit_historyFiber A i e read h (hReply false) (hReply true) hKeep hFmt ψ
+
 /-- Both original replies and the actual extraction preserve all shared
 seed wires and all other formatter banks in the reserved base prefix. -/
 theorem scheduledMarkedAttempt_baseFiber {rounds cap time privateWidth : ℕ} {f : Str → Str}
