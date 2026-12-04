@@ -90,7 +90,7 @@ theorem nativeSourceKetDensity_retained {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ
     rw [LinearMap.comp_apply,nativeSourceRealWindow_step]
     simp only [map_sum,Finsupp.linearCombination_single,one_smul]
 
-private theorem nativeSourceKetDensity_window {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+theorem nativeSourceKetDensity_window {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
     (first next : ℕ → RoundStep (nativeSourceWidth n k)) (decode : RSPFirstDecoder)
     (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest) (window : List ℕ)
     (x : NativeSourceKetHistory n k) :
