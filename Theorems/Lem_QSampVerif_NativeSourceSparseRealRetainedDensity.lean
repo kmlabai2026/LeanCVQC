@@ -125,4 +125,39 @@ theorem NativeSourceHistoryInputs.sparseRealRetainedDensity_fixedCipher {rounds 
           (∑ p : Qubits first.outW.length × Qubits next.outW.length, (1 : ℝ) • nativeSourceRecordDyad (n := P.n) (log p) (φ p)) at h
       simpa only [one_smul,Fintype.sum_prod_type] using h
 
+/-- Retype the real retained formula to the common chart shared by all
+original advice choices at the same setup. -/
+theorem NativeSourceHistoryInputs.sparseRealRetainedDensity_onChart {rounds bits : ℕ}
+    (S : QFHEScheme) (reference : Question 9) (right : Bool) (P : Prover)
+    (C₀ d κ L : ℕ) (modes : List RSPComputationMode) (code : Str) (clip : ℕ)
+    (anchor : Fin rounds → Fin 9) (x : NativeSourceHistoryInputs rounds modes.length bits)
+    (i : Fin rounds) (W : SourceAxisRequest) (keep : ℕ → Bool)
+    (hChart : keep = x.retain S C₀ κ L d modes) (hKeep : keep i.val = true)
+    (hRequest : rspIndexedRequest C₀ d modes (fun j => rspAttemptCoinsAt S κ L bits j x.original) i.val = .prepare W)
+    (hReal : rspIndexedMarkedPolicy C₀ d modes (fun j => rspAttemptCoinsAt S κ L bits j x.original) x.tape i.val = .real)
+    (hFit : let msg := x.message S reference C₀ d κ L modes i false
+      (S.eval (packetEvaluationKey msg) code (packetCiphertext msg)).outW.length ≤ clip)
+    (history : List NativeSourcePublicRecord)
+    (ψ : QState (nativeSourceWidth P.n (nativeSparseChartCount keep i.val))) :
+    let k := nativeSparseChartCount keep i.val
+    let hRank : k+1 = nativeSparseChartCount keep (i.val+1) := by
+      have h : keep i.val = true := hKeep
+      simp [k,nativeSparseChartCount,h]
+    let first := nativeOriginalSourceStep P k i.val false
+    let next := nativeOriginalSourceStep P k i.val true
+    let seed := rspAttemptCoinsAt S κ L bits i.val x.original
+    (∑ p : ScheduledHistoryReport P i, nativeSourceRecordDyad (n := P.n)
+      (history ++ [x.publicRecordAt S reference C₀ d κ L modes code clip i p])
+      (x.sparseStep S reference right P C₀ d κ L modes code clip anchor keep i.val p ψ)) =
+      cast (congrArg (NativeSourcePublicState P.n) hRank) (∑ u : Qubits first.outW.length, ∑ v : Qubits next.outW.length,
+        let r : SourceRecord S κ L first := (seed.keygen,seed.encrypt,u)
+        let packet := nativeSourceOriginalPacket S κ L first (preparationQuestion 9 W) r
+        let φ := Steane.onRegister (regularTagInputWire (nativeSourceWidth P.n k))
+          (nativeSourceFixedAttemptKet first next packet.1 [] (u,v) ψ)
+        let label := preparationBits (oldSourceLabel S κ L first W (sourceFirstDecoder code) r)
+        nativeSourceRecordDyad (n := P.n) (history ++ [(packet.1,tup [packet.2,List.ofFn v],label)]) φ) := by
+  subst keep
+  exact x.sparseRealRetainedDensity_fixedCipher S reference right P C₀ d κ L modes code clip anchor i W hKeep
+    hRequest hReal hFit history ψ
+
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
