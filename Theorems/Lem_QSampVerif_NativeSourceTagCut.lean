@@ -26,6 +26,19 @@ noncomputable def nativeSourceTagBank (b : Bool) (axes : Fin 9 → Axis) (v : Qu
     Matrix (Qubits 8) (Qubits 8) ℂ :=
   Matrix.of fun x y => ∏ j, orientedSourceTagState b (axes j.succ, v j.succ) (x j) (y j)
 
+/-- The fresh tag bank carries one factor `1/10` for each independent
+ideal basis and sign label. -/
+noncomputable def nativeSourceUniformTagBank (b : Bool) (axes : Fin 9 → Axis) (v : Qubits 9) :
+    Matrix (Qubits 8) (Qubits 8) ℂ :=
+  Matrix.of fun x y => ∏ j, (1 / 10 : ℂ) * orientedSourceTagState b (axes j.succ, v j.succ) (x j) (y j)
+
+private theorem nativeSourceUniformTagBank_eq (b : Bool) (axes : Fin 9 → Axis) (v : Qubits 9) :
+    nativeSourceUniformTagBank b axes v = (1 / (10 : ℂ)^8) • nativeSourceTagBank b axes v := by
+  ext x y
+  simp only [nativeSourceUniformTagBank, nativeSourceTagBank, Matrix.of_apply, Matrix.smul_apply,
+    smul_eq_mul, Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+  norm_num
+
 private theorem nativeSourceTagBank_split {n : ℕ} (axes : Fin 9 → Axis) (v : Qubits 9) (b : Bool)
     (D : Matrix (Bool × RetainedMemory n) (Bool × RetainedMemory n) ℂ) :
     ((if b then (sourceBankState axes v).map star else sourceBankState axes v) ⊗ₖ D).submatrix
@@ -125,5 +138,27 @@ theorem nativeCompleteSourceCall_fixedRecord_tagCut {n : ℕ} (S : QFHEScheme) (
   exact (nativeCompleteSourceCall_fixedRecord_reindex S κ L first next choose hIdeal v r ρ
     (nativeSourceTagBasis n)).trans
     (nativeIdealSourceBranch_fixedRecord_tagCut S κ L first next choose.anchor choose.axes choose.reference v r ρ)
+
+/-- On the exact uniform tag-basis experiment, the original fixed-record
+ideal branch has independent uniform private tag labels on all eight
+ports. Only the uniform computation sign remains in the other factor. -/
+theorem nativeCompleteSourceCall_fixedRecord_uniformTagCut {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (choose : NativeSourceChoice) (hIdeal : choose.ideal = true)
+    (v : Qubits 9) (r : SourceRecord S κ L first) (ρ : Matrix (Qubits n) (Qubits n) ℂ) :
+    let e := (nativeSourceTagBasis n).trans (retainedLayoutBasis n).symm
+    let K := retainedRecordOperator S κ L first next choose.anchor choose.reference r
+    let X := K * ρ * Kᴴ
+    let branch (c : IdealTwirlCoins) := (nativeCompleteSourceCall S κ L first next choose).op (v,.inr (c,r))
+    (1 / (5 : ℂ)^8) • (∑ c, branch c * ρ * (branch c)ᴴ).submatrix e e =
+      ∑ b : Bool, nativeSourceUniformTagBank b choose.axes v ⊗ₖ
+        ((1 / 2 : ℂ) • (orientedSourceTagState b (choose.axes 0, v 0) ⊗ₖ sourceMemorySector X b)) := by
+  intro e K X branch
+  have h := nativeCompleteSourceCall_fixedRecord_tagCut S κ L first next choose hIdeal v r ρ
+  change (∑ c, branch c * ρ * (branch c)ᴴ).submatrix e e = (1 / 512 : ℂ) • ∑ b : Bool,
+    nativeSourceTagBank b choose.axes v ⊗ₖ
+      (orientedSourceTagState b (choose.axes 0, v 0) ⊗ₖ sourceMemorySector X b) at h
+  rw [h, smul_smul, Finset.smul_sum]
+  simp only [nativeSourceUniformTagBank_eq, Matrix.smul_kronecker, Matrix.kronecker_smul, smul_smul]
+  norm_num
 
 end QSampVerif.HNTest.NativeLabel
