@@ -88,6 +88,20 @@ theorem nativeSourceClockTag_index (choose : ℕ → Bool) (K N : ℕ)
   change ((rspSourceKeepWindows choose K N).tagged[i.val]'i.isLt).1 = _
   simp only [rspSourceKeepWindows_tagged,List.getElem_map,List.getElem_range]
 
+theorem nativeSourceClockTag_prepare {S : QFHEScheme} {κ L bits : ℕ}
+    (C₀ d N : ℕ) (modes : List RSPComputationMode) (coins : ℕ → RSPAttemptCoins S κ L bits) :
+    let choose := rspIndexedChoice C₀ modes.length d coins
+    let windows := rspSourceKeepWindows choose modes.length N
+    ∀ (i : Fin windows.tagged.length), (windows.tagged.get i).2 = true →
+      ∃ axes, rspIndexedRequest C₀ d modes coins i.val = .prepare axes := by
+  intro choose windows i h
+  let k : Fin windows.before.length := ⟨nativeSourceAttemptRank windows i.val,
+    nativeSourceAttemptRank_lt_of_kept windows i h⟩
+  have hIndex : (windows.before.get k).2 = i.val := nativeSourceAttemptRank_windowIndex choose modes.length N i h
+  obtain ⟨axes,hRequest⟩ := rspSourceKeepWindows_request_prepare C₀ d N modes coins k
+  refine ⟨axes,?_⟩
+  exact (congrArg (rspIndexedRequest C₀ d modes coins) hIndex).symm.trans hRequest
+
 theorem nativeSourceAttemptMode_atRetained (choose : ℕ → Bool) (K N : ℕ)
     (mode : Fin (rspSourceKeepWindows choose K N).before.length → SourcePhysicalPhaseMode)
     (k : Fin (rspSourceKeepWindows choose K N).before.length) :

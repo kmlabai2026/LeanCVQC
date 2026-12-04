@@ -28,6 +28,45 @@ noncomputable def nativeSourceChallengeAdviceWeight {N : ℕ} (S : QFHEScheme) (
     NativeSourceChallengeAdvice S κ L selected mode i → ℝ :=
   if i = selected then fun _ => nativeSourceCipherWeight S κ L else fun _ => nativeSourceAttemptAdviceWeight S κ L (mode i)
 
+/-- Recover the original cryptographic seeds from a slot's private
+advice without reading any twirl or forced-axis sample. -/
+def nativeSourceAttemptCipherAdvice (S : QFHEScheme) (κ L : ℕ) :
+    (mode : Option SourcePhysicalPhaseMode) → NativeSourceAttemptAdvice S κ L mode → RSPAttemptCipherCoins S κ L
+  | none, a => a
+  | some _, a => a.1
+
+/-- Freeze the source controller's private test keys and full setup.
+The selected slot is a preparation, so its dummy cipher is used only
+to totalize the fixed controller input. -/
+def nativeSourceUnchallengedCiphers {N : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (selected : Fin N) (mode : Fin N → Option SourcePhysicalPhaseMode)
+    (rest : NativeSourceUnchallengedAdvice S κ L selected mode) (dummy : RSPAttemptCipherCoins S κ L) :
+    Fin N → RSPAttemptCipherCoins S κ L :=
+  fun i => if h : i = selected then dummy else nativeSourceAttemptCipherAdvice S κ L (mode i) (rest ⟨i,h⟩)
+
+theorem nativeSourceChallengeAdvice_selected_sum {N : ℕ} {V : Type*} [AddCommMonoid V] [SMul ℝ V]
+    (S : QFHEScheme) (κ L : ℕ) (selected : Fin N) (mode : Fin N → Option SourcePhysicalPhaseMode)
+    (value : NativeSourceChallengeAdvice S κ L selected mode selected → V) :
+    let e : NativeSourceChallengeAdvice S κ L selected mode selected ≃ RSPAttemptCipherCoins S κ L :=
+      Equiv.cast (if_pos rfl)
+    (∑ a, nativeSourceChallengeAdviceWeight S κ L selected mode selected a • value a) =
+      ∑ c : RSPAttemptCipherCoins S κ L, nativeSourceCipherWeight S κ L • value (e.symm c) := by
+  intro e
+  rw [← e.symm.sum_comp]
+  simp only [nativeSourceChallengeAdviceWeight,if_true]
+
+theorem nativeSourceChallengeAdvice_other_sum {N : ℕ} {V : Type*} [AddCommMonoid V] [SMul ℝ V]
+    (S : QFHEScheme) (κ L : ℕ) (selected : Fin N) (mode : Fin N → Option SourcePhysicalPhaseMode)
+    (i : Fin N) (h : i ≠ selected) (value : NativeSourceChallengeAdvice S κ L selected mode i → V) :
+    let e : NativeSourceChallengeAdvice S κ L selected mode i ≃ NativeSourceAttemptAdvice S κ L (mode i) :=
+      Equiv.cast (if_neg h)
+    (∑ a, nativeSourceChallengeAdviceWeight S κ L selected mode i a • value a) =
+      ∑ a : NativeSourceAttemptAdvice S κ L (mode i),
+        nativeSourceAttemptAdviceWeight S κ L (mode i) • value (e.symm a) := by
+  intro e
+  rw [← e.symm.sum_comp]
+  simp only [nativeSourceChallengeAdviceWeight,if_neg h]
+
 theorem nativeSourceChallengeAdviceWeight_sum {N : ℕ} (S : QFHEScheme) (κ L : ℕ) (selected : Fin N)
     (mode : Fin N → Option SourcePhysicalPhaseMode) (i : Fin N) :
     (∑ a : NativeSourceChallengeAdvice S κ L selected mode i, nativeSourceChallengeAdviceWeight S κ L selected mode i a) = 1 := by
