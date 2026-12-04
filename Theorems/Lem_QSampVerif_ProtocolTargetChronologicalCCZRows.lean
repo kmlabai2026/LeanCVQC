@@ -121,6 +121,84 @@ theorem targetChronologicalCCZClearTrajectory_eq (π : Equiv.Perm (Positions v))
     exact (@nativeMeasuredWordSlice_mulVec _ (NativeUseRegister v split tracks s.succ V)
       _ instDecidableEqProd _ _ _).symm
 
+/-- A trap hit on the first high-weight read of the original CCZ gate
+annihilates its compatible clear vector on the full carried register. -/
+theorem targetChronologicalCCZClearTrajectory_firstTrapZero (π : Equiv.Perm (Positions v)) (b : TargetPadRefinement lam C)
+    (q : ∀ s : Fin 10, LocalWord v s × LocalWord v s) (y : ∀ s : Fin 10, LocalWord v s)
+    (ψ : Qubits 6 → Ref (v := v) R i a d e h → ℂ)
+    (hY : ∀ s : Fin 10, y s ∈ nativeUseGroupAcceptSet v π (b.ccz i) (nativeUseLayerGroup s))
+    (j : Fin 10) (hLow : ∀ s : Fin 10, s < j → nativeUseGroupLowWeight v (nativeUseLayerGroup s) (q s))
+    (hTrap : ¬nativeUseGroupAvoidsTrap v π (nativeUseLayerGroup j) (q j)) (t : Fin 11) (ht : j.val < t.val) :
+    let E := targetCCZChronologicalClearBasis (v := v) R hOut split tracks selected i a d e h
+    targetChronologicalCCZClearTrajectory R hOut split tracks selected i a d e h π b q y
+      (nativeUseClearBoundary v split tracks (b.ccz i) 0 ψ ∘ E 0) t = 0 := by
+  intro E
+  let V := Ref (v := v) R i a d e h
+  let : Fintype V := targetCCZGateOutsideFintype v R i (Operand i a d e h)
+  have hEq := targetChronologicalCCZClearTrajectory_eq R hOut split tracks selected i a d e h π b q y ψ t
+  change _ = (targetCCZPauliPlainTrajectory v split tracks π (b.ccz i) ψ q y t) ∘ E t at hEq
+  exact hEq.trans (congrArg (fun φ => φ ∘ E t)
+    (targetCCZPauliPlainTrajectory_firstTrapZero v split tracks π (b.ccz i) ψ q y hY j hLow hTrap t ht))
+
+/-- For compatible low-weight original replies the clear CCZ vector
+rejoins the complete compiled live register. Its scalar and retired
+lower bank are retained, including an arbitrary coherent reference. -/
+theorem targetChronologicalCCZClearTrajectory_compiled (π : Equiv.Perm (Positions v)) (b : TargetPadRefinement lam C)
+    (aux : UseAuxiliaryPads (Pad (Positions v)))
+    (q : ∀ s : Fin 10, LocalWord v s × LocalWord v s) (y : ∀ s : Fin 10, LocalWord v s)
+    (φ : Qubits (Width lam C) →
+      ((Fin 3 → GadgetMemberEndpoint 2 → Report v) × TargetGateOutside v lam C R i) → ℂ)
+    (hY : ∀ s : Fin 10, y s ∈ nativeUseGroupAcceptSet v π (b.ccz i) (nativeUseLayerGroup s))
+    (hLow : ∀ s : Fin 10, nativeUseGroupLowWeight v (nativeUseLayerGroup s) (q s)) :
+    let E := targetCCZChronologicalClearBasis (v := v) R hOut split tracks selected i a d e h
+    let op := Operand i a d e h
+    let focus := focusSelectedRegister op (Equiv.refl (Positions v)) (fun _ => ⟨0,0⟩) φ
+    let ψ (x : Qubits 6) (z : Ref (v := v) R i a d e h) :=
+      (magicState (x 0,x 1,x 2) : ℂ) * focus ![x 3,x 4,x 5] (z.2.1,(z.1,z.2.2))
+    ∀ x : B (v := v) (lam := lam) R hOut split tracks (Clock i 10),
+      let native := E 10 x
+      let retired := native.2.2.1
+      let spectator := native.2.2.2
+      let live := (selectedRegister op (Report v)).symm (native.1,spectator.2.1)
+      targetChronologicalCCZClearTrajectory R hOut split tracks selected i a d e h π b q y
+        (nativeUseClearBoundary v split tracks (b.ccz i) 0 ψ ∘ E 0) 10 x =
+      (targetCCZPauliTrajectoryCoeff v split tracks π (b.ccz i) q y 10 * (branchScale : ℂ)) *
+        (nativeUseClearLower v tracks 3 retired * encodeRegister v (Width lam C) (Equiv.refl _)
+          (fun _ => ⟨0,0⟩) (logicalInstruction (.ccz a d e) φ) live (spectator.1,spectator.2.2)) := by
+  intro E op focus ψ x native retired spectator live
+  let V := Ref (v := v) R i a d e h
+  let : Fintype V := targetCCZGateOutsideFintype v R i (Operand i a d e h)
+  have hEq := targetChronologicalCCZClearTrajectory_eq R hOut split tracks selected i a d e h π b q y ψ 10
+  have hMove := congrFun hEq x
+  change _ = targetCCZPauliPlainTrajectory v split tracks π (b.ccz i) ψ q y 10 native at hMove
+  rw [hMove]
+  let focused (z : Qubits 3) (s : V) := focus z (s.2.1,(s.1,s.2.2))
+  have hStep := targetCCZPauliPlainTrajectory_ccz v split tracks π aux (b.ccz i) focused q y hY hLow
+    native.1 retired spectator
+  have hNative : native = (native.1,(),retired,spectator) :=
+    Prod.ext rfl (Prod.ext (Subsingleton.elim (α := Unit) _ _) rfl)
+  rw [hNative]
+  change targetCCZPauliPlainTrajectory v split tracks π (b.ccz i) ψ q y 10 (native.1,(),retired,spectator) = _
+  refine hStep.trans ?_
+  let W := (Fin 3 → GadgetMemberEndpoint 2 → Report v) × TargetGateOutside v lam C R i
+  let ζ := logicalInstruction (.ccz a d e) φ
+  have hLogical : focusSelectedRegister op (Equiv.refl (Positions v)) (fun _ => ⟨0,0⟩) ζ =
+      logicalInstruction (.ccz (0 : Fin 3) 1 2) focus :=
+    focusSelectedRegister_ccz op (Equiv.refl _) (fun _ => ⟨0,0⟩) φ
+  have hFocus : logicalInstruction (.ccz (0 : Fin 3) 1 2) focused =
+      fun z (r : V) => focusSelectedRegister op (Equiv.refl (Positions v)) (fun _ => ⟨0,0⟩) ζ z (r.2.1,(r.1,r.2.2)) := by
+    rw [hLogical]
+    rfl
+  rw [hFocus]
+  have hReg := encodeRegister_select (Ref := W) op (Equiv.refl (Positions v)) (fun _ => ⟨0,0⟩) ζ live
+    (spectator.1,spectator.2.2)
+  have hSplit := (selectedRegister op (Report v)).apply_symm_apply (native.1,spectator.2.1)
+  change (live ∘ op,(fun r => live r.val)) = (native.1,spectator.2.1) at hSplit
+  rw [(Prod.mk.inj hSplit).1,(Prod.mk.inj hSplit).2] at hReg
+  exact congrArg (fun value =>
+    (targetCCZPauliTrajectoryCoeff v split tracks π (b.ccz i) q y 10 * (branchScale : ℂ)) *
+      (nativeUseClearLower v tracks 3 retired * value)) hReg.symm
+
 end
 
 end QSampVerif

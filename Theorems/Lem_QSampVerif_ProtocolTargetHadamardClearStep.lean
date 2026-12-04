@@ -113,14 +113,19 @@ theorem targetHadamardDecodedPlainInput_trapZero {R : Type*} [Fintype R] [Decida
   rw [nativePacket_row_tensor,hRow,Matrix.mulVec_zero]
 
 /-- Summing every strict original H Bell refinement consumes at most
-the incoming clear mass. The decoded logical frame is unitary for each
-outcome, and every physical word belongs to at most one refinement. -/
-theorem targetHadamardDecodedPlainInput_refinementMass_le {R : Type*} [Fintype R] [DecidableEq R]
-    (v n : ℕ) (π : Equiv.Perm (Positions v)) (i : Fin n) (ψ : Qubits n → R → ℂ) (q : HadamardWord v) :
+the incoming clear mass, even for an arbitrary physical input row.
+The decoded frame preserves each individual row mass. -/
+theorem targetHadamardDecodedRow_refinementMass_le {R : Type*} [Fintype R] [DecidableEq R]
+    (v n : ℕ) (π : Equiv.Perm (Positions v)) (i : Fin n)
+    (u : HadamardWord v × (RegisterBasis v n × R) → ℂ) (q : HadamardWord v) :
+    let read (b : BellLabel) :=
+      let frame := Function.update (fun _ : Fin n => (false,false)) i b
+      let F := packetBankPadMatrix (Equiv.refl (Positions v))
+        (fun j => ⟨dataMask (frame j).1,dataMask (frame j).2⟩) ⊗ₖ (1 : Matrix R R ℂ)
+      ((1 : Matrix (HadamardWord v) (HadamardWord v) ℂ) ⊗ₖ Fᴴ) *ᵥ u
     (∑ b : BellLabel, ∑ y ∈ strictBellWords v 1 π (fun _ => b),
-      nativePlainMass (fun c => targetHadamardDecodedPlainInput v n π i b ψ (y+q,c))) ≤
-      nativePlainMass (targetHadamardPauliPlainInput v n π i ψ) := by
-  let u := targetHadamardPauliPlainInput v n π i ψ
+      nativePlainMass (fun c => read b (y+q,c))) ≤ nativePlainMass u := by
+  intro read
   let effect (y : HadamardWord v) := nativePlainMass (fun c => u (y+q,c))
   let decoder (y : HadamardWord v) : Option BellLabel := nativeUseDecodeWord v π (.hadamard 0) y
   have hMeasure (b : BellLabel) (y : HadamardWord v) :
@@ -128,7 +133,7 @@ theorem targetHadamardDecodedPlainInput_refinementMass_le {R : Type*} [Fintype R
     let d : UseDecodedRecord := (fun _ => b,default)
     exact nativeUseGroupAcceptSet_mem_iff_decode v π d (.hadamard 0) y
   have hRow (b : BellLabel) (y : HadamardWord v) :
-      nativePlainMass (fun c => targetHadamardDecodedPlainInput v n π i b ψ (y+q,c)) = effect y := by
+      nativePlainMass (fun c => read b (y+q,c)) = effect y := by
     let frame := Function.update (fun _ : Fin n => (false,false)) i b
     let p (j : Fin n) : Pad (Positions v) := ⟨dataMask (frame j).1,dataMask (frame j).2⟩
     let P := packetBankPadMatrix (Equiv.refl _) p
@@ -163,5 +168,14 @@ theorem targetHadamardDecodedPlainInput_refinementMass_le {R : Type*} [Fintype R
   rw [show (∑ y : HadamardWord v, ∑ c, ‖u (y+q,c)‖^2) = ∑ y : HadamardWord v, ∑ c, ‖u (y,c)‖^2 from
     Equiv.sum_comp (Equiv.addRight q) (fun y => ∑ c, ‖u (y,c)‖^2)]
   exact le_of_eq (Fintype.sum_prod_type (fun x => ‖u x‖^2)).symm
+
+/-- The strict Hadamard family consumes at most the incoming clear
+mass on the original encoded input and fresh Bell resource. -/
+theorem targetHadamardDecodedPlainInput_refinementMass_le {R : Type*} [Fintype R] [DecidableEq R]
+    (v n : ℕ) (π : Equiv.Perm (Positions v)) (i : Fin n) (ψ : Qubits n → R → ℂ) (q : HadamardWord v) :
+    (∑ b : BellLabel, ∑ y ∈ strictBellWords v 1 π (fun _ => b),
+      nativePlainMass (fun c => targetHadamardDecodedPlainInput v n π i b ψ (y+q,c))) ≤
+      nativePlainMass (targetHadamardPauliPlainInput v n π i ψ) :=
+  targetHadamardDecodedRow_refinementMass_le v n π i (targetHadamardPauliPlainInput v n π i ψ) q
 
 end QSampVerif
