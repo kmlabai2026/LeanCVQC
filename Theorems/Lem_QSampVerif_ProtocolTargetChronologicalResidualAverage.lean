@@ -17,7 +17,7 @@ private abbrev End (lam : ℕ) (C : TargetCircuit) :=
 /-- Average every independent original pad remaining after the output
 read. This leaves the joint work and retired bank fully mixed and
 preserves exactly the outside marginal of the compatible clear row. -/
-theorem targetChronologicalResidual_average {v lam : ℕ} {C : TargetCircuit} {R : Type} [Fintype R]
+theorem targetChronologicalResidual_average {v lam : ℕ} {C : TargetCircuit} {R : Type} [Fintype R] [DecidableEq R]
     (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
     (tracks : Fin 4 ≃ Bool × Fin 2)
     (ρ : Matrix (targetChronologicalBasis v lam C R hOut split tracks (End lam C))
@@ -49,7 +49,7 @@ theorem targetChronologicalResidual_average {v lam : ℕ} {C : TargetCircuit} {R
     exact congrArg (fun M : Matrix B B ℂ => M * ρ * Mᴴ) (hPad s)
   rw [hSum]
   exact @packetBankPadMatrix_indexed_average_on B (TargetResidualPacketIndex lam C hOut) R
-    (OriginalTargetResidualPads v lam C hOut) inferInstance inferInstance inferInstance inferInstance inferInstance
+    (OriginalTargetResidualPads v lam C hOut) inferInstance inferInstance inferInstance inferInstance inferInstance inferInstance
     v π E key ρ
 
 end QSampVerif

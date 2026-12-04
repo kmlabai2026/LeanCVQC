@@ -37,7 +37,7 @@ theorem padConjugationAverage_reindex {A B P Q : Type}
 
 /-- A uniformly padded bank has the exact mixed packet reference,
 independent of its packet index type. The outside marginal is preserved. -/
-theorem packetBankPadMatrix_indexed_average {I R : Type} [Fintype I] [DecidableEq I] [Fintype R] {v : ℕ}
+theorem packetBankPadMatrix_indexed_average {I R : Type} [Fintype I] [DecidableEq I] [Fintype R] [DecidableEq R] {v : ℕ}
     (π : Equiv.Perm (Positions v)) (ρ : Matrix ((I → Report v) × R) ((I → Report v) × R) ℂ) :
     (Fintype.card (I → Pad (Positions v)) : ℂ)⁻¹ • (∑ p : I → Pad (Positions v),
       let D := packetBankPadMatrix π p ⊗ₖ (1 : Matrix R R ℂ)
@@ -89,7 +89,7 @@ theorem packetBankPadMatrix_indexed_average {I R : Type} [Fintype I] [DecidableE
 /-- The packet pad average is equivariant under a carried register
 reindex and under any bijection of the independent original keys. -/
 theorem packetBankPadMatrix_indexed_average_on {A I R P : Type}
-    [Fintype A] [Fintype I] [DecidableEq I] [Fintype R] [Fintype P] {v : ℕ}
+    [Fintype A] [Fintype I] [DecidableEq I] [Fintype R] [DecidableEq R] [Fintype P] {v : ℕ}
     (π : Equiv.Perm (Positions v)) (E : A ≃ (I → Report v) × R)
     (key : P ≃ (I → Pad (Positions v))) (ρ : Matrix A A ℂ) :
     let U (p : P) := (packetBankPadMatrix π (key p) ⊗ₖ (1 : Matrix R R ℂ)).submatrix E E
