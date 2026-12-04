@@ -31,6 +31,12 @@ def mbqcOriginalCopyPublicAngle (rows cols k : ℕ) : Type :=
 private abbrev W (rows cols k : ℕ) := NativeMeasuredWord (mbqcOriginalCopyMeasuredWidth rows cols k)
 private abbrev Pad (rows cols k : ℕ) := W rows cols k × W rows cols k
 
+/-- The original horizontal cut measures exactly the one-bit graph word. -/
+def mbqcOriginalCopyHorizontalWord {rows cols k r c : ℕ}
+    (h : (brickworkEdges rows cols)[k]? = some (.horizontal r c)) : W rows cols k ≃ NativeMeasuredWord 1 :=
+  Equiv.cast (congrArg NativeMeasuredWord (show mbqcOriginalCopyMeasuredWidth rows cols k = 1 by
+    simp only [mbqcOriginalCopyMeasuredWidth,h]))
+
 private theorem emptyWord_eq (a : NativeMeasuredWord 0) : (Fin.elim0 : NativeMeasuredWord 0) = a :=
   funext (fun i => i.elim0)
 

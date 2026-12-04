@@ -12,15 +12,6 @@ open scoped Matrix Classical
 
 private abbrev W (rows cols k : ℕ) := NativeMeasuredWord (mbqcOriginalCopyMeasuredWidth rows cols k)
 
-private theorem width_horizontal {rows cols k r c : ℕ}
-    (h : (brickworkEdges rows cols)[k]? = some (.horizontal r c)) :
-    mbqcOriginalCopyMeasuredWidth rows cols k = 1 := by
-  simp only [mbqcOriginalCopyMeasuredWidth,h]
-
-private def horizontalWord {rows cols k r c : ℕ}
-    (h : (brickworkEdges rows cols)[k]? = some (.horizontal r c)) : W rows cols k ≃ NativeMeasuredWord 1 :=
-  Equiv.cast (congrArg NativeMeasuredWord (width_horizontal h))
-
 /-- The exact prescribed plaintext step on the original live chart.
 A horizontal gate consumes the actual private clear row and a chosen
 formal measured Pauli. A vertical gate updates the clear column and
@@ -35,7 +26,7 @@ noncomputable def mbqcOriginalCopyPlainAdvance (rows cols : ℕ) (S : Type*) [Fi
     let _ : Fintype R := Fintype.ofFinite _
     let eIn := mbqcOriginalHorizontalInputChart h S
     let eOut := mbqcOriginalHorizontalOutputChart h S
-    let word := horizontalWord h
+    let word := mbqcOriginalCopyHorizontalWord h
     nativeMBQCOriginalHorizontalClearRow (mode r c) (ψ ∘ eIn.symm) (word q.1,word q.2) (word d) ∘ eOut
   | some (.vertical _ _) =>
     (mbqcOriginalVerticalPlacedUndo h S *ᵥ ψ) ∘ mbqcOriginalCopyVerticalEquiv S h
@@ -51,7 +42,7 @@ noncomputable def mbqcOriginalCopyAccept (rows cols : ℕ) (mode : ℕ → ℕ �
     Finset (W rows cols k) :=
   match h : (brickworkEdges rows cols)[k]? with
   | some (.horizontal r c) =>
-    Finset.univ.filter fun d => nativeMBQCOriginalHorizontalPass (mode r c) (horizontalWord h d)
+    Finset.univ.filter fun d => nativeMBQCOriginalHorizontalPass (mode r c) (mbqcOriginalCopyHorizontalWord h d)
   | some (.vertical _ _) => Finset.univ
   | none => Finset.univ
 
