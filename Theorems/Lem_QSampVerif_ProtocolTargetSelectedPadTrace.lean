@@ -51,7 +51,33 @@ theorem targetOriginalPadTapePasses_at {v lam : ℕ} {C : TargetCircuit}
       exact ((hSplit j pre).mp (ih j.isLt.le)).2
   exact ((hSplit i s).mp (hRemain i.val i.isLt.le)).1
 
-private theorem targetCompiledLiteralGateCheck_at {v lam n : ℕ} {C : TargetCircuit}
+/-- Prescribing the strict check at every reached key-tape boundary
+is equivalent to passing the entire original gate tape. -/
+theorem targetOriginalPadTapePasses_iff_at {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (p : OriginalTargetPadTape π split tracks b)
+    (test : ∀ i, (Fin (Width lam C) → Report v × Report v) → (targetCompiledGatePadCut π split tracks b i).Fresh → Prop) :
+    targetOriginalPadTapePasses (targetCompiledGatePadCut π split tracks b) test 0 (Last lam C) p ↔
+      ∀ i : Fin (Last lam C), let s := targetGatePadStateAt π split tracks b p i.val i.isLt.le
+        test i.val s.live (s.openFuture i).1 := by
+  refine ⟨fun h i => targetOriginalPadTapePasses_at π split tracks b p test h i,?_⟩
+  intro hAll
+  let cut := targetCompiledGatePadCut π split tracks b
+  let valid (k : ℕ) (hk : k ≤ Last lam C) :=
+    let s := targetGatePadStateAt π split tracks b p k hk
+    targetOriginalPadTapePasses cut test k (Last lam C-k) (s.live,s.future)
+  have hLast : valid (Last lam C) le_rfl := by
+    let s := targetGatePadStateAt π split tracks b p (Last lam C) le_rfl
+    refine (targetOriginalPadTapePasses_cast cut test (Last lam C) _ _ (Nat.sub_self _) s.live s.future).mpr ?_
+    trivial
+  have hPrior (k : ℕ) (hk : k < Last lam C) (hNext : valid (k+1) hk) : valid k hk.le := by
+    let i : Fin (Last lam C) := ⟨k,hk⟩
+    let s := targetGatePadStateAt π split tracks b p k hk.le
+    exact (targetOriginalPadTapePasses_cast cut test k _ _ (targetGateRemaining_succ i) s.live s.future).mpr
+      ⟨hAll i,hNext⟩
+  exact Nat.decreasingInduction (motive := valid) hPrior hLast (Nat.zero_le _)
+
+theorem targetCompiledLiteralGateCheck_at {v lam n : ℕ} {C : TargetCircuit}
     (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (cap : ℕ) (b : TargetPadRefinement lam C) (step : ℕ → RoundStep n) (raw : ∀ k, Qubits (step k).outW.length)
     (i : Fin (Last lam C)) (s : TargetGatePadState π split tracks b i.val)
