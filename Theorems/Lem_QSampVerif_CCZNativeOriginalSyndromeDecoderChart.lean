@@ -11,10 +11,10 @@ namespace QSampVerif.TriorthogonalCCZ
 open QAlgorithms TrapCode PauliBinary CCZInjection
 open scoped Classical
 
-private abbrev RelativePacketReference {roles width : ℕ} {A : Type*} (place : Fin roles × Fin width ↪ A) :=
+abbrev RelativePacketReference {roles width : ℕ} {A : Type*} (place : Fin roles × Fin width ↪ A) :=
   {j : A // j ∉ Set.range place} → Bool
 
-private noncomputable def relativePacketBasis {v roles : ℕ} {A : Type*}
+noncomputable def relativePacketBasis {v roles : ℕ} {A : Type*}
     (place : Fin roles × Fin (3*7^v) ↪ A) : (A → Bool) ≃ RegisterBasis v roles × RelativePacketReference place :=
   let routing := ((Equiv.ofInjective place place.injective).sumCongr (Equiv.refl _)).trans (Equiv.sumCompl _)
   let chart := ((Equiv.arrowCongr routing.symm (Equiv.refl Bool))).trans (Equiv.sumArrowEquivProdArrow _ _ Bool)
@@ -23,7 +23,7 @@ private noncomputable def relativePacketBasis {v roles : ℕ} {A : Type*}
     (Equiv.piCongrRight fun _ : Fin roles => (bitsEquiv (3*7^v)).symm.trans (Equiv.arrowCongr index (Equiv.refl (ZMod 2))))
   chart.trans (packet.prodCongr (Equiv.refl _))
 
-private theorem relativePacketBasis_placed {v roles : ℕ} {A : Type*}
+theorem relativePacketBasis_placed {v roles : ℕ} {A : Type*}
     (place : Fin roles × Fin (3*7^v) ↪ A) (r : A → Bool) (i : Fin roles) (u : Positions v) :
     (relativePacketBasis place r).1 i u = packetBit (r (place (i,finProdFinEquiv u))) := rfl
 

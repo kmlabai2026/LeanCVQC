@@ -22,7 +22,7 @@ def originalDecoderHistoryPads {v : ℕ} (q : ℕ → Word v × Word v) (j : Fin
   let p := (bellFaultWordEquiv v 1).symm (q j)
   (p.1 0,p.2 0)
 
-private theorem originalDecoderHistoryPads_word {v : ℕ} (q : ℕ → Word v × Word v) (j : Fin 11) :
+theorem originalDecoderHistoryPads_word {v : ℕ} (q : ℕ → Word v × Word v) (j : Fin 11) :
     bellFaultWord v 1 (fun _ => (originalDecoderHistoryPads q j).1) (fun _ => (originalDecoderHistoryPads q j).2) = q j := by
   let E := bellFaultWordEquiv v 1
   let p := E.symm (q j)
@@ -47,7 +47,7 @@ private theorem originalDecoderClearBell_oriented {v : ℕ}
   rw [add_right_comm,h]
   exact congrFun (physicalBellWordPad_orient v 1 π (fun _ => p j) (fun _ => s j) r) 0
 
-private theorem originalDecoderBell_pairPhase {I : Type*} [Fintype I] (x z : I → ZMod 2) :
+theorem originalDecoderBell_pairPhase {I : Type*} [Fintype I] (x z : I → ZMod 2) :
     (∏ i, PauliBinary.sign (x i) * PauliBinary.sign (z i)) *
       star (∏ i, PauliBinary.sign (x i) * PauliBinary.sign (z i)) = 1 := by
   rw [star_prod,← Finset.prod_mul_distrib]
@@ -56,7 +56,7 @@ private theorem originalDecoderBell_pairPhase {I : Type*} [Fintype I] (x z : I �
   rw [star_mul,show ∀ a b : ℂ, (a*b)*(star b*star a)=(a*star a)*(b*star b) by
     intros; ring,bellPhase_unit,bellPhase_unit,one_mul]
 
-private theorem originalDecoderBell_conjugatePhase {A B : Type*} [Fintype A]
+theorem originalDecoderBell_conjugatePhase {A B : Type*} [Fintype A]
     (G : Matrix B A ℂ) (a : ℂ) (x : A → ℂ) (h : a*star a=1) :
     amplitudeDensity (G *ᵥ (a • x)) = amplitudeDensity (G *ᵥ x) := by
   rw [Matrix.mulVec_smul]

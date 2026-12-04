@@ -38,10 +38,10 @@ private theorem decoderRemaining_prod (k : ℕ) (hk : k < 11) (f : OriginalDecod
   rw [← (decoderRemainingSplit k hk).prod_comp f,Fintype.prod_sum_type]
   simp only [decoderRemainingSplit,Equiv.coe_fn_mk,Sum.elim_inl,Sum.elim_inr,Fintype.prod_unique]
 
-private def pairPhase {v : ℕ} (p : PairPad v) (raw : BellRecord v) : ℂ :=
+def pairPhase {v : ℕ} (p : PairPad v) (raw : BellRecord v) : ℂ :=
   sign (p.1.z ⬝ᵥ (raw.1+p.1.x) + p.2.z ⬝ᵥ (raw.2+p.2.x))
 
-private def pairPullback {v : ℕ} (π : Equiv.Perm (Positions v)) (p : PairPad v) (raw : BellRecord v) : BellRecord v :=
+def pairPullback {v : ℕ} (π : Equiv.Perm (Positions v)) (p : PairPad v) (raw : BellRecord v) : BellRecord v :=
   (rawZIndex π p.1 raw.1,rawZIndex π p.2 raw.2)
 
 /-- The original packet pads of the still-unread decoder Bell pairs,
@@ -51,7 +51,7 @@ noncomputable def originalDecoderPadMatrix {v : ℕ} {Ref : Type*} (π : Equiv.P
   Matrix.of fun x y => if y.1 = fun g => pairPullback π (p g.1) (x.1 g) then
     (∏ g, pairPhase (p g.1) (x.1 g)) * T x.2 y.2 else 0
 
-private theorem originalDecoderPadMatrix_apply {v : ℕ} {Ref : Type*} [Fintype Ref]
+theorem originalDecoderPadMatrix_apply {v : ℕ} {Ref : Type*} [Fintype Ref]
     (π : Equiv.Perm (Positions v)) (p : Fin 11 → PairPad v) (T : Matrix Ref Ref ℂ)
     (k : ℕ) (ξ : OriginalDecoderBasis v Ref k → ℂ) (a : OriginalDecoderBasis v Ref k) :
     (originalDecoderPadMatrix π p T k *ᵥ ξ) a = (∏ g, pairPhase (p g.1) (a.1 g)) *
