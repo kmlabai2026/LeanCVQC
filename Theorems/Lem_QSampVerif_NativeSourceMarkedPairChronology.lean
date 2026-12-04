@@ -556,6 +556,32 @@ private theorem positiveSideMarked_single {n : ℕ} (k : ℕ) (S : QFHEScheme) (
   intro c
   simp only [positiveSideStep,markedPairStep,Finsupp.linearCombination_single,repeatSideRecord,map_sum,one_smul,c]
 
+/-- The positive side of the original marked first response retains
+each complete native raw packet before the reserved second read. -/
+noncomputable def nativeSourceMarkedSideFirst {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (choose : List NativeSourcePublicRecord → NativeSourceChoice)
+    (f : SourceDefectFamily) (right : Bool) : NativeSourceKetHistory n k →ₗ[ℝ] NativeSourceKetHistory n (k+1) :=
+  positiveSideStep right (markedPairStep k S κ L first next choose f)
+
+theorem nativeSourceMarkedSideFirst_single {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (choose : List NativeSourcePublicRecord → NativeSourceChoice)
+    (f : SourceDefectFamily) (right : Bool) (history : List NativeSourcePublicRecord)
+    (ψ : QState (nativeSourceWidth n k)) :
+    let c := choose history
+    nativeSourceMarkedSideFirst k S κ L first next choose f right (Finsupp.single (history,ψ) 1) =
+      ∑ r ∈ nativeSourceQuestionSupport S κ L first c.reference,
+        nativeSourcePairedSide n (k+1) right (nativeSourceMarkedPairPacketPaths k S κ L first next c f history r ψ ψ) :=
+  positiveSideMarked_single k S κ L first next choose f right history ψ
+
+theorem nativeSourceMarkedSideRetained_eq_marked (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (anchor : ℕ → Fin 9) (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (right : Bool) (k i : ℕ) (f : SourceDefectFamily) :
+    let first := nativeOriginalSourceStep P k i false
+    let second := nativeOriginalSourceStep P k i true
+    nativeSourceMarkedSideRetained P S κ L anchor choose right k i (.inr f) =
+      (nativeSourceMarkedSideSecond k second (anchor k) right).comp
+        (nativeSourceMarkedSideFirst k S κ L first second (choose k) f right) := rfl
+
 /-- A marked positive side retains the exact public packet and every
 compatible native refinement before the original reserved readout. -/
 theorem nativeSourceMarkedSideRetained_marked_single (P : Prover) (S : QFHEScheme) (κ L : ℕ)

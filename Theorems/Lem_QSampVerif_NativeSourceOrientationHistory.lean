@@ -113,7 +113,7 @@ noncomputable def physicalBank (x : NativeSourceOrientationHistory H κ L n r I)
   if i ∈ defectOrdinals r S then dummyBank
   else ((x.calls i).withLabels (x.labels S a ((rspTagVertexOrder r).symm i))).bank (x.copied i)
 
-private theorem physicalBank_apply (x : NativeSourceOrientationHistory H κ L n r I)
+theorem physicalBank_apply (x : NativeSourceOrientationHistory H κ L n r I)
     (a : PairLabels r S) (v : RSPTagVertex r) (p q : Qubits 9) :
     x.physicalBank S a (rspTagVertexOrder r v) p q =
       ∏ j, orientedSourceTagState (x.orientation S v) (x.labels S a v j) (p j) (q j) := by
@@ -156,7 +156,19 @@ depends only on which source positions are designated defects. -/
 noncomputable def checkedWeight (r : ℕ) [NeZero r] (S : Finset (RSPTagVertex r)) : ℝ :=
   ∏ i : NativeSourceUnreadBank (r*r) 0, nativeSourceCheckedTagBankWeight r S ((rspTagVertexOrder r).symm i.val)
 
-private noncomputable def response (x : NativeSourceOrientationHistory H κ L n r I)
+theorem checkedWeight_pos (r : ℕ) [NeZero r] (S : Finset (RSPTagVertex r)) : 0 < checkedWeight r S := by
+  unfold checkedWeight nativeSourceCheckedTagBankWeight
+  apply Finset.prod_pos
+  intro i _
+  apply Finset.prod_pos
+  intro j _
+  refine Fin.cases (by norm_num) (fun q => ?_) j
+  simp only [Fin.cases_succ]
+  split <;> norm_num
+
+/-- Each original fixed response on the appropriate supplied state and
+all unopened original source banks. -/
+noncomputable def response (x : NativeSourceOrientationHistory H κ L n r I)
     (S : Finset (RSPTagVertex r)) :=
   nativeSourceFixedTagHistoryKraus x.calls (defectOrdinals r S) I x.defect x.copied
 
@@ -307,6 +319,34 @@ theorem originalMass_highMinority_le (x : NativeSourceOrientationHistory H κ L 
       apply Finset.sum_congr rfl
       intro s _
       rw [checkedHistory_total_eq (S := S) (X s)]
+
+/-- When the checked labels have a common finite-law weight, the same
+relative bound applies to their original sum with the common factor
+left to the surrounding experiment. -/
+theorem originalMass_highMinority_label_sum_le (x : NativeSourceOrientationHistory H κ L n r I) (t : ℝ) :
+    let α := (8-5*Real.sqrt 2)/2
+    let X (s : Fin (r*r) → Bool) := { x with copied := s }
+    let w := nativeSourceFixedOrientationWeight (defectOrdinals r S)
+    (∑ s ∈ Finset.univ.filter (fun s => t ≤ tagMinority S ((X s).orientation S)),
+      w * ∑ a : PairLabels r S,
+        if rspTagReplyAccepted r (x.log.withCheckedTags r S a) x.report then (X s).physicalMass S a else 0) ≤
+      (24 / 25 : ℝ) ^ (α * t - 8 * S.card) * ∑ a : PairLabels r S, x.originalMass S a := by
+  intro α X w
+  let c := checkedWeight r S
+  have h (a : PairLabels r S) (s : Fin (r*r) → Bool) :
+      (if rspTagReplyAccepted r (x.log.withCheckedTags r S a) x.report then c * (X s).physicalMass S a else 0) =
+      c * (if rspTagReplyAccepted r (x.log.withCheckedTags r S a) x.report then (X s).physicalMass S a else 0) := by
+    split <;> simp only [mul_zero]
+  have hBound := originalMass_highMinority_le (S := S) x t
+  change (∑ s ∈ Finset.univ.filter (fun s => t ≤ tagMinority S ((X s).orientation S)),
+    w * ∑ a : PairLabels r S,
+      if rspTagReplyAccepted r (x.log.withCheckedTags r S a) x.report then
+        c * (X s).physicalMass S a else 0) ≤
+    (24 / 25 : ℝ) ^ (α * t - 8 * S.card) * ∑ a : PairLabels r S, c * x.originalMass S a at hBound
+  simp only [h, ← Finset.mul_sum, mul_left_comm w c] at hBound
+  rw [← mul_left_comm c ((24 / 25 : ℝ) ^ (α * t - 8 * S.card))] at hBound
+  apply (mul_le_mul_iff_of_pos_left (checkedWeight_pos r S)).mp
+  simpa only [← Finset.mul_sum] using hBound
 
 end NativeSourceOrientationHistory
 

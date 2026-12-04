@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_RSPTagCheckedPorts
 import Theorems.Lem_QSampVerif_RSPHonestTagPlacement
+import Theorems.Lem_QSampVerif_RSPCheckedTagAssignments
 import Theorems.Lem_QSampVerif_RSPTagUntestedLog
 import Theorems.Lem_QSampVerif_RSPTagLiteralAverage
 
@@ -114,5 +115,55 @@ theorem RSPAttemptLog.withCheckedTags_labels_at (hKeep : r*r ≤ log.retained.le
     rspTagPrivateLabel r (log.withCheckedTags r S a) (rspCheckedTagPort r S (i,true)) = _
   simp only [RSPAttemptLog.withCheckedTags_tag r S log a hKeep, rspCheckedTagAssignment_at, Option.getD_some]
   exact ⟨rfl,rfl⟩
+
+/-- Splitting the actual original private label table and reloading
+its checked labels reproduces the same original attempt log. -/
+theorem RSPAttemptLog.withCheckedTags_original (log : RSPAttemptLog) :
+    let a := (rspCheckedTagAssignments r S (rspTagPrivateLabel r log)).1
+    log.withCheckedTags r S a = log := by
+  intro a
+  have hSame (p : RSPTagVertex r × Fin 8) :
+      (rspCheckedTagAssignment r S a p).getD (rspTagPrivateLabel r log p) = rspTagPrivateLabel r log p := by
+    by_cases hp : p ∈ Set.range (rspCheckedTagPort r S)
+    · obtain ⟨⟨i,b⟩,rfl⟩ := hp
+      rw [rspCheckedTagAssignment_at]
+      have h := rspCheckedTagAssignments_pair r S (rspTagPrivateLabel r log) i
+      change a i = _ at h
+      rw [h]
+      cases b <;> rfl
+    · simp only [rspCheckedTagAssignment,dif_neg hp,Option.getD_none]
+  have hMap : log.retained.reverse.mapIdx (replaceSourceTags (rspCheckedTagOrdinal r S a)) =
+      log.retained.reverse := by
+    apply List.ext_getElem?
+    intro j
+    rw [List.getElem?_mapIdx]
+    cases hRecord : log.retained.reverse[j]? with
+    | none => rfl
+    | some p =>
+      simp only [Option.map_some,Option.some.injEq]
+      have hTag (i : Fin 8) :
+          (rspCheckedTagOrdinal r S a j i).getD (p.axes i.succ,p.label i.succ) = (p.axes i.succ,p.label i.succ) := by
+        by_cases hj : j < r*r
+        · let v := (rspTagVertexOrder r).symm (⟨j,hj⟩ : Fin (r*r))
+          have hv : (rspTagVertexOrder r v).val = j := congrArg Fin.val ((rspTagVertexOrder r).apply_symm_apply _)
+          have hAt : rspTagPrivateLabel r log (v,i) = (p.axes i.succ,p.label i.succ) := by
+            unfold rspTagPrivateLabel
+            simp only [← rspTagVertexOrder_index r v,hv,hRecord]
+          rw [rspCheckedTagOrdinal,dif_pos hj,← hAt]
+          exact hSame (v,i)
+        · simp only [rspCheckedTagOrdinal,dif_neg hj,Option.getD_none]
+      have hAxes : (replaceSourceTags (rspCheckedTagOrdinal r S a) j p).axes = p.axes := by
+        funext i
+        refine Fin.cases rfl (fun i => ?_) i
+        exact congrArg Prod.fst (hTag i)
+      have hLabel : (replaceSourceTags (rspCheckedTagOrdinal r S a) j p).label = p.label := by
+        funext i
+        refine Fin.cases rfl (fun i => ?_) i
+        exact congrArg Prod.snd (hTag i)
+      cases p
+      simp only [replaceSourceTags] at *
+      congr
+  unfold RSPAttemptLog.withCheckedTags
+  rw [hMap,List.reverse_reverse]
 
 end QSampVerif.HNTest
