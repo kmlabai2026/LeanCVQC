@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_ProtocolTargetCompiledPadTape
 import Theorems.Lem_QSampVerif_CCZLoadedSuffixReplay
 import Theorems.Lem_QSampVerif_ProtocolTargetGoodTerminalTranscript
 import Theorems.Lem_QSampVerif_NativePacketCompletePaths
+import Theorems.Lem_QSampVerif_NativePacketMaskSplit
 
 set_option autoImplicit false
 set_option maxHeartbeats 2200000
@@ -16,20 +17,7 @@ open scoped Classical Matrix Kronecker
 private abbrev RoundWordPad (m : ℕ → ℕ) (k : ℕ) :=
   NativeFixedTranscript.NativeMeasuredWord (m k) × NativeFixedTranscript.NativeMeasuredWord (m k)
 
-/-- Split the original tape at the indicated absolute read boundary. -/
-private def splitFutureUseMasks (m : ℕ → ℕ) (k : ℕ) :
-    (a b : ℕ) → FutureUseMasks m k (a+b) ≃ FutureUseMasks m k a × FutureUseMasks m (k+a) b
-  | 0,b => (Equiv.cast (congrArg (FutureUseMasks m k) (Nat.zero_add b))).trans {
-      toFun := fun x => ((),x)
-      invFun := Prod.snd
-      left_inv := fun _ => rfl
-      right_inv := fun ⟨(),_⟩ => rfl }
-  | a+1,b =>
-    let length : a+1+b = a+b+1 := by omega
-    let start : k+1+a = k+(a+1) := by omega
-    (Equiv.cast (congrArg (FutureUseMasks m k) length)).trans
-      ((((Equiv.refl _).prodCongr (splitFutureUseMasks m (k+1) a b)).trans (Equiv.prodAssoc _ _ _).symm).trans
-        ((Equiv.refl _).prodCongr (Equiv.cast (congrArg (fun r => FutureUseMasks m r b) start))))
+private def splitFutureUseMasks := NativeFixedTranscript.splitFutureUseMasks
 
 private theorem nativeReadPasses_lengthCast {n k a b : ℕ} {m : ℕ → ℕ} (R : NativePacketReadPath n m)
     (e : a = b) (p : FutureUseMasks m k a) :
