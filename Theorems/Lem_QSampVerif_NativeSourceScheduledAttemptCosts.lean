@@ -12,7 +12,7 @@ open NativeFixedTranscript Turing BoundedStackExecution E261Clock
 
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
-private def scheduledKeepBudget (dilation parity : ℕ) : ℕ :=
+private def scheduledKeepBudget {T : Type*} [Semiring T] (dilation parity : T) : T :=
   8*(dilation+parity+31) + (5^9*2^9*96066*(2*(2+35*(126*38+92))+75)+158)+2+
     ((123*5^9*2^20*48888)*(2*(2+35*(126*55+92))+75))+18
 
@@ -22,13 +22,33 @@ private theorem scheduledKeepBudget_le {D₁ D₂ T₁ T₂ : ℕ} (hD : D₁ �
   exact Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_right
     (Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.add_le_add hD hT) _)) _) _) _) _
 
-private def scheduledDilationBudget (Psize : ℕ) : ℕ :=
+private def scheduledDilationBudget {T : Type*} [Semiring T] (Psize : T) : T :=
   58+152^58*(6*(16*Psize)+3)+3
 
 /-- Uniform gate bound for loading a reply, controlled extraction and
 reentry, and the three bounded classical programs of a scheduled attempt. -/
 def scheduledAttemptBudget (size program : ℕ) : ℕ :=
   2*(size*(3+35*(126*(size+1)+92))+size) + program + scheduledKeepBudget (scheduledDilationBudget size) (16*size)
+
+theorem scheduledAttemptBudget_mono {a b p q : ℕ} (hSize : a ≤ b) (hProgram : p ≤ q) :
+    scheduledAttemptBudget a p ≤ scheduledAttemptBudget b q := by
+  unfold scheduledAttemptBudget
+  have hLoad : a*(3+35*(126*(a+1)+92))+a ≤ b*(3+35*(126*(b+1)+92))+b := by gcongr
+  have hPar := Nat.mul_le_mul_left 16 hSize
+  have hD : scheduledDilationBudget a ≤ scheduledDilationBudget b := by
+    unfold scheduledDilationBudget
+    exact Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_left _
+      (Nat.add_le_add_right (Nat.mul_le_mul_left _ hPar) _)) _) _
+  exact Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left _ hLoad) hProgram) (scheduledKeepBudget_le hD hPar)
+
+theorem scheduledAttemptBudget_polynomial :
+    ∃ p : Polynomial ℕ, ∀ R, p.eval R = scheduledAttemptBudget R (94+15*R) := by
+  let X := (Polynomial.X : Polynomial ℕ)
+  refine ⟨2*(X*(3+35*(126*(X+1)+92))+X) + (94+15*X) +
+    scheduledKeepBudget (scheduledDilationBudget X) (16*X),?_⟩
+  intro R
+  simp only [X,scheduledKeepBudget,scheduledDilationBudget,scheduledAttemptBudget,Polynomial.eval_add,Polynomial.eval_mul,
+    Polynomial.eval_pow,Polynomial.eval_X,Polynomial.eval_ofNat,Polynomial.eval_one]
 
 theorem scheduledFormattedAttempt_numInstr_le {original rounds cap time : ℕ} {f f₀ f₁ f₂ : Str → Str}
     (P : Prover) (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]

@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_RSPIndependentMarkedStaticTemplate
 import Theorems.Lem_QSampVerif_RSPNativeMarkedMessagePorts
+import Theorems.Lem_QSampVerif_FiniteStackAlphabet
 
 set_option autoImplicit false
 set_option maxRecDepth 5400
@@ -46,7 +47,9 @@ attempt. Every occupied output reads the same protected native
 mark/family tape and populates the original padded input loader. -/
 theorem independentMarkedMessagePrepass {S : QFHEScheme} (hS : S.Efficient) (reference : Question 9) :
     ∃ f : Str → Str, ∃ M : TM2ComputableInPolyTime (id : Str → Str) id f,
-      ∀ [∀ r, Fintype (M.tm.Γ r)] (P : Prover) (rounds cap time size base : ℕ) (hWidth : P.size ≤ 2*cap)
+    ∃ alphabet : ∀ r, Fintype (M.tm.Γ r),
+      letI := alphabet
+      ∀ (P : Prover) (rounds cap time size base : ℕ) (hWidth : P.size ≤ 2*cap)
       (C₀ d κ L bits : ℕ) (modes : List RSPComputationMode) (original : Fin size ↪ Fin base)
       (marks : Fin modes.length ↪ Fin base) (families : Fin modes.length × Fin 121 ↪ Fin base)
       (fresh : Fin rounds → Fin (tagSampleBits bits) ↪ Fin base),
@@ -70,9 +73,12 @@ theorem independentMarkedMessagePrepass {S : QFHEScheme} (hS : S.Efficient) (ref
           let msg := independentMarkedStaticMessage S κ L bits C₀ d (2*i.val+b.toNat) modes
             (List.ofFn (y ∘ layout.source ∘ original)) reference aux (y ∘ layout.source ∘ fresh i)
           ∀ j, (y ∘ tail ∘ ports.tape) (ports.bank.input j) = (padEnc msg).getD j.val false := by
-  obtain ⟨f,M,hM⟩ := independentMarkedStaticMachine_nativeBanks hS reference
-  refine ⟨f,M,?_⟩
-  intro inst P rounds cap time size base hWidth C₀ d κ L bits modes original marks families fresh hC hd hK words layout W extra area tail
+  obtain ⟨f,raw,hM⟩ := independentMarkedStaticMachine_nativeBanks hS reference
+  let M := FiniteStackAlphabet.normalize raw
+  let alphabet : ∀ k, Fintype (M.tm.Γ k) := FiniteStackAlphabet.normalizeAlphabet raw
+  letI := alphabet
+  refine ⟨f,M,alphabet,?_⟩
+  intro P rounds cap time size base hWidth C₀ d κ L bits modes original marks families fresh hC hd hK words layout W extra area tail
     hTime hCap ψ hZero y hy aux hMark hFamily i b ports msg j
   obtain ⟨_,_,_,hPorts⟩ := scheduledMessageLayout_support P rounds base M hWidth words ψ hZero hTime hCap y hy
   have hPacket : f (instantiate (y ∘ layout.source) (words (scheduledStepIndex i b))) = msg := by

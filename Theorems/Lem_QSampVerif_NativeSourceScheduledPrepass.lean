@@ -119,7 +119,9 @@ theorem scheduledCircuit_records {cap time : ℕ} {f : Str → Str} (P : Prover)
 install the correct first and second input packets on every occupied branch. -/
 theorem scheduledCircuit_messages {S : QFHEScheme} (hS : S.Efficient) (reference : Question 9) :
     ∃ f : Str → Str, ∃ M : TM2ComputableInPolyTime (id : Str → Str) id f,
-    ∀ [∀ r, Fintype (M.tm.Γ r)] (P : Prover) (original rounds bits diagnosis continuation policy C₀ d κ L cap time : ℕ)
+    ∃ alphabet : ∀ r, Fintype (M.tm.Γ r),
+    letI := alphabet
+    ∀ (P : Prover) (original rounds bits diagnosis continuation policy C₀ d κ L cap time : ℕ)
       (modes : List RSPComputationMode) (hWidth : P.size ≤ 2*cap),
     1 ≤ C₀ → 0 < d → d ≤ modes.length →
     let K := modes.length
@@ -140,9 +142,10 @@ theorem scheduledCircuit_messages {S : QFHEScheme} (hS : S.Efficient) (reference
     let msg := independentMarkedStaticMessage S κ L bits C₀ d (2*i.val+b.toNat) modes
       (List.ofFn (v ∘ originalCoins original rounds K bits)) reference tape (v ∘ diagnosisCoins original rounds K bits i)
     ∀ j, (y ∘ arenaTail P.n rounds extra ∘ ports.tape) (ports.bank.input j) = (padEnc msg).getD j.val false := by
-  obtain ⟨f,M,hM⟩ := independentMarkedMessagePrepass hS reference
-  refine ⟨f,M,?_⟩
-  intro inst P original rounds bits diagnosis continuation policy C₀ d κ L cap time modes hWidth hC hd hK
+  obtain ⟨f,M,alphabet,hM⟩ := independentMarkedMessagePrepass hS reference
+  letI := alphabet
+  refine ⟨f,M,alphabet,?_⟩
+  intro P original rounds bits diagnosis continuation policy C₀ d κ L cap time modes hWidth hC hd hK
     K base W reserved extra area place words hTime hCap y hy v tape i b ports msg j
   let seed := initialInBase original rounds K bits diagnosis continuation policy
   let A := scheduledMessageLayout (time := time) P rounds base M hWidth
