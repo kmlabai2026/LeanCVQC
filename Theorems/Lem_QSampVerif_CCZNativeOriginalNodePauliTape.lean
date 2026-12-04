@@ -39,7 +39,9 @@ theorem originalUseLiveSyndromeKeyEquiv_apply {v : ℕ} (p : UseLive v) :
   change padComponents (Positions v) (p (e.symm (e (i,r))).1 (e.symm (e (i,r))).2) = _
   rw [Equiv.symm_apply_apply]
 
-private def nodeSyndromeInputKeyEquiv (v : ℕ) : UseLive v × SynKeys v ≃ RegisterKeys v 78 :=
+/-- The original surviving use pads and independently supplied check
+pad keys are jointly the original input keys of the syndrome round. -/
+def nodeSyndromeInputKeyEquiv (v : ℕ) : UseLive v × SynKeys v ≃ RegisterKeys v 78 :=
   ((originalUseLiveSyndromeKeyEquiv v).prodCongr (Equiv.prodComm _ _)).trans (syndromeRegisterBasis (Pad (Positions v))).symm
 
 theorem nodeSyndromeInputKeyEquiv_apply {v : ℕ} (l : UseLive v) (p : SynKeys v) :

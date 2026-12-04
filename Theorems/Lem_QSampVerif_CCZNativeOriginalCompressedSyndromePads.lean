@@ -38,6 +38,7 @@ noncomputable def originalNodeCompressedLowerPad
 same 42 data packets of the original syndrome command. It carries the
 fresh syndrome-check packets unchanged and preserves the raw use record. -/
 theorem originalNodeCompressedTerminalPad_syndrome
+    [DecidableEq (P.Load node member)]
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (l : Live v) (d : Lower v) :
     let E := P.originalNodeUseTerminalBasis node member split tr
