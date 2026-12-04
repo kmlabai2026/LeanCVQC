@@ -41,6 +41,15 @@ theorem originalNodeRetainedTapeEquiv_active (π : Equiv.Perm (Positions v))
       (originalDecoderFinalActivePadTape π bell (originalNodePauliTapeEquiv π split tr b p).2.2.2.2).2 := by
   rfl
 
+/-- The final pad split leaves all three consumed read tables in place. -/
+theorem originalNodeRetainedTape_readMasks (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b : Fin 14 → UseDecodedRecord) (bell : Fin 11 → BellLabel) (p : OriginalKeys v) :
+    let t := originalNodeRetainedTapeEquiv π split tr b bell p
+    let s := originalNodePauliTapeEquiv π split tr b p
+    t.1 = s.1 ∧ t.2.1 = s.2.1 ∧ t.2.2.1 = s.2.2.1 :=
+  ⟨rfl,rfl,rfl⟩
+
 /-- Average the original joint pad tape with all guards still in the
 integrand. The new coordinates expose the three chronological read
 histories, everything retired at this node, and the original live
