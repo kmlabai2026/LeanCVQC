@@ -33,6 +33,37 @@ noncomputable def nativeSourceIdealClockCall {n : ℕ} (S : QFHEScheme) (κ L : 
   nativeSourceRetainedWordLoggedCall first next (nativeSourceSelectedMessage S κ L reference a.1) anchor
     (nativeIdealTwirlWord n a.2++reconstructionCircuit (retainedLabelLayout n) axes) work
 
+/-- The full retained call pays for its original replies and the
+supplied physical word, including the reserved response loader. -/
+theorem nativeSourceRetainedWordLoggedCall_resources {n : ℕ}
+    (first next : RoundStep n) (message : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (work : ℕ) :
+    let T := nativeSourceRetainedWordLoggedCall first next message anchor word work
+    let second := reentryResponseStep next anchor []
+    T.call.input = regularTagInputWire n ∧ T.tests = [] ∧
+      numInstr T.call.circuit ≤ n+numInstr first.circ+first.outW.length+
+        (numInstr (nativeMarkedExtraction next anchor)+numInstr word+18+regularTagWidth n+numInstr second.circ+second.outW.length) := by
+  intro T second
+  refine ⟨rfl,rfl,?_⟩
+  let r := first.outW.length
+  let s := second.outW.length
+  let F := nativeSourceAttemptFirstRaw r s work
+  let A := nativeSourceAttemptAnswer r s work
+  let R := nativeSourceAttemptSecondRaw r s work
+  let tape := nativeSourceAttemptTapeWidth r s work
+  change numInstr (nativeSourceCanonicalRetainedCall first next message anchor word work).circuit ≤ _
+  rw [nativeSourceCanonicalRetainedCall_circuit]
+  change numInstr (nativeSourceTapeFixedRetainedWord first next message anchor word F A R) ≤ _
+  have hAppend {u : ℕ} (U W : Layered u) : numInstr (U++W) = numInstr U+numInstr W := by simp [numInstr]
+  have hFirst := nativeSourceFixedReply_size first message F
+  have hMove := nativeSourceTapeReentry_move_size (n := n) A
+  have hReply := nativeSourceFixedReply_size second [] R
+  simp only [nativeSourceTapeFixedRetainedWord,nativeSourceTapeRetainedWord,hAppend,NativeRoutedLookup.embedCircuit_numInstr]
+  change numInstr (nativeSourceFixedReply first message F) +
+    (numInstr (nativeMarkedExtraction next anchor)+numInstr word+
+      (numInstr (nativeSourceTapeReentryLayout n tape A).moveLabel+numInstr (nativeSourceFixedReply second [] R))) ≤ _
+  change numInstr (nativeSourceTapeReentryLayout n tape A).moveLabel ≤ 18 at hMove
+  omega
+
 theorem nativeSourceIdealClockCall_resources {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
     (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (reference : Question 9) (work : ℕ)
     (a : NativeSourceRetainedAdvice S κ L (.inl false)) :
@@ -42,29 +73,13 @@ theorem nativeSourceIdealClockCall_resources {n : ℕ} (S : QFHEScheme) (κ L : 
       numInstr T.call.circuit ≤ n+numInstr first.circ+first.outW.length+
         (numInstr (nativeMarkedExtraction next anchor)+48904+18+regularTagWidth n+numInstr second.circ+second.outW.length) := by
   intro T second
-  refine ⟨rfl,rfl,?_⟩
-  let r := first.outW.length
-  let s := second.outW.length
-  let F := nativeSourceAttemptFirstRaw r s work
-  let A := nativeSourceAttemptAnswer r s work
-  let R := nativeSourceAttemptSecondRaw r s work
-  let msg := nativeSourceSelectedMessage S κ L reference a.1
+  let message := nativeSourceSelectedMessage S κ L reference a.1
   let word := nativeIdealTwirlWord n a.2++reconstructionCircuit (retainedLabelLayout n) axes
-  let tape := nativeSourceAttemptTapeWidth r s work
-  change numInstr (nativeSourceCanonicalRetainedCall first next msg anchor word work).circuit ≤ _
-  rw [nativeSourceCanonicalRetainedCall_circuit]
-  change numInstr (nativeSourceTapeFixedRetainedWord first next msg anchor word F A R) ≤ _
-  have hAppend {u : ℕ} (U W : Layered u) : numInstr (U++W) = numInstr U+numInstr W := by simp [numInstr]
-  have hFirst := nativeSourceFixedReply_size first msg F
-  have hWord := sourceIdealWord_numInstr (n := n) axes (a.2 : IdealTwirlCoins)
-  have hMove := nativeSourceTapeReentry_move_size (n := n) A
-  have hReply := nativeSourceFixedReply_size second [] R
-  simp only [nativeSourceTapeFixedRetainedWord,nativeSourceTapeRetainedWord,hAppend,NativeRoutedLookup.embedCircuit_numInstr]
-  change numInstr (nativeSourceFixedReply first msg F) +
-    (numInstr (nativeMarkedExtraction next anchor)+numInstr word+
-      (numInstr (nativeSourceTapeReentryLayout n tape A).moveLabel+numInstr (nativeSourceFixedReply second [] R))) ≤ _
-  change numInstr word ≤ 48904 at hWord
-  change numInstr (nativeSourceTapeReentryLayout n tape A).moveLabel ≤ 18 at hMove
-  omega
+  obtain ⟨hInput,hTests,hSize⟩ := nativeSourceRetainedWordLoggedCall_resources first next message anchor word work
+  have hWord : numInstr word ≤ 48904 := sourceIdealWord_numInstr (n := n) axes a.2
+  change numInstr (nativeSourceRetainedWordLoggedCall first next message anchor word work).call.circuit ≤
+    n+numInstr first.circ+first.outW.length+
+      (numInstr (nativeMarkedExtraction next anchor)+numInstr word+18+regularTagWidth n+numInstr second.circ+second.outW.length) at hSize
+  exact ⟨hInput,hTests,hSize.trans (by omega)⟩
 
 end QSampVerif.HNTest.NativeLabel
