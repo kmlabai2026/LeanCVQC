@@ -2,6 +2,8 @@ import Theorems.Lem_QSampVerif_ProtocolTargetHadamardPauli
 import Theorems.Lem_QSampVerif_CCZNativeLogicalFrames
 import Theorems.Lem_QSampVerif_CCZNativeShiftedTrapDecode
 import Theorems.Lem_QSampVerif_NativePacketPauliSuffix
+import Theorems.Lem_QSampVerif_CCZNativeAdaptiveReadController
+import Theorems.Lem_QSampVerif_CCZNativeAdaptivePlainBudget
 
 set_option autoImplicit false
 set_option maxHeartbeats 1700000
@@ -109,5 +111,57 @@ theorem targetHadamardDecodedPlainInput_trapZero {R : Type*} [Fintype R] [Decida
     exact hadamardLoaded_trap_zero v n π i ψ y b e f hY hHit c
   unfold targetHadamardDecodedPlainInput
   rw [nativePacket_row_tensor,hRow,Matrix.mulVec_zero]
+
+/-- Summing every strict original H Bell refinement consumes at most
+the incoming clear mass. The decoded logical frame is unitary for each
+outcome, and every physical word belongs to at most one refinement. -/
+theorem targetHadamardDecodedPlainInput_refinementMass_le {R : Type*} [Fintype R] [DecidableEq R]
+    (v n : ℕ) (π : Equiv.Perm (Positions v)) (i : Fin n) (ψ : Qubits n → R → ℂ) (q : HadamardWord v) :
+    (∑ b : BellLabel, ∑ y ∈ strictBellWords v 1 π (fun _ => b),
+      nativePlainMass (fun c => targetHadamardDecodedPlainInput v n π i b ψ (y+q,c))) ≤
+      nativePlainMass (targetHadamardPauliPlainInput v n π i ψ) := by
+  let u := targetHadamardPauliPlainInput v n π i ψ
+  let effect (y : HadamardWord v) := nativePlainMass (fun c => u (y+q,c))
+  let decoder (y : HadamardWord v) : Option BellLabel := nativeUseDecodeWord v π (.hadamard 0) y
+  have hMeasure (b : BellLabel) (y : HadamardWord v) :
+      y ∈ strictBellWords v 1 π (fun _ => b) ↔ decoder y = some b := by
+    let d : UseDecodedRecord := (fun _ => b,default)
+    exact nativeUseGroupAcceptSet_mem_iff_decode v π d (.hadamard 0) y
+  have hRow (b : BellLabel) (y : HadamardWord v) :
+      nativePlainMass (fun c => targetHadamardDecodedPlainInput v n π i b ψ (y+q,c)) = effect y := by
+    let frame := Function.update (fun _ : Fin n => (false,false)) i b
+    let p (j : Fin n) : Pad (Positions v) := ⟨dataMask (frame j).1,dataMask (frame j).2⟩
+    let P := packetBankPadMatrix (Equiv.refl _) p
+    let F := P ⊗ₖ (1 : Matrix R R ℂ)
+    have hF : (Fᴴ)ᴴ * Fᴴ = 1 := by
+      rw [Matrix.conjTranspose_conjTranspose]
+      unfold F
+      rw [Matrix.conjTranspose_kronecker,Matrix.conjTranspose_one,← Matrix.mul_kronecker_mul,
+        packetBankPadMatrix_mul_conjTranspose,Matrix.one_mul,Matrix.one_kronecker_one]
+    change nativePlainMass (fun c => (((1 : Matrix (HadamardWord v) (HadamardWord v) ℂ) ⊗ₖ Fᴴ) *ᵥ u) (y+q,c)) = _
+    rw [nativePacket_row_tensor]
+    exact nativePlainMass_isometry Fᴴ hF _
+  simp only [hRow]
+  change (∑ b : BellLabel, ∑ y ∈ strictBellWords v 1 π (fun _ => b), effect y) ≤ _
+  have hSum (b : BellLabel) : (∑ y ∈ strictBellWords v 1 π (fun _ => b), effect y) =
+      ∑ y : HadamardWord v, if decoder y = some b then effect y else 0 := by
+    have hs : strictBellWords v 1 π (fun _ => b) =
+        Finset.univ.filter (fun y => decoder y = some b) := by
+      ext y
+      simpa using hMeasure b y
+    rw [hs,Finset.sum_filter]
+  rw [show (∑ b : BellLabel, ∑ y ∈ strictBellWords v 1 π (fun _ => b), effect y) =
+      ∑ y : HadamardWord v, ∑ b : BellLabel, if decoder y = some b then effect y else 0 by
+    simp only [hSum]; exact Finset.sum_comm]
+  have hEach (y : HadamardWord v) :
+      (∑ b : BellLabel, if decoder y = some b then effect y else 0) ≤ effect y := by
+    cases h : decoder y with
+    | none => simp only [reduceCtorEq,if_false,Finset.sum_const_zero]; exact Finset.sum_nonneg fun _ _ => sq_nonneg _
+    | some b => simp
+  refine (Finset.sum_le_sum fun y _ => hEach y).trans ?_
+  unfold effect nativePlainMass
+  rw [show (∑ y : HadamardWord v, ∑ c, ‖u (y+q,c)‖^2) = ∑ y : HadamardWord v, ∑ c, ‖u (y,c)‖^2 from
+    Equiv.sum_comp (Equiv.addRight q) (fun y => ∑ c, ‖u (y,c)‖^2)]
+  exact le_of_eq (Fintype.sum_prod_type (fun x => ‖u x‖^2)).symm
 
 end QSampVerif

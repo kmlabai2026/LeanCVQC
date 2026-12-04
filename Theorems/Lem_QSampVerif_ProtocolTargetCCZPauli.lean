@@ -235,13 +235,13 @@ private noncomputable def targetCCZPauliTrajectoryCoeff
   Fin.induction (motive := fun _ => ℂ) 1 (fun s c =>
     c * nativeUseGroupGain v split tracks π b (nativeUseLayerGroup s) (q s) (y s))
 
-theorem targetCCZPauliPlainTrajectory_eq {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+theorem targetCCZPauliPlainTrajectory_eq_prefix {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
     (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (b : UseDecodedRecord) (ψ : Qubits 6 → Ref → ℂ)
     (q : ∀ s : Fin 10, TargetCCZGroupWord v s × TargetCCZGroupWord v s)
     (y : ∀ s : Fin 10, TargetCCZGroupWord v s)
     (hY : ∀ s : Fin 10, y s ∈ nativeUseGroupAcceptSet v π b (nativeUseLayerGroup s))
-    (hLow : ∀ s : Fin 10, nativeUseGroupLowWeight v (nativeUseLayerGroup s) (q s)) (s : Fin 11) :
+    (s : Fin 11) (hLow : ∀ j : Fin 10, j.val < s.val → nativeUseGroupLowWeight v (nativeUseLayerGroup j) (q j)) :
     targetCCZPauliPlainTrajectory v split tracks π b ψ q y s =
       targetCCZPauliTrajectoryCoeff v split tracks π b q y s •
         nativeUseClearBoundary v split tracks b s (nativeUseGroupedLogicalTrajectory b ψ s) := by
@@ -255,9 +255,11 @@ theorem targetCCZPauliPlainTrajectory_eq {Ref : Type*} [Fintype Ref] [DecidableE
       (targetCCZPauliTrajectoryCoeff v split tracks π b q y s.castSucc *
         nativeUseGroupGain v split tracks π b (nativeUseLayerGroup s) (q s) (y s)) •
         nativeUseClearBoundary v split tracks b s.succ (nativeUseGroupedLogicalTrajectory b ψ s.succ)
-    rw [ih,Matrix.mulVec_smul,Matrix.mulVec_smul]
+    have hBefore (j : Fin 10) (hj : j.val < s.castSucc.val) :=
+      hLow j (show j.val < s.succ.val from Nat.lt_trans hj (Nat.lt_succ_self _))
+    rw [ih hBefore,Matrix.mulVec_smul,Matrix.mulVec_smul]
     have hs := nativeUseClearStep v split tracks π b s
-      (nativeUseGroupedLogicalTrajectory b ψ s.castSucc) (q s) (y s) (hY s) (hLow s)
+      (nativeUseGroupedLogicalTrajectory b ψ s.castSucc) (q s) (y s) (hY s) (hLow s (Nat.lt_succ_self _))
     calc
       _ = targetCCZPauliTrajectoryCoeff v split tracks π b q y s.castSucc •
           (nativeUseGroupGain v split tracks π b (nativeUseLayerGroup s) (q s) (y s) •
@@ -265,6 +267,49 @@ theorem targetCCZPauliPlainTrajectory_eq {Ref : Type*} [Fintype Ref] [DecidableE
               (nativeUseGroupedLogicalStep b s (nativeUseGroupedLogicalTrajectory b ψ s.castSucc))) :=
         congrArg (targetCCZPauliTrajectoryCoeff v split tracks π b q y s.castSucc • ·) hs
       _ = _ := by rw [smul_smul,nativeUseGroupedLogicalTrajectory_succ]
+
+theorem targetCCZPauliPlainTrajectory_eq {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+    (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (b : UseDecodedRecord) (ψ : Qubits 6 → Ref → ℂ)
+    (q : ∀ s : Fin 10, TargetCCZGroupWord v s × TargetCCZGroupWord v s)
+    (y : ∀ s : Fin 10, TargetCCZGroupWord v s)
+    (hY : ∀ s : Fin 10, y s ∈ nativeUseGroupAcceptSet v π b (nativeUseLayerGroup s))
+    (hLow : ∀ s : Fin 10, nativeUseGroupLowWeight v (nativeUseLayerGroup s) (q s)) (s : Fin 11) :
+    targetCCZPauliPlainTrajectory v split tracks π b ψ q y s =
+      targetCCZPauliTrajectoryCoeff v split tracks π b q y s •
+        nativeUseClearBoundary v split tracks b s (nativeUseGroupedLogicalTrajectory b ψ s) :=
+  targetCCZPauliPlainTrajectory_eq_prefix v split tracks π b ψ q y hY s (fun j _ => hLow j)
+
+/-- An actual checked trap on the first high-weight cut kills the
+entire original CCZ branch, including every later ciphertext action. -/
+theorem targetCCZPauliPlainTrajectory_firstTrapZero {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+    (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (b : UseDecodedRecord) (ψ : Qubits 6 → Ref → ℂ)
+    (q : ∀ s : Fin 10, TargetCCZGroupWord v s × TargetCCZGroupWord v s)
+    (y : ∀ s : Fin 10, TargetCCZGroupWord v s)
+    (hY : ∀ s : Fin 10, y s ∈ nativeUseGroupAcceptSet v π b (nativeUseLayerGroup s))
+    (j : Fin 10) (hLow : ∀ i : Fin 10, i < j → nativeUseGroupLowWeight v (nativeUseLayerGroup i) (q i))
+    (hTrap : ¬ nativeUseGroupAvoidsTrap v π (nativeUseLayerGroup j) (q j)) (t : Fin 11) (ht : j.val < t.val) :
+    targetCCZPauliPlainTrajectory v split tracks π b ψ q y t = 0 := by
+  induction t using Fin.induction with
+  | zero => exact (Nat.not_lt_zero _ ht).elim
+  | succ s ih =>
+    unfold targetCCZPauliPlainTrajectory
+    rw [Fin.induction_succ]
+    change @measuredWordSlice _ (NativeUseRegister v split tracks s.succ Ref) instDecidableEqProd (y s+(q s).1) *ᵥ
+      (nativeUsePlacedDecodedPrepare v split tracks π s b *ᵥ targetCCZPauliPlainTrajectory v split tracks π b ψ q y s.castSucc) = 0
+    by_cases hs : s = j
+    · subst s
+      rw [targetCCZPauliPlainTrajectory_eq_prefix v split tracks π b ψ q y hY j.castSucc hLow,
+        Matrix.mulVec_smul,Matrix.mulVec_smul]
+      exact (congrArg (_ • ·) (nativeUseClearStep_trap_zero v split tracks π b j
+        (nativeUseGroupedLogicalTrajectory b ψ j.castSucc) (q j) (y j) (hY j) hTrap)).trans (smul_zero _)
+    · have hj : j.val < s.castSucc.val := by
+        have hNe : j.val ≠ s.val := fun h => hs ((Fin.ext h).symm)
+        change j.val < s.val + 1 at ht
+        change j.val < s.val
+        omega
+      rw [ih hj,Matrix.mulVec_zero,Matrix.mulVec_zero]
 
 /-- All ten accepted low-weight rows preserve the compiled logical CCZ
 on arbitrary entangled data. All native row scalars and retired lower
