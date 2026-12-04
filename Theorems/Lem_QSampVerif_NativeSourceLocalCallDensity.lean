@@ -94,4 +94,20 @@ theorem NativeSourceLocalCall.publicDensityStep_single {Log R : Type*} [Fintype 
   exact (Equiv.sum_comp e (fun r => Finsupp.single (write history r)
     (Matrix.vecMulVec (T.ket r ψ) (star (T.ket r ψ))))).symm
 
+/-- Move a fixed private coin weight outside the original complete
+raw sum whenever its exact report and dyad match the physical call. -/
+theorem NativeSourceLocalCall.publicDensityStep_weighted {Log R : Type*} [Fintype R]
+    (T : NativeSourceLocalCall before after tape) (e : R ≃ T.Report)
+    (write : Log → T.Report → Log) (history : Log) (ψ : QState before)
+    (weight : ℝ) (key : R → Log) (ket : R → QState after)
+    (hKey : ∀ r, key r = write history (e r))
+    (hKet : ∀ r, Matrix.vecMulVec (ket r) (star (ket r)) =
+      weight • Matrix.vecMulVec (T.ket (e r) ψ) (star (T.ket (e r) ψ))) :
+    (∑ r, Finsupp.single (key r) (Matrix.vecMulVec (ket r) (star (ket r)))) =
+      weight • T.publicDensityStep write (Finsupp.single history (Matrix.vecMulVec ψ (star ψ))) := by
+  rw [T.publicDensityStep_single e write history ψ,Finset.smul_sum]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  rw [hKey r,hKet r]
+  exact map_smul (Finsupp.lsingle (R := ℝ) (write history (e r))) _ _
+
 end QSampVerif.HNTest.NativeLabel

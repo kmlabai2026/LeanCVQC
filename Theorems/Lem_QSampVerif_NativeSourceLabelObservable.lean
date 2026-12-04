@@ -13,6 +13,10 @@ label bits from each recorded source attempt. -/
 def nativeSourceLabels (history : List NativeSourcePublicRecord) : List (Qubits 9) :=
   history.map fun r => r.2.2
 
+theorem nativeSourceLabels_append (history : List NativeSourcePublicRecord) (packet raw : Str) (v : Qubits 9) :
+    nativeSourceLabels (history ++ [(packet,raw,v)]) = nativeSourceLabels history ++ [v] := by
+  simp only [nativeSourceLabels,List.map_append,List.map_singleton]
+
 theorem nativeSourceGroupedLog_labels (K : ℕ) (request : ℕ → RSPAttemptRequest) (history : List NativeSourcePublicRecord) :
     nativeSourceGroupedLog K request history =
       nativeSourceProtectedLog K (nativeSourceLabels history).length request
@@ -33,6 +37,11 @@ state and do not become inputs to the terminal circuit. -/
 noncomputable def nativeSourceLabelDensity (n k : ℕ) : NativeSourcePublicState n k →ₗ[ℝ]
     (List (Qubits 9) →₀ Matrix (Qubits (nativeSourceWidth n k)) (Qubits (nativeSourceWidth n k)) ℂ) :=
   Finsupp.lsum ℝ fun history => Finsupp.lsingle (R := ℝ) (nativeSourceLabels history)
+
+theorem nativeSourceLabelDensity_single (n k : ℕ) (history : List NativeSourcePublicRecord)
+    (ρ : Matrix (Qubits (nativeSourceWidth n k)) (Qubits (nativeSourceWidth n k)) ℂ) :
+    nativeSourceLabelDensity n k (Finsupp.single history ρ) = Finsupp.single (nativeSourceLabels history) ρ := by
+  rw [nativeSourceLabelDensity,Finsupp.lsum_single,Finsupp.lsingle_apply]
 
 noncomputable def nativeSourceLabelObservable (n k : ℕ)
     (effect : List (Qubits 9) → Matrix (Qubits n) (Qubits n) ℂ) :
