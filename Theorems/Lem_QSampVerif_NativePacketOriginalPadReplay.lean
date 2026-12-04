@@ -101,4 +101,37 @@ theorem NativePacketReadPath.bornReplay_originalPads {n : ℕ} {A C : ℕ → Ty
   simpa only [Matrix.trace_smul,Matrix.trace_sum,smul_eq_mul,← Complex.ofReal_natCast,← Complex.ofReal_inv,
     Complex.mul_re,Complex.ofReal_re,Complex.ofReal_im,zero_mul,sub_zero,Complex.re_sum,hTerm] using hh
 
+/-- The uniform original key average can be taken before any coordinate
+change. An exact tape equivalence and original physical transports suffice
+to evaluate it on the complete native raw path. -/
+theorem NativePacketReadPath.bornReplay_equivOriginalPads {n : ℕ} {A C : ℕ → Type*}
+    [∀ k, Fintype (A k)] [∀ k, Fintype (C k)] [∀ k, DecidableEq (C k)]
+    {O S : Type*} [Fintype O] [Fintype S] {m : ℕ → ℕ} (R : NativePacketReadPath n m)
+    (physical : ∀ k, Wd m k × A k ≃ Qubits n)
+    (W U : ∀ k, Matrix (Wd m k × C (k+1)) (C k) ℂ)
+    (k h : ℕ) (E : O ≃ FutureUseMasks m k h × S)
+    (P : O → ∀ j, Matrix (C j) (C j) ℂ) (terminal : S → ∀ j, Matrix (C j) (C j) ℂ)
+    (hW : ∀ i, k ≤ i → i < k+h → (W i)ᴴ * W i = 1)
+    (hLocal : ∀ p : O, loadedPadTransportAlong m C W U (P p) (terminal (E p).2) k h (E p).1)
+    (G : Matrix (Qubits n) (C k) ℂ) (ψ : C k → ℂ) :
+    (Fintype.card O : ℝ)⁻¹ * (∑ p : O, if R.passes k h (E p).1 then
+      bornWeight ((R.records k h).foldl replayRecord (G *ᵥ (P p k *ᵥ ψ))) else 0) =
+      (Fintype.card S : ℝ)⁻¹ * ∑ s : S,
+        (nativePacketTwirledSuffix m R.step R.msg R.raw R.select physical R.accept U (fun j => (W j)ᴴ)
+          (terminal s) k h G ψ).trace.re := by
+  let f (q : FutureUseMasks m k h × S) : ℝ := if R.passes k h q.1 then
+    bornWeight ((R.records k h).foldl replayRecord (G *ᵥ (P (E.symm q) k *ᵥ ψ))) else 0
+  have hTerm (s : S) : (Fintype.card (FutureUseMasks m k h) : ℝ)⁻¹ * ∑ q, f (q,s) =
+      (nativePacketTwirledSuffix m R.step R.msg R.raw R.select physical R.accept U (fun j => (W j)ᴴ)
+        (terminal s) k h G ψ).trace.re := by
+    exact R.bornReplay_originalPads physical W U (terminal s) k h (fun q => P (E.symm (q,s))) hW
+      (fun q => by simpa only [Equiv.apply_symm_apply] using hLocal (E.symm (q,s))) G ψ
+  have hReindex : (∑ p : O, if R.passes k h (E p).1 then
+      bornWeight ((R.records k h).foldl replayRecord (G *ᵥ (P p k *ᵥ ψ))) else 0) =
+      ∑ q : FutureUseMasks m k h × S, f q := by
+    simpa only [f,Equiv.symm_apply_apply] using (E.sum_comp f)
+  rw [hReindex,Fintype.card_congr E,Fintype.sum_prod_type,Finset.sum_comm,Fintype.card_prod,Nat.cast_mul,
+    mul_inv_rev,mul_assoc,Finset.mul_sum]
+  exact congrArg ((Fintype.card S : ℝ)⁻¹ * ·) (Finset.sum_congr rfl (fun s _ => hTerm s))
+
 end QSampVerif.NativeFixedTranscript
