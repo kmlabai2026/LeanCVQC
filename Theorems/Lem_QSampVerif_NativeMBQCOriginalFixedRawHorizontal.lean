@@ -33,7 +33,10 @@ private theorem openingRaw_iff {m : ℕ}
   · intro h
     rw [h,add_assoc,hSelf,add_zero]
 
-private theorem fixedOriginalBranch_eq {n : ℕ} {R : Type*} [Fintype R]
+/-- The copied decoded read of the original horizontal instrument is
+supported exactly on the word obtained from the actual clipped raw
+reply and the original consumed mask. -/
+theorem nativeMBQCOriginalDirectHorizontalBranch_raw {n : ℕ} {R : Type*} [Fintype R]
     (s : RoundStep n) (cap : ℕ) (a : Qubits s.outW.length)
     (mode : MBQCHorizontalMode) (δ : ZMod 8) (survivor : Key) (p : W × W) (d : W)
     (rest : Matrix R R ℂ) (K : Matrix (Qubits n) (W × (Bool × R)) ℂ) :
@@ -100,8 +103,8 @@ theorem nativeMBQCOriginalFixedRawHorizontal_rows {n : ℕ} {R : Type*} [Fintype
           (star ((answerOperator s msg a * H * old p) *ᵥ φ)) else 0 := by
       by_cases he : d = decoded p
       · subst d
-        simp only [branch,fixedOriginalBranch_eq,decoded,if_pos rfl,msg,old,e,if_true]
-      · simp only [branch,fixedOriginalBranch_eq,show ¬ d = nativeMBQCDirectClippedWord cap a+p.1 from he,
+        simp only [branch,nativeMBQCOriginalDirectHorizontalBranch_raw,decoded,if_pos rfl,msg,old,e,if_true]
+      · simp only [branch,nativeMBQCOriginalDirectHorizontalBranch_raw,show ¬ d = nativeMBQCDirectClippedWord cap a+p.1 from he,
           if_false,Matrix.zero_mulVec,star_zero,Matrix.vecMulVec_zero,he]
     simp only [hTerm,Finset.sum_ite_eq',Finset.mem_filter,Finset.mem_univ,true_and]
   simp only [hPhysical]
