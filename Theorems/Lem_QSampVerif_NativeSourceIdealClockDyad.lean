@@ -1,4 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeSourceIdealWordAverage
+import Theorems.Lem_QSampVerif_NativeSourcePreparationLabelPaths
+import Theorems.Lem_QSampVerif_NativeSourceIdealRawWindow
 
 set_option autoImplicit false
 set_option maxHeartbeats 1450000
@@ -31,5 +33,45 @@ theorem nativeSourceIdealRecordedWord_dyad {n m : ℕ} (S : QFHEScheme) (κ L : 
     Matrix.vecMulVec (B original) (star (B original)) =
       nativeSourceRetainedAdviceWeight S κ L (.inl false) • Matrix.vecMulVec (B recorded) (star (B recorded)) :=
   nativeSourceIdealRetainedWord_dyad S κ L first next anchor axes reference decode r twirl v B ψ
+
+private theorem sourceIdealSecondMatrix {n m : ℕ} (B : QState n →ₗ[ℂ] QState m) (x y : QState n) (w : ℝ)
+    (h : Matrix.vecMulVec (B x) (star (B x)) = w • Matrix.vecMulVec (B y) (star (B y))) :
+    Matrix.vecMulVec (B.toMatrix' *ᵥ x) (star (B.toMatrix' *ᵥ x)) =
+      w • Matrix.vecMulVec (B.toMatrix' *ᵥ y) (star (B.toMatrix' *ᵥ y)) := by
+  simp only [← Matrix.toLin'_apply,Matrix.toLin'_toMatrix',h]
+
+/-- The actual reserved response matrix carries the normalized
+ideal probabilities on the original fixed raw report. -/
+theorem nativeSourceIdealRecordedWord_dyad_matrix {n m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (reference : Question 9)
+    (decode : RSPFirstDecoder) (r : SourceRecord S κ L first) (twirl : IdealTwirlCoins)
+    (v : Qubits 9) (B : QState (regularTagWidth n) →ₗ[ℂ] QState m) (ψ : QState n) :
+    let original := (nativeCompleteSourceCall S κ L first next ⟨true,anchor,axes,reference,decode⟩).op (v,.inr (twirl,r)) *ᵥ ψ
+    let recorded := nativeSourceIdealRecordedWord S κ L first next anchor axes reference r twirl v ψ
+    Matrix.vecMulVec (B.toMatrix' *ᵥ original) (star (B.toMatrix' *ᵥ original)) =
+      nativeSourceRetainedAdviceWeight S κ L (.inl false) • Matrix.vecMulVec (B.toMatrix' *ᵥ recorded) (star (B.toMatrix' *ᵥ recorded)) :=
+  sourceIdealSecondMatrix B _ _ _ (nativeSourceIdealRecordedWord_dyad S κ L first next anchor axes reference decode r twirl v B ψ)
+
+/-- The real-branch summand is exactly zero in the original ideal
+instrument. -/
+theorem nativeSourceIdealPreparation_realState_zero {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (c : NativeSourceChoice) (hIdeal : c.ideal = true)
+    (ψ : QState n) (v : Qubits 9) (r : SourceRecord S κ L first) :
+    (nativeSourcePreparationBranches S κ L first next c ψ).state (v,.inl r) = 0 := by
+  change (nativeCompleteSourceCall S κ L first next c).op (v,.inl r) *ᵥ ψ = 0
+  rw [nativeSourceIdealOp_real_zero S κ L first next c hIdeal v r,Matrix.zero_mulVec]
+
+/-- Read a fixed ideal original branch directly in the reserved
+instrument, with its exact normalized word and coin weight. -/
+theorem nativeSourceIdealPreparation_wordDyad {n m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (reference : Question 9)
+    (decode : RSPFirstDecoder) (r : SourceRecord S κ L first) (twirl : IdealTwirlCoins)
+    (v : Qubits 9) (B : QState (regularTagWidth n) →ₗ[ℂ] QState m) (ψ : QState n) :
+    let c : NativeSourceChoice := ⟨true,anchor,axes,reference,decode⟩
+    let original := (nativeSourcePreparationBranches S κ L first next c ψ).state (v,.inr (twirl,r))
+    let recorded := nativeSourceIdealRecordedWord S κ L first next anchor axes reference r twirl v ψ
+    Matrix.vecMulVec (B original) (star (B original)) =
+      nativeSourceRetainedAdviceWeight S κ L (.inl false) • Matrix.vecMulVec (B recorded) (star (B recorded)) :=
+  nativeSourceIdealRecordedWord_dyad S κ L first next anchor axes reference decode r twirl v B ψ
 
 end QSampVerif.HNTest.NativeLabel
