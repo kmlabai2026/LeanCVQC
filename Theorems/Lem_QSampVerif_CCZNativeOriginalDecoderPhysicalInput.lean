@@ -31,6 +31,16 @@ private theorem encryptBellPackets_hadamardProduct {v : ℕ} {R : Type*}
   simp only [encryptBellPackets,encryptedHadamardResource_clear_pad v π,Finset.prod_mul_distrib]
   exact (show ∀ a b c : ℂ, a*(b*c)=b*(a*c) by intros; ring) _ _ _
 
+/-- Pad all eleven original fresh H pairs while carrying an arbitrary
+joint independent amplitude in the unmoved reference. -/
+theorem originalDecoderEncryptHadamardPairs {v : ℕ} {R : Type*}
+    (π : Equiv.Perm (Positions v)) (p : DecoderPairKeys v) (C : R → ℂ)
+    (a : Fin 11 → BellRecord v) (r : R) :
+    encryptBellPackets v 11 π (fun j => (p j).1) (fun j => (p j).2)
+        (fun a' r' => C r' * ∏ j, encryptedHadamardResource v (Equiv.refl _) ⟨0,0⟩ ⟨0,0⟩ (a' j).1 (a' j).2) a r =
+      C r * ∏ j, encryptedHadamardResource v π (p j).1 (p j).2 (a j).1 (a j).2 :=
+  encryptBellPackets_hadamardProduct π p C a r
+
 theorem originalDecoderPadMatrix_input {v : ℕ} {A : Type*} [Fintype A]
     (π : Equiv.Perm (Positions v)) (p : PadTable v) (T : Matrix A A ℂ)
     (φ : (Fin 11 → BellRecord v) → A → ℂ) (w : Fin 11 → BellRecord v) (r : A) :
