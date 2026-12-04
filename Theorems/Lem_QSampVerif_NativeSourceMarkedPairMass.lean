@@ -8,7 +8,7 @@ set_option maxRecDepth 8000
 
 namespace QSampVerif.HNTest.NativeLabel
 
-open QAlgorithms QAlgorithms.Complexity NativeMeasurement
+open QAlgorithms QAlgorithms.Complexity NativeMeasurement IndependentEnsembleHybrid
 open scoped Classical Matrix MatrixOrder ComplexOrder
 
 private noncomputable def observedPair {n k : ℕ}
@@ -140,5 +140,42 @@ theorem nativeSourcePairedHistory_observable_le {n k : ℕ}
         (Real.sqrt (observedPair (k := k) effect p.1 p.2.1 p.2.1).re *
           Real.sqrt (observedPair (k := k) effect p.1 p.2.2 p.2.2).re) := by rw [Real.mul_self_sqrt (hx p)]
     _ = _ := by ring
+
+private theorem referenceMarginal_trace_bornWeight {n m : ℕ} (e : Fin n ↪ Fin m) (u : QState m) :
+    (referenceMarginal e (Matrix.vecMulVec u (star u))).trace.re = bornWeight u := by
+  have hBorn {k : ℕ} (z : QState k) : (quad (1 : Matrix (Qubits k) (Qubits k) ℂ) z).re = bornWeight z := by
+    simp only [quad,Matrix.one_mulVec,dotProduct,Pi.star_apply,Complex.re_sum,bornWeight,
+      Complex.star_def,← Complex.normSq_eq_conj_mul_self,Complex.ofReal_re,Complex.sq_norm]
+  have h := congrArg Complex.re
+    (referenceMarginal_quad_trace e (1 : Matrix (Qubits n) (Qubits n) ℂ) u)
+  simp only [Matrix.one_mul,Complex.re_sum,hBorn] at h
+  rw [← h]
+  unfold bornWeight
+  rw [Finset.sum_comm,← Fintype.sum_prod_type (fun p => ‖u ((wireSubsetBasisEquiv e).symm p)‖^2)]
+  exact (wireSubsetBasisEquiv e).symm.sum_comp (fun x => ‖u x‖^2)
+
+/-- For the positive marked side, dropping the terminal test and using
+only its source pass condition can only increase the physical mass. -/
+theorem nativeSourcePairedSideMass_le_sourcePass {n k : ℕ}
+    (effect : List NativeSourcePublicRecord → Matrix (Qubits n) (Qubits n) ℂ)
+    (pass : List NativeSourcePublicRecord → Bool)
+    (hContract : ∀ h, (1-effect h).PosSemidef)
+    (hReject : ∀ h, pass h = false → effect h = 0)
+    (x : NativeSourcePairedHistory n k) (hx : ∀ p, 0 ≤ x p) (right : Bool) :
+    nativeSourcePairedSideMass effect x right ≤
+      x.sum fun p weight => if pass p.1 then weight * bornWeight (if right then p.2.2 else p.2.1) else 0 := by
+  unfold nativeSourcePairedSideMass Finsupp.sum
+  apply Finset.sum_le_sum
+  intro p _
+  let u := if right then p.2.2 else p.2.1
+  cases hp : pass p.1 with
+  | false => simp [hp,observedPair,hReject p.1 hp]
+  | true =>
+    simp only [hp,if_true]
+    apply mul_le_mul_of_nonneg_left _ (hx p)
+    have h := (observedPair_cross_le (fun h => 1-effect h) hContract p.1 u u).1
+    simp only [observedPair,Matrix.sub_mul,Matrix.one_mul,Matrix.trace_sub,Complex.sub_re,
+      referenceMarginal_trace_bornWeight] at h
+    exact sub_nonneg.mp h
 
 end QSampVerif.HNTest.NativeLabel

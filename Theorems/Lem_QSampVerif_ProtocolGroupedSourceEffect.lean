@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeSourceSuffix
+import Theorems.Lem_QSampVerif_NativeQPIPWeightedEffectCongruence
 
 set_option autoImplicit false
 set_option maxHeartbeats 1900000
@@ -50,6 +51,66 @@ theorem protocolGroupedSourceEffect_isEffect {O : Type*} [Fintype O] [DecidableE
   split
   · exact nativeAcceptedWeightedEffect_isEffect P _ _ _ _ _ _ hWeight
   · exact ⟨Matrix.PosSemidef.zero,by rw [sub_zero]; exact Matrix.PosSemidef.one⟩
+
+/-- A grouped source branch that fails the original shortage or score
+check has zero terminal effect for every later quantum test. -/
+theorem protocolGroupedSourceEffect_of_sourceChecks_false
+    {S : QFHEScheme} {b : ℕ} {front V : ClassicalVerifier}
+    {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hCap : V.msgBound = front.msgBound)
+    {O : Type*} [Fintype O] [DecidableEq O] (P : Prover) (decode : Str → Option O) (weight : O → ℝ)
+    (lam : ℕ) (C : TargetCircuit) (p : RSPPublicSetup) (later : Str) (log : RSPAttemptLog) :
+    let x := commonInput lam C
+    (front.rounds x ≤ V.rounds x) →
+    (∀ tape tr, (V.output (V.view x tape tr)).isSome = true →
+      (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true) →
+    (∀ w, ProtocolSourceLogRealized S p (V.msgBound x) later log w →
+      p = protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length
+        (protocolRosterPlansFromTape lam C (offset x).length w.1)) →
+    rspAttemptChecks p.calibration p.defect p.modes.length log = false →
+    protocolGroupedSourceEffect S p V x P decode weight later log = 0 := by
+  intro x hRounds hAccept hSetup hCheck
+  unfold protocolGroupedSourceEffect
+  dsimp only
+  split
+  next hReal =>
+    let w := Classical.choose hReal
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    have hW : ProtocolSourceLogRealized S p (V.msgBound x) later log w := Classical.choose_spec hReal
+    have hP := hSetup w hW
+    have hFrontN : 2*N ≤ front.rounds x := by
+      have hv := (hFront lam C w.1).2.2.2.2.2.2.1
+      rw [← hP] at hv
+      change front.rounds x = 2*N+1+_+_ at hv
+      omega
+    have hLen : w.2.length = 2*N := hW.1
+    apply nativeAcceptedWeightedEffect_zero_of_suffix
+    intro tail hSize
+    have hAfter : tail.length = V.rounds x-2*N := hSize
+    have hFull : (w.2++tail).length = V.rounds x := by
+      rw [List.length_append,hLen,hAfter,Nat.add_sub_of_le (hFrontN.trans hRounds)]
+    cases hout : V.output (V.view x w.1 (w.2++tail)) with
+    | none => rfl
+    | some data =>
+      exfalso
+      have hPass := hAccept w.1 (w.2++tail) (by rw [hout]; rfl)
+      have hBoundary := hFront.sourceCoins_le_preparationOffset lam C w.1
+      let p' := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length
+        (protocolRosterPlansFromTape lam C (offset x).length w.1)
+      have hLen' : w.2.length = 2*rspAttemptCount p'.calibration p'.modes.length p'.defect := by
+        change p = p' at hP
+        rw [← hP]
+        exact hLen
+      have hReplay := hFront.paired_source_replay_checks lam C w.1 w.1 w.2 w.2 tail
+        hLen' hLen' hBoundary rfl rfl
+      have hPassed := (hReplay.2 (hRounds.trans_eq hFull.symm)).2 hPass
+      dsimp only at hPassed
+      rw [← hP] at hPassed
+      change rspAttemptChecks p.calibration p.defect p.modes.length (protocolSourceLogOf S p (front.msgBound x) w.1 w.2) = true at hPassed
+      rw [← hCap,hW.2.2] at hPassed
+      simp only [hCheck,Bool.false_eq_true] at hPassed
+  · rfl
 
 /-- Any original history realizing a grouped log yields exactly the
 same accepted continuation as the grouped observable. -/

@@ -57,7 +57,7 @@ theorem ProtocolPreparationFrontSpec.sourceCoins_le_preparationOffset {S : QFHES
 log and later private tape. On the full retained bank, paired prefixes
 send the same tag and preparation commands. Their completed preparation
 verdicts agree even when the original source aborts. -/
-theorem ProtocolPreparationFrontSpec.paired_source_replay {S : QFHEScheme} {b : ℕ}
+theorem ProtocolPreparationFrontSpec.paired_source_replay_checks {S : QFHEScheme} {b : ℕ}
     {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
     {front : ClassicalVerifier}
     (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
@@ -79,7 +79,7 @@ theorem ProtocolPreparationFrontSpec.paired_source_replay {S : QFHEScheme} {b : 
       (front.output (front.view x leftTape ((left++tail).take (front.rounds x))) =
       front.output (front.view x rightTape ((right++tail).take (front.rounds x)))) ∧
       ((front.output (front.view x leftTape ((left++tail).take (front.rounds x)))).isSome = true →
-        p.modes.length ≤ (log leftTape left).retained.length)) := by
+        rspAttemptChecks p.calibration p.defect p.modes.length (log leftTape left) = true)) := by
   intro x boundary plans p N sourceBits raw log hLeft hRight hBoundary hTape hLog
   let start := 2*N+1
   let m := mbqcPlanVertices plans
@@ -235,7 +235,39 @@ theorem ProtocolPreparationFrontSpec.paired_source_replay {S : QFHEScheme} {b : 
           (rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
             (sourceFirstDecoder p.evalCode) leftTape ((raw (cutL.take start)).take (2*N))) = true := hPassL.1.2
       rw [hBeforeTag] at hCounter
-      simp only [rspAttemptChecks,Bool.and_eq_true,decide_eq_true_eq] at hCounter
-      exact hCounter.1
+      exact hCounter
+
+/-- The original continuation replay, with the retained-count form of
+the accepted source guard for the existing front consumers. -/
+theorem ProtocolPreparationFrontSpec.paired_source_replay {S : QFHEScheme} {b : ℕ}
+    {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    {front : ClassicalVerifier}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right tail : Transcript) :
+    let x := commonInput lam C
+    let boundary := (offset x).length
+    let plans := protocolRosterPlansFromTape lam C boundary leftTape
+    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let sourceBits := N*rspAttemptCoinWidth S p.security p.depth p.bits
+    let raw (tr : Transcript) := tr.map fun row => row.2.take (front.msgBound x)
+    let log (tape : Str) (tr : Transcript) := rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+      (sourceFirstDecoder p.evalCode) tape (raw tr)
+    left.length = 2*N → right.length = 2*N → sourceBits ≤ boundary →
+    leftTape.drop sourceBits = rightTape.drop sourceBits → log leftTape left = log rightTape right →
+    (p.modes.length ≤ (log leftTape left).retained.length → (left++tail).length < front.rounds x →
+      front.next (front.view x leftTape (left++tail)) = front.next (front.view x rightTape (right++tail))) ∧
+    (front.rounds x ≤ (left++tail).length →
+      (front.output (front.view x leftTape ((left++tail).take (front.rounds x))) =
+      front.output (front.view x rightTape ((right++tail).take (front.rounds x)))) ∧
+      ((front.output (front.view x leftTape ((left++tail).take (front.rounds x)))).isSome = true →
+        p.modes.length ≤ (log leftTape left).retained.length)) := by
+  intro x boundary plans p N sourceBits raw log hLeft hRight hBoundary hTape hLog
+  obtain ⟨hNext,hOut⟩ := hFront.paired_source_replay_checks lam C leftTape rightTape left right tail
+    hLeft hRight hBoundary hTape hLog
+  refine ⟨hNext,fun hAfter => ⟨(hOut hAfter).1,fun hAccept => ?_⟩⟩
+  have h := (hOut hAfter).2 hAccept
+  simp only [rspAttemptChecks,Bool.and_eq_true,decide_eq_true_eq] at h
+  exact h.1
 
 end QSampVerif.HNTest.NativeMeasurement
