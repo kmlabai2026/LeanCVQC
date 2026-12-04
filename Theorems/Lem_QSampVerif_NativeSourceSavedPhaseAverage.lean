@@ -1,3 +1,4 @@
+import Theorems.Lem_QSampVerif_NativeSourceLabelDyad
 import Theorems.Lem_QSampVerif_NativeSourcePhaseCipherHistory
 import Theorems.Lem_QSampVerif_NativeSourcePhysicalWindowPaths
 import Theorems.Lem_QSampVerif_NativeSourceLoggedCall
@@ -33,7 +34,7 @@ noncomputable def nativeSourceSavedPhaseLabelDensity {n : ℕ} (k : ℕ) (S : QF
   ∑ r : SourceRecord S κ L first, ∑ raw : Qubits next.outW.length,
     let v := preparationBits (oldSourceLabel S κ L first axes decode r)
     let φ := nativeSourceSavedPhaseOutput S κ L first next anchor axes decode pair z r raw ψ
-    Finsupp.single (labels ++ [v]) (Matrix.vecMulVec φ (star φ))
+    nativeSourceLabelDyad (n := n) (k+1) (labels ++ [v]) φ
 
 /-- The saved phase's original coin distribution gives the exact
 mixture of its normalized physical fixed-cipher calls. -/
@@ -58,7 +59,7 @@ theorem nativeSourceSavedPhase_average {n tape : ℕ} (k : ℕ) (S : QFHEScheme)
   let value (r : SourceRecord S κ L first) (raw : Qubits next.outW.length) :=
     let v := preparationBits (oldSourceLabel S κ L first axes decode r)
     let φ := nativeSourceSavedPhaseOutput S κ L first next anchor axes decode pair z r raw ψ
-    Finsupp.single (labels ++ [v]) (Matrix.vecMulVec φ (star φ))
+    nativeSourceLabelDyad (n := n) (k+1) (labels ++ [v]) φ
   calc
     _ = ∑ a : C, ∑ r : R, value (E (a,r.1)) r.2 := by
       change (∑ r : SourceRecord S κ L first, ∑ raw : Qubits next.outW.length, value r raw) = _

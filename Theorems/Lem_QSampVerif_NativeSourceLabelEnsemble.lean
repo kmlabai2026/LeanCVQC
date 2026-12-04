@@ -1,4 +1,4 @@
-import Theorems.Lem_QSampVerif_NativeSourceLabelSecond
+import Theorems.Lem_QSampVerif_NativeSourceLabelDyad
 import Theorems.Lem_QSampVerif_NativeSourceRetainedAdvice
 import Theorems.Lem_QSampVerif_NativeSourceReconstructedPhaseAverage
 
@@ -23,6 +23,21 @@ theorem nativeSourceLabelAfterSecond_sum {n : ℕ} (k : ℕ) {R : Type*} [Fintyp
   simp only [map_sum]
   exact Finset.sum_congr rfl fun r _ =>
     nativeSourceLabelAfterSecond_single k B anchor history (record r).1 (record r).2.1 (record r).2.2 (ket r)
+
+/-- Resolve the complete two-round label density with a prescribed
+normalized output function. Equality is checked on individual kets. -/
+theorem nativeSourceLabelAfterSecond_output {n : ℕ} (k : ℕ) {R : Type*} [Fintype R]
+    (B : RoundStep (nativeSourceWidth n k)) (anchor : Fin 9) (history : List NativeSourcePublicRecord)
+    (record : R → NativeSourcePublicRecord) (ket : R → QState (nativeSourceWidth n (k+1)))
+    (label : R → Qubits 9) (output : R → Qubits B.outW.length → QState (nativeSourceWidth n (k+1)))
+    (hLabel : ∀ r, (record r).2.2 = label r)
+    (hKet : ∀ r b, nativeMarkedSecondLinear B anchor [] b (ket r) = output r b) :
+    nativeSourceLabelKetDensity n (k+1) (nativeSourceSecondKetStep k B anchor
+      (∑ r, Finsupp.single (history++[record r],ket r) 1)) =
+      ∑ r : R, ∑ b : Qubits B.outW.length, nativeSourceLabelDyad (k+1) (nativeSourceLabels history++[label r]) (output r b) := by
+  rw [nativeSourceLabelAfterSecond_sum k B anchor history record ket]
+  refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun b _ => ?_
+  rw [nativeSourceLabelDyad,← hLabel r,← hKet r b]
 
 /-- The raw outcome sum of a source call can be conditioned on its
 original cipher coins and converted pointwise to the normalized
