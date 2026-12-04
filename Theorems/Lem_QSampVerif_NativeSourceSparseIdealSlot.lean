@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_NativeSourceSparseIdealMatrix
 import Theorems.Lem_QSampVerif_NativeSourceSparseAdviceSchedule
 import Theorems.Lem_QSampVerif_NativeSourceIdealAdviceAverage
 import Theorems.Lem_QSampVerif_NativeSourceIdealWindowCipherRecords
+import Theorems.Lem_QSampVerif_NativeSourceRecordedDyadCast
 
 set_option autoImplicit false
 set_option maxRecDepth 12300

@@ -15,6 +15,14 @@ open scoped Classical Matrix
 
 attribute [local irreducible] nativeMarkedRoundBranch nativeMarkedSecondLinear nativeSourceOriginalPacket oldSourceLabel
 
+/-- The original reserved response applied to one recorded marked ket. -/
+noncomputable def nativeSourceMarkedMatrixRow {n : ℕ} (k : ℕ) (next : RoundStep (nativeSourceWidth n k))
+    (anchor : Fin 9) (history : List NativeSourcePublicRecord) (packet : Str × Str)
+    (label : Qubits 9) (raw : Qubits next.outW.length) (before : QState (regularTagWidth (nativeSourceWidth n k))) :
+    NativeSourcePublicState n (k+1) :=
+  let φ := (nativeMarkedSecondLinear next anchor [] raw).toMatrix' *ᵥ before
+  nativeSourceRecordDyad (n := n) (k := k+1) (history ++ [(packet.1,tup [packet.2,List.ofFn raw],label)]) φ
+
 /-- One fully measured original marked term conditional on its cipher,
 diagnosis axes, continuation bits and both raw replies. -/
 noncomputable def nativeSourceMarkedReportRawDensity {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
@@ -23,8 +31,7 @@ noncomputable def nativeSourceMarkedReportRawDensity {n : ℕ} (k : ℕ) (S : QF
     (a : SourceAxisRequest) (r : SourceRecord S κ L first) (w : Qubits 19) (report label : Qubits 9)
     (raw : Qubits next.outW.length) : NativeSourcePublicState n (k+1) :=
   let input := nativeSourceMarkedReportInput k S κ L first next c f right phase ψ a r w report
-  let φ := (nativeMarkedSecondLinear next c.anchor [] raw).toMatrix' *ᵥ input.2
-  nativeSourceRecordDyad (n := n) (k := k+1) (history ++ [(input.1.1,tup [input.1.2,List.ofFn raw],label)]) φ
+  nativeSourceMarkedMatrixRow k next c.anchor history input.1 label raw input.2
 
 theorem nativeSourceMarkedReportDensity_eq_rawSum {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
     (first next : RoundStep (nativeSourceWidth n k)) (c : NativeSourceChoice) (f : SourceDefectFamily)
@@ -99,8 +106,7 @@ theorem NativeSourceHistoryInputs.sparseMarkedMatrix_record_expanded {rounds bit
        let before := resetMarkedReport (n := nativeSourceWidth P.n k) p.2.1.2 (runLayered (t.word (nativeSourceWidth P.n k))
          (MarkedKeepLayout.signedBranch B (anchor i) (axes,preparationBits (oldSourceLabel S κ L A axes c.decode r)) true
            (if right then (sourceDefectPair f.2).2 else (sourceDefectPair f.2).1) firstKet))
-       let φ := (nativeMarkedSecondLinear B (anchor i) [] v).toMatrix' *ᵥ before
-       nativeSourceRecordDyad (n := P.n) (k := k+1) (history ++ [(packet.1,tup [packet.2,List.ofFn v],label)]) φ) := by
+       nativeSourceMarkedMatrixRow k B (anchor i) history packet label v before) := by
   intro keep k core first second A B u v seed r axes c label hRank
   let packet := nativeSourceOriginalPacket S κ L A (preparationQuestion 9 axes) r
   let old := preparationBits (oldSourceLabel S κ L A axes (sourceFirstDecoder code) r)
@@ -137,6 +143,7 @@ theorem NativeSourceHistoryInputs.sparseMarkedMatrix_record_expanded {rounds bit
     (nativeMarkedSecondMatrix_eq_roundBranch B (anchor i) (axes,old) true
       (if right then (sourceDefectPair f.2).2 else (sourceDefectPair f.2).1) t [] p.2.1.2 v firstKet before rfl).symm
   rw [hPublic,hKet,congrArg K hGood,hMatrix]
+  unfold nativeSourceMarkedMatrixRow
   exact nativeSourceRecordDyad_cast hRank _ φ
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
