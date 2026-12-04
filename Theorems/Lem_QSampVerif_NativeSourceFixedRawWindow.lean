@@ -105,4 +105,39 @@ theorem nativeSourceFixedRawWindow_density {S : QFHEScheme} {κ L bits : ℕ}
     nativeSourceFixedUnretainedDensity, Finsupp.lsum_single]
   rfl
 
+/-- Resolve an actual original intervening attempt at the literal
+encrypted question and its complete first and second raw replies. -/
+noncomputable def nativeSourceOriginalRawWindowStep (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (decode : RSPFirstDecoder) (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (i : ℕ) (history : List NativeSourcePublicRecord)
+    (raw : NativeUnretainedAttemptRecord S κ L (nativeOriginalSourceStep P k i false)
+      (nativeOriginalSourceStep P k i true)) :
+    List NativeSourcePublicRecord × Matrix (Qubits (nativeSourceWidth P.n k)) (Qubits (nativeSourceWidth P.n k)) ℂ :=
+  let first := nativeOriginalSourceStep P k i false
+  let next := nativeOriginalSourceStep P k i true
+  let A := request i history
+  (history ++ [nativeUnretainedPublicRecord S κ L first next decode A raw],
+    (nativeUnretainedAttempt S κ L first next A).op raw)
+
+/-- The exact original unretained window, including its native
+ciphertext coin probabilities, expands into the complete physical raw
+paths at their actual growing source width. -/
+theorem nativeSourceOriginalRawWindow_density (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (decode : RSPFirstDecoder) (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (window : List ℕ) (history : List NativeSourcePublicRecord)
+    (ρ : Matrix (Qubits (nativeSourceWidth P.n k)) (Qubits (nativeSourceWidth P.n k)) ℂ) :
+    let R (i : ℕ) := NativeUnretainedAttemptRecord S κ L (nativeOriginalSourceStep P k i false)
+      (nativeOriginalSourceStep P k i true)
+    let D (i : ℕ) := nativeUnretainedPublicTransform k S κ L (nativeOriginalSourceStep P k i false)
+      (nativeOriginalSourceStep P k i true) decode (request i)
+    nativeAttemptWindow D window (Finsupp.single history ρ) =
+      ∑ raw : NativeSourceRawWindow R window,
+        let q := nativeSourceRawWindowPath (nativeSourceOriginalRawWindowStep P S κ L k decode request) window history raw
+        Finsupp.single q.1 (q.2 * ρ * q.2ᴴ) := by
+  intro R D
+  apply nativeSourceRawWindowPath_density (R := R) D
+  intro i h x
+  exact nativeUnretainedPublicTransform_single k S κ L (nativeOriginalSourceStep P k i false)
+    (nativeOriginalSourceStep P k i true) decode (request i) h x
+
 end QSampVerif.HNTest.NativeLabel

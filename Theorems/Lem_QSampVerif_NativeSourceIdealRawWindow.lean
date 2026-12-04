@@ -35,7 +35,9 @@ noncomputable def nativeSourceIdealFixedRawCall {n : ℕ} (S : QFHEScheme) (κ L
   before := before
   after := (nativeMarkedSecondLinear next choose.anchor [] secondRaw).toMatrix'
 
-private def nativeSourceIdealFixedRawRecord {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+/-- The retained ideal call contributes its exact original encrypted
+packet, both raw replies, and the private reported preparation label. -/
+def nativeSourceIdealFixedRawRecord {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
     (first : RoundStep n) (choose : NativeSourceChoice) (v : Qubits 9) (r : SourceRecord S κ L first) (second : Str) :
     NativeSourcePublicRecord :=
   let q := nativeSourceOriginalPacket S κ L first choose.reference r
@@ -98,5 +100,38 @@ theorem nativeSourceIdealFixedRawCall_density {n : ℕ} (k : ℕ) (S : QFHESchem
   intro tw _
   simp only [K, M, nativeSourceIdealFixedRawCall, NativeSourceFixedIdealCall.original,
     Matrix.conjTranspose_mul, Matrix.mul_assoc]
+
+/-- The original attempts leading to a pristine retained window
+produce the exact before-matrix and classical record of its ideal
+fixed raw call. -/
+theorem nativeSourceOriginalIdealWindow_density (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (first next : (i : ℕ) → RoundStep (nativeSourceWidth P.n i)) (decode : RSPFirstDecoder)
+    (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (anchor : Fin 9) (hAnchor : ∀ h, (choose k h).anchor = anchor)
+    (hIdeal : ∀ h, (choose k h).ideal = true)
+    (window : List ℕ) (history : List NativeSourcePublicRecord)
+    (ρ : Matrix (Qubits (nativeSourceWidth P.n k)) (Qubits (nativeSourceWidth P.n k)) ℂ) :
+    let R (i : ℕ) := NativeUnretainedAttemptRecord S κ L (nativeOriginalSourceStep P k i false)
+      (nativeOriginalSourceStep P k i true)
+    let D (i : ℕ) := nativeUnretainedPublicTransform k S κ L (nativeOriginalSourceStep P k i false)
+      (nativeOriginalSourceStep P k i true) decode (request i)
+    nativeRetainedSecondTransform k (next k) anchor
+      (nativeSourcePublicTransform S κ L first next choose k
+        (nativeAttemptWindow D window (Finsupp.single history ρ))) =
+      ∑ before : NativeSourceRawWindow R window, ∑ v : Qubits 9, ∑ r : SourceRecord S κ L (first k),
+        ∑ second : Qubits (next k).outW.length,
+        let q := nativeSourceRawWindowPath (nativeSourceOriginalRawWindowStep P S κ L k decode request) window history before
+        let c := choose k q.1
+        let call := nativeSourceIdealFixedRawCall S κ L (first k) (next k) c (hIdeal q.1) v r q.2 second
+        Finsupp.single (q.1 ++ [nativeSourceIdealFixedRawRecord S κ L (first k) c v r (List.ofFn second)])
+          (krausApply call.original ρ) := by
+  intro R D
+  rw [nativeSourceOriginalRawWindow_density P S κ L k decode request window history ρ,map_sum,map_sum]
+  apply Finset.sum_congr rfl
+  intro raw _
+  let q := nativeSourceRawWindowPath (nativeSourceOriginalRawWindowStep P S κ L k decode request) window history raw
+  rw [← hAnchor q.1]
+  exact nativeSourceIdealFixedRawCall_density k S κ L first next choose q.1 (hIdeal q.1) q.2 ρ
 
 end QSampVerif.HNTest.NativeLabel

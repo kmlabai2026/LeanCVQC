@@ -107,6 +107,26 @@ noncomputable def nativeSourceMarkedPairPacketPaths {n : ℕ} (k : ℕ) (S : QFH
     (ψ φ : QState (nativeSourceWidth n k)) : NativeSourcePairedHistory n (k+1) :=
   (nativeSourceMarkedPairWeights k S κ L first next c f h r ψ φ).val
 
+/-- The exact choice of inherited or freshly drawn native settings on
+a fixed public packet. The reading function receives the complete
+compatible raw record and native twirl. -/
+noncomputable def nativeSourceMarkedRecordFold {R Y : Type*} [AddCommMonoid Y] [Module ℝ Y]
+    (force : Option (Fin 19)) (axes : SourceAxisRequest) (select : SourceAxisRequest → Finset R)
+    (read : SourceAxisRequest → R → Qubits 19 → Y) : Y :=
+  match force with
+  | none => ∑ s ∈ select axes, read axes s (fun _ => false)
+  | some i => ((5 : ℝ)^8)⁻¹ • ∑ tags : Fin 8 → Axis,
+      let W := independentForcedAxes i tags
+      ∑ s ∈ select W, (1 / 2 : ℝ)^19 • ∑ twirl : Qubits 19, read W s twirl
+
+theorem nativeSourceMarkedRecordFold_map {R Y Z : Type*}
+    [AddCommMonoid Y] [Module ℝ Y] [AddCommMonoid Z] [Module ℝ Z]
+    (force : Option (Fin 19)) (axes : SourceAxisRequest) (select : SourceAxisRequest → Finset R)
+    (read : SourceAxisRequest → R → Qubits 19 → Y) (f : Y →ₗ[ℝ] Z) :
+    f (nativeSourceMarkedRecordFold force axes select read) =
+      nativeSourceMarkedRecordFold force axes select (fun a s t => f (read a s t)) := by
+  cases force <;> simp only [nativeSourceMarkedRecordFold,map_sum,map_smul]
+
 /-- Resolve a marked packet at its original public record. Both sides of
 each alternative share the complete raw response and the exact
 auxiliary axes, reconstruction label and native twirl coins. -/
@@ -167,6 +187,26 @@ theorem nativeSourceMarkedPairPacketPaths_fold {n : ℕ} {Y : Type*} [AddCommMon
     apply Finset.sum_congr rfl
     intro twirl _
     exact hRaw _ s twirl
+
+theorem nativeSourceMarkedPairPacketPaths_fold_exact {n : ℕ} {Y : Type*} [AddCommMonoid Y] [Module ℝ Y]
+    (k : ℕ) (S : QFHEScheme) (κ L : ℕ) (first next : RoundStep (nativeSourceWidth n k))
+    (c : NativeSourceChoice) (f : SourceDefectFamily) (h : List NativeSourcePublicRecord)
+    (r : NativeSourcePublicRecord) (ψ φ : QState (nativeSourceWidth n k))
+    (read : NativeSourcePairedHistory n (k+1) →ₗ[ℝ] Y) :
+    let w := nativeSourceWidth n k
+    let select (U : SourceAxisRequest) := nativeSourcePublicSelection S κ L first (r.1,r.2.1) (preparationQuestion 9 U)
+    let consume (label : Qubits 9) (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :=
+      let pair := nativeSourceMarkedPairKet S κ L first next c f axes s ψ φ
+      let C := nativeMarkedContinuationWord w (.paired f) c.axes twirl false
+      read (Finsupp.single (h++[r],(retainedRecordedKet label (runLayered C pair.1) ∘ retainedLayoutBasis w,
+        retainedRecordedKet label (runLayered C pair.2) ∘ retainedLayoutBasis w)) 1)
+    let raw (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :=
+      if markedReconstructsLabel (.paired f) then consume r.2.2 axes s twirl
+      else if r.2.2 = preparationBits (oldSourceLabel S κ L first axes c.decode s) then
+        consume (fun _ => false) axes s twirl else 0
+    read (nativeSourceMarkedPairPacketPaths k S κ L first next c f h r ψ φ) =
+      nativeSourceMarkedRecordFold f.1.1 c.axes select raw :=
+  nativeSourceMarkedPairPacketPaths_fold k S κ L first next c f h r ψ φ read
 
 private theorem sourceWeights_ite_val {A : Type*} (p : Prop) [Decidable p] (a b : NonnegativeSourceWeights A) :
     (if p then a else b).val = if p then a.val else b.val := by split <;> rfl
