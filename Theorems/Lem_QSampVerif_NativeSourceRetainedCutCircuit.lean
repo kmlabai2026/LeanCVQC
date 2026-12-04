@@ -1,6 +1,8 @@
 import Theorems.Lem_QSampVerif_NativeSourceTapeFixedRetainedWord
 import Theorems.Lem_QSampVerif_NativeSourceTapeSelectedReply
 import Theorems.Lem_QSampVerif_NativeCircuitAdjoint
+import Theorems.Lem_QSampVerif_HNNativeResponsePlacement
+import Theorems.Lem_QSampVerif_NativePublicResidualBudget
 
 set_option autoImplicit false
 set_option maxHeartbeats 1100000
@@ -17,7 +19,7 @@ private theorem nativeSourceEmbedCircuit_flatMap {n m : ℕ} {I : Type*} (e : Fi
   | nil => rfl
   | cons i l ih => rw [List.flatMap_cons,List.flatMap_cons,native_embedCircuit_append,ih]
 
-private theorem nativeSourceWireGather_embed {n m inputs outputs : ℕ} (e : Fin n ↪ Fin m)
+theorem nativeSourceWireGather_embed {n m inputs outputs : ℕ} (e : Fin n ↪ Fin m)
     (L : NativeWireGather.Layout n inputs outputs) (M : NativeWireGather.Layout m inputs outputs)
     (hInput : ∀ i, e (L.input i) = M.input i) (hOutput : ∀ j, e (L.output j) = M.output j)
     (hRoute : L.route = M.route) :
@@ -114,5 +116,78 @@ theorem nativeSourceTapeRetainedWord_preserves_tape {n tape : ℕ} (next : Round
       · obtain ⟨j,hj⟩ := nativeSourceWireGather_mixing _ l hClear g hg _ hMix
         exact hOff _ hj
     · exact nativeSourceFixedReply_preserves_tape (reentryResponseStep next anchor []) [] secondRaw p hSecond l hReply g hg hMix
+
+/-- After growing to the final comparison chart, the full selected
+retained stage still has the literal ciphertext response followed by
+its original protected copy and the common physical word. -/
+theorem nativeSourceTapeFixedRetainedWord_cut_placed {n m tape : ℕ} (chart : Fin (regularTagWidth n) ↪ Fin m)
+    (first next : RoundStep n) (msg : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n))
+    (firstRaw : Fin first.outW.length ↪ Fin tape) (answer : Fin 9 ↪ Fin tape)
+    (secondRaw : Fin (reentryResponseStep next anchor []).outW.length ↪ Fin tape) :
+    let live := (regularTagInputWire n).trans chart
+    let core := live.trans (coreWire m tape)
+    let before := sourceTapeChartPlacement live tape
+    let after := sourceTapeChartPlacement chart tape
+    let dst := firstRaw.trans (packetWire m tape)
+    let hOff : ∀ i j, core i ≠ dst j := by
+      intro i j h
+      have hFit : (live i).val < m := (live i).isLt
+      have hVal := congrArg Fin.val h
+      change (live i).val = m+(firstRaw j).val at hVal
+      omega
+    let reply := placeSourceRound (coreWire n tape) first
+    let copy := NativeWireGather.circuit (nativeSourceSelectedReplyLayout core first.outW dst hOff)
+    Steane.embedCircuit after (nativeSourceTapeFixedRetainedWord first next msg anchor word firstRaw answer secondRaw) =
+      Steane.embedCircuit before (reply.nativeResponse msg) ++ copy ++
+        Steane.embedCircuit after (nativeSourceTapeRetainedWord next anchor word answer secondRaw) := by
+  intro live core before after dst hOff reply copy
+  let current := (regularTagInputWire n).trans (coreWire (regularTagWidth n) tape)
+  let raw := firstRaw.trans (packetWire (regularTagWidth n) tape)
+  have hDisjoint : ∀ i j, current i ≠ raw j := by
+    intro i j h
+    have hFit := (regularTagInputWire n i).isLt
+    have hVal := congrArg Fin.val h
+    change (regularTagInputWire n i).val = regularTagWidth n+(firstRaw j).val at hVal
+    omega
+  have hCore : current.trans after = core := by
+    apply Function.Embedding.ext
+    intro i
+    exact sourceTapeChartPlacement_data chart (regularTagInputWire n i)
+  have hBefore : (coreWire n tape).trans before = core := by
+    apply Function.Embedding.ext
+    intro i
+    exact sourceTapeChartPlacement_data live i
+  have hCopy : Steane.embedCircuit after (NativeWireGather.circuit (nativeSourceSelectedReplyLayout current first.outW raw hDisjoint)) =
+      copy := by
+    apply nativeSourceWireGather_embed
+    · intro i
+      exact congrArg (fun f : Fin n ↪ Fin (m+tape) => f i) hCore
+    · intro j
+      exact sourceTapeChartPlacement_history chart (firstRaw j)
+    · rfl
+  have hMono : StrictMono (coreWire n tape) := fun _ _ h => h
+  have hReply : reply.nativeResponse msg = Steane.embedCircuit (coreWire n tape) (first.nativeResponse msg) :=
+    placeSourceRound_nativeResponse (coreWire n tape) hMono first msg
+  rw [nativeSourceTapeFixedRetainedWord_cut,native_embedCircuit_append,native_embedCircuit_append,
+    native_embedCircuit_trans,hReply,native_embedCircuit_trans,hBefore,hCore,hCopy]
+
+/-- The native selected suffix uses one label copy and clear, the
+original extractor and reserved reply, and a bounded residual word. -/
+theorem nativeSourceTapeRetainedWord_size_le {n tape : ℕ} (next : RoundStep n) (anchor : Fin 9)
+    (axes : SourceAxisRequest) (word : PublicSourceResidualWord) (answer : Fin 9 ↪ Fin tape)
+    (secondRaw : Fin (reentryResponseStep next anchor []).outW.length ↪ Fin tape) :
+    let second := reentryResponseStep next anchor []
+    numInstr (nativeSourceTapeRetainedWord next anchor (word.circuit n axes) answer secondRaw) ≤
+      numInstr (nativeMarkedExtraction next anchor)+48904+18+regularTagWidth n+numInstr second.circ+second.outW.length := by
+  intro second
+  have hAppend {k : ℕ} (U V : Layered k) : numInstr (U++V) = numInstr U+numInstr V := by simp [numInstr]
+  have hMove : numInstr (nativeSourceTapeReentryLayout n tape answer).moveLabel ≤ 18 := by
+    rw [MarkedReentryLayout.moveLabel,hAppend]
+    exact Nat.add_le_add (NativeWireGather.circuit_numInstr_le _) (NativeWireGather.circuit_numInstr_le _)
+  have hReply := nativeSourceFixedReply_size (reentryResponseStep next anchor []) [] secondRaw
+  change _ ≤ regularTagWidth n+numInstr second.circ+second.outW.length at hReply
+  have hWord := word.circuit_size_le (n := n) axes
+  rw [nativeSourceTapeRetainedWord,hAppend,NativeRoutedLookup.embedCircuit_numInstr,hAppend,hAppend]
+  omega
 
 end QSampVerif.HNTest.NativeLabel
