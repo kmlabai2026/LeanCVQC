@@ -33,13 +33,38 @@ instance (n : ℕ) : Fintype (TagPairs n) := by
   | zero => exact inferInstanceAs (Fintype Unit)
   | succ n ih => exact inferInstanceAs (Fintype ((Bool × Bool) × TagPairs n))
 
-private noncomputable def tagTensor : (n : ℕ) →
+noncomputable def tagTensor : (n : ℕ) →
     (Fin n → Matrix (Bool × Bool) (Bool × Bool) ℂ) → Matrix (TagPairs n) (TagPairs n) ℂ
   | 0, _ => (1 : Matrix Unit Unit ℂ)
   | n + 1, R => R 0 ⊗ₖ tagTensor n fun i => R i.succ
 
-private theorem tagTensor_nonneg (n : ℕ) (R : Fin n → Matrix (Bool × Bool) (Bool × Bool) ℂ)
+/-- The physical computational-basis assignment to the disjoint pairs. -/
+def tagPairsCoordinates : (n : ℕ) → TagPairs n ≃ (Fin n → Bool × Bool)
+  | 0 => ⟨fun _ i => Fin.elim0 i, fun _ => (), fun _ => Subsingleton.elim _ _,
+      fun _ => funext fun i => Fin.elim0 i⟩
+  | n + 1 => ((Equiv.refl (Bool × Bool)).prodCongr (tagPairsCoordinates n)).trans
+      (Fin.consEquiv (fun _ : Fin (n + 1) => Bool × Bool))
+
+theorem tagTensor_apply (n : ℕ) (R : Fin n → Matrix (Bool × Bool) (Bool × Bool) ℂ)
+    (u v : TagPairs n) : tagTensor n R u v =
+      ∏ i, R i (tagPairsCoordinates n u i) (tagPairsCoordinates n v i) := by
+  induction n with
+  | zero => simp [tagTensor]
+  | succ n ih =>
+    rw [tagTensor, Matrix.kronecker_apply, Fin.prod_univ_succ, ih]
+    simp [tagPairsCoordinates]
+
+/-- Averaging over all private label arrays is the tensor of the independent edge averages. -/
+theorem tagTensor_sum_independent {A : Type*} [Fintype A] (n : ℕ)
+    (T : Fin n → A → Matrix (Bool × Bool) (Bool × Bool) ℂ) :
+    (∑ a : Fin n → A, tagTensor n (fun i => T i (a i))) = tagTensor n (fun i => ∑ a, T i a) := by
+  classical
+  ext x y
+  simp only [Matrix.sum_apply, tagTensor_apply, Fintype.prod_sum]
+
+theorem tagTensor_nonneg (n : ℕ) (R : Fin n → Matrix (Bool × Bool) (Bool × Bool) ℂ)
     (hR : ∀ i, 0 ≤ R i) : 0 ≤ tagTensor n R := by
+
   induction n with
   | zero => exact (Matrix.PosSemidef.one (R := ℂ) (n := Unit)).nonneg
   | succ n ih =>

@@ -44,7 +44,7 @@ private abbrev TagMatrix := Matrix Bool Bool ℂ
 private def tagAxis (b : Bool) (F G : TagMatrix) (j : Fin 5) : TagMatrix :=
   ![pauliX, sign b • pauliY, pauliZ, F, G] j
 
-private def tagReport (reportX reportZ : Bool) (j : Fin 5) : Bool :=
+def tagReport (reportX reportZ : Bool) (j : Fin 5) : Bool :=
   ![reportX, !(xor reportX reportZ), reportZ, false, false] j
 
 private noncomputable def tagState (A : TagMatrix) (v : Bool) : TagMatrix :=
@@ -277,5 +277,57 @@ theorem sourceTagState_trace (i : Fin 5) (v : Bool) : (sourceTagState (i, v)).tr
   fin_cases i <;> cases v <;>
     norm_num [Matrix.trace, Matrix.diag_apply, sourceTagState, tagState, sign, tagAxis, sourceAxisF, sourceAxisG,
       pauliX, pauliY, pauliZ]
+
+/-- The physical one-tag input before the private conjugation relabeling. -/
+noncomputable def orientedSourceTagState (b : Bool) (label : Fin 5 × Bool) : Matrix Bool Bool ℂ :=
+  if b then (sourceTagState label).map star else sourceTagState label
+
+private theorem orientedSourceTagState_eq_axis (b : Bool) (i : Fin 5) (v : Bool) :
+    orientedSourceTagState b (i, v) = tagState (tagAxis b
+      (if b then sourceAxisF.map star else sourceAxisF)
+      (if b then sourceAxisG.map star else sourceAxisG) i) v := by
+  ext x y
+  cases b <;> fin_cases i <;> cases v <;> cases x <;> cases y <;>
+    simp [orientedSourceTagState, sourceTagState, tagState, tagAxis, sign, sourceAxisF, sourceAxisG,
+      pauliX, pauliY, pauliZ, Complex.real_smul, map_ofNat] <;> ring
+
+theorem orientedSourceTagState_sum (b : Bool) (i : Fin 5) :
+    (∑ v : Bool, orientedSourceTagState b (i, v)) = 1 := by
+  simp only [orientedSourceTagState_eq_axis, Fintype.sum_bool, add_comm (tagState _ true)]
+  exact tagState_total _
+
+theorem orientedSourceTagState_nonneg (b : Bool) (label : Fin 5 × Bool) :
+    0 ≤ orientedSourceTagState b label := by
+  have h := sourceTagState_conj label
+  cases b
+  · change 0 ≤ sourceTagState label
+    obtain ⟨i,v⟩ := label
+    have hPSD := Matrix.posSemidef_conjTranspose_mul_self (sourceTagState (i,v))
+    rwa [sourceTagState_hermitian, sourceTagState_mul, if_pos rfl, ← Matrix.nonneg_iff_posSemidef] at hPSD
+  · change 0 ≤ (sourceTagState label).map star
+    rw [h]
+    obtain ⟨i,v⟩ := sourceTagConjugation label
+    have hPSD := Matrix.posSemidef_conjTranspose_mul_self (sourceTagState (i,v))
+    rwa [sourceTagState_hermitian, sourceTagState_mul, if_pos rfl, ← Matrix.nonneg_iff_posSemidef] at hPSD
+
+/-- The payoff as an average over the original private labels, before any conjugation relabeling. -/
+theorem tagEdgeAverage_eq_orientedSourceTags (b c reportX reportZ : Bool) :
+    (∑ l : Fin 5 × Bool, ∑ r : Fin 5 × Bool,
+      if l.1 = r.1 ∧ l.1.val < 3 → xor l.2 r.2 = tagReport reportX reportZ l.1 then
+        (1 / 100 : ℂ) • (orientedSourceTagState b l ⊗ₖ orientedSourceTagState c r) else 0) =
+      tagEdgeAverage b c reportX reportZ sourceAxisF sourceAxisG sourceAxisF sourceAxisG := by
+  rw [tagEdgeAverage_eq_payoff]
+  rw [← tagEdgeAverage_eq_payoff b c reportX reportZ
+    (if b then sourceAxisF.map star else sourceAxisF) (if b then sourceAxisG.map star else sourceAxisG)
+    (if c then sourceAxisF.map star else sourceAxisF) (if c then sourceAxisG.map star else sourceAxisG)]
+  have hScale (p : Prop) [Decidable p] (X : Matrix Tag₂ Tag₂ ℂ) :
+      (if p then (1 / 100 : ℂ) • X else 0) = (1 / 100 : ℂ) • (if p then X else 0) := by
+    split <;> simp
+  simp only [tagEdgeAverage, Fintype.sum_prod_type, orientedSourceTagState_eq_axis, hScale,
+    ← Finset.smul_sum]
+  congr 1
+  apply Finset.sum_congr rfl
+  intro i _
+  exact Finset.sum_comm
 
 end QSampVerif
