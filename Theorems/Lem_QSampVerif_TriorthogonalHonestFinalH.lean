@@ -108,6 +108,14 @@ private theorem phaseRest_update {Ref : Type*} (η : Ref → ℂ) (p : Fin 3 × 
 noncomputable def decodedPhaseInput {Ref : Type*} (η : Ref → ℂ) (a : Qubits 42) (r : Ref) : ℂ :=
   ((((Real.sqrt 8)⁻¹ : ℝ) : ℂ) ^ 3) * phaseRest η a r
 
+/-- A scalar carried by external physical wires is preserved by the
+logical decoder phase input on the independent original data bank. -/
+theorem decodedPhaseInput_factorReference {A Ref : Type*} (ext : A → Ref) (η : Ref → ℂ) (f : A → ℂ)
+    (a : Qubits 42) (r : A) :
+    decodedPhaseInput (fun t => η (ext t)*f t) a r = decodedPhaseInput η a (ext r)*f r := by
+  unfold decodedPhaseInput phaseRest
+  split_ifs <;> simp only [mul_assoc,mul_zero,zero_mul]
+
 private theorem decoderPlus_initial (a : Qubits 42) :
     hadamardSweepAncillas decoderPlusAddresses ∅ a = ((((Real.sqrt 8)⁻¹ : ℝ) : ℂ) ^ 3) := by
   have hs : Real.sqrt 8 = Real.sqrt 2 ^ 3 := by
