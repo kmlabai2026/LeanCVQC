@@ -47,7 +47,7 @@ private theorem gateT_lGram : gateTᴴ * gateT = 1 := by
     exact h
   exact mul_eq_one_comm.mp hT
 
-private theorem gateT_pow_lGram (j : ℕ) : (gateT^j)ᴴ * gateT^j = 1 := by
+theorem mbqcGateTPower_isometry (j : ℕ) : (gateT^j)ᴴ * gateT^j = 1 := by
   induction j with
   | zero => simp
   | succ j ih =>
@@ -68,7 +68,7 @@ theorem mbqcOriginalTerminalPlacedUndo_isometry {rows cols : ℕ}
   rw [Matrix.conjTranspose_submatrix,Matrix.submatrix_mul_equiv]
   have hM : Mᴴ * M = 1 := by
     simp only [M,Matrix.conjTranspose_kronecker,Matrix.conjTranspose_one,← Matrix.mul_kronecker_mul,
-      show Aᴴ * A = 1 from gateT_pow_lGram _,Matrix.one_mul,Matrix.one_kronecker_one]
+      show Aᴴ * A = 1 from mbqcGateTPower_isometry _,Matrix.one_mul,Matrix.one_kronecker_one]
   rw [hM,Matrix.submatrix_one_equiv]
 
 /-- The sequence of original physical inverses selected by public

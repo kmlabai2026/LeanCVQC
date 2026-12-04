@@ -15,6 +15,19 @@ order, beside all previous ciphertext and the external reference. -/
 abbrev MBQCOriginalTerminalBasis (plans : List MBQCCopyPlan) (S : Type*) :=
   (∀ j : Fin plans.length, Fin plans[j].shape.rows → Bool) × S
 
+/-- The exact retained native vertices of a completed graph copy, in
+its original physical row order. -/
+noncomputable def mbqcOriginalRosterTerminalVertex (plans : List MBQCCopyPlan) {k : ℕ}
+    (hk : mbqcPlanEdgeRounds plans ≤ k) (j : Fin plans.length) (hCols : 0 < plans[j].shape.columns) :
+    MBQCOriginalLiveVertex plans[j].shape.rows plans[j].shape.columns
+      ((brickworkEdges plans[j].shape.rows plans[j].shape.columns).take (mbqcOriginalCopyProgress plans k j)) ≃
+        Fin plans[j].shape.rows :=
+  let q := plans[j]
+  let edges := brickworkEdges q.shape.rows q.shape.columns
+  let eq := (congrArg edges.take (mbqcOriginalCopyProgress_terminal plans hk j)).trans (List.take_length (l := edges))
+  (Equiv.cast (congrArg (MBQCOriginalLiveVertex q.shape.rows q.shape.columns) eq)).trans
+    (mbqcOriginalLive_terminal q.shape.rows q.shape.columns hCols)
+
 /-- The native live roster becomes exactly the terminal row banks once
 all original edges are processed. Later pad conversion does not move
 or consume any of these coordinates. -/
@@ -22,13 +35,7 @@ noncomputable def mbqcOriginalRosterTerminalEquiv (plans : List MBQCCopyPlan) (S
     (hk : mbqcPlanEdgeRounds plans ≤ k) (hCols : ∀ j : Fin plans.length, 0 < plans[j].shape.columns) :
     MBQCOriginalRosterBasis plans S k ≃ MBQCOriginalTerminalBasis plans S :=
   (Equiv.piCongrRight (fun j : Fin plans.length =>
-    let q := plans[j]
-    let edges := brickworkEdges q.shape.rows q.shape.columns
-    let eq := (congrArg edges.take (mbqcOriginalCopyProgress_terminal plans hk j)).trans
-      (List.take_length (l := edges))
-    let e := (Equiv.cast (congrArg (MBQCOriginalLiveVertex q.shape.rows q.shape.columns) eq)).trans
-      (mbqcOriginalLive_terminal q.shape.rows q.shape.columns (hCols j))
-    Equiv.arrowCongr e (Equiv.refl Bool))).prodCongr (Equiv.refl S)
+    Equiv.arrowCongr (mbqcOriginalRosterTerminalVertex plans hk j (hCols j)) (Equiv.refl Bool))).prodCongr (Equiv.refl S)
 
 namespace PreparationLeafPlacement
 

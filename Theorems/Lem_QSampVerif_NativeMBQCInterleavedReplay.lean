@@ -12,7 +12,8 @@ open scoped Matrix Kronecker Classical
 
 noncomputable section
 
-private theorem cross_of_common_phase {A B C : Type*} [Fintype A] [Fintype B]
+/-- The same scalar phase on both sides leaves a native cross term unchanged. -/
+theorem nativeMBQCCross_of_common_phase {A B C : Type*} [Fintype A] [Fintype B]
     (M N : Matrix C B ℂ) (ρ : Matrix A A ℂ) (X Y : Matrix B A ℂ) (phase : ℂ)
     (hPhase : ‖phase‖ = 1) (h : X = phase • Y) :
     (M * X) * ρ * (N * X)ᴴ = (M * Y) * ρ * (N * Y)ᴴ := by
@@ -48,7 +49,7 @@ theorem nativeMBQCCZ_replay_cross {R B : Type*} [Fintype R] [DecidableEq R]
     calc
       old = U * (U * old) := by rw [← Matrix.mul_assoc,hU,Matrix.one_mul]
       _ = _ := by rw [hT,Matrix.mul_smul,Matrix.mul_assoc]
-  rw [cross_of_common_phase M N ρ old (U * new * U) c hc hOld]
+  rw [nativeMBQCCross_of_common_phase M N ρ old (U * new * U) c hc hOld]
   simp only [Matrix.mul_assoc]
 
 private theorem gateT_undo_downgrade (τ : ZMod 4) :
@@ -58,6 +59,20 @@ private theorem gateT_undo_downgrade (τ : ZMod 4) :
     _ = gateT ^ (-(τ.val : ZMod 8)).val * gateT ^ ((τ.val : ZMod 8)).val := by rw [h]
     _ = gateT ^ (-(τ.val : ZMod 8) + (τ.val : ZMod 8)).val := (gateT_pow_add _ _).symm
     _ = _ := by simp
+
+/-- Removing the published terminal correction leaves the old pad,
+up to the one common phase, from its binary replacement. -/
+theorem nativeMBQCDowngrade_inverse (key : MBQCPadWord.Key) :
+    let τ := downgradeCommand key.1 key.2
+    ∃ c : ℂ, ‖c‖ = 1 ∧ padXT key.1 key.2 = c • (gateT ^ (-(τ.val : ZMod 8)).val *
+      (pauliX ^ key.1.val * pauliZ ^ (downgradePhase key.1 key.2).val)) := by
+  intro τ
+  obtain ⟨c,hc,hT⟩ := padDowngrade key.1 key.2
+  refine ⟨c,hc,?_⟩
+  calc
+    _ = gateT ^ (-(τ.val : ZMod 8)).val * (gateT ^ τ.val * padXT key.1 key.2) := by
+      rw [← Matrix.mul_assoc,gateT_undo_downgrade,Matrix.one_mul]
+    _ = _ := by rw [hT,Matrix.mul_smul]
 
 /-- The original public downgrade correction changes only the pad.
 An arbitrary physical response is composed with the inverse published
@@ -71,17 +86,11 @@ theorem nativeMBQCDowngrade_replay_cross {R B : Type*} [Fintype R]
     let new := (pauliX ^ key.1.val * pauliZ ^ (downgradePhase key.1 key.2).val) ⊗ₖ rest
     (M * old) * ρ * (N * old)ᴴ = (M * U * new) * ρ * (N * U * new)ᴴ := by
   intro τ U old new
-  obtain ⟨c,hc,hT⟩ := padDowngrade key.1 key.2
+  obtain ⟨c,hc,hLocal⟩ := nativeMBQCDowngrade_inverse key
   have hOld : old = c • (U * new) := by
-    have hLocal : padXT key.1 key.2 = c • (gateT ^ (-(τ.val : ZMod 8)).val *
-        (pauliX ^ key.1.val * pauliZ ^ (downgradePhase key.1 key.2).val)) := by
-      calc
-        _ = gateT ^ (-(τ.val : ZMod 8)).val * (gateT ^ τ.val * padXT key.1 key.2) := by
-          rw [← Matrix.mul_assoc,gateT_undo_downgrade,Matrix.one_mul]
-        _ = _ := by rw [hT,Matrix.mul_smul]
     dsimp only [old,new,U]
     rw [hLocal,Matrix.smul_kronecker,← Matrix.mul_kronecker_mul,Matrix.one_mul]
-  rw [cross_of_common_phase M N ρ old (U * new) c hc hOld]
+  rw [nativeMBQCCross_of_common_phase M N ρ old (U * new) c hc hOld]
   simp only [Matrix.mul_assoc]
 
 /-- The prescribed basis update on a horizontal edge. The displayed angle
@@ -161,7 +170,7 @@ theorem nativeMBQCHorizontal_replay_cross {R B : Type*} [Fintype R] [DecidableEq
     (M * old) * ρ * (N * old)ᴴ = (M * V * new * U) * ρ * (N * V * new * U)ᴴ := by
   intro key V U old new
   obtain ⟨c,hc,hOld⟩ := nativeMBQCHorizontal_replay mode left right mask rest
-  rw [cross_of_common_phase M N ρ old (V * new * U) c hc hOld]
+  rw [nativeMBQCCross_of_common_phase M N ρ old (V * new * U) c hc hOld]
   simp only [Matrix.mul_assoc]
 
 end

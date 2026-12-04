@@ -19,7 +19,7 @@ private theorem mbqcOriginalTerminalSizes_length (plans : List MBQCCopyPlan) :
     (mbqcOriginalTerminalSizes plans).length = plans.length := by
   simp [mbqcOriginalTerminalSizes]
 
-private theorem mbqcOriginalTerminalSizes_at (plans : List MBQCCopyPlan) (j : Fin plans.length) :
+theorem mbqcOriginalTerminalSizes_at (plans : List MBQCCopyPlan) (j : Fin plans.length) :
     (mbqcOriginalTerminalSizes plans)[j.val]'(by rw [mbqcOriginalTerminalSizes_length]; exact j.isLt) =
       plans[j].shape.rows := by
   simp only [mbqcOriginalTerminalSizes,List.getElem_map]
