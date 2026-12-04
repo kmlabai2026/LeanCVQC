@@ -74,6 +74,18 @@ theorem placement_report {n extra : ℕ} {s : RoundStep n} (L : MarkedReplyPorts
   rw [hSplit]
   rfl
 
+theorem placement_tape {n extra : ℕ} {s : RoundStep n} (L : MarkedReplyPorts s extra) (rounds : ℕ) (i : Fin L.tapeWidth) :
+    L.placement rounds (coreWire (n+L.tapeWidth) s.outW.length (packetWire n L.tapeWidth i)) =
+      arenaTail n rounds extra (L.tape i) := by
+  have hSplit : splits n L.tapeWidth s.outW.length
+      (coreWire (n+L.tapeWidth) s.outW.length (packetWire n L.tapeWidth i)) = .inr (.inl i) := by
+    rw [show coreWire (n+L.tapeWidth) s.outW.length (packetWire n L.tapeWidth i) =
+      (splits n L.tapeWidth s.outW.length).symm (.inr (.inl i)) by apply Fin.ext; rfl,Equiv.apply_symm_apply]
+  change Sum.elim _ _ (splits n L.tapeWidth s.outW.length
+    (coreWire (n+L.tapeWidth) s.outW.length (packetWire n L.tapeWidth i))) = _
+  rw [hSplit]
+  rfl
+
 /-- Every wire used by a placed reply lies in the original prover core or
 its external message/report area. No per-attempt extraction bank is used. -/
 theorem placement_mem_core_or_tail {n extra : ℕ} {s : RoundStep n} (L : MarkedReplyPorts s extra)

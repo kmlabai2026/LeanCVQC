@@ -165,4 +165,66 @@ theorem scheduledPrefix_baseFiber {rounds cap time privateWidth : ℕ} {f : Str 
   rw [MarkedRuntimeAttempt.prefixCircuit_run_from,MarkedRuntimeAttempt.prefixCircuit_run_from]
   exact hFold _ ψ
 
+/-- Before either literal reply, the protected source tape and its
+own message slot satisfy the same joint condition as the prepass. -/
+theorem scheduledBeforeReply_slotBase_support {rounds cap time privateWidth : ℕ} {f : Str → Str}
+    {U H J : Type*} [DecidableEq H] [DecidableEq J] (P : Prover) (base : ℕ)
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ r, Fintype (M.tm.Γ r)]
+    (hWidth : P.size ≤ 2*cap) (i : Fin rounds) (b : Bool)
+    (work : Fin rounds → Fin privateWidth ↪ Fin base) (seed : U → Fin base)
+    (hOff : ∀ j k, seed k ∉ Set.range (work j)) (readBase : (U → Bool) → H)
+    (readSlot : Qubits (programSlotWidth (markedOriginalStep P (2*i.val+b.toNat))
+      (Padded.width M.toTM2ComputableAux cap time)) → J) (valid : H × J → Prop) :
+    let W := Padded.width M.toTM2ComputableAux cap time
+    let reserved := (2*rounds)*(W+P.size+4)
+    let extra := base+reserved
+    let area := arenaWidth P.n rounds extra
+    let baseWire := markedFormatterBaseWire P.n rounds base reserved
+    let slot := (scheduledProgramSlot P base W i b).trans (arenaTail P.n rounds extra)
+    ∀ (formats : ∀ j : Fin rounds, PlacedMarkedFormat j ((work j).trans baseWire))
+      (anchors : Fin rounds → Fin 9) (prepass : Layered area),
+    let A := fun j => scheduledMarkedAttempt (time := time) P base M hWidth j (formats j).circuit (anchors j)
+    let inspect (x : Qubits area) := (readBase (x ∘ baseWire ∘ seed),readSlot (x ∘ slot))
+    (∀ x, runLayered prepass (zeroState area) x ≠ 0 → valid (inspect x)) →
+    let φ := MarkedRuntimeAttempt.prefixState A prepass i.val
+    ∀ x, (if b then (A i).beforeSecond i φ else φ) x ≠ 0 → valid (inspect x) := by
+  intro W reserved extra area baseWire slot formats anchors prepass A inspect hInitial φ
+  have hPrior : ∀ x, φ x ≠ 0 → valid (inspect x) :=
+    scheduledPrefix_slotBase_support (time := time) P base M hWidth i b work seed hOff readBase readSlot valid
+      formats anchors prepass hInitial i.val le_rfl
+  cases b with
+  | false => exact hPrior
+  | true =>
+    let current := A i
+    let body := (current.firstPorts.circuit rounds ++ current.formatRecord) ++
+      placedCircuit (extra := extra) i current.second current.anchor
+    have hRun (ψ : QState area) : runLayered body ψ = current.beforeSecond i ψ := by
+      unfold body MarkedRuntimeAttempt.beforeSecond
+      rw [show ∀ (u v : Layered area) (state : QState area), runLayered (u++v) state = runLayered v (runLayered u state) from
+        fun _ _ _ => List.foldl_append ..]
+      exact congrArg (runLayered (placedCircuit (extra := extra) i current.second current.anchor)) (List.foldl_append ..)
+    let fmt := (formats i).inBank (show Set.range ((work i).trans baseWire) ⊆ Set.range baseWire from by
+      rintro u ⟨k,rfl⟩
+      exact ⟨work i k,rfl⟩)
+    let left (x : Qubits area) := readBase (x ∘ baseWire ∘ seed)
+    let right (x : Qubits area) := readSlot (x ∘ slot)
+    have hLeft (h : H) (ψ : QState area) : markedHistoryFiber left h (runLayered body ψ) =
+        runLayered body (markedHistoryFiber left h ψ) := by
+      rw [hRun,hRun]
+      exact scheduledMarkedAttempt_beforeSecond_baseFiber (time := time) P base M hWidth i (work i) seed (hOff i)
+        readBase h (formats i) (anchors i) ψ
+    have hRight (h : J) (ψ : QState area) : markedHistoryFiber right h (runLayered body ψ) =
+        runLayered body (markedHistoryFiber right h ψ) := by
+      rw [hRun,hRun]
+      exact scheduledMarkedAttempt_beforeSecond_slotFiber (time := time) P base M hWidth i i true
+        (fun h => Bool.false_ne_true (congrArg Prod.snd h).symm)
+        fmt (anchors i) readSlot h ψ
+    have hTogether (h : H × J) : markedHistoryFiber inspect h (runLayered body φ) =
+        runLayered body (markedHistoryFiber inspect h φ) := by
+      obtain ⟨a,b⟩ := h
+      exact runLayered_historyFiber_pair body left right a b (hLeft a) (hRight b) φ
+    change ∀ x, current.beforeSecond i φ x ≠ 0 → valid (inspect x)
+    rw [← hRun]
+    exact historySupport_of_commutes body inspect valid φ hTogether hPrior
+
 end QSampVerif.HNTest.NativeLabel.MarkedReplyPorts

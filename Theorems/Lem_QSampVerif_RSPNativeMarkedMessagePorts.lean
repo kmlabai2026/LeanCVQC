@@ -248,6 +248,28 @@ noncomputable def scheduledMessageLayout {cap time : ℕ} {f : Str → Str}
         (coreWire _ _ (coreWire _ _ j.2) : Fin (programSlotWidth (markedOriginalStep P j.1.val) work)).val at hv
       omega }
 
+theorem scheduledSlot_afterWork_off_workspace {cap time : ℕ} {f : Str → Str}
+    (P : Prover) (rounds base : ℕ) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ j, Fintype (M.tm.Γ j)] (hWidth : P.size ≤ 2*cap) (i : Fin rounds) (b : Bool) :
+    let W := Padded.width M.toTM2ComputableAux cap time
+    let extra := base+(2*rounds)*(W+P.size+4)
+    ∀ u : Fin (programSlotWidth (markedOriginalStep P (2*i.val+b.toNat)) W), W ≤ u.val →
+      arenaTail P.n rounds extra (scheduledProgramSlot P base W i b u) ∉
+        Set.range (scheduledMessageLayout (time := time) P rounds base M hWidth).workspace := by
+  intro W extra u hu
+  let k := scheduledStepIndex i b
+  rintro ⟨⟨j,v⟩,hj⟩
+  have hEq := (arenaTail P.n rounds extra).injective hj
+  change scheduledRawProgramSlot P base W j (coreWire _ _ (coreWire _ _ v)) = scheduledRawProgramSlot P base W k u at hEq
+  by_cases he : j = k
+  · subst j
+    have hv := congrArg Fin.val ((scheduledRawProgramSlot P base W k).injective hEq)
+    change v.val = u.val at hv
+    have hlt := v.isLt
+    omega
+  · exact scheduleSlot_disjoint base (2*rounds) (W+P.size+4) _ _ j k
+      (programSlotWidth_fit P W j.val) (programSlotWidth_fit P W k.val) he _ _ hEq
+
 /-- The chronological auxiliary program list actually writes every
 original reply loader's declared input bank from its own framed word. -/
 theorem scheduledMessageLayout_basis {cap time : ℕ} {f : Str → Str}

@@ -194,6 +194,32 @@ theorem scheduledMarkedAttempt_baseFiber {rounds cap time privateWidth : ℕ} {f
     (fun j => scheduledPorts_off_formatterBase (time := time) P base M hWidth i false (wire j))
     (fun j => scheduledPorts_off_formatterBase (time := time) P base M hWidth i true (wire j)) hKeep hFmt ψ
 
+/-- The precomputed source tape remains protected while the first
+reply and marked instrument prepare the reserved second call. -/
+theorem scheduledMarkedAttempt_beforeSecond_baseFiber {rounds cap time privateWidth : ℕ} {f : Str → Str}
+    {W H : Type*} [DecidableEq H] (P : Prover) (base : ℕ)
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ r, Fintype (M.tm.Γ r)]
+    (hWidth : P.size ≤ 2*cap) (i : Fin rounds) (bank : Fin privateWidth ↪ Fin base)
+    (wire : W → Fin base) (hOff : ∀ j, wire j ∉ Set.range bank) (read : (W → Bool) → H) (h : H) :
+    let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
+    let baseWire := markedFormatterBaseWire P.n rounds base reserved
+    ∀ (format : PlacedMarkedFormat i (bank.trans baseWire)) (anchor : Fin 9)
+      (ψ : QState (arenaWidth P.n rounds (base+reserved))),
+    let A := scheduledMarkedAttempt (time := time) P base M hWidth i format.circuit anchor
+    let inspect := fun x => read (x ∘ baseWire ∘ wire)
+    markedHistoryFiber inspect h (A.beforeSecond i ψ) = A.beforeSecond i (markedHistoryFiber inspect h ψ) := by
+  intro reserved baseWire format anchor ψ A inspect
+  let e := fun j => baseWire (wire j)
+  have hKeep (j : W) : e j ∉ Set.range (attemptPlacement P.n rounds (base+reserved) i) :=
+    arenaTail_off_attempt P.n rounds (base+reserved) i (NativePacket.coreWire base reserved (wire j))
+  have hFmt (l) (hl : l ∈ format.circuit) (g) (hg : g ∈ l) (u) (hu : historyMixingWire g = some u) (j : W) : e j ≠ u := by
+    intro he
+    rcases format.localTarget l hl g hg u hu with ⟨k,hk⟩ | hc
+    · exact hOff j ⟨k,baseWire.injective (hk.trans he.symm)⟩
+    · exact hKeep j (he.symm ▸ hc)
+  exact MarkedRuntimeAttempt.beforeSecond_historyFiber A i e read h
+    (fun j => scheduledPorts_off_formatterBase (time := time) P base M hWidth i false (wire j)) hKeep hFmt ψ
+
 /-- The entire placed formatter, including the absorbing abort carrier
 and active branch controls, commutes with earlier measured raw replies. -/
 theorem scheduledMarkedAttempt_placedFormat_rawFiber {rounds cap time : ℕ} {f : Str → Str}
