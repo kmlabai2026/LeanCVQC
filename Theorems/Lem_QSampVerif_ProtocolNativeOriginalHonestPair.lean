@@ -79,6 +79,7 @@ theorem protocolNativeOriginalHonestPair {S : QFHEScheme} (hS : IsSubexpQFHE S)
                   (E * referenceMarginal place (Matrix.vecMulVec ψ (star ψ))).trace.re) ∧
       ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained ∧
       ProtocolNativeSourceSuffixCallbacks S b V suffix offset family ∧
+      ProtocolNativeSourceProjectedCallbacks S b V suffix offset family ∧
       ProtocolPreparedLabelSuffixCallbacks S b front V suffix offset family ∧
       ProtocolNativePreparedFinishSpec S b front V suffix offset physicalBase family Pprep M ∧
       ProtocolPostBellSuffixCallbacks S b V suffix offset family ∧
@@ -88,6 +89,9 @@ theorem protocolNativeOriginalHonestPair {S : QFHEScheme} (hS : IsSubexpQFHE S)
       (∀ lam C tape tr, let x := commonInput lam C
         (V.output (V.view x tape tr)).isSome = true →
         (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true) ∧
+      (∀ lam C tape tr, let x := commonInput lam C
+        (V.output (V.view x tape tr)).isSome = true →
+        (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true) ∧
       (∀ lam C, let x := commonInput lam C
         prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C) ∧
       ∃ context seed : Str → Str, TargetFrontContextSpec prior.rounds bank context ∧
@@ -99,8 +103,8 @@ theorem protocolNativeOriginalHonestPair {S : QFHEScheme} (hS : IsSubexpQFHE S)
   obtain ⟨b,η,hPositive,hEta,hPower⟩ := hS.powerSecurityWithLoss
   obtain ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,retained,family,
     decode,M,alphabet,hFrontPPT,hV,hPrepQPT,hPQPT,hMsg,hCoin,hFit,hFront,hAuth,hCCZ,hFourQuotient,hCCZQuotient,
-    hLayout,hImpl,hWidth,hNext,hComplete,hActors,hTargetQuotient,hSource,hLabels,hFinish,hBell,hReplyBell,hFour,
-    hDecoder,hAccept,hPriorClock,context,seed,hContext,hSeed,hTargetActor,hPriorMsg,hPriorNext⟩ :=
+    hLayout,hImpl,hWidth,hNext,hComplete,hActors,hTargetQuotient,hSource,hProjected,hLabels,hFinish,hBell,hReplyBell,hFour,
+    hDecoder,hAccept,hAcceptPrior,hPriorClock,context,seed,hContext,hSeed,hTargetActor,hPriorMsg,hPriorNext⟩ :=
     protocolNativeTargetPhysicalPair hS.1 b split tracks
   let _ := alphabet
   have hCorrect (budget loss : ℝ) : ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
@@ -117,7 +121,7 @@ theorem protocolNativeOriginalHonestPair {S : QFHEScheme} (hS : IsSubexpQFHE S)
     (fun lam C => (hActors lam C).2.2.1) η (fun μ => (hEta μ).le) hCorrect (fun lam C _ => hTail lam C)
   exact ⟨b,η,hPositive,hEta,hPower,front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,encodeSource,geometry,
     physicalBase,bank,retained,family,decode,M,alphabet,hHonest,hFrontPPT,hV,hPrepQPT,hPQPT,hMsg,hCoin,hFit,hFront,
-    hAuth,hCCZ,hFourQuotient,hCCZQuotient,hLayout,hImpl,hWidth,hNext,hComplete,hActors,hTargetQuotient,hSource,hLabels,
-    hFinish,hBell,hReplyBell,hFour,hDecoder,hAccept,hPriorClock,context,seed,hContext,hSeed,hTargetActor,hPriorMsg,hPriorNext⟩
+    hAuth,hCCZ,hFourQuotient,hCCZQuotient,hLayout,hImpl,hWidth,hNext,hComplete,hActors,hTargetQuotient,hSource,hProjected,hLabels,
+    hFinish,hBell,hReplyBell,hFour,hDecoder,hAccept,hAcceptPrior,hPriorClock,context,seed,hContext,hSeed,hTargetActor,hPriorMsg,hPriorNext⟩
 
 end QSampVerif.HNTest.NativeMeasurement

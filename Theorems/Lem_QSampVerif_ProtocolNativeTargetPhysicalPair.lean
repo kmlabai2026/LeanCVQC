@@ -64,6 +64,7 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
                   (E * referenceMarginal place (Matrix.vecMulVec ψ (star ψ))).trace.re) ∧
       ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained ∧
       ProtocolNativeSourceSuffixCallbacks S b V suffix offset family ∧
+      ProtocolNativeSourceProjectedCallbacks S b V suffix offset family ∧
       ProtocolPreparedLabelSuffixCallbacks S b front V suffix offset family ∧
       ProtocolNativePreparedFinishSpec S b front V suffix offset physicalBase family Pprep M ∧
       ProtocolPostBellSuffixCallbacks S b V suffix offset family ∧
@@ -73,6 +74,9 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
       (∀ lam C tape tr, let x := commonInput lam C
         (V.output (V.view x tape tr)).isSome = true →
         (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true) ∧
+      (∀ lam C tape tr, let x := commonInput lam C
+        (V.output (V.view x tape tr)).isSome = true →
+        (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true) ∧
       (∀ lam C, let x := commonInput lam C
         prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C) ∧
       ∃ context seed : Str → Str, TargetFrontContextSpec prior.rounds bank context ∧
@@ -89,6 +93,10 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
   have hLabels : ProtocolPreparedLabelSuffixCallbacks S b front V suffix offset family :=
     protocolPreparedLabelSuffixCallbacks_of_pair hFrontSpec hAuth hLayout hTransitions hFourQuotient hCCZQuotient
       hTargetQuotient hPriorMsg hMsg (fun lam C => ⟨(hActors lam C).1,(hActors lam C).2.1⟩) hNextPrior hAcceptPrior
+  have hProjected : ProtocolNativeSourceProjectedCallbacks S b V suffix offset family :=
+    protocolNativeSource_projected_callbacks hFrontSpec hAuth hLayout hTransitions hFourQuotient hCCZQuotient
+      hTargetQuotient hPriorMsg hMsg (fun lam C => ⟨(hActors lam C).1,(hActors lam C).2.1⟩)
+      hNextPrior hNext hAcceptPrior
   have hPrepLength (lam : ℕ) (C : TargetCircuit) : (Pprep lam C).steps.length = front.rounds (commonInput lam C) := by
     obtain ⟨_,hClock,hLen,hActor⟩ := hActors lam C
     rw [hActor,appendSharedPipeline_rounds,Prover.appendDisclosure_rounds] at hLen
@@ -115,8 +123,8 @@ theorem protocolNativeTargetPhysicalPair {S : QFHEScheme} (hS : S.Efficient) (b 
       contradiction
   refine ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,source,geometry,physicalBase,bank,retained,family,
     decode,M,alphabet,hFront,hV,hPrep,hP,hMsg,hCoin,hFits,hFrontSpec,hAuth,hTransitions,hFourQuotient,hCCZQuotient,
-    hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient,hLabels,hFinish,hPostBell,hReplyOnlyPostBell,
-    hOriginalFour,hDecoder,hAcceptFront,(fun lam C => (hActors lam C).1),context,seed,hContext,hSeed,hHonestTarget,hPriorMsg,hNextPrior⟩
+    hLayout,hImpl,hWidth,hNext,hComplete,?_,hTargetQuotient,hSourceQuotient,hProjected,hLabels,hFinish,hPostBell,hReplyOnlyPostBell,
+    hOriginalFour,hDecoder,hAcceptFront,hAcceptPrior,(fun lam C => (hActors lam C).1),context,seed,hContext,hSeed,hHonestTarget,hPriorMsg,hNextPrior⟩
   intro lam C x prep gates reports rounds base width bounds honest
   obtain ⟨_,hClock,_,hActor⟩ := hActors lam C
   change V.rounds x = front.rounds x+1+rounds at hClock
