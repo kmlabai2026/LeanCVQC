@@ -27,8 +27,10 @@ noncomputable def nativeSourceReconstructedPhaseKet {n κ level bits : ℕ} {S :
     (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
     (coins : RSPAttemptCoins S κ level bits) (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n))
     (ψ : QState n) (u : Qubits first.outW.length) (v : Qubits 9) (raw : Qubits next.outW.length) : QState (regularTagWidth n) :=
-  nativeMarkedSecondLinear next anchor [] raw
-    (nativeSourceReconstructedBeforeKet S κ level first next anchor axes decode pair z tail (coins.keygen,coins.encrypt,u) v ψ)
+  let θ := runLayered tail
+    (nativeSourcePhaseBranchKet S κ level first next anchor axes decode pair z (coins.keygen,coins.encrypt,u) ψ ∘
+      retainedLayoutBasis n)
+  nativeMarkedSecondLinear next anchor [] raw (retainedRecordedKet v θ ∘ retainedLayoutBasis n)
 
 noncomputable def nativeSourceReconstructedPhaseLog {n tape : ℕ} (next : RoundStep n) (anchor : Fin 9)
     (answer : Fin 9 ↪ Fin tape) (secondRaw : Fin (reentryResponseStep next anchor []).outW.length ↪ Fin tape)
