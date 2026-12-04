@@ -4,6 +4,7 @@ import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderActivePads
 set_option autoImplicit false
 set_option maxHeartbeats 1820000
 set_option maxRecDepth 9500
+set_option synthInstance.maxSize 512
 set_option backward.isDefEq.respectTransparency false
 
 namespace QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
@@ -39,6 +40,30 @@ theorem originalNodeRetainedTapeEquiv_active (π : Equiv.Perm (Positions v))
     (originalNodeRetainedTapeEquiv π split tr b bell p).2.2.2.2.2 =
       (originalDecoderFinalActivePadTape π bell (originalNodePauliTapeEquiv π split tr b p).2.2.2.2).2 := by
   rfl
+
+/-- Average the original joint pad tape with all guards still in the
+integrand. The new coordinates expose the three chronological read
+histories, everything retired at this node, and the original live
+three-packet key supplied to its parent. -/
+theorem originalNodeRetainedTape_average {A : Type*} [AddCommMonoid A] [Module ℂ A]
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b : Fin 14 → UseDecodedRecord) (bell : Fin 11 → BellLabel) (f : OriginalKeys v → A) :
+    let E := originalNodeRetainedTapeEquiv π split tr b bell
+    let U := UseTape v
+    let S := Word v × Word v
+    let D := BellTape v
+    let R := Lower v
+    let I := OriginalDecoderInactiveSlot → Pad (Positions v)
+    let L := RegisterKeys v 3
+    (Fintype.card (OriginalKeys v) : ℂ)⁻¹ • (∑ p : OriginalKeys v, f p) =
+      ((Fintype.card U : ℂ) * (Fintype.card S : ℂ) * (Fintype.card D : ℂ) * (Fintype.card R : ℂ) *
+        (Fintype.card I : ℂ) * (Fintype.card L : ℂ))⁻¹ •
+        ∑ u : U, ∑ s : S, ∑ d : D, ∑ r : R, ∑ i : I, ∑ l : L, f (E.symm (u,s,d,r,i,l)) := by
+  intro E U S D R I L
+  have h := Equiv.sum_comp E.symm f
+  rw [← h,Fintype.card_congr E]
+  dsimp only [U,S,D,R,I,L]
+  simp only [Fintype.sum_prod_type,Fintype.card_prod,Nat.cast_mul,mul_assoc]
 
 attribute [local irreducible] originalNodeRetainedTapeEquiv originalDecoderFinalActivePadTape
   originalNodePauliTapeEquiv originalDecoderFinalKeys decoderFramePrefix
