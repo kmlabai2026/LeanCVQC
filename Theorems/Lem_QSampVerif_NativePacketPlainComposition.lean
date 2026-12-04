@@ -60,4 +60,9 @@ theorem nativePacketPlainConcat_eq {C : ℕ → Type*} [∀ k, Fintype (C k)] [�
       (nativePacketOutcomeConcat m raw accept (k+1) left right (y.2,z)) ψ' = _
     exact ih (k+1) q.2 p y.2 z ψ'
 
+/-- Reindexing the surviving register preserves the clear branch mass. -/
+theorem nativePlainMass_comp_equiv {A B : Type*} [Fintype A] [Fintype B]
+    (e : A ≃ B) (f : B → ℂ) : nativePlainMass (f ∘ e) = nativePlainMass f :=
+  Equiv.sum_comp e (fun b => ‖f b‖^2)
+
 end QSampVerif.NativeFixedTranscript

@@ -57,8 +57,11 @@ theorem targetClearTimeline_firstGateTrapZero {v lam : ℕ} {C : TargetCircuit}
   rcases targetReadRound_cases_at lam C first with ⟨i,wire,hGate,hClock,_⟩ | ⟨i,a,d,e,s,hGate,hClock,_⟩ | ⟨out,hClock,_⟩
   · let k := targetReadGateStart lam C i.val
     have hAt : first.val = k := hClock
+    have hBefore : k ≤ first.val := hAt.symm ▸ le_rfl
     obtain ⟨ξ,hBoundary⟩ := targetClearTimeline_lowPrefix R hOut π split tracks b output
-      orders hOrder aux ξ₀ q y hY i i.isLt.le (fun j hj => hEarlier j (hAt.symm ▸ hj))
+      orders hOrder aux ξ₀ q y i i.isLt.le
+      (fun j hj => hY j ((hj.trans_le hBefore).trans first.isLt))
+      (fun j hj => hEarlier j (hAt.symm ▸ hj))
     have hDesc := targetReadRound_hadamard lam C i wire hGate
     let width : targetReadPadWidth v lam C k = 1*(3*7^v+3*7^v) :=
       congrArg (targetRoundPadWidth v) hDesc
@@ -84,9 +87,11 @@ theorem targetClearTimeline_firstGateTrapZero {v lam : ℕ} {C : TargetCircuit}
     exact h
   · let k := targetReadGateStart lam C i.val
     have hAt : first.val = k+s.val := hClock
+    have hBefore : k ≤ first.val := hAt.symm ▸ Nat.le_add_right k s.val
     obtain ⟨ξ,hBoundary⟩ := targetClearTimeline_lowPrefix R hOut π split tracks b output
-      orders hOrder aux ξ₀ q y hY i i.isLt.le
-      (fun j hj => hEarlier j (hj.trans_le (hAt.symm ▸ Nat.le_add_right k s.val)))
+      orders hOrder aux ξ₀ q y i i.isLt.le
+      (fun j hj => hY j ((hj.trans_le hBefore).trans first.isLt))
+      (fun j hj => hEarlier j (hj.trans_le hBefore))
     let hDesc (t : Fin 10) := targetReadRound_ccz lam C i a d e t hGate
     let width (t : Fin 10) : targetReadPadWidth v lam C (k+t.val) = (nativeUseLayerGroup t).width v :=
       congrArg (targetRoundPadWidth v) (hDesc t)

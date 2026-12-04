@@ -53,9 +53,9 @@ theorem targetClearTimeline_lowPrefix {v lam : ℕ} {C : TargetCircuit} (R : Typ
     (orders : ℕ → Fin 3 → Bool) (hOrder : ∀ i : Fin (Last lam C), orders i = b.order i)
     (aux : Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v))) (ξ₀ : R → ℂ)
     (q : ∀ j, Label (targetReadPadWidth v lam C j)) (y : ∀ j, Word v lam C j)
-    (hY : ∀ j, j < (targetReadRounds lam C).length →
-      y j ∈ targetRoundNativeAccept π b output ((targetReadRounds lam C)[j]?))
     (idx : ℕ) (hIdx : idx ≤ Last lam C)
+    (hY : ∀ j, j < targetReadGateStart lam C idx →
+      y j ∈ targetRoundNativeAccept π b output ((targetReadRounds lam C)[j]?))
     (hLow : ∀ j, j < targetReadGateStart lam C idx → targetRoundLowWeight v ((targetReadRounds lam C)[j]?) (q j)) :
     let B := targetChronologicalBasis v lam C R hOut split tracks
     let selected := targetRefinedCCZMember b
@@ -75,8 +75,10 @@ theorem targetClearTimeline_lowPrefix {v lam : ℕ} {C : TargetCircuit} (R : Typ
     let k := targetReadGateStart lam C i.val
     let k' := targetReadGateStart lam C (i.val+1)
     let chart := targetChronologicalBasis_boundary v lam C R hOut split tracks (i.val+1) i.isLt
+    have hStart := targetReadGateStart_mono lam C (Nat.le_succ n)
     obtain ⟨ξ,hBoundary⟩ := ih (Nat.le_of_succ_le hIdx)
-      (fun j hj => hLow j (hj.trans_le (targetReadGateStart_mono lam C (Nat.le_succ n))))
+      (fun j hj => hY j (hj.trans_le hStart))
+      (fun j hj => hLow j (hj.trans_le hStart))
     cases hGate : (compiledTargetWord lam C)[i] with
     | h wire =>
       let wLen := 1*(3*7^v+3*7^v)
@@ -87,8 +89,7 @@ theorem targetClearTimeline_lowPrefix {v lam : ℕ} {C : TargetCircuit} (R : Typ
       let Q := Equiv.cast (congrArg Label e) (q k)
       have hClock : k' = k+1 := targetChronologicalHadamardSucc i wire hGate
       have hHere : k < k' := by rw [hClock]; exact Nat.lt_succ_self _
-      have hk := (List.getElem?_eq_some_iff.mp hDesc).choose
-      have hY₁ := targetRoundNativeAccept_reindex π b output hDesc (y k) (hY k hk)
+      have hY₁ := targetRoundNativeAccept_reindex π b output hDesc (y k) (hY k hHere)
       change Y ∈ targetRoundNativeAccept π b output (some (.hadamard i.val)) at hY₁
       rw [targetRoundNativeAccept,dif_pos i.isLt] at hY₁
       have hP := targetRoundLowWeight_reindex hDesc (q k) (hLow k hHere)
@@ -124,8 +125,8 @@ theorem targetClearTimeline_lowPrefix {v lam : ℕ} {C : TargetCircuit} (R : Typ
       let Q (s : Fin 10) := Equiv.cast (congrArg Label (wEq s)) (q (k+s.val))
       have hClock : k' = k+10 := targetChronologicalCCZSucc i a d e hGate
       have hY₁ (s : Fin 10) : Y s ∈ nativeUseGroupAcceptSet v π (b.ccz i) (nativeUseLayerGroup s) := by
-        have hk := (List.getElem?_eq_some_iff.mp (hDesc s)).choose
-        have h := targetRoundNativeAccept_reindex π b output (hDesc s) (y (k+s.val)) (hY _ hk)
+        have hs : k+s.val < k' := by rw [hClock]; exact Nat.add_lt_add_left s.isLt _
+        have h := targetRoundNativeAccept_reindex π b output (hDesc s) (y (k+s.val)) (hY _ hs)
         change Y s ∈ targetRoundNativeAccept π b output (some (.ccz i.val s)) at h
         rwa [targetRoundNativeAccept,dif_pos i.isLt] at h
       have hLow₁ (s : Fin 10) : nativeUseGroupLowWeight v (nativeUseLayerGroup s) (Q s) := by
