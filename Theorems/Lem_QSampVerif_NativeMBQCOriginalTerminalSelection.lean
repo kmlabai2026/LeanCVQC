@@ -27,6 +27,16 @@ noncomputable def mbqcOriginalTerminalSelectionBasis {A I : Type*} (e : A ↪ I)
 theorem mbqcOriginalTerminalSelectionBasis_selected {A I S : Type*} (e : A ↪ I) (z : (I → Bool) × S) (a : A) :
     (mbqcOriginalTerminalSelectionBasis e S z).2.1 a = z.1 (e a) := rfl
 
+
+/-- Separate the original terminal binary key into the discarded slots
+and the original disclosed-key order, preserving both coordinate sets. -/
+noncomputable def mbqcOriginalTerminalSelectionKeys {A I : Type*} (e : A ↪ I) :
+    (I → ZMod 2 × ZMod 2) ≃ (DiscardedRows e → ZMod 2 × ZMod 2) × (A → ZMod 2 × ZMod 2) :=
+  (Equiv.arrowCongr (terminalSelectionIndex e).symm (Equiv.refl _)).trans (Equiv.sumArrowEquivProdArrow _ _ _)
+
+theorem mbqcOriginalTerminalSelectionKeys_apply {A I : Type*} (e : A ↪ I) (key : I → ZMod 2 × ZMod 2) :
+    mbqcOriginalTerminalSelectionKeys e key = (fun v => key v.val,fun a => key (e a)) := rfl
+
 /-- The binary pad at every selected actual leaf row is the restriction
 of the original terminal key; every complementary pad is carried on
 its separate original terminal coordinate. -/

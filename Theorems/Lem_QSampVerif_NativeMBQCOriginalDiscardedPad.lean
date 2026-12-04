@@ -120,7 +120,7 @@ theorem mbqcTerminalRowPad_average {I R : Type*} [Fintype I] [Fintype R] [Decida
 only independent basis labels to the physical ciphertext operator.
 The full reduced operator on the surviving rows and reference remains. -/
 theorem mbqcTerminalRowPad_discardedResidual {I R O : Type*}
-    [Fintype I] [Fintype R] [DecidableEq R]
+    [Fintype I] [Fintype R] [DecidableEq R] [DecidableEq (RowBits I)]
     (ρ : Matrix (RowBits I × R) (RowBits I × R) ℂ) (G : Matrix O (RowBits I × R) ℂ) :
     let σ := Matrix.of fun a b : R => ∑ x : RowBits I, ρ (x,a) (x,b)
     (Fintype.card (RowKey I) : ℂ)⁻¹ •
@@ -135,10 +135,8 @@ theorem mbqcTerminalRowPad_discardedResidual {I R O : Type*}
       (Fintype.card (RowBits I) : ℂ)⁻¹ • ((1 : Matrix (RowBits I) (RowBits I) ℂ) ⊗ₖ σ) := by
     rw [mbqcTerminalRowPad_average]
     ext a b
-    change (if a.1 = b.1 then (Fintype.card (RowBits I) : ℂ)⁻¹ * σ a.2 b.2 else 0) =
-      (Fintype.card (RowBits I) : ℂ)⁻¹ * ((1 : Matrix (RowBits I) (RowBits I) ℂ) a.1 b.1 * σ a.2 b.2)
-    rw [Matrix.one_apply]
-    split <;> simp
+    by_cases h : a.1 = b.1 <;>
+      simp only [Matrix.of_apply,Matrix.smul_apply,smul_eq_mul,Matrix.kroneckerMap_apply,Matrix.one_apply,h,if_true,if_false,one_mul,zero_mul,mul_zero,σ]
   change (Fintype.card (RowKey I) : ℂ)⁻¹ • (∑ k, G * T k * Gᴴ) = _
   calc
     _ = G * ((Fintype.card (RowKey I) : ℂ)⁻¹ • ∑ k, T k) * Gᴴ := by
