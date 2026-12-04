@@ -34,6 +34,18 @@ private theorem sourceSignedBranch_smul {n : ℕ} (B : RoundStep n) (anchor : Fi
   by_cases h : y (retainedDefectWire n) = true <;> cases active <;> cases good <;>
     simp only [h,if_pos,if_false,Bool.false_eq_true,Pi.smul_apply,smul_zero]
 
+/-- The fixed physical branch up to its selected and reset retained
+label is homogeneous in the first-response amplitude. -/
+theorem nativeMarkedBeforeReply_smul {n : ℕ} (B : RoundStep n) (anchor : Fin 9) (decoded : DefectSetting)
+    (active good : Bool) (t : MarkedContinuationSetting) (label : Qubits 9) (z : ℂ) (ψ : QState n) :
+    resetMarkedReport label (runLayered (t.word n) (MarkedKeepLayout.signedBranch B anchor decoded active good (z • ψ))) =
+      z • resetMarkedReport label (runLayered (t.word n) (MarkedKeepLayout.signedBranch B anchor decoded active good ψ)) := by
+  have hReset (u : QState (regularTagWidth n)) : resetMarkedReport label (z • u) = z • resetMarkedReport label u := by
+    funext y
+    simp only [resetMarkedReport,reportSlice,Pi.smul_apply]
+    split <;> simp only [smul_zero]
+  simp only [sourceSignedBranch_smul,Steane.runLayered_smul,hReset]
+
 /-- The actual chronologically measured marked reply is linear on each
 fixed raw path. The original fair ciphertext weight can be moved from
 its first response to the final physical branch. -/
@@ -42,11 +54,7 @@ theorem nativeMarkedRoundBranch_smul {n : ℕ} (B : RoundStep n) (anchor : Fin 9
     (z : ℂ) (ψ : QState n) (raw : Qubits B.outW.length) :
     nativeMarkedRoundBranch B anchor decoded active good t message label raw (z • ψ) =
       z • nativeMarkedRoundBranch B anchor decoded active good t message label raw ψ := by
-  have hReset (u : QState (regularTagWidth n)) : resetMarkedReport label (z • u) = z • resetMarkedReport label u := by
-    funext y
-    simp only [resetMarkedReport,reportSlice,Pi.smul_apply]
-    split <;> simp only [smul_zero]
-  simp only [nativeMarkedRoundBranch_eq_second,sourceSignedBranch_smul,Steane.runLayered_smul,hReset,map_smul]
+  simp only [nativeMarkedRoundBranch_eq_second,nativeMarkedBeforeReply_smul,map_smul]
 
 private theorem markedPairContinuation_phase (n : ℕ) (f : SourceDefectFamily)
     (axes : SourceAxisRequest) (twirl : Qubits 19) (phase : Bool) :
@@ -98,6 +106,33 @@ theorem nativeSourceMarkedSideRecordOp_branch {n : ℕ} (S : QFHEScheme) (κ L :
   simp only [hPair,retainedRecordedKet_chart,t,MarkedContinuationSetting.word,good,
     markedPairContinuation_phase n f c.axes twirl phase]
   cases right <;> simp only [Bool.false_eq_true,if_false,if_true]
+
+/-- The original key and encryption choice supplies exactly its
+probability amplitude to the selected marked record on the retained chart. -/
+theorem nativeSourceMarkedSideRecordOp_unweighted {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (c : NativeSourceChoice) (f : SourceDefectFamily) (right : Bool)
+    (axes : SourceAxisRequest) (r : SourceRecord S κ L first) (twirl : Qubits 19) (phase : Bool)
+    (label : Qubits 9) (ψ : QState n) :
+    let q := preparationQuestion 9 axes
+    let packet := (nativeSourceOriginalPacket S κ L first q r).1
+    let firstKet := response (some first) packet ψ (show Outcome (some first) from r.2.2)
+    let decoded := (axes,preparationBits (oldSourceLabel S κ L first axes c.decode r))
+    let good := if right then (sourceDefectPair f.2).2 else (sourceDefectPair f.2).1
+    let t : MarkedContinuationSetting := ⟨.paired f,c.axes,twirl,phase⟩
+    nativeSourceMarkedSideRecordOp S κ L first next c f right axes r twirl label *ᵥ ψ =
+      (Real.sqrt (nativeSourceCipherWeight S κ L) : ℂ) •
+        resetMarkedReport label (runLayered (t.word n) (MarkedKeepLayout.signedBranch next c.anchor decoded true good firstKet)) := by
+  intro q packet firstKet decoded good t
+  let recorded := compiledCHSHFirstState S κ L (Question.frameWidth 9) first (q.fixedCode (Question.frameWidth 9)) ψ r
+  let factor : ℂ := Real.sqrt (nativeSourceCipherWeight S κ L)
+  let prepared (v : QState n) := resetMarkedReport label (runLayered (t.word n)
+    (MarkedKeepLayout.signedBranch next c.anchor decoded true good v))
+  have hFirst : recorded = factor • firstKet := nativeSourceCompiledFirstState_scale S κ L first q r ψ
+  have hRecord : nativeSourceMarkedSideRecordOp S κ L first next c f right axes r twirl label *ᵥ ψ = prepared recorded :=
+    nativeSourceMarkedSideRecordOp_branch S κ L first next c f right axes r twirl phase label ψ
+  have hScale : prepared (factor • firstKet) = factor • prepared firstKet :=
+    nativeMarkedBeforeReply_smul next c.anchor decoded true good t label factor firstKet
+  exact hRecord.trans ((congrArg prepared hFirst).trans hScale)
 
 /-- Move the original first-reply amplitude through the selected chart
 and the reserved physical response. -/
