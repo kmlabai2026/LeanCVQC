@@ -29,4 +29,25 @@ theorem nativeSourceIdealFixedRawCall_mulVec {n : ℕ} (S : QFHEScheme) (κ L : 
   have hOp : original.original q = after.toMatrix' * A * before := rfl
   exact (congrArg (fun M => M *ᵥ ψ) hOp).trans (sourceRawOperator_mulVec after A before ψ)
 
+private theorem sourceRawMatrixDensity {n m : ℕ} (M : Matrix (Qubits m) (Qubits n) ℂ)
+    (ψ : QState n) (φ : QState m) (h : M *ᵥ ψ = φ) :
+    M * Matrix.vecMulVec ψ (star ψ) * Mᴴ = Matrix.vecMulVec φ (star φ) := by
+  rw [Matrix.mul_vecMulVec, Matrix.vecMulVec_mul, ← Matrix.star_mulVec, h]
+
+/-- Apply the fixed ideal source operator to a pure input, retaining
+the original reserve matrix and the incoming before-state. -/
+theorem nativeSourceIdealFixedRawCall_dyadPost {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (choose : NativeSourceChoice) (hIdeal : choose.ideal = true)
+    (r : SourceRecord S κ L first) (label : Qubits 9) (raw : Qubits next.outW.length)
+    (before : Matrix (Qubits n) (Qubits n) ℂ) (ψ : QState n) (q : IdealTwirlCoins) :
+    let original := nativeSourceIdealFixedRawCall S κ L first next choose hIdeal label r before raw
+    let after := nativeMarkedSecondLinear next choose.anchor [] raw
+    let A := (nativeCompleteSourceCall S κ L first next choose).op (label,.inr (q,r))
+    let φ := after.toMatrix' *ᵥ (A *ᵥ (before *ᵥ ψ))
+    original.original q * Matrix.vecMulVec ψ (star ψ) * (original.original q)ᴴ =
+      Matrix.vecMulVec φ (star φ) := by
+  intro original after A φ
+  exact sourceRawMatrixDensity (original.original q) ψ φ
+    (nativeSourceIdealFixedRawCall_mulVec S κ L first next choose hIdeal r label raw before ψ q)
+
 end QSampVerif.HNTest.NativeLabel

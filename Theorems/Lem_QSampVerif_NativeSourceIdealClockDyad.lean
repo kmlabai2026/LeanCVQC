@@ -52,6 +52,21 @@ theorem nativeSourceIdealRecordedWord_dyad_matrix {n m : ℕ} (S : QFHEScheme) (
       nativeSourceRetainedAdviceWeight S κ L (.inl false) • Matrix.vecMulVec (B.toMatrix' *ᵥ recorded) (star (B.toMatrix' *ᵥ recorded)) :=
   sourceIdealSecondMatrix B _ _ _ (nativeSourceIdealRecordedWord_dyad S κ L first next anchor axes reference decode r twirl v B ψ)
 
+/-- Use the original full retained choice without unfolding the source
+call while matching the two independent weights. -/
+theorem nativeSourceIdealRecordedWord_dyad_matrix_of_choice {n m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (choose : NativeSourceChoice) (hIdeal : choose.ideal = true)
+    (r : SourceRecord S κ L first) (twirl : IdealTwirlCoins) (v : Qubits 9)
+    (B : QState (regularTagWidth n) →ₗ[ℂ] QState m) (ψ : QState n) :
+    let original := (nativeCompleteSourceCall S κ L first next choose).op (v,.inr (twirl,r)) *ᵥ ψ
+    let recorded := nativeSourceIdealRecordedWord S κ L first next choose.anchor choose.axes choose.reference r twirl v ψ
+    Matrix.vecMulVec (B.toMatrix' *ᵥ original) (star (B.toMatrix' *ᵥ original)) =
+      nativeSourceRetainedAdviceWeight S κ L (.inl false) • Matrix.vecMulVec (B.toMatrix' *ᵥ recorded) (star (B.toMatrix' *ᵥ recorded)) := by
+  rcases choose with ⟨ideal,anchor,axes,reference,decode⟩
+  cases ideal
+  · contradiction
+  · exact nativeSourceIdealRecordedWord_dyad_matrix S κ L first next anchor axes reference decode r twirl v B ψ
+
 /-- The real-branch summand is exactly zero in the original ideal
 instrument. -/
 theorem nativeSourceIdealPreparation_realState_zero {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
