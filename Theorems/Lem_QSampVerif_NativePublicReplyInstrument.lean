@@ -108,6 +108,65 @@ noncomputable def nativePublicSourceBranchValue {n m : ℕ} (first : RoundStep n
   ∑ raw : Qubits out.length, ∑ x, if x readout then
     ‖runLayered body (withPacket (withPacket (project out raw (Steane.onRegister core φ)) raw) bank) x‖^2 else 0
 
+/-- The exact input to the selected encrypted continuation on one raw
+reply, with the supplied public packet and the original copied report
+both available in their actual registers. -/
+noncomputable def nativePublicSourceReplyInput {n m : ℕ} (first : RoundStep n) (prep : Layered n)
+    (core : Fin n ↪ Fin m) (sink : Fin m) (K C : ℕ) (ek ct : Str)
+    (raw : Qubits (first.outW.map core).length) :
+    QState ((nativePublicSourceBase first prep core sink).dataSize K C) :=
+  let T := nativePublicSourceBase first prep core sink
+  let out := first.outW.map core
+  let msg := padEnc (tup [ek,ct])
+  let bank := Steane.replaceBits (outputWire K C T.first.inW.length) (initial K C T.first.inW.length ek ct)
+    (fun j => msg.getD j.val false)
+  let φ := runLayered first.circ (loadX first.inW msg (runLayered prep (zeroState n)))
+  withPacket (withPacket (project out raw (Steane.onRegister core φ)) raw) bank
+
+/-- An exact preserved raw record suffices for the comparison.
+The native circuit may reversibly touch a raw bit during its work
+provided each output fiber has its actual original raw report. -/
+theorem nativePublicSourceBase_replyValue_of_support {n m : ℕ} (first : RoundStep n) (prep : Layered n)
+    (core : Fin n ↪ Fin m) (sink : Fin m) (K C : ℕ)
+    (body : Layered ((nativePublicSourceBase first prep core sink).dataSize K C))
+    (readout : Fin ((nativePublicSourceBase first prep core sink).dataSize K C)) (ek ct : Str)
+    (hSupport : ∀ raw x,
+      runLayered body (nativePublicSourceReplyInput first prep core sink K C ek ct raw) x ≠ 0 →
+        publicReplyRead (tape := (nativePublicSourceBase first prep core sink).packetSize K C)
+          (first.outW.map core) x = raw) :
+    let T := nativePublicSourceBase first prep core sink
+    T.publicPacketValue K C (publicReplyContinuation (first.outW.map core) body) readout ek ct =
+      nativePublicSourceBranchValue first prep core sink K C body readout ek ct := by
+  intro T
+  let out := first.outW.map core
+  let p := T.packetSize K C
+  let msg := padEnc (tup [ek,ct])
+  let bank := Steane.replaceBits (outputWire K C T.first.inW.length) (initial K C T.first.inW.length ek ct)
+    (fun j => msg.getD j.val false)
+  let φ := runLayered first.circ (loadX first.inW msg (runLayered prep (zeroState n)))
+  let start := Steane.onRegister core (runLayered prep (zeroState n))
+  let ψ := Steane.onRegister core φ
+  have hPrep : runLayered T.prepare (zeroState (m + out.length)) = withPacket start (fun _ : Fin out.length => false) := by
+    change runLayered (Steane.embedCircuit (coreWire m out.length) (Steane.embedCircuit core prep)) (zeroState _) = _
+    rw [← withPacket_zero m out.length,withPacket_embed,← Steane.onRegister_zero core,Steane.run_onRegister]
+  have hResponse : runLayered T.first.circ (loadX T.first.inW msg (withPacket start (fun _ : Fin out.length => false))) =
+      withPacket ψ (fun _ : Fin out.length => false) := by
+    change runLayered (Steane.embedCircuit (coreWire m out.length) (Steane.embedCircuit core first.circ))
+      (loadX ((first.inW.map core).map (coreWire m out.length)) msg
+        (withPacket (Steane.onRegister core (runLayered prep (zeroState n))) (fun _ => false))) = _
+    rw [withPacket_load_core,withPacket_embed,Steane.onRegister_loadX,Steane.run_onRegister]
+  let stage (raw : Qubits out.length) := withPacket (withPacket (project out raw ψ) raw) bank
+  have hOut (raw : Qubits out.length) (x : Qubits (m + out.length + p))
+      (hx : runLayered body (stage raw) x ≠ 0) : publicReplyRead (tape := p) out x = raw :=
+    hSupport raw x hx
+  let run (v : QState (m + out.length)) := runLayered T.first.circ (loadX T.first.inW msg v)
+  let accept (v : QState (m + out.length)) :=
+    ∑ x, if x readout then ‖runLayered (publicReplyContinuation out body) (withPacket v bank) x‖^2 else 0
+  have hRun : run (runLayered T.prepare (zeroState (m + out.length))) = withPacket ψ (fun _ => false) :=
+    (congrArg run hPrep).trans hResponse
+  change accept (run (runLayered T.prepare (zeroState (m + out.length)))) = _
+  exact (congrArg accept hRun).trans (publicReplyContinuation_event out ψ bank body (fun x => x readout) hOut)
+
 /-- Certify the exact native source detector that keeps the opaque
 challenge packet and every original raw reply. Its continuation may
 branch on that reply and on the packet. -/
@@ -130,17 +189,7 @@ theorem nativePublicSourceBase_replyValue {n m : ℕ} (first : RoundStep n) (pre
   let bank := Steane.replaceBits (outputWire K C T.first.inW.length) (initial K C T.first.inW.length ek ct)
     (fun j => msg.getD j.val false)
   let φ := runLayered first.circ (loadX first.inW msg (runLayered prep (zeroState n)))
-  let start := Steane.onRegister core (runLayered prep (zeroState n))
   let ψ := Steane.onRegister core φ
-  have hPrep : runLayered T.prepare (zeroState (m + out.length)) = withPacket start (fun _ : Fin out.length => false) := by
-    change runLayered (Steane.embedCircuit (coreWire m out.length) (Steane.embedCircuit core prep)) (zeroState _) = _
-    rw [← withPacket_zero m out.length,withPacket_embed,← Steane.onRegister_zero core,Steane.run_onRegister]
-  have hResponse : runLayered T.first.circ (loadX T.first.inW msg (withPacket start (fun _ : Fin out.length => false))) =
-      withPacket ψ (fun _ : Fin out.length => false) := by
-    change runLayered (Steane.embedCircuit (coreWire m out.length) (Steane.embedCircuit core first.circ))
-      (loadX ((first.inW.map core).map (coreWire m out.length)) msg
-        (withPacket (Steane.onRegister core (runLayered prep (zeroState n))) (fun _ => false))) = _
-    rw [withPacket_load_core,withPacket_embed,Steane.onRegister_loadX,Steane.run_onRegister]
   let stage (raw : Qubits out.length) := withPacket (withPacket (project out raw ψ) raw) bank
   let report (x : Qubits (m + out.length + p)) := publicReplyRead (tape := p) out x
   have hStage (raw : Qubits out.length) : markedHistoryFiber report raw (stage raw) = stage raw := by
@@ -169,13 +218,43 @@ theorem nativePublicSourceBase_replyValue {n m : ℕ} (first : RoundStep n) (pre
     · have hVal := congrFun h x
       rw [markedHistoryFiber,if_neg hSame] at hVal
       exact (hx hVal.symm).elim
-  let run (v : QState (m + out.length)) := runLayered T.first.circ (loadX T.first.inW msg v)
-  let accept (v : QState (m + out.length)) :=
-    ∑ x, if x readout then ‖runLayered (publicReplyContinuation out body) (withPacket v bank) x‖^2 else 0
-  have hRun : run (runLayered T.prepare (zeroState (m + out.length))) = withPacket ψ (fun _ => false) :=
-    (congrArg run hPrep).trans hResponse
-  change accept (run (runLayered T.prepare (zeroState (m + out.length)))) = _
-  exact (congrArg accept hRun).trans (publicReplyContinuation_event out ψ bank body (fun x => x readout) hOut)
+  exact nativePublicSourceBase_replyValue_of_support first prep core sink K C body readout ek ct hOut
+
+private theorem nativePublicSourceBranchValue_eq_indcpa_of_value {n m : ℕ} (S : QFHEScheme) (κ L K C : ℕ)
+    (first : RoundStep n) (prep : Layered n) (core : Fin n ↪ Fin m) (sink : Fin m)
+    (body : Layered ((nativePublicSourceBase first prep core sink).dataSize K C))
+    (readout : Fin ((nativePublicSourceBase first prep core sink).dataSize K C))
+    (q : Bool → Question 9) (hQ : ∀ b, (q b).jointSize ≤ 3)
+    (hCap : ∀ (b : Bool) (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9))),
+      let keys := S.gen κ L (List.ofFn g)
+      keys.2.length ≤ K ∧ (S.enc κ keys.1 ((q b).fixedCode (Question.frameWidth 9)) (List.ofFn e)).length ≤ C)
+    (hMatch : ∀ (ek ct : Str),
+      (nativePublicSourceBase first prep core sink).publicPacketValue K C
+        (publicReplyContinuation (first.outW.map core) body) readout ek ct =
+        nativePublicSourceBranchValue first prep core sink K C body readout ek ct) :
+    let ℓ := Question.frameWidth 9
+    let value (b : Bool) :=
+      ((2 : ℝ)^S.genCoins κ L)⁻¹ * ∑ g : Qubits (S.genCoins κ L),
+        let keys := S.gen κ L (List.ofFn g)
+        ((2 : ℝ)^S.encCoins κ ℓ)⁻¹ * ∑ e : Qubits (S.encCoins κ ℓ),
+          nativePublicSourceBranchValue first prep core sink K C body readout keys.2
+            (S.enc κ keys.1 ((q b).fixedCode ℓ) (List.ofFn e))
+    |value false - value true| =
+      indcpaAdvantage S κ L ((nativePublicSourceBase first prep core sink).publicCpaProver K C
+        (publicReplyContinuation (first.outW.map core) body) readout
+        (true :: (q false).fixedCode (Question.frameWidth 9) ++ (q true).fixedCode (Question.frameWidth 9))) := by
+  intro ℓ value
+  let T := nativePublicSourceBase first prep core sink
+  let c := publicReplyContinuation (first.outW.map core) body
+  let question (b : Bool) := (q b).fixedCode ℓ
+  have hLen (b : Bool) : (question b).length = ℓ := sourceQuestion_frame_length (q b) (hQ b)
+  have hValue (b : Bool) : T.publicEncryptedPacketValue K C c readout S κ L ℓ (question b) = value b := by
+    unfold FixedPacketTest.publicEncryptedPacketValue
+    simp only [c,T,question,value,hMatch]
+  rw [← hValue false,← hValue true]
+  rw [← T.publicCpaProver_accept K C c readout S κ L ℓ question hLen false (hCap false),
+    ← T.publicCpaProver_accept K C c readout S κ L ℓ question hLen true (hCap true)]
+  rfl
 
 /-- The two actual physical challenge experiments give exactly the
 IND-CPA advantage of their common native continuation. -/
@@ -203,18 +282,36 @@ theorem nativePublicSourceBranchValue_eq_indcpa {n m : ℕ} (S : QFHEScheme) (κ
       indcpaAdvantage S κ L ((nativePublicSourceBase first prep core sink).publicCpaProver K C
         (publicReplyContinuation (first.outW.map core) body) readout
         (true :: (q false).fixedCode (Question.frameWidth 9) ++ (q true).fixedCode (Question.frameWidth 9))) := by
-  intro ℓ value
-  let T := nativePublicSourceBase first prep core sink
-  let c := publicReplyContinuation (first.outW.map core) body
-  let question (b : Bool) := (q b).fixedCode ℓ
-  have hLen (b : Bool) : (question b).length = ℓ := sourceQuestion_frame_length (q b) (hQ b)
-  have hValue (b : Bool) : T.publicEncryptedPacketValue K C c readout S κ L ℓ (question b) = value b := by
-    unfold FixedPacketTest.publicEncryptedPacketValue
-    simp only [c,T,question,value,nativePublicSourceBase_replyValue first prep core sink K C body readout _ _ hProtected]
-  rw [← hValue false,← hValue true]
-  rw [← T.publicCpaProver_accept K C c readout S κ L ℓ question hLen false (hCap false),
-    ← T.publicCpaProver_accept K C c readout S κ L ℓ question hLen true (hCap true)]
-  rfl
+  exact nativePublicSourceBranchValue_eq_indcpa_of_value S κ L K C first prep core sink body readout q hQ hCap
+    (fun ek ct => nativePublicSourceBase_replyValue first prep core sink K C body readout ek ct hProtected)
+
+/-- Exact original record support gives the same IND-CPA experiment
+without requiring pointwise gate restrictions on reversible work. -/
+theorem nativePublicSourceBranchValue_eq_indcpa_of_support {n m : ℕ} (S : QFHEScheme) (κ L K C : ℕ)
+    (first : RoundStep n) (prep : Layered n) (core : Fin n ↪ Fin m) (sink : Fin m)
+    (body : Layered ((nativePublicSourceBase first prep core sink).dataSize K C))
+    (readout : Fin ((nativePublicSourceBase first prep core sink).dataSize K C))
+    (q : Bool → Question 9) (hQ : ∀ b, (q b).jointSize ≤ 3)
+    (hCap : ∀ (b : Bool) (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9))),
+      let keys := S.gen κ L (List.ofFn g)
+      keys.2.length ≤ K ∧ (S.enc κ keys.1 ((q b).fixedCode (Question.frameWidth 9)) (List.ofFn e)).length ≤ C)
+    (hSupport : ∀ (ek ct : Str) raw x,
+      runLayered body (nativePublicSourceReplyInput first prep core sink K C ek ct raw) x ≠ 0 →
+        publicReplyRead (tape := (nativePublicSourceBase first prep core sink).packetSize K C)
+          (first.outW.map core) x = raw) :
+    let ℓ := Question.frameWidth 9
+    let value (b : Bool) :=
+      ((2 : ℝ)^S.genCoins κ L)⁻¹ * ∑ g : Qubits (S.genCoins κ L),
+        let keys := S.gen κ L (List.ofFn g)
+        ((2 : ℝ)^S.encCoins κ ℓ)⁻¹ * ∑ e : Qubits (S.encCoins κ ℓ),
+          nativePublicSourceBranchValue first prep core sink K C body readout keys.2
+            (S.enc κ keys.1 ((q b).fixedCode ℓ) (List.ofFn e))
+    |value false - value true| =
+      indcpaAdvantage S κ L ((nativePublicSourceBase first prep core sink).publicCpaProver K C
+        (publicReplyContinuation (first.outW.map core) body) readout
+        (true :: (q false).fixedCode (Question.frameWidth 9) ++ (q true).fixedCode (Question.frameWidth 9))) := by
+  exact nativePublicSourceBranchValue_eq_indcpa_of_value S κ L K C first prep core sink body readout q hQ hCap
+    (fun ek ct => nativePublicSourceBase_replyValue_of_support first prep core sink K C body readout ek ct (hSupport ek ct))
 
 /-- The IND-CPA bound applies to the actual outcome-forgotten
 first-response sum, with the original opaque challenge and raw reply
