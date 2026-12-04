@@ -103,7 +103,7 @@ theorem nativeMBQCInterleavedDirectOperator_jointBudget {J : Type*} [Fintype J] 
   simp_rw [h]
   exact (referenceMass_family_le ρ hρ initial hInitial).trans_eq (congrArg Complex.re hTrace)
 
-private theorem krausFamily_of_reference_le {I A B : Type*} [Fintype I] [Fintype A] [Fintype B] [DecidableEq A]
+theorem krausFamily_of_reference_le {I A B : Type*} [Fintype I] [Fintype A] [Fintype B] [DecidableEq A]
     (K : I → Matrix B A ℂ) (h : ∀ Ω : Matrix A A ℂ, Ω.PosSemidef → (∑ i, refMass Ω (K i)) ≤ Ω.trace.re) :
     (∑ i, (K i)ᴴ * K i) ≤ 1 := by
   apply Matrix.le_iff.mpr

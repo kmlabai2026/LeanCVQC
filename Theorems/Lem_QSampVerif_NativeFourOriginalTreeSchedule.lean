@@ -42,7 +42,7 @@ noncomputable instance (depth n k : ℕ) : Fintype (FourOriginalTreeSpectators d
 noncomputable instance (depth n k : ℕ) : DecidableEq (FourOriginalTreeSpectators depth n k) :=
   Classical.decEq _
 
-private theorem fourOriginalTree_prefix {depth k : ℕ} (hk : k < (fourTreeNodeOrder depth).length) :
+theorem fourOriginalTree_prefix {depth k : ℕ} (hk : k < (fourTreeNodeOrder depth).length) :
     fourTreeNodeOrder depth = (fourTreeNodeOrder depth).take k ++
       (fourTreeNodeOrder depth)[k]::(fourTreeNodeOrder depth).drop (k+1) := by
   conv_lhs => rw [← List.take_append_drop k (fourTreeNodeOrder depth)]
