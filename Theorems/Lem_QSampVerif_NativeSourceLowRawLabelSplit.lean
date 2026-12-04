@@ -80,6 +80,36 @@ def nativeSourceLowWindowLabelsSplit (P : Prover) (S : QFHEScheme) (κ L : ℕ)
     (nativeOriginalRetainedStep P windows false i.val) (nativeOriginalRetainedStep P windows true i.val)
     reference (windows.before.get i).1 (family i)).trans (sourceLabelPiSplit _ _)
 
+theorem nativeSourceLowWindowLabelsSplit_fill (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (windows : RSPKeepWindows) (reference : Question 9) (family : Fin windows.before.length → Option SourceDefectFamily) :
+    let N := windows.before.length
+    let first := nativeOriginalRetainedStep P windows false
+    let next := nativeOriginalRetainedStep P windows true
+    let B (i : Fin N) := NativeSourceLowWindowBackgroundRaw P S κ L i.val (first i.val) (next i.val)
+      reference (windows.before.get i).1 (family i)
+    ∀ (fixed : ∀ i, B i) (fresh : ∀ i, NativeSourceLowFreshLabel (family i)) (i : Fin N),
+    (nativeSourceLowWindowLabelsSplit P S κ L windows reference family).symm (fixed,fresh) i =
+      (nativeSourceLowActiveWindowRaw_labelSplit P S κ L i.val (first i.val) (next i.val) reference
+        (windows.before.get i).1 (family i)).symm (fixed i,fresh i) := by
+  intros
+  rfl
+
+theorem nativeSourceLowActiveWindowRaw_fill_opening (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (first next : RoundStep (nativeSourceWidth P.n k)) (reference : Question 9) (window : List ℕ)
+    (family : Option SourceDefectFamily) (fixed : NativeSourceLowWindowBackgroundRaw P S κ L k first next reference window family)
+    (fresh : NativeSourceLowFreshLabel family) :
+    ((nativeSourceLowActiveWindowRaw_labelSplit P S κ L k first next reference window family).symm (fixed,fresh)).1 = fixed.1 := rfl
+
+theorem nativeSourceLowActiveWindowRaw_fill_marked (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (first next : RoundStep (nativeSourceWidth P.n k)) (reference : Question 9) (window : List ℕ)
+    (family : Option SourceDefectFamily) (fixed : NativeSourceLowWindowBackgroundRaw P S κ L k first next reference window family)
+    (left right : NativeSourceLowFreshLabel family) (hMark : family.isSome = true) :
+    (nativeSourceLowActiveWindowRaw_labelSplit P S κ L k first next reference window family).symm (fixed,left) =
+      (nativeSourceLowActiveWindowRaw_labelSplit P S κ L k first next reference window family).symm (fixed,right) := by
+  cases family with
+  | none => contradiction
+  | some f => rfl
+
 theorem nativeSourceLowWindowLabels_sum {Y : Type*} [AddCommMonoid Y] (P : Prover) (S : QFHEScheme) (κ L : ℕ)
     (windows : RSPKeepWindows) (reference : Question 9) (family : Fin windows.before.length → Option SourceDefectFamily)
     (value : (∀ i : Fin windows.before.length, NativeSourceLowActiveWindowRaw P S κ L i.val
@@ -102,6 +132,12 @@ private def sourceLabelNoneEquiv {family : Option SourceDefectFamily} (h : ¬ fa
   | none => exact Equiv.refl _
   | some f => exact False.elim (h rfl)
 
+private theorem sourceLabelNoneEquiv_cast {family : Option SourceDefectFamily} (h : ¬ family.isSome = true)
+    (hNone : family = none) (word : NativeSourceLowFreshLabel family) :
+    sourceLabelNoneEquiv h word = cast (congrArg NativeSourceLowFreshLabel hNone) word := by
+  subst family
+  rfl
+
 private def sourceLabelSomeEquiv {family : Option SourceDefectFamily} (h : family.isSome = true) :
     NativeSourceLowFreshLabel family ≃ PUnit := by
   cases family with
@@ -117,22 +153,52 @@ private def sourceLabelPiPUnit (A : Type*) : (A → (PUnit : Type)) ≃ (PUnit :
 /-- The fresh coordinates of the original active raw tape are exactly
 one private label at each pristine graph site. Every designated mark
 has the one-point auxiliary chart used by the original raw split. -/
-noncomputable def nativeSourceLowFreshLabelsPristine {r : ℕ} [NeZero r] (marks : Finset (RSPTagVertex r))
-    (family : Fin (r*r) → Option SourceDefectFamily)
-    (hMarks : ∀ i, (family i).isSome = true ↔ (rspTagVertexOrder r).symm i ∈ marks) :
+noncomputable def nativeSourceLowFreshLabelsPristineOfOrder {r count : ℕ} (marks : Finset (RSPTagVertex r))
+    (order : RSPTagVertex r ≃ Fin count) (family : Fin count → Option SourceDefectFamily)
+    (hMarks : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks) :
     (∀ i, NativeSourceLowFreshLabel (family i)) ≃ (NativeSourcePristineSite r marks → Qubits 9) :=
-  let cmp := rspTagVertexOrder r
-  let choose (i : Fin (r*r)) := ¬ (family i).isSome = true
-  let e : {i : Fin (r*r) // choose i} ≃ NativeSourcePristineSite r marks :=
-    { toFun := fun i => ⟨cmp.symm i.val,fun h => i.property ((hMarks i.val).mpr h)⟩
-      invFun := fun v => ⟨cmp v.val,fun h => v.property (by simpa only [cmp,Equiv.symm_apply_apply] using (hMarks (cmp v.val)).mp h)⟩
-      left_inv := fun i => Subtype.ext (cmp.apply_symm_apply i.val)
-      right_inv := fun v => Subtype.ext (cmp.symm_apply_apply v.val) }
+  let choose (i : Fin count) := ¬ (family i).isSome = true
+  let e : {i : Fin count // choose i} ≃ NativeSourcePristineSite r marks :=
+    { toFun := fun i => ⟨order.symm i.val,fun h => i.property ((hMarks i.val).mpr h)⟩
+      invFun := fun v => ⟨order v.val,fun h => v.property (by simpa only [Equiv.symm_apply_apply] using (hMarks (order v.val)).mp h)⟩
+      left_inv := fun i => Subtype.ext (order.apply_symm_apply i.val)
+      right_inv := fun v => Subtype.ext (order.symm_apply_apply v.val) }
   let parts := Equiv.piEquivPiSubtypeProd choose (fun i => NativeSourceLowFreshLabel (family i))
   let fresh := (Equiv.piCongrRight fun i : {i // choose i} => sourceLabelNoneEquiv i.property).trans
     (Equiv.piCongrLeft (fun _ => Qubits 9) e)
   let solid := (Equiv.piCongrRight fun i : {i // ¬ choose i} => sourceLabelSomeEquiv (not_not.mp i.property)).trans
     (sourceLabelPiPUnit _)
   (parts.trans (fresh.prodCongr solid)).trans (Equiv.prodPUnit _)
+
+noncomputable def nativeSourceLowFreshLabelsPristine {r : ℕ} [NeZero r] (marks : Finset (RSPTagVertex r))
+    (family : Fin (r*r) → Option SourceDefectFamily)
+    (hMarks : ∀ i, (family i).isSome = true ↔ (rspTagVertexOrder r).symm i ∈ marks) :
+    (∀ i, NativeSourceLowFreshLabel (family i)) ≃ (NativeSourcePristineSite r marks → Qubits 9) :=
+  nativeSourceLowFreshLabelsPristineOfOrder marks (rspTagVertexOrder r) family hMarks
+
+theorem nativeSourceLowFreshLabelsPristineOfOrder_read {r count : ℕ} (marks : Finset (RSPTagVertex r))
+    (order : RSPTagVertex r ≃ Fin count) (family : Fin count → Option SourceDefectFamily)
+    (hMarks : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks)
+    (label : ∀ i, NativeSourceLowFreshLabel (family i)) (v : NativeSourcePristineSite r marks)
+    (hNone : family (order v.val) = none) :
+    nativeSourceLowFreshLabelsPristineOfOrder marks order family hMarks label v =
+      cast (congrArg NativeSourceLowFreshLabel hNone) (label (order v.val)) := by
+  simp only [nativeSourceLowFreshLabelsPristineOfOrder,Equiv.trans_apply,Equiv.prodPUnit_apply,Equiv.prodCongr_apply,
+    Equiv.piEquivPiSubtypeProd_apply,Prod.map_fst]
+  rw [Equiv.piCongrLeft_apply_eq_cast]
+  simp only [Equiv.piCongrRight_apply]
+  have hNo : ¬ (family (order v.val)).isSome = true := by rw [hNone]; decide
+  change sourceLabelNoneEquiv hNo (label (order v.val)) = _
+  exact sourceLabelNoneEquiv_cast hNo hNone (label (order v.val))
+
+theorem nativeSourceLowFreshLabelsPristineOfOrder_fill {r count : ℕ} (marks : Finset (RSPTagVertex r))
+    (order : RSPTagVertex r ≃ Fin count) (family : Fin count → Option SourceDefectFamily)
+    (hMarks : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks)
+    (label : NativeSourcePristineSite r marks → Qubits 9) (v : NativeSourcePristineSite r marks)
+    (hNone : family (order v.val) = none) :
+    cast (congrArg NativeSourceLowFreshLabel hNone)
+      ((nativeSourceLowFreshLabelsPristineOfOrder marks order family hMarks).symm label (order v.val)) = label v := by
+  let e := nativeSourceLowFreshLabelsPristineOfOrder marks order family hMarks
+  rw [← nativeSourceLowFreshLabelsPristineOfOrder_read marks order family hMarks (e.symm label) v hNone,e.apply_symm_apply]
 
 end QSampVerif.HNTest.NativeLabel

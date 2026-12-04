@@ -58,6 +58,29 @@ def nativeSourceRawWindow_openedRows (P : Prover) (S : QFHEScheme) (κ L k : ℕ
   | i::is, raw => openedUnretainedRow (nativeOriginalSourceStep P k i false) (nativeOriginalSourceStep P k i true)
       decode request i raw.1 :: nativeSourceRawWindow_openedRows P S κ L k decode request is raw.2
 
+/-- Test openings use only the original raw responses and ciphertext
+coins. This word is independent of the readout and of all preparation
+labels. -/
+def nativeSourceRawWindow_openingCells (P : Prover) (S : QFHEScheme) (κ L k : ℕ) :
+    (window : List ℕ) → NativeSourceRawWindow
+      (fun i => NativeUnretainedAttemptRecord S κ L (nativeOriginalSourceStep P k i false)
+        (nativeOriginalSourceStep P k i true)) window → List (Option (NativeSourceRawOpening S κ L))
+  | [], _ => []
+  | _::is, raw => some ((raw.1.1.1,raw.1.1.2.1),(List.ofFn raw.1.1.2.2,List.ofFn raw.1.2)) ::
+      nativeSourceRawWindow_openingCells P S κ L k is raw.2
+
+theorem nativeSourceRawWindow_openedRows_opening (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (decode : RSPFirstDecoder) (request : ℕ → RSPAttemptRequest) (window : List ℕ)
+    (raw : NativeSourceRawWindow
+      (fun i => NativeUnretainedAttemptRecord S κ L (nativeOriginalSourceStep P k i false)
+        (nativeOriginalSourceStep P k i true)) window) :
+    (nativeSourceRawWindow_openedRows P S κ L k decode request window raw).map NativeSourceOpenedRow.opening =
+      nativeSourceRawWindow_openingCells P S κ L k window raw := by
+  induction window with
+  | nil => rfl
+  | cons i rest ih =>
+    simp only [nativeSourceRawWindow_openedRows,nativeSourceRawWindow_openingCells,List.map_cons,ih,openedUnretainedRow]
+
 theorem nativeSourceRawWindow_openedRows_spec (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
     (decode : RSPFirstDecoder) (request : ℕ → RSPAttemptRequest) (window : List ℕ)
     (raw : NativeSourceRawWindow
@@ -108,17 +131,22 @@ theorem nativeSourceLowHistory_openedRows (P : Prover) (S : QFHEScheme) (κ L : 
       windows.after (history N) tail).1
     ∃ rows : List (NativeSourceOpenedRow S κ L),
       rows.map NativeSourceOpenedRow.clock = windows.flatten ∧
-      rows.map NativeSourceOpenedRow.record = out ∧ ∀ row ∈ rows, row.valid decode request := by
+      rows.map NativeSourceOpenedRow.record = out ∧ (∀ row ∈ rows, row.valid decode request) ∧
+      rows.map NativeSourceOpenedRow.opening = (List.finRange N).flatMap (fun i =>
+        nativeSourceRawWindow_openingCells P S κ L i.val (windows.before.get i).1 (raw i).1 ++ [none]) ++
+        nativeSourceRawWindow_openingCells P S κ L N windows.after tail := by
   intro N first next R T W raw tail history out
   let clocks (j : ℕ) := (windows.before.take j).flatMap (fun w => w.1++[w.2])
+  let opened (i : Fin N) := nativeSourceRawWindow_openingCells P S κ L i.val (windows.before.get i).1 (raw i).1 ++ [none]
   have hPrefix (j : ℕ) (hj : j ≤ N) : ∃ rows : List (NativeSourceOpenedRow S κ L),
       rows.map NativeSourceOpenedRow.clock = clocks j ∧ rows.map NativeSourceOpenedRow.record = history j ∧
-      ∀ row ∈ rows, row.valid decode request := by
+      (∀ row ∈ rows, row.valid decode request) ∧
+      rows.map NativeSourceOpenedRow.opening = ((List.finRange N).take j).flatMap opened := by
     induction j with
-    | zero => exact ⟨[],rfl,rfl,fun _ h => nomatch h⟩
+    | zero => exact ⟨[],rfl,rfl,(fun _ h => nomatch h),rfl⟩
     | succ j ih =>
       let i : Fin N := ⟨j,hj⟩
-      obtain ⟨old,hOldClock,hOldRecord,hOld⟩ := ih (Nat.le_of_succ_le hj)
+      obtain ⟨old,hOldClock,hOldRecord,hOld,hOldOpen⟩ := ih (Nat.le_of_succ_le hj)
       let win := (windows.before.get i).1
       let before := nativeSourceRawWindow_openedRows P S κ L i.val decode request win (raw i).1
       have hBefore := nativeSourceRawWindow_openedRows_spec P S κ L i.val decode request win (raw i).1 (history j)
@@ -141,7 +169,7 @@ theorem nativeSourceLowHistory_openedRows (P : Prover) (S : QFHEScheme) (κ L : 
         cases hr : request (windows.before.get i).2 with
         | test trial => simp only [sourceRequestPrepares,hr,Bool.false_eq_true] at hs
         | prepare axes => trivial
-      refine ⟨(old++before)++[retained],?_,?_,?_⟩
+      refine ⟨(old++before)++[retained],?_,?_,?_,?_⟩
       · rw [List.map_append,List.map_append,hOldClock,hBefore.1]
         change (clocks j ++ win) ++ [(windows.before.get i).2] = clocks (j+1)
         unfold clocks
@@ -154,15 +182,22 @@ theorem nativeSourceLowHistory_openedRows (P : Prover) (S : QFHEScheme) (κ L : 
         · exact (List.mem_append.mp hr).elim (hOld r) (hBefore.2.1 r)
         · rw [List.mem_singleton.mp hr]
           exact hRetained
-  obtain ⟨rows,hClock,hRecord,hRows⟩ := hPrefix N (Nat.le_refl _)
+      · have hFit : j < (List.finRange N).length := by simpa only [List.length_finRange] using i.isLt
+        have he := nativeSourceRawWindow_openedRows_opening P S κ L i.val decode request win (raw i).1
+        rw [List.map_append,List.map_append,hOldOpen,he,List.take_succ_eq_append_getElem hFit,List.flatMap_append,
+          List.flatMap_cons,List.flatMap_nil,List.append_nil,List.getElem_finRange,List.append_assoc]
+        rfl
+  obtain ⟨rows,hClock,hRecord,hRows,hOpen⟩ := hPrefix N (Nat.le_refl _)
   let followed := nativeSourceRawWindow_openedRows P S κ L N decode request windows.after tail
   have hTail := nativeSourceRawWindow_openedRows_spec P S κ L N decode request windows.after tail (history N)
-  refine ⟨rows++followed,?_,?_,?_⟩
+  refine ⟨rows++followed,?_,?_,?_,?_⟩
   · rw [List.map_append,hClock,hTail.1]
     simp only [clocks,N,List.take_length,RSPKeepWindows.flatten]
   · rw [List.map_append,hRecord]
     exact hTail.2.2.symm
   · intro row hr
     exact (List.mem_append.mp hr).elim (hRows row) (hTail.2.1 row)
+  · rw [List.map_append,hOpen,nativeSourceRawWindow_openedRows_opening,
+      List.take_of_length_le (by rw [List.length_finRange])]
 
 end QSampVerif.HNTest.NativeLabel
