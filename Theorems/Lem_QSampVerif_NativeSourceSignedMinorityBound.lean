@@ -24,6 +24,30 @@ private theorem weightedSourceCross_le {X : Type*} (U : Finset X) (w a b c : X �
       rw [Real.mul_self_sqrt (hw x)]
     _ = _ := by ring
 
+/-- Average the signed accepted contribution over the original fixed
+raw histories using the same weights on both positive comparisons. -/
+theorem nativeSourceWeightedSignedBound {X : Type*} (U : Finset X) (w left right signed : X → ℝ) (loss : ℝ)
+    (hLoss : 0 ≤ loss) (hw : ∀ x, 0 ≤ w x) (hl : ∀ x, 0 ≤ left x) (hr : ∀ x, 0 ≤ right x)
+    (hs : ∀ x ∈ U, |signed x| ≤ loss * Real.sqrt (left x) * Real.sqrt (right x)) :
+    |∑ x ∈ U, w x * signed x| ≤ loss * Real.sqrt (∑ x ∈ U, w x * left x) * Real.sqrt (∑ x ∈ U, w x * right x) := by
+  have hLeft (x : X) : 0 ≤ w x * left x := mul_nonneg (hw x) (hl x)
+  have hRight (x : X) : 0 ≤ w x * right x := mul_nonneg (hw x) (hr x)
+  calc
+    |∑ x ∈ U, w x * signed x| ≤ ∑ x ∈ U, |w x * signed x| := Finset.abs_sum_le_sum_abs _ _
+    _ ≤ ∑ x ∈ U, loss * (Real.sqrt (w x * left x) * Real.sqrt (w x * right x)) := by
+      apply Finset.sum_le_sum
+      intro x hx
+      rw [abs_mul,abs_of_nonneg (hw x),Real.sqrt_mul (hw x),Real.sqrt_mul (hw x)]
+      calc
+        _ ≤ w x * (loss * Real.sqrt (left x) * Real.sqrt (right x)) :=
+          mul_le_mul_of_nonneg_left (hs x hx) (hw x)
+        _ = loss * ((Real.sqrt (w x) * Real.sqrt (left x)) * (Real.sqrt (w x) * Real.sqrt (right x))) := by
+          conv_lhs => rw [← Real.mul_self_sqrt (hw x)]
+          ring
+    _ ≤ loss * Real.sqrt (∑ x ∈ U, w x * left x) * Real.sqrt (∑ x ∈ U, w x * right x) := by
+      rw [← Finset.mul_sum,mul_assoc]
+      exact mul_le_mul_of_nonneg_left (Real.sum_sqrt_mul_sqrt_le U hLeft hRight) hLoss
+
 variable {S : QFHEScheme} {κ L n r : ℕ} [NeZero r]
 variable {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
 
