@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_CCZNativeTreeLiveSources
+import Theorems.Lem_QSampVerif_CCZNativeTreeRootFactor
 
 set_option autoImplicit false
 set_option maxHeartbeats 1400000
@@ -104,5 +105,64 @@ theorem originalCCZRoot_clean {depth : ℕ} (hd : 0 < depth) (leaf : Fin (14^dep
   apply Bool.eq_false_of_not_eq_true
   intro h
   exact (not_le_of_gt hLeaves) (originalCCZRoot_badLeafBound hd leaf node rule h)
+
+/-- The bad support among the original still-live leaf or retained sources. -/
+noncomputable def originalCCZBadSources {depth : ℕ} (leaf : Fin (14^depth) → Bool)
+    (fault : CCZTreeNode depth → Bool) (done : List (CCZTreeNode depth)) : Finset (MagicSource depth) :=
+  (cczLiveSources done).filter (fun s => Sum.elim leaf fault s = true)
+
+/-- An original bottom-up cut consumes exactly the bad live children
+selected by this node. Its own flag adds only the newly retained triple. -/
+theorem originalCCZBadSources_next {depth : ℕ} (leaf : Fin (14^depth) → Bool) (fault : CCZTreeNode depth → Bool)
+    {done future : List (CCZTreeNode depth)} {node : CCZTreeNode depth}
+    (hOrder : cczTreeNodeOrder depth = done ++ node :: future) :
+    originalCCZBadSources leaf fault (done ++ [node]) =
+      if fault node then insert (.inr node) (originalCCZBadSources leaf fault done \ node.childSources)
+      else originalCCZBadSources leaf fault done \ node.childSources := by
+  unfold originalCCZBadSources
+  rw [cczLiveSources_next hOrder]
+  ext s
+  by_cases hs : s = Sum.inr node
+  · subst s
+    cases h : fault node <;> simp [h]
+  · cases fault node <;> simp [hs,and_comm,and_left_comm,and_assoc]
+
+/-- The number of flagged coordinates encountered by the native node
+is the number of bad live sources it consumes in the original roster. -/
+theorem originalCCZBadSources_childCount {depth : ℕ} (leaf : Fin (14^depth) → Bool)
+    (fault : CCZTreeNode depth → Bool) {done future : List (CCZTreeNode depth)} {node : CCZTreeNode depth}
+    (hOrder : cczTreeNodeOrder depth = done ++ node :: future) :
+    (originalCCZBadSources leaf fault done ∩ node.childSources).card =
+      (Finset.univ.filter (fun i => originalCCZChildFault leaf fault node i = true)).card := by
+  let e := node.childSourceEmbedding
+  let t := Finset.univ.filter (fun i => originalCCZChildFault leaf fault node i = true)
+  have he : t.map e = originalCCZBadSources leaf fault done ∩ node.childSources := by
+    ext s
+    constructor
+    · intro hs
+      obtain ⟨i,hi,rfl⟩ := Finset.mem_map.mp hs
+      have hSource : e i ∈ node.childSources := CCZTreeNode.mem_childSources.mpr ⟨i,rfl⟩
+      exact Finset.mem_inter.mpr ⟨Finset.mem_filter.mpr ⟨cczLiveSources_contains_children hOrder hSource,
+        (Finset.mem_filter.mp hi).2⟩,hSource⟩
+    · intro hs
+      obtain ⟨hFlag,hSource⟩ := Finset.mem_inter.mp hs
+      obtain ⟨i,hi⟩ := CCZTreeNode.mem_childSources.mp hSource
+      refine Finset.mem_map.mpr ⟨i,Finset.mem_filter.mpr ⟨Finset.mem_univ _,?_⟩,hi⟩
+      change Sum.elim leaf fault (node.childSource i) = true
+      rw [hi]
+      exact (Finset.mem_filter.mp hFlag).2
+  rw [← he,Finset.card_map]
+
+/-- The completed original tree has empty bad live support under the
+same strict leaf threshold and the two-child propagation rule. -/
+theorem originalCCZBadSources_terminal {depth : ℕ} (hd : 0 < depth) (leaf : Fin (14^depth) → Bool)
+    (fault : CCZTreeNode depth → Bool)
+    (rule : ∀ p : CCZTreeNode depth, fault p = true →
+      2 ≤ (Finset.univ.filter (fun i => originalCCZChildFault leaf fault p i = true)).card)
+    (hLeaves : (Finset.univ.filter (fun i => leaf i = true)).card < 2^depth) :
+    originalCCZBadSources leaf fault (cczTreeNodeOrder depth) = ∅ := by
+  unfold originalCCZBadSources
+  rw [cczLiveSources_root hd]
+  simp [originalCCZRoot_clean hd leaf fault rule hLeaves]
 
 end QSampVerif.TriorthogonalCCZ
