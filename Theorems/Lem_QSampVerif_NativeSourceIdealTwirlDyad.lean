@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeSourceIdealWordAverage
 import Theorems.Lem_QSampVerif_NativeSourceSelectedPhaseAverage
+import Theorems.Lem_QSampVerif_NativeSourcePreparationLabelPaths
 
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
@@ -12,7 +13,7 @@ open scoped Classical Matrix
 attribute [local irreducible] nativeMarkedSecondLinear nativeCompleteSourceCall retainedRecordedKet nativeIdealTwirlWord
   nativeSourceRetainedWordKet nativeSourceSelectedFirstKet
 
-private theorem nativeSourceIdealFirst_eq_selected {m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+theorem nativeSourceIdealFirst_eq_selected {m : ℕ} (S : QFHEScheme) (κ L : ℕ)
     (first next : RoundStep m) (anchor : Fin 9) (axes : SourceAxisRequest) (reference : Question 9)
     (decode : RSPFirstDecoder) (r : SourceRecord S κ L first) (twirl : IdealTwirlCoins) (v : Qubits 9) (ψ : QState m) :
     let word := nativeIdealTwirlWord m twirl ++ reconstructionCircuit (retainedLabelLayout m) axes
@@ -30,6 +31,19 @@ private theorem nativeSourceIdealFirst_eq_selected {m : ℕ} (S : QFHEScheme) (�
   have hSelected : nativeSourceSelectedFirstKet S κ L first next anchor reference word r v ψ = c • prepared :=
     nativeSourceSelectedFirstKet_fixedCipher S κ L first next anchor reference word r v ψ
   exact hIdeal.trans (congrArg (fun φ : QState (regularTagWidth m) => t • φ) hSelected.symm)
+
+/-- The original branch family carries the twirl amplitude before the
+actual reserved reply and the native labelled readout. -/
+theorem nativeSourceIdealFirstBranch_scaled {m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep m) (anchor : Fin 9) (axes : SourceAxisRequest) (reference : Question 9)
+    (decode : RSPFirstDecoder) (r : SourceRecord S κ L first) (twirl : IdealTwirlCoins) (v : Qubits 9) (ψ : QState m) :
+    let c : NativeSourceChoice := ⟨true,anchor,axes,reference,decode⟩
+    let word := nativeIdealTwirlWord m twirl ++ reconstructionCircuit (retainedLabelLayout m) axes
+    (nativeSourcePreparationBranches S κ L first next c ψ).state (v,.inr (twirl,r)) =
+      (Real.sqrt ((1/2 : ℝ)^19) : ℂ) • nativeSourceSelectedFirstKet S κ L first next anchor reference word r v ψ := by
+  intro c word
+  unfold nativeSourcePreparationBranches
+  exact nativeSourceIdealFirst_eq_selected S κ L first next anchor axes reference decode r twirl v ψ
 
 /-- The exact native ideal twirl adds its own probability to the selected
 reference-question branch before any reserved linear reply. -/

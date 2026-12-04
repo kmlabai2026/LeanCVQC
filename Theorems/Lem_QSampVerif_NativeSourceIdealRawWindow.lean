@@ -10,7 +10,7 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity
 open scoped Matrix Classical
 
-private theorem nativeSourceIdealOp_real_zero {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+theorem nativeSourceIdealOp_real_zero {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
     (first next : RoundStep n) (choose : NativeSourceChoice) (h : choose.ideal = true)
     (v : Qubits 9) (r : SourceRecord S κ L first) :
     (nativeCompleteSourceCall S κ L first next choose).op (v,.inl r) = 0 := by
