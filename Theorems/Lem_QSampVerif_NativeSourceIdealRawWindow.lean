@@ -19,6 +19,13 @@ theorem nativeSourceIdealOp_real_zero {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
     choose.ideal v (.inl r) ((retainedLayoutBasis n) x) y = 0
   simp only [nativePreparationOperator, h, if_true, Sum.elim_inl, Matrix.zero_apply]
 
+/-- The reserved second native response appends to the fixed ideal call
+independently of its private axes and reported preparation labels. -/
+noncomputable def nativeSourceIdealFixedRawAfter {n : ℕ} (next : RoundStep n) (anchor : Fin 9)
+    (secondRaw : Qubits next.outW.length) :
+    Matrix (Qubits (regularTagWidth n)) (Qubits (regularTagWidth n)) ℂ :=
+  (nativeMarkedSecondLinear next anchor [] secondRaw).toMatrix'
+
 /-- The original retained ideal branch at one exact ciphertext and
 complete first and reserved second response. The incoming before
 matrix can be the entire preceding original unretained window. -/
@@ -33,7 +40,16 @@ noncomputable def nativeSourceIdealFixedRawCall {n : ℕ} (S : QFHEScheme) (κ L
   record := r
   label := label
   before := before
-  after := (nativeMarkedSecondLinear next choose.anchor [] secondRaw).toMatrix'
+  after := nativeSourceIdealFixedRawAfter next choose.anchor secondRaw
+
+theorem nativeSourceIdealFixedRawCall_withLabels {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (choice : NativeSourceChoice) (hIdeal : choice.ideal = true)
+    (raw : SourceRecord S κ L first) (before : Matrix (Qubits n) (Qubits n) ℂ)
+    (secondRaw : Qubits next.outW.length) (axes : SourceAxisRequest) (label₁ label₂ : Qubits 9) :
+    nativeSourceIdealFixedRawCall S κ L first next {choice with axes := axes} hIdeal label₂ raw before secondRaw =
+      (nativeSourceIdealFixedRawCall S κ L first next choice hIdeal label₁ raw before secondRaw).withLabels
+        (fun j => (axes j,label₂ j)) := by
+  simp only [nativeSourceIdealFixedRawCall,NativeSourceFixedIdealCall.withLabels]
 
 /-- The retained ideal call contributes its exact original encrypted
 packet, both raw replies, and the private reported preparation label. -/
@@ -98,7 +114,7 @@ theorem nativeSourceIdealFixedRawCall_density {n : ℕ} (k : ℕ) (S : QFHESchem
   apply congrArg out
   apply Finset.sum_congr rfl
   intro tw _
-  simp only [K, M, nativeSourceIdealFixedRawCall, NativeSourceFixedIdealCall.original,
+  simp only [K, M, nativeSourceIdealFixedRawCall, nativeSourceIdealFixedRawAfter, NativeSourceFixedIdealCall.original,
     Matrix.conjTranspose_mul, Matrix.mul_assoc]
 
 /-- The original attempts leading to a pristine retained window
