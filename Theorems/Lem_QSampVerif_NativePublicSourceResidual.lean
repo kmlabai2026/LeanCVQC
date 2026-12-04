@@ -280,4 +280,43 @@ theorem publicSourceResidualScore_sum {I : Type*} (axes : SourceAxisRequest) (re
   | empty => simp [publicSourceResidualScore,residueUniformMean]
   | @insert a s ha ih => simp only [Finset.sum_insert ha,publicSourceResidualScore_add,ih]
 
+private theorem residueUniformMean_scale {I : Type*} [Fintype I] (weight : ℝ) (f : I → ℝ) :
+    residueUniformMean (fun i => weight * f i) = weight * residueUniformMean f := by
+  simp only [residueUniformMean,← Finset.mul_sum]
+  ring
+
+theorem publicSourceResidualScore_scale (axes : SourceAxisRequest) (reference : Question 9)
+    (weight : ℝ) (value : PublicSourceResidualWord → Question 9 → ℝ) :
+    publicSourceResidualScore (fun w q => weight * value w q) axes reference =
+      weight * publicSourceResidualScore value axes reference := by
+  unfold publicSourceResidualScore
+  simp only [residueUniformMean_scale,← mul_sub,mul_left_comm (1/2 : ℝ) weight,← Finset.mul_sum,← mul_add]
+
+/-- Averaging fixed choices of private nonchallenged advice commutes
+with the complete signed source score, including its forced-axis and
+twirl averages. -/
+theorem publicSourceResidualScore_weighted (axes : SourceAxisRequest) (reference : Question 9)
+    {A : Type*} [Fintype A] (weight : A → ℝ) (value : A → PublicSourceResidualWord → Question 9 → ℝ) :
+    publicSourceResidualScore (fun w q => ∑ a, weight a * value a w q) axes reference =
+      ∑ a, weight a * publicSourceResidualScore (value a) axes reference := by
+  rw [publicSourceResidualScore_sum]
+  exact Finset.sum_congr rfl (fun a _ => publicSourceResidualScore_scale axes reference (weight a) (value a))
+
+/-- The physical challenge bound can be averaged over independent
+advice without changing its constant or splitting any raw history. -/
+theorem publicSourceResidualScore_weighted_abs_le (axes : SourceAxisRequest) (reference : Question 9)
+    {A : Type*} [Fintype A] (weight : A → ℝ) (value : A → PublicSourceResidualWord → Question 9 → ℝ)
+    (η : ℝ) (hNonneg : ∀ a, 0 ≤ weight a) (hTotal : ∑ a, weight a = 1)
+    (hBound : ∀ a, |publicSourceResidualScore (value a) axes reference| ≤ η) :
+    |publicSourceResidualScore (fun w q => ∑ a, weight a * value a w q) axes reference| ≤ η := by
+  rw [publicSourceResidualScore_weighted]
+  calc
+    _ ≤ ∑ a, |weight a * publicSourceResidualScore (value a) axes reference| := Finset.abs_sum_le_sum_abs ..
+    _ ≤ ∑ a, weight a * η := by
+      apply Finset.sum_le_sum
+      intro a _
+      rw [abs_mul,abs_of_nonneg (hNonneg a)]
+      exact mul_le_mul_of_nonneg_left (hBound a) (hNonneg a)
+    _ = η := by rw [← Finset.sum_mul,hTotal,one_mul]
+
 end QSampVerif.HNTest.NativeLabel
