@@ -119,4 +119,18 @@ theorem nativeSourceTapeCircuit_size (n tape K : ℕ)
     have hApp {m : ℕ} (a b : Layered m) : numInstr (a++b) = numInstr a+numInstr b := by simp [numInstr]
     rw [nativeSourceTapeCircuit,hApp,NativeRoutedLookup.embedCircuit_numInstr,ih,Fin.sum_univ_castSucc]
 
+/-- Placing every stage on the common source tape preserves layer
+validity, including the original prover gates. -/
+theorem nativeSourceTapeCircuit_valid (n tape K : ℕ)
+    (C : ∀ i : Fin K, Layered (nativeSourceWidth n (i.val+1)+tape))
+    (hC : ∀ i l, l ∈ C i → LayerOk l) : ∀ l ∈ nativeSourceTapeCircuit n tape K C, LayerOk l := by
+  induction K with
+  | zero => simp [nativeSourceTapeCircuit]
+  | succ K ih =>
+    intro l hl
+    rw [nativeSourceTapeCircuit] at hl
+    rcases List.mem_append.mp hl with h | h
+    · exact NativeRoutedLookup.embedCircuit_valid _ _ (ih _ (fun i => hC i.castSucc)) _ h
+    · exact hC (Fin.last K) l h
+
 end QSampVerif.HNTest.NativeLabel
