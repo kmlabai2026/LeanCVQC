@@ -19,7 +19,7 @@ private abbrev Prefix (d k : ℕ) := (Order d).take k
 private abbrev Clear {n : ℕ} (pattern : Fin n → Bool) (V : AddSubgroup (Word n)) (s : ℂ) (d k : ℕ) :=
   FourOriginalClearFrontier pattern V s (Prefix d k)
 
-private def fourReportWordEquiv (n : ℕ) : Word (3*n) ≃ Reports n where
+def fourReportWordEquiv (n : ℕ) : Word (3*n) ≃ Reports n where
   toFun := trapBlock
   invFun := trapJoin
   left_inv x := by
@@ -40,7 +40,7 @@ private noncomputable def fourOriginalKeySuffix {d n : ℕ} (pattern : Fin n →
       (fourOriginalKeyAtCut pattern k hx).symm (fourOriginalKeySuffix pattern finish (k+1) h tail,p)
     else fun _ => (0,0)
 
-private noncomputable def fourOriginalClearAdvance {d n : ℕ} (pattern : Fin n → Bool)
+noncomputable def fourOriginalClearAdvance {d n : ℕ} (pattern : Fin n → Bool)
     (V : AddSubgroup (Word n)) (s : ℂ) (k : ℕ) (F : Clear pattern V s d k) (q : Key (3*n)) (y : Word (3*n)) :
     Clear pattern V s d (k+1) :=
   if hk : k < (Order d).length then
@@ -48,7 +48,7 @@ private noncomputable def fourOriginalClearAdvance {d n : ℕ} (pattern : Fin n 
     cast (congrArg (FourOriginalClearFrontier pattern V s) eq) (F.advance (fourOriginalTree_prefix hk) q (trapBlock y))
   else ⟨fun _ => 0,fun _ => true,by simp⟩
 
-private noncomputable def fourOriginalFixedRawResidual {ambient d n : ℕ} (pattern : Fin n → Bool)
+noncomputable def fourOriginalFixedRawResidual {ambient d n : ℕ} (pattern : Fin n → Bool)
     {V : AddSubgroup (Word n)} {s : ℂ} {S : Type*} [Fintype S] [DecidableEq S]
     (step : ℕ → RoundStep ambient) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length)
     (select : ∀ k, Qubits (step k).outW.length → Word (3*n))

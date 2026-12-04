@@ -106,7 +106,8 @@ theorem fourOriginalKeyCut_at {depth n : ℕ} {before after : List (FourTreeNode
     rw [if_neg hLeaf,← hAt]
     exact congrFun (congrArg Prod.snd h) a
 
-private def fourOriginalLeafHeight {depth : ℕ} (nodes : List (FourTreeNode depth)) (l : Fin (4^depth)) : ℕ :=
+/-- Height of the most recent completed subtree on an original first leaf. -/
+def fourOriginalLeafHeight {depth : ℕ} (nodes : List (FourTreeNode depth)) (l : Fin (4^depth)) : ℕ :=
   nodes.foldl (fun h a => if a.childLeaf 0 = l then a.1.val+1 else h) 0
 
 private theorem fourOriginalLeafHeight_ignore {depth : ℕ} (nodes : List (FourTreeNode depth)) (l : Fin (4^depth))
@@ -118,7 +119,8 @@ private theorem fourOriginalLeafHeight_ignore {depth : ℕ} (nodes : List (FourT
     rw [List.foldl_cons,if_neg (hAway a List.mem_cons_self)]
     exact ih (fun b hb => hAway b (List.mem_cons_of_mem _ hb))
 
-private theorem fourOriginalLeafHeight_child {depth : ℕ} {before after : List (FourTreeNode depth)}
+/-- Each active child already contains its complete lower subtree. -/
+theorem fourOriginalLeafHeight_child {depth : ℕ} {before after : List (FourTreeNode depth)}
     {node : FourTreeNode depth} (hOrder : fourTreeNodeOrder depth = before ++ node::after) (j : Fin 4) :
     fourOriginalLeafHeight before (node.childLeaf j) = node.1.val := by
   by_cases level : 0 < node.1.val
@@ -260,7 +262,8 @@ theorem fourOriginalFullKeyTape_consumed {depth n : ℕ} (pattern : Fin n → Bo
   rw [fourOriginalKeyTape_spent pattern p' _ le_rfl i]
   exact fourOriginalKeyTape_consumedAt pattern p' leaves (fun j => hLeaves j.val) i.val i.isLt
 
-private theorem fourOriginalLeafHeight_root (depth : ℕ) :
+/-- The completed first leaf has the full tree height. -/
+theorem fourOriginalLeafHeight_root (depth : ℕ) :
     fourOriginalLeafHeight (fourTreeNodeOrder depth) (0 : Fin (4^depth)) = depth := by
   cases depth with
   | zero => rfl

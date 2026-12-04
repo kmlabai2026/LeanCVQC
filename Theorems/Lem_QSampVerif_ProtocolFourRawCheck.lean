@@ -51,7 +51,7 @@ theorem distillationRaw_decodeWord {n : ℕ} (raw : Qubits (3*n))
 /-- On an arbitrary original prover reply, the Four verifier rejects
 short clipped reports and decodes exactly its original measured prefix.
 The full prover reply remains in the recorded ciphertext history. -/
-theorem check_originalRaw {front V : ClassicalVerifier} {context bounds fourSend fourCheck : Str → Str}
+theorem check_originalRaw_bit {front V : ClassicalVerifier} {context bounds fourSend fourCheck : Str → Str}
     (hCallbacks : ProtocolFourTypedCallbacks front context bounds fourSend fourCheck)
     (x tape : Str) (tr : Transcript) (r : Fin (rounds jobs depth))
     (hAt : front.rounds x+1+r.val < tr.length)
@@ -59,7 +59,7 @@ theorem check_originalRaw {front V : ClassicalVerifier} {context bounds fourSend
     let clipped := (tr[front.rounds x+1+r.val]'hAt).2.take (V.msgBound x)
     let n := jobs[job r].resourceRows v
     let raw := (distillationRawEquiv n).symm (fun i => clipped.getD i.val false)
-    fourCheck (tup [V.view x tape tr,unary r.val]) = [true] ↔ 3*n ≤ clipped.length ∧ R.ValidReport r raw := by
+    fourCheck (tup [V.view x tape tr,unary r.val]) = [decide (3*n ≤ clipped.length ∧ R.ValidReport r raw)] := by
   intro clipped n raw
   obtain ⟨command,reply,verdict,_,hVerdict,hReply,_,hCheck⟩ := hCallbacks
   let roster' := roster v depth bits base sourceRounds π jobs tapes keys
@@ -74,12 +74,12 @@ theorem check_originalRaw {front V : ClassicalVerifier} {context bounds fourSend
     rw [show flatTrapPermutation perm = π from flatTrapPermutation_reportPerm v π]
     exact hContext
   rw [hCheck V x tape tr r.val hAt,hCtx]
-  change reply (tup [_,unary r.val,clipped]) = [true] ↔ _
+  change reply (tup [_,unary r.val,clipped]) = _
   rw [hReply jobs depth v r.val roster' _ secrets' clipped (job r) r.isLt (congrArg Prod.fst (address r))]
   change (if 3*n ≤ clipped.length then verdict (tup [preparationJobsCode jobs,unary (4^depth),unary r.val,
     tup [unary (7^v),wireList (List.ofFn (flatTrapPermutation perm)),clipped.take (3*n)],
-    tup [tup roster',tup (secrets'.map fun bit => [bit])]]) else [false]) = [true] ↔
-      3*n ≤ clipped.length ∧ R.ValidReport r raw
+    tup [tup roster',tup (secrets'.map fun bit => [bit])]]) else [false]) =
+      [decide (3*n ≤ clipped.length ∧ R.ValidReport r raw)]
   by_cases hWidth : 3*n ≤ clipped.length
   · have hWire : clipped.take (3*n) = List.ofFn (distillationRawBits raw) :=
       (distillationRawReport_take_decode clipped hWidth).symm
@@ -93,7 +93,25 @@ theorem check_originalRaw {front V : ClassicalVerifier} {context bounds fourSend
       (nodeIndex r) (R.leaves_length r) perm (distillationRawBits raw) secretBit r.isLt (address r)
       hRoster hRecord hSecret hKeys R.keyWidth]
     simp only [List.cons.injEq,and_true]
+    apply Bool.eq_iff_iff.mpr
+    rw [decide_eq_true_eq]
     exact preparationDistillationVerdict_decode jobs[job r] secretBit perm (R.replayKeys r) raw
   · simp [hWidth]
+
+/-- The original clipped Four report passes precisely the native width
+test and the specified decoded checks. -/
+theorem check_originalRaw {front V : ClassicalVerifier} {context bounds fourSend fourCheck : Str → Str}
+    (hCallbacks : ProtocolFourTypedCallbacks front context bounds fourSend fourCheck)
+    (x tape : Str) (tr : Transcript) (r : Fin (rounds jobs depth))
+    (hAt : front.rounds x+1+r.val < tr.length)
+    (hContext : context (V.view x tape tr) = contextWord v depth bits base sourceRounds π jobs tapes keys) :
+    let clipped := (tr[front.rounds x+1+r.val]'hAt).2.take (V.msgBound x)
+    let n := jobs[job r].resourceRows v
+    let raw := (distillationRawEquiv n).symm (fun i => clipped.getD i.val false)
+    fourCheck (tup [V.view x tape tr,unary r.val]) = [true] ↔ 3*n ≤ clipped.length ∧ R.ValidReport r raw := by
+  intro clipped n raw
+  rw [R.check_originalRaw_bit hCallbacks x tape tr r hAt hContext]
+  simp only [List.cons.injEq,and_true,decide_eq_true_eq]
+  rfl
 
 end QSampVerif.HNTest.NativeMeasurement.FourRosterReplay

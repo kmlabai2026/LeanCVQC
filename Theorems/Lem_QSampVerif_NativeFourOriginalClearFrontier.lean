@@ -88,18 +88,57 @@ noncomputable def padded (F : FourOriginalClearFrontier pattern V s before)
     ((FourOriginalLiveLeaf before → Word n) × S) → ℂ :=
   fun x => (∏ l : FourOriginalLiveLeaf before, (wordPadMatrix (p l) *ᵥ F.columns l) (x.1 l)) * aux x.2
 
-private theorem before_prod (hOrder : fourTreeNodeOrder depth = before ++ node::after)
-    (f : FourOriginalLiveLeaf before → ℂ) :
+private theorem before_prod {A : Type*} [CommMonoid A] (hOrder : fourTreeNodeOrder depth = before ++ node::after)
+    (f : FourOriginalLiveLeaf before → A) :
     (∏ l, f l) = (∏ j : Fin 4, f (fourOriginalNodeLiveEmbedding hOrder j)) *
       ∏ u : FourOriginalUntouched before node, f u.val := by
   rw [← (fourOriginalBeforeSplit hOrder).symm.prod_comp f,Fintype.prod_sum_type]
   rfl
 
-private theorem after_prod (hOrder : fourTreeNodeOrder depth = before ++ node::after)
-    (f : FourOriginalLiveLeaf (before ++ [node]) → ℂ) :
+private theorem after_prod {A : Type*} [CommMonoid A] (hOrder : fourTreeNodeOrder depth = before ++ node::after)
+    (f : FourOriginalLiveLeaf (before ++ [node]) → A) :
     (∏ l, f l) = f (fourOriginalAfterSplit hOrder (.inl ())) *
       ∏ u : FourOriginalUntouched before node, f (fourOriginalAfterSplit hOrder (.inr u)) := by
   rw [← (fourOriginalAfterSplit hOrder).prod_comp f,Fintype.prod_sum_type,Fintype.prod_unique]
+
+/-- The squared norm of the tensor of all live plaintext words. -/
+noncomputable def weight (F : FourOriginalClearFrontier pattern V s before) : ℝ :=
+  ∏ l : FourOriginalLiveLeaf before, vectorWeight (F.columns l)
+
+/-- The original accepted refinement of one node contracts the entire
+plaintext bank's mass while leaving the ciphertext reference separate. -/
+theorem advance_weight_sum_le (F : FourOriginalClearFrontier pattern V s before) (hs : s ≠ 0)
+    (hOrder : fourTreeNodeOrder depth = before ++ node::after) (q : Key (3*n)) :
+    (∑ r : Reports n, (F.advance hOrder q r).weight) ≤ F.weight := by
+  let E := fourOriginalNodeLiveEmbedding hOrder
+  let A := fourOriginalAfterSplit hOrder
+  let children := fun j => F.columns (E j)
+  let bad := fun j => F.bad (E j)
+  let aux := ∏ u : FourOriginalUntouched before node, vectorWeight (F.columns u.val)
+  have hAux : 0 ≤ aux := Finset.prod_nonneg (fun _ _ => vectorWeight_nonneg _)
+  have hWeight (r : Reports n) : (F.advance hOrder q r).weight =
+      vectorWeight (nativeFourMixedClearBody pattern V s bad children q r) * aux := by
+    let g := (F.advance hOrder q r).columns
+    unfold weight
+    rw [after_prod hOrder]
+    let body := nativeFourMixedClearBody pattern V s bad children q r
+    have hFirst : g (A (.inl ())) = body := by
+      change Sum.elim (fun _ : Unit => body) (fun a : FourOriginalUntouched before node => F.columns a.val)
+        (A.symm (A (.inl ()))) = body
+      simp only [Equiv.symm_apply_apply, Sum.elim_inl]
+    have hOther (u : FourOriginalUntouched before node) : g (A (.inr u)) = F.columns u.val := by
+      change Sum.elim (fun _ : Unit => body) (fun a : FourOriginalUntouched before node => F.columns a.val)
+        (A.symm (A (.inr u))) = F.columns u.val
+      simp only [Equiv.symm_apply_apply, Sum.elim_inr]
+    change vectorWeight (g (A (.inl ()))) * (∏ u, vectorWeight (g (A (.inr u)))) = _
+    simpa only [hFirst,hOther] using (show
+      vectorWeight body * (∏ u : FourOriginalUntouched before node, vectorWeight (F.columns u.val)) =
+        vectorWeight (nativeFourMixedClearBody pattern V s bad children q r) * aux from rfl)
+  simp only [hWeight]
+  unfold weight
+  rw [before_prod hOrder,← Finset.sum_mul]
+  exact mul_le_mul_of_nonneg_right (nativeFourMixedClearBody_weight_le pattern V s hs bad children
+    (F.children_clean hOrder) q) hAux
 
 /-- The exact padded original frontier factor at a node consists of
 its ordered padded children and the remaining original joint spectator. -/
