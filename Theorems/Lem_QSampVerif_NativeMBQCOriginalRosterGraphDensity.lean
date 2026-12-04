@@ -11,7 +11,7 @@ open scoped Classical Matrix
 
 noncomputable section
 
-private theorem completeReply_at (P : Prover) (next : Transcript → Str) (start h : ℕ) (a : Path P start h)
+theorem mbqcOriginalRosterPath_reply_at (P : Prover) (next : Transcript → Str) (start h : ℕ) (a : Path P start h)
     (k : ℕ) (hk : k < h) :
     let L := adaptiveRecords P next start h a []
     ∃ msg, (L.map Prod.snd)[k]? = some (msg,List.ofFn (nativePacketLiteralRaw P start L k)) := by
@@ -47,7 +47,7 @@ theorem mbqcOriginalRosterGraphPath_density (P : Prover) (plans : List MBQCCopyP
     rw [show tr = records.map Prod.snd from rfl,List.length_map]
     exact adaptiveRecords_length P next start h a []
   have hRecord (k : ℕ) (hk : k < h) : ∃ msg, tr[k]? = some (msg,List.ofFn (raw k)) :=
-    completeReply_at P next start h a k hk
+    mbqcOriginalRosterPath_reply_at P next start h a k hk
   have hRead : (∀ k < h, R.msg k = next (tr.take k)) ∧
       (R.passes 0 h pad ↔ validateCopies plans 0 keys mask V x tr = true) :=
     mbqcOriginalRosterGraphRead_exact plans S keys mask V x tr step raw hTime.ge hRecord

@@ -147,6 +147,31 @@ theorem mbqcOriginalRosterFixedRawKeyTape_replay {n : ℕ} {S : Type*} [Fintype 
 
 /-- The original finite raw history records each actual local
 published angle and consumed Pauli pad at its own physical clock. -/
+theorem mbqcOriginalRosterFixedRawKeyTape_replay_records_at {n : ℕ} {S : Type*} [Fintype S] [DecidableEq S]
+    (plans : List MBQCCopyPlan) (cap : ℕ) (replay : Fin plans.length → MBQCCopyReplay)
+    (hRows : ∀ j, (replay j).rows = plans[j].shape.rows)
+    (step : ℕ → RoundStep n) (raw : ∀ j, Qubits (step j).outW.length)
+    (ed k h : ℕ) (hEnd : k+h = ed) (hk : ed ≤ mbqcPlanEdgeRounds plans)
+    (hReport : ∀ j (hj : j < mbqcPlanEdgeRounds plans), k ≤ j → j < ed →
+      let i := mbqcOriginalEdgeCopy plans hj
+      let r := (mbqcCopyAtRound (mbqcOriginalEdgeSizes plans) j).2
+      ∀ row col, (brickworkEdges plans[i].shape.rows plans[i].shape.columns)[r]? = some (.horizontal row col) →
+        (replay i).report row col = nativeMBQCClippedFirst cap (raw j)) :
+    let D := mbqcOriginalRosterCuts plans S cap (fun j => (replay j).choice.mode) step
+    let mask := mbqcOriginalRosterReplayMask plans S cap replay step
+    let book j := mbqcOriginalRosterReplayKeys plans j replay
+    let R j := (D j).keys (raw j) (book j,mask j)
+    (mbqcOriginalRosterFixedRawKeyTape D raw ed k h hEnd) (book k,MBQCOriginalCopyChoices.ofFunction mask k h) =
+      (book ed,MBQCOriginalCopyChoices.ofFunction (fun j => (R j).2.1) k h,
+        MBQCOriginalCopyChoices.padTape (fun j => (R j).2.2) k h) := by
+  intro D mask book R
+  apply nativeMBQCRosterKeyTape_records D raw book mask ed k h hEnd
+  intro j hj hJ
+  have hTime : j < mbqcPlanEdgeRounds plans := hJ.trans_le hk
+  exact mbqcOriginalRosterCuts_replay_book (S := S) plans cap replay hRows step j hTime (raw j) (hReport j hTime hj hJ)
+
+/-- The finite original record, expressed with its endpoint as the
+start plus the number of actual graph rounds. -/
 theorem mbqcOriginalRosterFixedRawKeyTape_replay_records {n : ℕ} {S : Type*} [Fintype S] [DecidableEq S]
     (plans : List MBQCCopyPlan) (cap : ℕ) (replay : Fin plans.length → MBQCCopyReplay)
     (hRows : ∀ j, (replay j).rows = plans[j].shape.rows)
@@ -163,11 +188,7 @@ theorem mbqcOriginalRosterFixedRawKeyTape_replay_records {n : ℕ} {S : Type*} [
     let R j := (D j).keys (raw j) (book j,mask j)
     (mbqcOriginalRosterFixedRawKeyTape D raw (k+h) k h rfl) (book k,MBQCOriginalCopyChoices.ofFunction mask k h) =
       (book (k+h),MBQCOriginalCopyChoices.ofFunction (fun j => (R j).2.1) k h,
-        MBQCOriginalCopyChoices.padTape (fun j => (R j).2.2) k h) := by
-  intro D mask book R
-  apply nativeMBQCRosterKeyTape_records D raw book mask (k+h) k h rfl
-  intro j hj hJ
-  have hTime : j < mbqcPlanEdgeRounds plans := hJ.trans_le hk
-  exact mbqcOriginalRosterCuts_replay_book (S := S) plans cap replay hRows step j hTime (raw j) (hReport j hTime hj hJ)
+        MBQCOriginalCopyChoices.padTape (fun j => (R j).2.2) k h) :=
+  mbqcOriginalRosterFixedRawKeyTape_replay_records_at (S := S) plans cap replay hRows step raw (k+h) k h rfl hk hReport
 
 end QSampVerif
