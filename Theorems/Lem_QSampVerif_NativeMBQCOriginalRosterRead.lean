@@ -15,6 +15,26 @@ noncomputable section
 private abbrev Den (n : ℕ) := Matrix (Qubits n) (Qubits n) ℂ
 private abbrev Rows (plans : List MBQCCopyPlan) := Σ j : Fin plans.length, Fin plans[j].shape.rows
 
+/-- Fix the original terminal operator at its complete public graph
+transcript and public downgrade corrections. -/
+def mbqcOriginalRosterTerminalOperator (P : Prover) (plans : List MBQCCopyPlan) (S : Type*)
+    [Fintype S] [DecidableEq S] (cap start : ℕ)
+    (mode : Fin plans.length → ℕ → ℕ → MBQCHorizontalMode)
+    (raw : ∀ k, Qubits (nativePacketProverStep P (start+k)).outW.length)
+    (tail : Path P (start+mbqcPlanEdgeRounds plans) (mbqcOriginalTerminalSizes plans).sum)
+    (angles : MBQCOriginalCopyChoices (fun k =>
+      (mbqcOriginalRosterCuts plans S cap mode (fun j => nativePacketProverStep P (start+j)) k).Angle)
+      0 (mbqcPlanEdgeRounds plans)) (τ : Rows plans → ZMod 4) : Den P.n :=
+  let e := mbqcPlanEdgeRounds plans
+  let t := (mbqcOriginalTerminalSizes plans).sum
+  let step k := nativePacketProverStep P (start+k)
+  let D := mbqcOriginalRosterCuts plans S cap mode step
+  let default := mbqcOriginalRosterCuts_defaultAngle plans S cap mode step
+  let angle := mbqcOriginalRosterAngles D default 0 e angles
+  let past := List.ofFn (fun j : Fin e => ((D j.val).message (angle j.val),List.ofFn (raw j.val)))
+  let send (tr : Transcript) := mbqcOriginalTerminalSend plans τ (tr.length-past.length)
+  adaptivePathKraus P send (start+e) t tail past
+
 /-- The terminal reader depends only on the original public angle
 word, complete original raw replies, and the terminal long-key book. -/
 def mbqcOriginalRosterTerminalRead (P : Prover) (plans : List MBQCCopyPlan) (S : Type*)
@@ -26,17 +46,9 @@ def mbqcOriginalRosterTerminalRead (P : Prover) (plans : List MBQCCopyPlan) (S :
     (angles : MBQCOriginalCopyChoices (fun k =>
       (mbqcOriginalRosterCuts plans S cap mode (fun j => nativePacketProverStep P (start+j)) k).Angle)
       0 (mbqcPlanEdgeRounds plans)) : Den P.n →ₗ[ℂ] Den P.n :=
-  let e := mbqcPlanEdgeRounds plans
-  let t := (mbqcOriginalTerminalSizes plans).sum
-  let step k := nativePacketProverStep P (start+k)
-  let D := mbqcOriginalRosterCuts plans S cap mode step
-  let default := mbqcOriginalRosterCuts_defaultAngle plans S cap mode step
-  let angle := mbqcOriginalRosterAngles D default 0 e angles
-  let past := List.ofFn (fun j : Fin e => ((D j.val).message (angle j.val),List.ofFn (raw j.val)))
   let q := mbqcOriginalRosterTerminalFlatKeys plans le_rfl hCols keys
   let τ (row : Rows plans) := downgradeCommand (q row).1 (q row).2
-  let send (tr : Transcript) := mbqcOriginalTerminalSend plans τ (tr.length-past.length)
-  physicalConjugation (adaptivePathKraus P send (start+e) t tail past)
+  physicalConjugation (mbqcOriginalRosterTerminalOperator P plans S cap start mode raw tail angles τ)
 
 /-- The reindexed graph and terminal reader implement the same whole
 original accepted preparation branch, on each complete original raw
