@@ -10,34 +10,67 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity
 open scoped Matrix Classical
 
-/-- The independent raw first replies may carry arbitrary kets. Their
-reserved second responses keep exactly the recorded verifier labels. -/
-theorem nativeSourceLabelAfterSecond_sum {n : ℕ} (k : ℕ) {R : Type*} [Fintype R]
+/-- The raw branch sum is over the physical list of records, with no
+dependence on a particular finite type enumeration. -/
+theorem nativeSourceLabelAfterSecond_onRecords {n : ℕ} (k : ℕ) {R : Type*} (records : Finset R)
     (B : RoundStep (nativeSourceWidth n k)) (anchor : Fin 9) (history : List NativeSourcePublicRecord)
-    (record : R → NativeSourcePublicRecord) (ket : R → QState (nativeSourceWidth n (k+1))) :
+    (record : R → NativeSourcePublicRecord) (ket : R → QState (regularTagWidth (nativeSourceWidth n k))) :
     nativeSourceLabelKetDensity n (k+1) (nativeSourceSecondKetStep k B anchor
-      (∑ r, Finsupp.single (history++[record r],ket r) 1)) =
-      ∑ r : R, ∑ raw : Qubits B.outW.length,
+      (∑ r ∈ records, Finsupp.single (history++[record r],ket r) 1)) =
+      ∑ r ∈ records, ∑ raw : Qubits B.outW.length,
         let φ := nativeMarkedSecondLinear B anchor [] raw (ket r)
         Finsupp.single (nativeSourceLabels history++[(record r).2.2]) (Matrix.vecMulVec φ (star φ)) := by
   simp only [map_sum]
   exact Finset.sum_congr rfl fun r _ =>
     nativeSourceLabelAfterSecond_single k B anchor history (record r).1 (record r).2.1 (record r).2.2 (ket r)
 
+/-- The independent raw first replies may carry arbitrary kets. Their
+reserved second responses keep exactly the recorded verifier labels. -/
+theorem nativeSourceLabelAfterSecond_sum {n : ℕ} (k : ℕ) {R : Type*} [Fintype R]
+    (B : RoundStep (nativeSourceWidth n k)) (anchor : Fin 9) (history : List NativeSourcePublicRecord)
+    (record : R → NativeSourcePublicRecord) (ket : R → QState (regularTagWidth (nativeSourceWidth n k))) :
+    nativeSourceLabelKetDensity n (k+1) (nativeSourceSecondKetStep k B anchor
+      (∑ r, Finsupp.single (history++[record r],ket r) 1)) =
+      ∑ r : R, ∑ raw : Qubits B.outW.length,
+        let φ := nativeMarkedSecondLinear B anchor [] raw (ket r)
+        Finsupp.single (nativeSourceLabels history++[(record r).2.2]) (Matrix.vecMulVec φ (star φ)) :=
+  nativeSourceLabelAfterSecond_onRecords k Finset.univ B anchor history record ket
+
+/-- Apply the reserved response to the actual record-indexed kets. -/
+theorem NativeSourceReservedBranches.read_paths {n : ℕ} (k : ℕ) {R : Type*} (T : NativeSourceReservedBranches (nativeSourceWidth n k) R)
+    (rows : Finset R) (B : RoundStep (nativeSourceWidth n k)) (anchor : Fin 9) (history : List NativeSourcePublicRecord) :
+    nativeSourceLabelKetDensity n (k+1) (nativeSourceSecondKetStep k B anchor (T.paths k rows history)) =
+      T.density rows B anchor (nativeSourceLabels history) :=
+  nativeSourceLabelAfterSecond_onRecords k rows B anchor history T.record T.state
+
 /-- Resolve the complete two-round label density with a prescribed
-normalized output function. Equality is checked on individual kets. -/
+output function. Equality is checked on individual kets. -/
+theorem nativeSourceLabelAfterSecond_recordsOutput {n : ℕ} (k : ℕ) {R : Type*} (records : Finset R)
+    (B : RoundStep (nativeSourceWidth n k)) (anchor : Fin 9) (history : List NativeSourcePublicRecord)
+    (record : R → NativeSourcePublicRecord) (ket : R → QState (regularTagWidth (nativeSourceWidth n k)))
+    (label : R → Qubits 9) (output : R → Qubits B.outW.length → QState (regularTagWidth (nativeSourceWidth n k)))
+    (hLabel : ∀ r, (record r).2.2 = label r)
+    (hKet : ∀ r b, nativeMarkedSecondLinear B anchor [] b (ket r) = output r b) :
+    nativeSourceLabelKetDensity n (k+1) (nativeSourceSecondKetStep k B anchor
+      (∑ r ∈ records, Finsupp.single (history++[record r],ket r) 1)) =
+      ∑ r ∈ records, ∑ b : Qubits B.outW.length,
+        nativeSourceLabelDyad (n := n) (k+1) (nativeSourceLabels history++[label r]) (output r b) := by
+  rw [nativeSourceLabelAfterSecond_onRecords k records B anchor history record ket]
+  refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun b _ => ?_
+  rw [nativeSourceLabelDyad,← hLabel r,← hKet r b]
+
+/-- Resolve all original records of a complete two-round call. -/
 theorem nativeSourceLabelAfterSecond_output {n : ℕ} (k : ℕ) {R : Type*} [Fintype R]
     (B : RoundStep (nativeSourceWidth n k)) (anchor : Fin 9) (history : List NativeSourcePublicRecord)
-    (record : R → NativeSourcePublicRecord) (ket : R → QState (nativeSourceWidth n (k+1)))
-    (label : R → Qubits 9) (output : R → Qubits B.outW.length → QState (nativeSourceWidth n (k+1)))
+    (record : R → NativeSourcePublicRecord) (ket : R → QState (regularTagWidth (nativeSourceWidth n k)))
+    (label : R → Qubits 9) (output : R → Qubits B.outW.length → QState (regularTagWidth (nativeSourceWidth n k)))
     (hLabel : ∀ r, (record r).2.2 = label r)
     (hKet : ∀ r b, nativeMarkedSecondLinear B anchor [] b (ket r) = output r b) :
     nativeSourceLabelKetDensity n (k+1) (nativeSourceSecondKetStep k B anchor
       (∑ r, Finsupp.single (history++[record r],ket r) 1)) =
-      ∑ r : R, ∑ b : Qubits B.outW.length, nativeSourceLabelDyad (k+1) (nativeSourceLabels history++[label r]) (output r b) := by
-  rw [nativeSourceLabelAfterSecond_sum k B anchor history record ket]
-  refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun b _ => ?_
-  rw [nativeSourceLabelDyad,← hLabel r,← hKet r b]
+      ∑ r : R, ∑ b : Qubits B.outW.length,
+        nativeSourceLabelDyad (n := n) (k+1) (nativeSourceLabels history++[label r]) (output r b) :=
+  nativeSourceLabelAfterSecond_recordsOutput k Finset.univ B anchor history record ket label output hLabel hKet
 
 /-- The raw outcome sum of a source call can be conditioned on its
 original cipher coins and converted pointwise to the normalized
