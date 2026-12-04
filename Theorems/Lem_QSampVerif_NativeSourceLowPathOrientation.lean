@@ -112,6 +112,30 @@ private theorem pathOrientation_markedOrdinals {r : ℕ} [NeZero r] (hLen : wind
 
 /-- The positive source density equals the fixed original operator
 chronology evaluated at the chosen checked labels. -/
+theorem positiveCore_eq_orientationDefect (p : NativeSourceLowFixedPath P S κ L windows family) {r : ℕ} [NeZero r]
+    (hLen : windows.before.length = r*r) {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
+    (x : NativeSourceOrientationHistory S κ L P.n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) (right : Bool)
+    (defect : ∀ i : Fin (r*r), I i → Matrix (Qubits (nativeSourceWidth P.n (i.val+1))) (Qubits (nativeSourceWidth P.n i.val)) ℂ)
+    (hStep : ∀ i : Fin (r*r), (p.retained (Fin.cast hLen.symm i) right).densityLinear (family (Fin.cast hLen.symm i)) =
+      nativeSourceFixedHistoryOriginalStep (fun j => (x.calls j).withLabels (x.labels marks a ((rspTagVertexOrder r).symm j)))
+        (marks.map (rspTagVertexOrder r).toEmbedding) I defect i) :
+    let T := cast (congrArg (Density P.n) hLen) p.trailing.2
+    let y : NativeSourceOrientationHistory S κ L P.n r I := {x with defect := defect}
+    p.positiveCore x.input right = y.coreDensity marks a T := by
+  intro T y
+  let V := Density P.n
+  let J (j : Fin (r*r)) := (x.calls j).withLabels (x.labels marks a ((rspTagVertexOrder r).symm j))
+  let D := marks.map (rspTagVertexOrder r).toEmbedding
+  let B (i : Fin windows.before.length) := (p.retained i right).densityLinear (family i)
+  let B' (i : Fin (r*r)) := nativeSourceFixedHistoryOriginalStep J D I defect i
+  have he := sourceChronologicalCore_cast P.n windows.before.length (r*r) hLen x.input p.trailing.2 B
+  change p.positiveCore x.input right = referenceMarginal (nativeSourceLiveCore P.n (r*r))
+    (T * dependentChronologicalApply V x.input (r*r) (fun i => B (Fin.cast hLen.symm i)) * Tᴴ) at he
+  have hEq : (fun i : Fin (r*r) => B (Fin.cast hLen.symm i)) = B' := funext hStep
+  rw [hEq] at he
+  exact he
+
 theorem positiveCore_eq_orientation (p : NativeSourceLowFixedPath P S κ L windows family) {r : ℕ} [NeZero r]
     (hLen : windows.before.length = r*r) {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
     (x : NativeSourceOrientationHistory S κ L P.n r I) (marks : Finset (RSPTagVertex r))
@@ -120,19 +144,8 @@ theorem positiveCore_eq_orientation (p : NativeSourceLowFixedPath P S κ L windo
       nativeSourceFixedHistoryOriginalStep (fun j => (x.calls j).withLabels (x.labels marks a ((rspTagVertexOrder r).symm j)))
         (marks.map (rspTagVertexOrder r).toEmbedding) I x.defect i) :
     let T := cast (congrArg (Density P.n) hLen) p.trailing.2
-    p.positiveCore x.input right = x.coreDensity marks a T := by
-  intro T
-  let V := Density P.n
-  let J (j : Fin (r*r)) := (x.calls j).withLabels (x.labels marks a ((rspTagVertexOrder r).symm j))
-  let D := marks.map (rspTagVertexOrder r).toEmbedding
-  let B (i : Fin windows.before.length) := (p.retained i right).densityLinear (family i)
-  let B' (i : Fin (r*r)) := nativeSourceFixedHistoryOriginalStep J D I x.defect i
-  have he := sourceChronologicalCore_cast P.n windows.before.length (r*r) hLen x.input p.trailing.2 B
-  change p.positiveCore x.input right = referenceMarginal (nativeSourceLiveCore P.n (r*r))
-    (T * dependentChronologicalApply V x.input (r*r) (fun i => B (Fin.cast hLen.symm i)) * Tᴴ) at he
-  have hEq : (fun i : Fin (r*r) => B (Fin.cast hLen.symm i)) = B' := funext hStep
-  rw [hEq] at he
-  exact he
+    p.positiveCore x.input right = x.coreDensity marks a T :=
+  p.positiveCore_eq_orientationDefect hLen x marks a right x.defect hStep
 
 private noncomputable def pathCoreRead (n k : ℕ) (T : Density n k) :
     Density n k →ₗ[ℝ] Matrix (Qubits n) (Qubits n) ℂ where

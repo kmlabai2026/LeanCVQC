@@ -10,6 +10,13 @@ namespace QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
 open QAlgorithms QAlgorithms.Complexity NativeMeasurement
 open scoped Classical
 
+theorem nativeSourceIndexedRequest_prepares {S : QFHEScheme} {κ L bits : ℕ}
+    (C₀ d : ℕ) (modes : List RSPComputationMode) (coins : ℕ → RSPAttemptCoins S κ L bits) :
+    sourceRequestPrepares (rspIndexedRequest C₀ d modes coins) = rspIndexedChoice C₀ modes.length d coins := by
+  funext i
+  unfold sourceRequestPrepares rspIndexedRequest rspAttemptRequestAtCount rspIndexedChoice
+  cases rspChoosePreparation C₀ modes.length d (coins i).keep <;> simp only [if_true,if_false,Bool.false_eq_true]
+
 /-- The original attempt embedding reads the chronological retained
 rank of the graph vertex, including all unretained clock intervals. -/
 theorem nativeSourcePristineAttemptEmbedding_clock {r N : ℕ} [NeZero r] (marks : Finset (RSPTagVertex r))
@@ -31,6 +38,58 @@ private theorem nativeSourceRetainedAttemptEmbedding_pristineRange {r N : ℕ} [
     simpa only [Fin.cast_cast,Fin.cast_refl,id_eq] using e
   apply v.property
   simpa only [← hRank,Equiv.symm_apply_apply] using hMark
+
+theorem nativeSourcePristineAttemptEmbedding_unretained {r N : ℕ} [NeZero r]
+    (marks : Finset (RSPTagVertex r)) (pick : ℕ → Bool) (hFull : (rspSourceKeepWindows pick (r*r) N).before.length = r*r) :
+    let windows := rspSourceKeepWindows pick (r*r) N
+    let e := nativeSourcePristineAttemptEmbedding marks pick N hFull
+    ∀ j ∈ (windows.before.flatMap Prod.fst) ++ windows.after,
+      ∃ i : Fin N, i.val = j ∧ i ∉ Set.range e := by
+  intro windows e j hj
+  have hClock : windows.flatten = List.range N := (rspSourceKeepWindows_spec pick (r*r) N).2
+  have hFlat : j ∈ windows.flatten := by
+    rcases List.mem_append.mp hj with hb | ha
+    · obtain ⟨w,hw,hj'⟩ := List.mem_flatMap.mp hb
+      exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨w,hw,List.mem_append_left _ hj'⟩)
+    · exact List.mem_append_right _ ha
+  rw [hClock] at hFlat
+  let i : Fin N := ⟨j,List.mem_range.mp hFlat⟩
+  refine ⟨i,rfl,?_⟩
+  rintro ⟨v,hv⟩
+  have hv' : (e v).val = j := congrArg Fin.val hv
+  have hx := nativeSourcePristineAttemptEmbedding_clock marks pick hFull v
+  rw [hv'] at hx
+  have ht : j ∈ windows.before.map Prod.snd := by
+    rw [hx]
+    exact List.mem_map.mpr ⟨_,List.get_mem _ _,rfl⟩
+  exact (rspKeepWindows_unretained_disjoint windows N hClock) hj ht
+
+/-- The source choice and its literal test request are unchanged
+under the private tag-ticket substitution at every original clock. -/
+theorem nativeSourceOriginalTagSetup_requestControls {S : QFHEScheme} {κ L bits N : ℕ}
+    (base : Fin N → NativeSourceSetupWithoutTags bits) (cipher : Fin N → RSPAttemptCipherCoins S κ L)
+    (C₀ d : ℕ) (modes : List RSPComputationMode) (left right : Fin N → Fin 8 → Axis) :
+    let coins (axes : Fin N → Fin 8 → Axis) := rspSourceSectionCoins (nativeSourceSetupFromTagAxes bits N base axes) cipher
+    let request (axes : Fin N → Fin 8 → Axis) := rspIndexedRequest C₀ d modes (coins axes)
+    rspIndexedChoice C₀ modes.length d (coins left) = rspIndexedChoice C₀ modes.length d (coins right) ∧
+    sourceRequestPrepares (request left) = sourceRequestPrepares (request right) ∧
+    ∀ i, sourceRequestPrepares (request left) i = false → request left i = request right i := by
+  intro coins request
+  obtain ⟨hKeep,hReq⟩ := nativeSourceOriginalTagSetup_controls base left right cipher C₀ d modes
+  have hLocal (i : ℕ) : sourceRequestPrepares (request left) i = sourceRequestPrepares (request right) i ∧
+      (sourceRequestPrepares (request left) i = false → request left i = request right i) := by
+    have h := hReq i
+    change (match request left i, request right i with
+      | .test t,.test u => t = u
+      | .prepare A,.prepare B => A 0 = B 0
+      | _,_ => False) at h
+    cases hl : request left i <;> cases hr : request right i <;> rw [hl,hr] at h
+    · exact ⟨by simp only [sourceRequestPrepares,hl,hr],fun _ => congrArg RSPAttemptRequest.test h⟩
+    · contradiction
+    · contradiction
+    · refine ⟨by simp only [sourceRequestPrepares,hl,hr],?_⟩
+      simp only [sourceRequestPrepares,hl,Bool.true_eq_false, false_implies]
+  exact ⟨hKeep,funext fun i => (hLocal i).1,fun i => (hLocal i).2⟩
 
 /-- At an original physical clock outside the pristine bank the
 reconstructed independent tag array leaves the entire native request

@@ -11,6 +11,12 @@ open scoped Classical
 
 variable {r : ℕ} [NeZero r]
 
+theorem keptAtTagVertex_eq_of_log (left right : RSPAttemptLog) (h : left = right)
+    (hl : r*r ≤ left.retained.length) (hr : r*r ≤ right.retained.length) (v : RSPTagVertex r) :
+    keptAtTagVertex r left hl v = keptAtTagVertex r right hr v := by
+  cases h
+  rfl
+
 private theorem rspRetainedPreparation_eq_fields (left right : RSPRetainedPreparation)
     (hAttempt : left.attempt = right.attempt) (hAxes : left.axes = right.axes) (hBits : left.label = right.label) : left = right := by
   cases left

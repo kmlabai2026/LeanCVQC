@@ -55,6 +55,35 @@ theorem retained_eq_window (p : NativeSourceLowFixedPath P S κ L windows family
       (fun j _ => nativeSourceWindowKeptAxes windows p.request j []) (family i) right (windows.before.get i).1 (p.history i.val)
       (nativeSourceLowActiveWindowRaw_toRaw (P := P) (p.raw i)) := rfl
 
+private theorem keptBranch_record_side {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (choice : NativeSourceChoice) (anchor : Fin 9)
+    (family : Option SourceDefectFamily) (history : List NativeSourcePublicRecord)
+    (before : Matrix (Qubits n) (Qubits n) ℂ)
+    (raw : NativeSourceLowActiveKeptRaw S κ L first next choice.reference family) (right : Bool) :
+    (nativeSourceLowKeptBranch S κ L first next choice anchor family right history before
+      (nativeSourceLowActiveKeptRaw_toRaw family raw)).record =
+    (nativeSourceLowKeptBranch S κ L first next choice anchor family false history before
+      (nativeSourceLowActiveKeptRaw_toRaw family raw)).record := by
+  cases family with
+  | none =>
+    obtain ⟨v,r,s⟩ := raw
+    rfl
+  | some f =>
+    obtain ⟨r,s⟩ := raw
+    rfl
+
+theorem windowBranch_record_side (p : NativeSourceLowFixedPath P S κ L windows family)
+    (i : Fin windows.before.length) (right : Bool)
+    (raw : NativeSourceLowActiveWindowRaw P S κ L i.val
+      (nativeOriginalRetainedStep P windows false i.val) (nativeOriginalRetainedStep P windows true i.val)
+      p.reference (windows.before.get i).1 (family i)) (history : List NativeSourcePublicRecord) :
+    (p.windowBranch i right raw history).record = (p.windowBranch i false raw history).record := by
+  let k := i.val
+  let before := nativeSourceRawWindowPath (nativeSourceOriginalRawWindowStep P S κ L k p.decode (fun j _ => p.request j))
+    (windows.before.get i).1 history raw.1
+  let c := nativeWindowChoice p.reference p.decode p.anchor (nativeSourceWindowKeptAxes windows p.request) k before.1
+  exact keptBranch_record_side S κ L _ _ c (p.anchor k) (family i) before.1 before.2 raw.2 right
+
 noncomputable def trailing (p : NativeSourceLowFixedPath P S κ L windows family) :=
   nativeSourceRawWindowPath (nativeSourceOriginalRawWindowStep P S κ L windows.before.length p.decode (fun j _ => p.request j))
     windows.after (p.history windows.before.length) p.tail
