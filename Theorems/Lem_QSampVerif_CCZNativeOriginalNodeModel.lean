@@ -177,7 +177,7 @@ private theorem originalNodeStrict_passedDecoder (out : Option (RegisterKeys v 4
   obtain ⟨⟨final,scalar⟩,hOut⟩ := Option.isSome_iff_exists.mp h
   exact ⟨final,scalar,hOut⟩
 
-private theorem originalNodeStrict_members
+theorem originalNodeStrict_members
     (hMember : member node = originalNodeDerivedMembers split tracks π secret aux keys raw.1) (i : Fin 14) :
     member node i = orderedNativeUseMembers
       (useDecodedBit (originalNodeDecodedCandidates split tracks π secret aux keys raw.1 i).2.2) (secret i) :=
