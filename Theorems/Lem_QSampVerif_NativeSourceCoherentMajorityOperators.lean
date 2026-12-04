@@ -32,6 +32,42 @@ theorem nativeSourceCrossLinear_reindex {A B C I : Type*} [Fintype A] [Fintype B
 
 /-- The actual signed source is a paired Kraus map on the original
 supplied computation tensor and the original tag/workspace reference. -/
+theorem NativeSourceOrientationHistory.signedCoreDensity_filledComputation
+    {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
+    (x : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (right : ∀ i : Fin (r*r), I i → Matrix (Qubits (nativeSourceWidth n (i.val+1))) (Qubits (nativeSourceWidth n i.val)) ℂ)
+    (trailing : Matrix (Qubits (nativeSourceWidth n (r*r))) (Qubits (nativeSourceWidth n (r*r))) ℂ)
+    (bank : Fin (r*r) → Matrix (Qubits 9) (Qubits 9) ℂ)
+    (hTrace : ∀ i ∈ marks.map (rspTagVertexOrder r).toEmbedding, (bank i).trace = 1)
+    (hPristine : ∀ i ∉ marks.map (rspTagVertexOrder r).toEmbedding, bank i = x.physicalBank marks a i)
+    (state : RSPTagVertex r → Fin 9 → Matrix Bool Bool ℂ)
+    (hBankProduct : ∀ v x y, bank (rspTagVertexOrder r v) x y = ∏ j, state v j (x j) (y j)) :
+    let D := marks.map (rspTagVertexOrder r).toEmbedding
+    let E := nativeSourceMajorityOperatorBasis n r
+    let left := fun p => (nativeSourceOrientationPathOperator x.calls D I x.defect x.copied trailing p).submatrix id E
+    let adj := fun p => (nativeSourceOrientationPathOperator x.calls D I right x.copied trailing p).submatrix id E
+    let tags := orientationProduct (fun p : RSPTagVertex r × Fin 8 => state p.1 p.2.succ)
+    let comp := orientationProduct (fun v => state v 0)
+    x.signedCoreDensity marks a right trailing = nativeSourceCrossLinear left adj (comp ⊗ₖ (x.input ⊗ₖ tags)) := by
+  intro D E left adj tags comp
+  rw [x.signedCoreDensity_filledPathOperators marks a right trailing bank hTrace hPristine, nativeSourceCrossLinear_reindex E]
+  have hBank := nativeSourceGraphTagBasis_product r bank state hBankProduct
+  change (nativeSourceUnreadBankInput bank 0).submatrix (nativeSourceGraphTagBasis r).symm
+    (nativeSourceGraphTagBasis r).symm = tags ⊗ₖ comp at hBank
+  have hInput : (x.input ⊗ₖ nativeSourceUnreadBankInput bank 0).submatrix E E =
+      comp ⊗ₖ (x.input ⊗ₖ tags) := by
+    ext ⟨u,m,f⟩ ⟨v,p,g⟩
+    let e := (nativeSourceGraphTagBasis r).symm
+    let source := nativeSourceUnreadBankInput bank 0
+    have h : source (e (f,u)) (e (g,v)) = tags f g * comp u v := congrFun (congrFun hBank (f,u)) (g,v)
+    change x.input m p * source (e (f,u)) (e (g,v)) = comp u v * (x.input m p * tags f g)
+    rw [h]
+    ring
+  rw [hInput]
+
+/-- The actual signed source is a paired Kraus map on the original
+supplied computation tensor and the original tag/workspace reference. -/
 theorem NativeSourceOrientationHistory.signedCoreDensity_sharedComputation
     {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
     (x : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
@@ -46,21 +82,14 @@ theorem NativeSourceOrientationHistory.signedCoreDensity_sharedComputation
     let tags := orientationProduct (fun p : RSPTagVertex r × Fin 8 => state p.1 p.2.succ)
     let comp := orientationProduct (fun v => state v 0)
     x.signedCoreDensity marks a right trailing = nativeSourceCrossLinear left adj (comp ⊗ₖ (x.input ⊗ₖ tags)) := by
-  intro D E left adj state tags comp
-  rw [x.signedCoreDensity_pathOperators marks a right trailing, nativeSourceCrossLinear_reindex E]
-  have hBank := nativeSourceGraphTagBasis_product r (x.physicalBank marks a) state (x.physicalBank_apply a)
-  change (nativeSourceUnreadBankInput (x.physicalBank marks a) 0).submatrix (nativeSourceGraphTagBasis r).symm
-    (nativeSourceGraphTagBasis r).symm = tags ⊗ₖ comp at hBank
-  have hInput : (x.input ⊗ₖ nativeSourceUnreadBankInput (x.physicalBank marks a) 0).submatrix E E =
-      comp ⊗ₖ (x.input ⊗ₖ tags) := by
-    ext ⟨u,m,f⟩ ⟨v,p,g⟩
-    let e := (nativeSourceGraphTagBasis r).symm
-    let bank := nativeSourceUnreadBankInput (x.physicalBank marks a) 0
-    have h : bank (e (f,u)) (e (g,v)) = tags f g * comp u v := congrFun (congrFun hBank (f,u)) (g,v)
-    change x.input m p * bank (e (f,u)) (e (g,v)) = comp u v * (x.input m p * tags f g)
-    rw [h]
-    ring
-  rw [hInput]
+  refine x.signedCoreDensity_filledComputation marks a right trailing (x.physicalBank marks a) ?_
+    (fun _ _ => rfl) (fun v j => orientedSourceTagState (x.orientation marks v) (x.labels marks a v j))
+    (x.physicalBank_apply a)
+  intro i hi
+  change Matrix.trace (if i ∈ marks.map (rspTagVertexOrder r).toEmbedding then _ else _ :
+    Matrix (Qubits 9) (Qubits 9) ℂ) = 1
+  rw [if_pos hi]
+  exact sourceBankState_trace _ _
 
 end
 

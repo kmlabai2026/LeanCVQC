@@ -38,9 +38,10 @@ theorem nativeSourceSignedOrientation_suppliedBanks {S : QFHEScheme} {κ L n K :
     (J : ∀ i : Fin K, NativeSourceFixedIdealCall S κ L (nativeSourceWidth n i.val))
     (D : Finset (Fin K)) (I : Fin K → Type*) [∀ i, Fintype (I i)]
     (left right : ∀ i : Fin K, I i → Matrix (Live n (i.val+1)) (Live n i.val) ℂ)
-    (s : Fin K → Bool) (τ : Matrix (Qubits 9) (Qubits 9) ℂ) (hTrace : τ.trace = 1)
+    (s : Fin K → Bool) (τ : Fin K → Matrix (Qubits 9) (Qubits 9) ℂ)
+    (hTrace : ∀ i ∈ D, (τ i).trace = 1)
     (ρ : Matrix (Qubits n) (Qubits n) ℂ) :
-    let supplied (i : Fin K) := if i ∈ D then τ else (J i).bank (s i)
+    let supplied (i : Fin K) := if i ∈ D then τ i else (J i).bank (s i)
     let stage (i : Fin K) := nativeSourceTagTapeCrossStage (nativeSourceTagTapeSplit (Qubits 9) i)
       (nativeSourceFixedTagHistoryKraus J D I left s i) (nativeSourceFixedTagHistoryKraus J D I right s i)
     dependentChronologicalApply (fun i => Matrix (Live n i) (Live n i) ℂ) ρ K
@@ -56,12 +57,57 @@ theorem nativeSourceSignedOrientation_suppliedBanks {S : QFHEScheme} {κ L n K :
   intro i x
   by_cases hi : i ∈ D
   · simp only [supplied,nativeSourceSignedOrientationStep,nativeSourceFixedTagHistoryKraus,if_pos hi,
-      sourceCoherentTagBank_sumRight,nativeTagTapeIgnoreBankKraus_cross,hTrace,one_smul]
+      sourceCoherentTagBank_sumRight,nativeTagTapeIgnoreBankKraus_cross,hTrace i hi,one_smul]
   · simp only [supplied,nativeSourceSignedOrientationStep,nativeSourceFixedTagHistoryKraus,if_neg hi,
       sourceCoherentTagBank_sumLeft]
     rfl
 
 private def finalSourceBank {K : ℕ} (_ : NativeSourceUnreadBank K K) : Qubits 9 := fun _ => false
+
+/-- At the original marked calls, one may supply any trace-one fresh
+bank. The native marked operators discard it and the surrounding exact
+original source chronology is unchanged. -/
+theorem NativeSourceOrientationHistory.signedCoreDensity_filledBanks
+    {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
+    (x : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (right : ∀ i : Fin (r*r), I i → Matrix (Live n (i.val+1)) (Live n i.val) ℂ)
+    (trailing : Ends n (r*r)) (bank : Fin (r*r) → Matrix (Qubits 9) (Qubits 9) ℂ)
+    (hTrace : ∀ i ∈ marks.map (rspTagVertexOrder r).toEmbedding, (bank i).trace = 1)
+    (hPristine : ∀ i ∉ marks.map (rspTagVertexOrder r).toEmbedding, bank i = x.physicalBank marks a i) :
+    let D := marks.map (rspTagVertexOrder r).toEmbedding
+    let stage (i : Fin (r*r)) := nativeSourceTagTapeCrossStage (nativeSourceTagTapeSplit (Qubits 9) i)
+      (nativeSourceFixedTagHistoryKraus x.calls D I x.defect x.copied i)
+      (nativeSourceFixedTagHistoryKraus x.calls D I right x.copied i)
+    let state := dependentChronologicalApply (fun i => Matrix (Live n i × Bank (r*r) i) (Live n i × Bank (r*r) i) ℂ)
+      (x.input ⊗ₖ nativeSourceUnreadBankInput bank 0) (r*r) stage
+    let pick (v : Live n (r*r)) := (v,finalSourceBank (K := r*r))
+    x.signedCoreDensity marks a right trailing =
+      referenceMarginal (nativeSourceLiveCore n (r*r)) (trailing * state.submatrix pick pick * trailingᴴ) := by
+  intro D stage state pick
+  let J (i : Fin (r*r)) := (x.calls i).withLabels (x.labels marks a ((rspTagVertexOrder r).symm i))
+  have h := nativeSourceSignedOrientation_suppliedBanks J D I x.defect right x.copied bank hTrace x.input
+  have hStage (i : Fin (r*r)) : nativeSourceTagTapeCrossStage (nativeSourceTagTapeSplit (Qubits 9) i)
+      (nativeSourceFixedTagHistoryKraus J D I x.defect x.copied i)
+      (nativeSourceFixedTagHistoryKraus J D I right x.copied i) = stage i := by
+    exact rfl
+  have hBank (i : Fin (r*r)) : (if i ∈ D then bank i else (J i).bank (x.copied i)) = bank i := by
+    by_cases hi : i ∈ D
+    · rw [if_pos hi]
+    · rw [if_neg hi,hPristine i hi]
+      change (J i).bank (x.copied i) = if i ∈ D then _ else _
+      rw [if_neg hi]
+  let output := dependentChronologicalApply (fun i => Matrix (Live n i) (Live n i) ℂ) x.input (r*r)
+    (nativeSourceSignedOrientationStep J D I x.defect right (some x.copied))
+  change output ⊗ₖ nativeSourceUnreadBankInput (fun i => if i ∈ D then bank i else (J i).bank (x.copied i)) (r*r) = _ at h
+  simp only [hBank,hStage] at h
+  change output ⊗ₖ nativeSourceUnreadBankInput bank (r*r) = state at h
+  have hCore : state.submatrix pick pick = output := by
+    rw [← h]
+    ext u v
+    simp only [pick,Matrix.submatrix_apply,Matrix.kroneckerMap_apply,nativeSourceUnreadBankInput_done,mul_one]
+  rw [hCore]
+  rfl
 
 /-- The literal signed density entering the original Bell and remaining
 verifier effects is the physical signed supplied-bank chronology on the
@@ -83,27 +129,12 @@ theorem NativeSourceOrientationHistory.signedCoreDensity_suppliedBanks
     let pick (v : Live n (r*r)) := (v,finalSourceBank (K := r*r))
     x.signedCoreDensity marks a right trailing =
       referenceMarginal (nativeSourceLiveCore n (r*r)) (trailing * state.submatrix pick pick * trailingᴴ) := by
-  intro D stage state pick
-  let J (i : Fin (r*r)) := (x.calls i).withLabels (x.labels marks a ((rspTagVertexOrder r).symm i))
-  let τ := sourceBankState (n := 9) (fun _ => Z) (fun _ => false)
-  have h := nativeSourceSignedOrientation_suppliedBanks J D I x.defect right x.copied τ
-    (sourceBankState_trace _ _) x.input
-  have hStage (i : Fin (r*r)) : nativeSourceTagTapeCrossStage (nativeSourceTagTapeSplit (Qubits 9) i)
-      (nativeSourceFixedTagHistoryKraus J D I x.defect x.copied i)
-      (nativeSourceFixedTagHistoryKraus J D I right x.copied i) = stage i := by
-    exact rfl
-  have hBank (i : Fin (r*r)) : (if i ∈ D then τ else (J i).bank (x.copied i)) = x.physicalBank marks a i := rfl
-  let output := dependentChronologicalApply (fun i => Matrix (Live n i) (Live n i) ℂ) x.input (r*r)
-    (nativeSourceSignedOrientationStep J D I x.defect right (some x.copied))
-  change output ⊗ₖ nativeSourceUnreadBankInput (fun i => if i ∈ D then τ else (J i).bank (x.copied i)) (r*r) = _ at h
-  simp only [hBank,hStage] at h
-  change output ⊗ₖ nativeSourceUnreadBankInput (x.physicalBank marks a) (r*r) = state at h
-  have hCore : state.submatrix pick pick = output := by
-    rw [← h]
-    ext u v
-    simp only [pick,Matrix.submatrix_apply,Matrix.kroneckerMap_apply,nativeSourceUnreadBankInput_done,mul_one]
-  rw [hCore]
-  rfl
+  refine x.signedCoreDensity_filledBanks marks a right trailing (x.physicalBank marks a) ?_ (fun _ _ => rfl)
+  intro i hi
+  change Matrix.trace (if i ∈ marks.map (rspTagVertexOrder r).toEmbedding then _ else _ :
+    Matrix (Qubits 9) (Qubits 9) ℂ) = 1
+  rw [if_pos hi]
+  exact sourceBankState_trace _ _
 
 end
 

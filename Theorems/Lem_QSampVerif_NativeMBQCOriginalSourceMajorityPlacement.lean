@@ -56,7 +56,7 @@ theorem mbqcOriginalSourceMajorityInputEquiv_pad
       (∏ w, coeff w) * (1 : Matrix S S ℂ) (s u).2 (s v).2
   rw [hProd]
 
-private theorem sourceInputPad_dyad {A B : Type*} [Fintype A] [Fintype B] [DecidableEq B]
+theorem nativeSourceInputPad_dyad {A B : Type*} [Fintype A] [Fintype B] [DecidableEq B]
     (G : Matrix A A ℂ) (ψ : A → ℂ) (ρ : Matrix B B ℂ) :
     Matrix.vecMulVec (G *ᵥ ψ) (star (G *ᵥ ψ)) ⊗ₖ ρ =
       (G ⊗ₖ (1 : Matrix B B ℂ)) * (Matrix.vecMulVec ψ (star ψ) ⊗ₖ ρ) * (G ⊗ₖ (1 : Matrix B B ℂ))ᴴ := by
@@ -94,7 +94,7 @@ theorem mbqcOriginalSourceMajorityInput_density
     nativeSourceMajorityComputation_initialPad r marks s label seedX seedT
   have hPad : pad = (G ⊗ₖ (1 : Matrix S S ℂ)).submatrix E E :=
     mbqcOriginalSourceMajorityInputEquiv_pad plans hSites S keys mask V x tr key hKey
-  rw [hState,sourceInputPad_dyad,hPad,Matrix.conjTranspose_submatrix,
+  rw [hState,nativeSourceInputPad_dyad,hPad,Matrix.conjTranspose_submatrix,
     Matrix.submatrix_mul_equiv,Matrix.submatrix_mul_equiv]
 
 end

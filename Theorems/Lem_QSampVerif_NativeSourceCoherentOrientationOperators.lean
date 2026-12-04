@@ -44,6 +44,44 @@ def nativeSourceOrientationPathOperator {S : QFHEScheme} {κ L n K : ℕ}
 /-- A single common raw and retired source record indexes both actual
 arms of the signed source density. The matrices are fixed while the
 private labels vary on the input bank. -/
+theorem NativeSourceOrientationHistory.signedCoreDensity_filledPathOperators
+    {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
+    (x : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (right : ∀ i : Fin (r*r), I i → Matrix (SourceEndBasis n (i.val+1)) (SourceEndBasis n i.val) ℂ)
+    (trailing : Matrix (SourceEndBasis n (r*r)) (SourceEndBasis n (r*r)) ℂ)
+    (bank : Fin (r*r) → Matrix (Qubits 9) (Qubits 9) ℂ)
+    (hTrace : ∀ i ∈ marks.map (rspTagVertexOrder r).toEmbedding, (bank i).trace = 1)
+    (hPristine : ∀ i ∉ marks.map (rspTagVertexOrder r).toEmbedding, bank i = x.physicalBank marks a i) :
+    let D := marks.map (rspTagVertexOrder r).toEmbedding
+    let left := nativeSourceOrientationPathOperator x.calls D I x.defect x.copied trailing
+    let adj := nativeSourceOrientationPathOperator x.calls D I right x.copied trailing
+    x.signedCoreDensity marks a right trailing = nativeSourceCrossLinear left adj
+      (x.input ⊗ₖ nativeSourceUnreadBankInput bank 0) := by
+  intro D left adj
+  let K i := nativeSourceFixedTagHistoryKraus x.calls D I x.defect x.copied i
+  let L i := nativeSourceFixedTagHistoryKraus x.calls D I right x.copied i
+  let split (i : Fin (r*r)) := nativeSourceTagTapeSplit (Qubits 9) i
+  let K' i j := nativeSourceTagTapeOperator (split i) (K i j)
+  let L' i j := nativeSourceTagTapeOperator (split i) (L i j)
+  let ρ := x.input ⊗ₖ nativeSourceUnreadBankInput bank 0
+  let step := fun i => nativeSourceTagTapeCrossStage (split i) (K i) (L i)
+  let step' := fun i => nativeSourceCrossLinear (K' i) (L' i)
+  have hStage : step = step' := by
+    funext i
+    ext M : 1
+    exact nativeSourceTagTapeCrossStage_operators (split i) (K i) (L i) M
+  have hBank := x.signedCoreDensity_filledBanks marks a right trailing bank hTrace hPristine
+  change x.signedCoreDensity marks a right trailing =
+      referenceMarginal (nativeSourceLiveCore n (r*r))
+        (trailing * (dependentChronologicalApply (fun i =>
+          Matrix (SourceBankBasis n (r*r) i) (SourceBankBasis n (r*r) i) ℂ) ρ (r*r) step).submatrix
+          (sourceDropEmptyBank n (r*r)) (sourceDropEmptyBank n (r*r)) * trailingᴴ) at hBank
+  rw [hBank,hStage,nativeSourceCrossChronological_operators,nativeSourceCrossLinear_postcompose,
+    nativeSourceReferenceMarginal_cross]
+  rfl
+
+/-- Use the original trace-one dummy at each marked source position. -/
 theorem NativeSourceOrientationHistory.signedCoreDensity_pathOperators
     {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
     (x : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
@@ -55,28 +93,12 @@ theorem NativeSourceOrientationHistory.signedCoreDensity_pathOperators
     let adj := nativeSourceOrientationPathOperator x.calls D I right x.copied trailing
     x.signedCoreDensity marks a right trailing = nativeSourceCrossLinear left adj
       (x.input ⊗ₖ nativeSourceUnreadBankInput (x.physicalBank marks a) 0) := by
-  intro D left adj
-  let K i := nativeSourceFixedTagHistoryKraus x.calls D I x.defect x.copied i
-  let L i := nativeSourceFixedTagHistoryKraus x.calls D I right x.copied i
-  let split (i : Fin (r*r)) := nativeSourceTagTapeSplit (Qubits 9) i
-  let K' i j := nativeSourceTagTapeOperator (split i) (K i j)
-  let L' i j := nativeSourceTagTapeOperator (split i) (L i j)
-  let ρ := x.input ⊗ₖ nativeSourceUnreadBankInput (x.physicalBank marks a) 0
-  let step := fun i => nativeSourceTagTapeCrossStage (split i) (K i) (L i)
-  let step' := fun i => nativeSourceCrossLinear (K' i) (L' i)
-  have hStage : step = step' := by
-    funext i
-    ext M : 1
-    exact nativeSourceTagTapeCrossStage_operators (split i) (K i) (L i) M
-  have hBank := x.signedCoreDensity_suppliedBanks marks a right trailing
-  change x.signedCoreDensity marks a right trailing =
-      referenceMarginal (nativeSourceLiveCore n (r*r))
-        (trailing * (dependentChronologicalApply (fun i =>
-          Matrix (SourceBankBasis n (r*r) i) (SourceBankBasis n (r*r) i) ℂ) ρ (r*r) step).submatrix
-          (sourceDropEmptyBank n (r*r)) (sourceDropEmptyBank n (r*r)) * trailingᴴ) at hBank
-  rw [hBank,hStage,nativeSourceCrossChronological_operators,nativeSourceCrossLinear_postcompose,
-    nativeSourceReferenceMarginal_cross]
-  rfl
+  refine x.signedCoreDensity_filledPathOperators marks a right trailing (x.physicalBank marks a) ?_ (fun _ _ => rfl)
+  intro i hi
+  change Matrix.trace (if i ∈ marks.map (rspTagVertexOrder r).toEmbedding then _ else _ :
+    Matrix (Qubits 9) (Qubits 9) ℂ) = 1
+  rw [if_pos hi]
+  exact sourceBankState_trace _ _
 
 end
 
