@@ -83,4 +83,33 @@ theorem nativeSourceGroupedLog_keptRow_fromPrefix {r : ℕ} [NeZero r]
     rfl
   rw [hAt]
 
+private theorem sourceWindowAttemptPermutation (windows : List (List ℕ × ℕ)) :
+    (windows.flatMap (fun w => w.1 ++ [w.2])).Perm ((windows.flatMap Prod.fst) ++ windows.map Prod.snd) := by
+  induction windows with
+  | nil => exact List.Perm.refl _
+  | cons row rest ih =>
+    let a := rest.flatMap Prod.fst
+    let b := rest.map Prod.snd
+    change ((row.1 ++ [row.2]) ++ rest.flatMap (fun w => w.1 ++ [w.2])).Perm ((row.1 ++ a) ++ row.2 :: b)
+    rw [List.append_assoc,List.singleton_append,List.append_assoc]
+    apply List.Perm.append_left
+    refine (ih.cons _).trans ?_
+    exact List.perm_middle.symm
+
+/-- The fixed original retained attempts are disjoint from every
+original intervening and trailing request. Pure private relabeling at
+the retained positions therefore leaves all these requests intact. -/
+theorem rspKeepWindows_unretained_disjoint (windows : RSPKeepWindows) (attempts : ℕ)
+    (hOrder : windows.flatten = List.range attempts) :
+    ((windows.before.flatMap Prod.fst) ++ windows.after).Disjoint (windows.before.map Prod.snd) := by
+  let a := windows.before.flatMap Prod.fst
+  let b := windows.before.map Prod.snd
+  have hP : windows.flatten.Perm ((a ++ windows.after) ++ b) := by
+    change ((windows.before.flatMap (fun w => w.1 ++ [w.2])) ++ windows.after).Perm _
+    refine ((sourceWindowAttemptPermutation windows.before).append_right windows.after).trans ?_
+    rw [List.append_assoc,List.append_assoc]
+    exact (List.perm_append_comm : (b ++ windows.after).Perm (windows.after ++ b)).append_left a
+  have hNo : windows.flatten.Nodup := by rw [hOrder]; exact List.nodup_range
+  exact List.disjoint_of_nodup_append (hP.nodup_iff.mp hNo)
+
 end QSampVerif.HNTest.NativeLabel
