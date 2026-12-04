@@ -29,6 +29,38 @@ noncomputable def NativePacketReadPath.fixedPauliOperator {n : ℕ} {A C : ℕ �
     let K' := nativePreparedPacketPauliBranch (R.step k) (R.select k) (R.msg k) (physical k) (W k) K (R.raw k) q.1
     R.fixedPauliOperator physical W (k+1) h q.2 K'
 
+private theorem fixedPathLabel_cast {m : ℕ → ℕ} (q : ∀ k, Label m k) {a b : ℕ} (e : a = b) :
+    (Equiv.cast (congrArg (Label m) e)) (q a) = q b := by
+  cases e
+  rfl
+
+/-- Identify the exact outer operator from the fixed original transcript
+with an independently accumulated prefix history, using its true full
+raw and Pauli coefficients at every cut. -/
+theorem NativePacketReadPath.fixedPauliOperator_eq_prefix {n : ℕ} {A C : ℕ → Type*}
+    [∀ k, Fintype (A k)] [∀ k, Fintype (C k)] {m : ℕ → ℕ} (R : NativePacketReadPath n m)
+    (physical : ∀ k, Word m k × A k ≃ Qubits n)
+    (W : ∀ k, Matrix (Word m k × C (k+1)) (C k) ℂ)
+    (q : ∀ k, Label m k) (K : ∀ k, Matrix (Qubits n) (C k) ℂ) (k h : ℕ)
+    (hStep : ∀ j, k ≤ j → j < k+h → K (j+1) =
+      nativePreparedPacketPauliBranch (R.step j) (R.select j) (R.msg j) (physical j) (W j) (K j) (R.raw j) (q j)) :
+    R.fixedPauliOperator physical W k h (futureUseMasksEquiv m k h (fun i => q (k+i.val))) (K k) =
+      K (physicalReadPathEnd k h) := by
+  induction h generalizing k with
+  | zero => rfl
+  | succ h ih =>
+    let tape := futureUseMasksEquiv m k (h+1) (fun i => q (k+i.val))
+    have hTail : tape.2 = futureUseMasksEquiv m (k+1) h (fun i => q (k+1+i.val)) := by
+      dsimp only [tape,futureUseMasksEquiv,Equiv.trans_apply,Equiv.prodCongr_apply,Prod.map,
+        Fin.consEquiv_symm_apply,Fin.tail,Equiv.piCongrRight_apply,Pi.map_apply]
+      apply congrArg (futureUseMasksEquiv m (k+1) h)
+      funext i
+      exact fixedPathLabel_cast q (by simp only [Fin.val_succ]; omega)
+    change R.fixedPauliOperator physical W (k+1) h tape.2
+      (nativePreparedPacketPauliBranch (R.step k) (R.select k) (R.msg k) (physical k) (W k) (K k) (R.raw k) (q k)) = _
+    rw [hTail,← hStep k le_rfl (by omega)]
+    exact ih (k+1) (fun j hlo hhi => hStep j (by omega) (by omega))
+
 /-- The exact fixed-original-path Born expansion has a separate
 outer physical Pauli history and a finite fiber of its compatible
 strict clear rows. -/
