@@ -144,4 +144,24 @@ theorem markedPolicyProgramCircuit_occupied {n rounds extra tape cap time : ℕ}
       hBlank,Bool.false_xor,hControl] at hGather
     exact hGather
 
+/-- On one fixed original raw history, running the policy loader
+exactly extends its basis record while retaining every payload amplitude. -/
+theorem markedPolicyProgramCircuit_amplitude {n rounds extra tape cap time : ℕ} {f : Str → Str}
+    (i : Fin rounds) (port : Fin 3 ↪ Fin extra) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (P : ProgramLayout (arenaWidth n rounds extra) tape (Padded.width M.toTM2ComputableAux cap time))
+    (w : Template tape) (word : Str) (hLength : word.length = w.length) (hTime : M.time.eval w.length ≤ time)
+    (hCap : w.length + time * pushMax M.tm.m ≤ cap) (ψ : QState (arenaWidth n rounds extra))
+    (hReady : ∀ x, ψ x ≠ 0 → (∀ j, x (P.work j) = false) ∧ instantiate (x ∘ P.source) w = word) :
+    ∃ s, s ∘ Padded.outputWire M.toTM2ComputableAux cap time = paddedBank cap (f word) ∧
+      ∀ y, let before := NativeWireGather.gatherBasis (markedPolicyGather i port) y
+      runLayered (markedPolicyProgramCircuit i port M P w) ψ y =
+        if before ∘ P.work = s then ψ (Steane.replaceBits P.work before (fun _ => false)) else 0 := by
+  obtain ⟨s,hOutput,hRun⟩ := programCircuit_amplitudes M P w word hLength hTime hCap ψ hReady
+  refine ⟨s,hOutput,fun y => ?_⟩
+  dsimp only
+  rw [markedPolicyProgramCircuit,show ∀ (a b : Layered (arenaWidth n rounds extra)) φ,
+    runLayered (a ++ b) φ = runLayered b (runLayered a φ) from fun _ _ _ => List.foldl_append ..,
+    NativeWireGather.run_circuit]
+  exact hRun _
+
 end QSampVerif.HNTest.NativeLabel

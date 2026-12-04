@@ -34,6 +34,13 @@ structure PlacedMarkedFormat {n rounds extra privateWidth : ℕ} (i : Fin rounds
 
 namespace PlacedMarkedFormat
 
+/-- A formatter can also be viewed in a containing private bank. -/
+def inBank {n rounds extra smaller larger : ℕ} {i : Fin rounds}
+    {small : Fin smaller ↪ Fin (arenaWidth n rounds extra)} {large : Fin larger ↪ Fin (arenaWidth n rounds extra)}
+    (A : PlacedMarkedFormat i small) (hBank : Set.range small ⊆ Set.range large) : PlacedMarkedFormat i large where
+  circuit := A.circuit
+  localTarget l hl g hg u hu := (A.localTarget l hl g hg u hu).imp (fun he => hBank he) id
+
 def append {n rounds extra privateWidth : ℕ} {i : Fin rounds}
     {privateBank : Fin privateWidth ↪ Fin (arenaWidth n rounds extra)}
     (A B : PlacedMarkedFormat i privateBank) : PlacedMarkedFormat i privateBank where

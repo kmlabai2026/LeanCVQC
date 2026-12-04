@@ -79,6 +79,107 @@ private theorem bornWeight_historyFiber {m : ℕ} {H : Type*} [DecidableEq H] (r
   intro x _
   by_cases hx : read x = h <;> simp [markedHistoryFiber, hx]
 
+/-- Two protected portions of the same history can be conditioned on
+together even when they occupy different physical register banks. -/
+theorem markedHistoryFiber_pair {m : ℕ} {H J : Type*} [DecidableEq H] [DecidableEq J]
+    (left : Qubits m → H) (right : Qubits m → J) (a : H) (b : J) (ψ : QState m) :
+    markedHistoryFiber (fun x => (left x,right x)) (a,b) ψ =
+      markedHistoryFiber left a (markedHistoryFiber right b ψ) := by
+  funext x
+  by_cases hl : left x = a <;> by_cases hr : right x = b <;> simp [markedHistoryFiber,hl,hr]
+
+theorem runLayered_historyFiber_pair {m : ℕ} {H J : Type*} [DecidableEq H] [DecidableEq J]
+    (c : Layered m) (left : Qubits m → H) (right : Qubits m → J) (a : H) (b : J)
+    (hLeft : ∀ ψ, markedHistoryFiber left a (runLayered c ψ) = runLayered c (markedHistoryFiber left a ψ))
+    (hRight : ∀ ψ, markedHistoryFiber right b (runLayered c ψ) = runLayered c (markedHistoryFiber right b ψ))
+    (ψ : QState m) :
+    markedHistoryFiber (fun x => (left x,right x)) (a,b) (runLayered c ψ) =
+      runLayered c (markedHistoryFiber (fun x => (left x,right x)) (a,b) ψ) := by
+  simp only [markedHistoryFiber_pair,hRight,hLeft]
+
+/-- A circuit preserving each protected field preserves their complete
+finite history, including histories whose fields have different types. -/
+theorem runLayered_historyFiber_family {m : ℕ} {I : Type*} [Fintype I] [DecidableEq I]
+    {H : I → Type*} [∀ i, DecidableEq (H i)] (c : Layered m)
+    (read : (i : I) → Qubits m → H i) (record : ∀ i, H i)
+    (hFields : ∀ i ψ, markedHistoryFiber (read i) (record i) (runLayered c ψ) =
+      runLayered c (markedHistoryFiber (read i) (record i) ψ)) (ψ : QState m) :
+    markedHistoryFiber (fun x i => read i x) record (runLayered c ψ) =
+      runLayered c (markedHistoryFiber (fun x i => read i x) record ψ) := by
+  classical
+  let project (s : Finset I) (φ : QState m) : QState m :=
+    fun x => if ∀ i ∈ s, read i x = record i then φ x else 0
+  have hStep (s : Finset I) (φ : QState m) : project s (runLayered c φ) = runLayered c (project s φ) := by
+    induction s using Finset.induction_on with
+    | empty =>
+      have h (φ : QState m) : project ∅ φ = φ := by funext x; simp [project]
+      rw [h,h]
+    | @insert i s hi ih =>
+      have h (φ : QState m) : project (insert i s) φ = markedHistoryFiber (read i) (record i) (project s φ) := by
+        funext x
+        simp only [project,Finset.forall_mem_insert,markedHistoryFiber]
+        by_cases hi : read i x = record i <;> simp [hi]
+      rw [h,h,ih,hFields]
+  have hEq (φ : QState m) : markedHistoryFiber (fun x i => read i x) record φ = project Finset.univ φ := by
+    funext x
+    simp only [markedHistoryFiber,project,funext_iff,Finset.mem_univ,true_implies]
+  rw [hEq,hEq,hStep]
+
+/-- Decoding a preserved complete history into a counter or a branch
+decision preserves the decoded event as well. -/
+theorem runLayered_historyFiber_decode {m : ℕ} {H J : Type*} [Fintype H] [DecidableEq H] [DecidableEq J]
+    (c : Layered m) (read : Qubits m → H) (decode : H → J) (j : J)
+    (hRead : ∀ h φ, markedHistoryFiber read h (runLayered c φ) = runLayered c (markedHistoryFiber read h φ))
+    (ψ : QState m) :
+    markedHistoryFiber (decode ∘ read) j (runLayered c ψ) = runLayered c (markedHistoryFiber (decode ∘ read) j ψ) := by
+  let S := Finset.univ.filter (fun h : H => decode h = j)
+  have hFold (φ : QState m) : markedHistoryFiber (decode ∘ read) j φ = ∑ h ∈ S, markedHistoryFiber read h φ := by
+    funext x
+    rw [Finset.sum_apply,show S = Finset.univ.filter (fun h : H => decode h = j) from rfl,
+      Finset.sum_filter,Finset.sum_eq_single (read x)]
+    · simp [markedHistoryFiber]
+    · intro h _ hh
+      simp [markedHistoryFiber,hh.symm]
+    · simp
+  have hRun : runLayered c (∑ h ∈ S, markedHistoryFiber read h ψ) =
+      ∑ h ∈ S, runLayered c (markedHistoryFiber read h ψ) := by
+    rw [← nativeCircuitLinear_apply,map_sum]
+    simp only [nativeCircuitLinear_apply]
+  rw [hFold,hFold,hRun]
+  apply Finset.sum_congr rfl
+  intro h _
+  exact hRead h ψ
+
+/-- Any checked commuting history projection also preserves its Born mass. -/
+theorem historyMass_eq_of_commutes {m : ℕ} {H : Type*} [DecidableEq H]
+    (c : Layered m) (read : Qubits m → H) (h : H) (ψ : QState m)
+    (hComm : markedHistoryFiber read h (runLayered c ψ) = runLayered c (markedHistoryFiber read h ψ)) :
+    (∑ x : Qubits m, if read x = h then ‖runLayered c ψ x‖^2 else 0) =
+      ∑ x : Qubits m, if read x = h then ‖ψ x‖^2 else 0 := by
+  have hMass : bornWeight (runLayered c (markedHistoryFiber read h ψ)) = bornWeight (markedHistoryFiber read h ψ) :=
+    runLayered_preserves_born_weight c (markedHistoryFiber read h ψ)
+  rw [← bornWeight_historyFiber, hComm,hMass,bornWeight_historyFiber]
+
+/-- A deterministic relation between protected reads holds on every
+occupied output once it held on every occupied input. -/
+theorem historySupport_of_commutes {m : ℕ} {H : Type*} [DecidableEq H] (c : Layered m)
+    (read : Qubits m → H) (holds : H → Prop) (ψ : QState m)
+    (hComm : ∀ h, markedHistoryFiber read h (runLayered c ψ) = runLayered c (markedHistoryFiber read h ψ))
+    (hInput : ∀ x, ψ x ≠ 0 → holds (read x)) (y : Qubits m) (hy : runLayered c ψ y ≠ 0) : holds (read y) := by
+  by_contra h
+  have hZero : markedHistoryFiber read (read y) ψ = 0 := by
+    funext x
+    by_cases hx : read x = read y
+    · have hs : ψ x = 0 := by
+        by_contra ha
+        exact h (hx ▸ hInput x ha)
+      simp only [markedHistoryFiber,if_pos hx,hs,Pi.zero_apply]
+    · simp only [markedHistoryFiber,if_neg hx,Pi.zero_apply]
+  have he := congrFun (hComm (read y)) y
+  have hRun : runLayered c (0 : QState m) = 0 := Steane.runLayered_zero c
+  rw [hZero,hRun] at he
+  exact hy (by simpa only [markedHistoryFiber,if_pos rfl,ite_true,Pi.zero_apply] using he)
+
 /-- The native stage preserves the Born weight of each previous protected
 history, before conditioning on any newly recorded outcomes. -/
 theorem runLayered_preserves_history_mass {m : ℕ} {H : Type*} [DecidableEq H] (read : Qubits m → H) (h : H)

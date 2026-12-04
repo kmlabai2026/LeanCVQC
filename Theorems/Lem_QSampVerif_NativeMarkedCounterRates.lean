@@ -75,6 +75,22 @@ theorem tagMass_branch_of_preservation {m K d : ℕ} (X : NativeMarkedCounterTra
   simpa only [Prod.mk.injEq] using runLayered_preserves_history_mass (fun x => (X.prior i x, branch x))
     (c, b) C hPreserve (X.state i)
 
+/-- The two fresh-coin branch marginals can be read before the source
+call whenever the full counter/coin projection commutes with that call. -/
+theorem tagMass_branch_of_commutes {m K d : ℕ} (X : NativeMarkedCounterTrajectory m K d)
+    (i : ℕ) (c : SourceCounters i K d) (branch : Qubits m → Bool) (C : Layered m)
+    (hState : X.state (i+1) = runLayered C (X.state i))
+    (hPrior : ∀ x, X.prior i x = X.counts i x)
+    (hRead : ∀ x, X.state (i+1) x ≠ 0 → isKeep (X.attempt i x) = branch x) (b : Bool)
+    (hComm : markedHistoryFiber (fun x => (X.counts i x,branch x)) (c,b) (runLayered C (X.state i)) =
+      runLayered C (markedHistoryFiber (fun x => (X.counts i x,branch x)) (c,b) (X.state i))) :
+    (if b then X.tagMass i c .keep + X.tagMass i c .keepFailure else X.tagMass i c .testLoss + X.tagMass i c .testWin) =
+      ∑ x : Qubits m, if X.counts i x = c ∧ branch x = b then ‖X.state i x‖ ^ 2 else 0 := by
+  rw [X.tagMass_branch i c branch hRead b,hState]
+  simp only [hPrior]
+  simpa only [Prod.mk.injEq] using historyMass_eq_of_commutes C (fun x => (X.counts i x,branch x)) (c,b)
+    (X.state i) hComm
+
 noncomputable def winRate {m K d : ℕ} (X : NativeMarkedCounterTrajectory m K d) (q : ℝ)
     (i : ℕ) (c : SourceCounters i K d) : ℝ := X.tagMass i c .testWin / (X.mass i c * (1-q))
 

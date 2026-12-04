@@ -80,4 +80,56 @@ theorem scheduledMarkedAttempt_slotFiber {rounds cap time : ℕ} {f : Str → St
     · exact scheduledSlot_off_formatterBase P base j b k (he.symm ▸ hBase)
     · exact arenaTail_off_attempt P.n rounds extra i (scheduledProgramSlot P base W j b k) (he.symm ▸ hCurrent)
 
+/-- The protected original seed and a future reply loader can be
+conditioned on together across every earlier scheduled attempt. -/
+theorem scheduledPrefix_slotBase_support {rounds cap time privateWidth : ℕ} {f : Str → Str}
+    {U H J : Type*} [DecidableEq H] [DecidableEq J] (P : Prover) (base : ℕ)
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ r, Fintype (M.tm.Γ r)]
+    (hWidth : P.size ≤ 2*cap) (future : Fin rounds) (b : Bool)
+    (work : Fin rounds → Fin privateWidth ↪ Fin base) (seed : U → Fin base)
+    (hOff : ∀ i j, seed j ∉ Set.range (work i)) (readBase : (U → Bool) → H)
+    (readSlot : (Fin (programSlotWidth (markedOriginalStep P (2*future.val+b.toNat))
+      (Padded.width M.toTM2ComputableAux cap time)) → Bool) → J) (valid : H × J → Prop) :
+    let W := Padded.width M.toTM2ComputableAux cap time
+    let reserved := (2*rounds)*(W+P.size+4)
+    let extra := base+reserved
+    let area := arenaWidth P.n rounds extra
+    let baseWire := markedFormatterBaseWire P.n rounds base reserved
+    let slotWire := (scheduledProgramSlot P base W future b).trans (arenaTail P.n rounds extra)
+    ∀ (formats : ∀ i : Fin rounds, PlacedMarkedFormat i ((work i).trans baseWire))
+      (anchors : Fin rounds → Fin 9) (prepass : Layered area),
+    let A := fun i => scheduledMarkedAttempt (time := time) P base M hWidth i (formats i).circuit (anchors i)
+    let inspect (x : Qubits area) := (readBase (x ∘ baseWire ∘ seed),readSlot (x ∘ slotWire))
+    (∀ x, runLayered prepass (zeroState area) x ≠ 0 → valid (inspect x)) →
+    ∀ t ≤ future.val, ∀ x, MarkedRuntimeAttempt.prefixState A prepass t x ≠ 0 → valid (inspect x) := by
+  intro W reserved extra area baseWire slotWire formats anchors prepass A inspect hValid t ht
+  induction t with
+  | zero => exact hValid
+  | succ t ih =>
+    have ht' : t < future.val := ht
+    let i : Fin rounds := ⟨t,ht'.trans future.isLt⟩
+    have hi : i ≠ future := fun h => ht'.ne (congrArg Fin.val h)
+    let fmt := (formats i).inBank (show Set.range ((work i).trans baseWire) ⊆ Set.range baseWire from by
+      rintro u ⟨k,rfl⟩
+      exact ⟨work i k,rfl⟩)
+    have hLeft (a : H) (ψ : QState area) :
+        markedHistoryFiber (fun x => readBase (x ∘ baseWire ∘ seed)) a (runLayered ((A i).circuit i) ψ) =
+        runLayered ((A i).circuit i) (markedHistoryFiber (fun x => readBase (x ∘ baseWire ∘ seed)) a ψ) :=
+      scheduledMarkedAttempt_baseFiber (time := time) P base M hWidth i (work i) seed (hOff i) readBase a
+        (formats i) (anchors i) ψ
+    have hRight (a : J) (ψ : QState area) :
+        markedHistoryFiber (fun x => readSlot (x ∘ slotWire)) a (runLayered ((A i).circuit i) ψ) =
+        runLayered ((A i).circuit i) (markedHistoryFiber (fun x => readSlot (x ∘ slotWire)) a ψ) :=
+      scheduledMarkedAttempt_slotFiber (time := time) P base M hWidth i future b hi.symm fmt (anchors i) readSlot a ψ
+    have hTogether (v : H × J) :
+        markedHistoryFiber inspect v (runLayered ((A i).circuit i) (MarkedRuntimeAttempt.prefixState A prepass t)) =
+        runLayered ((A i).circuit i) (markedHistoryFiber inspect v (MarkedRuntimeAttempt.prefixState A prepass t)) := by
+      obtain ⟨a,b⟩ := v
+      exact runLayered_historyFiber_pair _ _ _ a b (hLeft a) (hRight b) _
+    have hStep : MarkedRuntimeAttempt.prefixState A prepass (t+1) =
+        runLayered ((A i).circuit i) (MarkedRuntimeAttempt.prefixState A prepass t) :=
+      MarkedRuntimeAttempt.prefixState_succ A prepass t i.isLt
+    rw [hStep]
+    exact historySupport_of_commutes _ inspect valid _ hTogether (ih ht'.le)
+
 end QSampVerif.HNTest.NativeLabel.MarkedReplyPorts
