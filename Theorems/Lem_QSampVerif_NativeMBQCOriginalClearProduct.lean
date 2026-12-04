@@ -107,6 +107,22 @@ theorem nativeMBQCOriginalHorizontalClearRow_realRecord {R : Type*} [Fintype R] 
   rw [TrapCopy.measuredTrapPauli_mulVec]
   rfl
 
+/-- On an original real-copy row with its fresh successor, the
+logical teleportation carries only the measured Pauli X fault. The Z
+label and private decoded row remain in the scalar at that clock. -/
+theorem nativeMBQCOriginalHorizontalClearRow_realFactor {R : Type*} [Fintype R] [DecidableEq R]
+    (γ : ZMod 8) (ψ : Bool × R → ℂ) (q : W × W) (d : W) (b : Bool) (r : R) :
+    let flip := nativeMBQCMeasuredBit q.1
+    let sign := nativeMBQCMeasuredBit q.2
+    let row := nativeMBQCMeasuredBit d
+    nativeMBQCOriginalHorizontalClearRow (.real γ) (fun p : W × (Bool × R) =>
+      ψ (nativeMBQCMeasuredBit p.1,p.2.2) * equatorialState 0 p.2.1) q d (b,r) =
+      ((if sign && xor row flip then (-1 : ℂ) else 1) * (Real.sqrt 2 : ℂ)⁻¹) *
+        ((pauliX ^ flip.toNat * (hadamard * gateT ^ γ.val)) *ᵥ fun a => ψ (a,r)) b := by
+  intro flip sign row
+  exact (nativeMBQCOriginalHorizontalClearRow_realRecord γ ψ q d b r).trans
+    (realTeleportPauliRecord_factor γ flip sign (fun a => ψ (a,r)) row b)
+
 /-- The original clear trap row is the recorded measured-register
 Pauli response used by the trap product proof, on each arbitrary
 spectator fiber and with the original no-feedback convention. -/

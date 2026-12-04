@@ -33,11 +33,12 @@ private theorem copyAt_prefix_address (sizes : List ℕ) (u : ℕ) (i : Fin size
       refine ⟨by omega,?_⟩
       rw [mbqcCopyAtRound,if_neg (show ¬ a+t+u < a by omega),show a+t+u-a = t+u by omega,hAt]
 
-/-- Every original horizontal replay check has exactly its own global
-native graph clock, including copies with differing physical dimensions. -/
-theorem mbqcOriginalRosterHorizontal_address (plans : List MBQCCopyPlan) (i : Fin plans.length) (row col : ℕ)
+/-- The concrete global graph clock of every original horizontal
+copy check, with the original ordered mixed-width prefix. -/
+theorem mbqcOriginalRosterHorizontal_address_at (plans : List MBQCCopyPlan) (i : Fin plans.length) (row col : ℕ)
     (hr : row < plans[i].shape.rows) (hc : col+1 < plans[i].shape.columns) :
-    ∃ k, ∃ hk : k < mbqcPlanEdgeRounds plans,
+    let k := ((mbqcOriginalEdgeSizes plans).take i.val).sum + brickworkHorizontalRound plans[i].shape.rows row col
+    ∃ hk : k < mbqcPlanEdgeRounds plans,
       mbqcOriginalEdgeCopy plans hk = i ∧
       (brickworkEdges plans[i].shape.rows plans[i].shape.columns)[(mbqcCopyAtRound (mbqcOriginalEdgeSizes plans) k).2]? =
         some (.horizontal row col) := by
@@ -52,9 +53,19 @@ theorem mbqcOriginalRosterHorizontal_address (plans : List MBQCCopyPlan) (i : Fi
   obtain ⟨hK,hAt⟩ := copyAt_prefix_address sizes off j hFit
   let k := (sizes.take j.val).sum+off
   have hk : k < mbqcPlanEdgeRounds plans := hK
-  refine ⟨k,hk,Fin.ext (congrArg Prod.fst hAt),?_⟩
+  refine ⟨hk,Fin.ext (congrArg Prod.fst hAt),?_⟩
   rw [show mbqcCopyAtRound (mbqcOriginalEdgeSizes plans) k = (i.val,off) from hAt]
   exact hEdge
+
+/-- Every original horizontal replay check has its own global native
+graph clock, including copies with differing physical dimensions. -/
+theorem mbqcOriginalRosterHorizontal_address (plans : List MBQCCopyPlan) (i : Fin plans.length) (row col : ℕ)
+    (hr : row < plans[i].shape.rows) (hc : col+1 < plans[i].shape.columns) :
+    ∃ k, ∃ hk : k < mbqcPlanEdgeRounds plans,
+      mbqcOriginalEdgeCopy plans hk = i ∧
+      (brickworkEdges plans[i].shape.rows plans[i].shape.columns)[(mbqcCopyAtRound (mbqcOriginalEdgeSizes plans) k).2]? =
+        some (.horizontal row col) :=
+  ⟨_,mbqcOriginalRosterHorizontal_address_at plans i row col hr hc⟩
 
 private theorem copyAccepts_iff (B : MBQCCopyReplay) (cols : ℕ) :
     B.accepts cols = true ↔
