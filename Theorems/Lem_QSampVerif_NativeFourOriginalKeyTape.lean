@@ -76,7 +76,7 @@ theorem fourOriginalKeyCut_replayed {depth n : ℕ} {before after : List (FourTr
   rw [show fourOriginalKeySurvivor hOrder split.1 = _ from fourOriginalKeyCut_live hOrder pattern p,h]
   exact node.updateColumns_liveKey pattern leaves
 
-private noncomputable def fourOriginalKeyAtCut {depth n : ℕ} (pattern : Fin n → Bool) (k : ℕ)
+noncomputable def fourOriginalKeyAtCut {depth n : ℕ} (pattern : Fin n → Bool) (k : ℕ)
     (hk : k < (fourTreeNodeOrder depth).length) :
     FourOriginalTreeKeys depth n k ≃ FourOriginalTreeKeys depth n (k+1) × Key (3*n) :=
   (fourOriginalKeyCut (fourOriginalTree_prefix hk) pattern).trans
@@ -215,7 +215,7 @@ theorem fourOriginalKeyTape_consumedAt {depth n : ℕ} (pattern : Fin n → Bool
   rw [fourOriginalLeafHeight_child hOrder j] at he
   exact he
 
-private theorem fourOriginalKeyTape_spent {depth n : ℕ} (pattern : Fin n → Bool)
+theorem fourOriginalKeyTape_spent {depth n : ℕ} (pattern : Fin n → Bool)
     (p : FourOriginalTreeKeys depth n 0) (k : ℕ) (hk : k ≤ (fourTreeNodeOrder depth).length)
     (i : Fin k) :
     (fourOriginalKeyTape pattern k hk p).2 i =
@@ -259,5 +259,52 @@ theorem fourOriginalFullKeyTape_consumed {depth n : ℕ} (pattern : Fin n → Bo
   change (fourOriginalKeyTape pattern _ le_rfl p').2 i = _
   rw [fourOriginalKeyTape_spent pattern p' _ le_rfl i]
   exact fourOriginalKeyTape_consumedAt pattern p' leaves (fun j => hLeaves j.val) i.val i.isLt
+
+private theorem fourOriginalLeafHeight_root (depth : ℕ) :
+    fourOriginalLeafHeight (fourTreeNodeOrder depth) (0 : Fin (4^depth)) = depth := by
+  cases depth with
+  | zero => rfl
+  | succ d =>
+    let h := (Fin.last d)
+    have hOne : 4^((d+1)-(h.val+1)) = 1 := by simp [h]
+    let root : FourTreeNode (d+1) := ⟨h,Fin.cast hOne.symm 0⟩
+    have hLast : (List.finRange (4^((d+1)-(h.val+1)))).map (fun i => (⟨h,i⟩ : FourTreeNode (d+1))) = [root] := by
+      apply List.ext_getElem
+      · simp [h]
+      · intro i hi hI
+        have hZero : i = 0 := by simpa using Nat.lt_one_iff.mp (show i < 1 from hI)
+        subst i
+        rw [List.getElem_map,List.getElem_finRange]
+        change (⟨h,_⟩ : FourTreeNode (d+1)) = root
+        exact Sigma.ext rfl (heq_of_eq (Fin.ext rfl))
+    have hRoot : root.childLeaf 0 = 0 := by
+      apply Fin.ext
+      change root.2.val*4^(root.1.val+1)+0*4^root.1.val = 0
+      simp [root]
+    unfold fourOriginalLeafHeight fourTreeNodeOrder
+    rw [List.finRange_succ_last,List.flatMap_append,List.flatMap_singleton]
+    change (List.foldl _ 0 (_ ++ (List.finRange (4^((d+1)-(h.val+1)))).map
+      (fun i => (⟨h,i⟩ : FourTreeNode (d+1))))) = _
+    rw [hLast,List.foldl_append,List.foldl_cons,List.foldl_nil,if_pos hRoot]
+    rfl
+
+/-- The last independent original key is exactly the controller's
+propagated physical pad on the first selected leaf. -/
+theorem fourOriginalFullKeyTape_root {depth n : ℕ} (pattern : Fin n → Bool)
+    (p : Fin (4^depth) → Key n) (leaves : ℕ → Key n)
+    (hLeaves : ∀ j, p j = leaves j.val) :
+    (fourOriginalFullKeyTape pattern p).1 = distillationReplayKey pattern leaves 0 depth := by
+  let order := fourTreeNodeOrder depth
+  let p' : FourOriginalTreeKeys depth n 0 := fun j => p j.val
+  let h := List.take_length (l := order)
+  let base := (fourOriginalLiveLeaf_done depth).symm ()
+  let l : FourOriginalLiveLeaf (order.take order.length) := (Equiv.cast (congrArg (fun l => FourOriginalLiveLeaf l) h.symm)) base
+  have hLeaf : l.val = 0 := fourOriginalLiveLeaf_cast_val h.symm base
+  change (fourOriginalKeyTape pattern order.length le_rfl p').1 l = _
+  rw [fourOriginalKeyTape_live_replay pattern p' leaves (fun j => hLeaves j.val),hLeaf]
+  have hHeight : fourOriginalLeafHeight (order.take order.length) (0 : Fin (4^depth)) = depth :=
+    h.symm ▸ fourOriginalLeafHeight_root depth
+  rw [hHeight]
+  rfl
 
 end QSampVerif.Distillation

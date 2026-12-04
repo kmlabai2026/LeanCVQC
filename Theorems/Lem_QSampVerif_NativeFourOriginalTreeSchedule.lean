@@ -18,13 +18,13 @@ instance {depth : ℕ} (before : List (FourTreeNode depth)) : Finite (FourOrigin
   unfold FourOriginalLiveLeaf
   infer_instance
 
+noncomputable instance {depth : ℕ} (before : List (FourTreeNode depth)) : Fintype (FourOriginalLiveLeaf before) :=
+  Fintype.ofFinite _
+
 /-- The live analytical columns at an actual original Four tree prefix.
 The quantum spectator outside this tree is kept separately. -/
 abbrev FourOriginalTreeWords (depth n k : ℕ) :=
   FourOriginalLiveLeaf ((fourTreeNodeOrder depth).take k) → Word n
-
-noncomputable instance (depth n k : ℕ) : Fintype (FourOriginalTreeWords depth n k) :=
-  Fintype.ofFinite _
 
 /-- The same spectator words occur before and after the actual node at
 this clock. Only valid Four clocks use the live spectator basis. -/
