@@ -47,6 +47,57 @@ theorem rspVerifierNext_eq_of_prefixLog (S : QFHEScheme) (κ L bits C₀ d r : �
       rspAttemptCount C₀ modes.length d := hL.trans (by omega)
   simp only [rspVerifierNext,← hLog,hCount,lt_self_iff_false,if_false,hRight,hLeft,true_and]
 
+/-- Once the Bell reply is recorded, the original preparation
+commands depend on the retained computation labels and shared later
+reports. -/
+theorem RSPMBQCFrontNextSpec.message_eq_of_pairedComputationPrefix {S : QFHEScheme} {setup : Str → Str}
+    {V : ClassicalVerifier} {x leftTape rightTape keyTape maskTape : Str}
+    {left right tail : Transcript} {p : RSPPublicSetup}
+    {plans : List MBQCCopyPlan} {leftMsg rightMsg : Str}
+    (hValid : p.Valid) (hModes : p.modes = rspPaddedModes p.defect (rspCopyModes (plans.map MBQCCopyPlan.shape)))
+    (hPlans : ∀ q ∈ plans, q.Valid)
+    (hLeftSetup : ∀ tr, setup (V.view x leftTape tr) = p.encode)
+    (hRightSetup : ∀ tr, setup (V.view x rightTape tr) = p.encode) :
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let start := 2*N+1
+    let log (tape : Str) (tr : Transcript) :=
+      rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+        (sourceFirstDecoder p.evalCode) tape (rawReplies (V.msgBound x) tr)
+    left.length = 2*N → right.length = 2*N →
+    p.modes.length ≤ (log leftTape left).retained.length →
+    tail ≠ [] → (log leftTape left).computationLabels = (log rightTape right).computationLabels →
+    (left ++ tail).length < start+mbqcPlanEdgeRounds plans+
+      ((mbqcVerifierCopies 0 0 start plans).map MBQCVerifierCopy.terminalRounds).sum →
+    RSPMBQCFrontNextSpec S setup V x leftTape keyTape maskTape (left ++ tail) start p plans leftMsg →
+    RSPMBQCFrontNextSpec S setup V x rightTape keyTape maskTape (right ++ tail) start p plans rightMsg →
+    leftMsg = rightMsg := by
+  intro N start log hLeft hRight hKeep hNonempty hLog hDone hL hR
+  have hTail : 0 < tail.length := List.length_pos_iff.mpr hNonempty
+  have hFinish : start ≤ (left ++ tail).length := by
+    dsimp only [start]
+    rw [List.length_append,hLeft]
+    omega
+  have hLengths : (left ++ tail).length = (right ++ tail).length := by
+    simp only [List.length_append,hLeft,hRight]
+  apply RSPMBQCFrontNextSpec.message_eq_of_computationLabels hL hR hValid
+    (hLeftSetup _) (hRightSetup _) hModes hPlans hLengths hFinish hDone
+  · intro j hj
+    exact rawReport_suffix_same (V.msgBound x) left right tail (hLeft.trans hRight.symm) j (by omega)
+  · change p.modes.length ≤ (log leftTape ((left ++ tail).take start)).retained.length
+    have hLogLeft : log leftTape ((left ++ tail).take start) = log leftTape left :=
+      rspVerifierPrefixLog_appended_tail S p.security p.depth p.bits p.calibration p.defect (V.msgBound x) N
+        p.modes (sourceFirstDecoder p.evalCode) leftTape left tail hLeft
+    rwa [hLogLeft]
+  · change (log leftTape ((left ++ tail).take start)).computationLabels =
+      (log rightTape ((right ++ tail).take start)).computationLabels
+    have hLogLeft : log leftTape ((left ++ tail).take start) = log leftTape left :=
+      rspVerifierPrefixLog_appended_tail S p.security p.depth p.bits p.calibration p.defect (V.msgBound x) N
+        p.modes (sourceFirstDecoder p.evalCode) leftTape left tail hLeft
+    have hLogRight : log rightTape ((right ++ tail).take start) = log rightTape right :=
+      rspVerifierPrefixLog_appended_tail S p.security p.depth p.bits p.calibration p.defect (V.msgBound x) N
+        p.modes (sourceFirstDecoder p.evalCode) rightTape right tail hRight
+    rwa [hLogLeft,hLogRight]
+
 /-- The literal shared tail sends the same tag, edge, and terminal
 messages whenever the completed source logs agree. -/
 theorem RSPMBQCFrontNextSpec.message_eq_of_pairedPrefix {S : QFHEScheme} {setup : Str → Str}
@@ -82,30 +133,8 @@ theorem RSPMBQCFrontNextSpec.message_eq_of_pairedPrefix {S : QFHEScheme} {setup 
       rfl
     · simp only [List.length_map,hLeft,hRight]
     · exact hLog
-  · have hTail : 0 < tail.length := List.length_pos_iff.mpr hempty
-    have hFinish : start ≤ (left ++ tail).length := by
-      dsimp only [start]
-      rw [List.length_append,hLeft]
-      omega
-    have hLengths : (left ++ tail).length = (right ++ tail).length := by
-      simp only [List.length_append,hLeft,hRight]
-    apply RSPMBQCFrontNextSpec.message_eq_of_sourceLog hL hR hValid
-      (hLeftSetup _) (hRightSetup _) hModes hPlans hLengths hFinish hDone
-    · intro j hj
-      exact rawReport_suffix_same (V.msgBound x) left right tail (hLeft.trans hRight.symm) j (by omega)
-    · change p.modes.length ≤ (log leftTape ((left ++ tail).take start)).retained.length
-      have hLogLeft : log leftTape ((left ++ tail).take start) = log leftTape left :=
-        rspVerifierPrefixLog_appended_tail S p.security p.depth p.bits p.calibration p.defect (V.msgBound x) N
-          p.modes (sourceFirstDecoder p.evalCode) leftTape left tail hLeft
-      rwa [hLogLeft]
-    · change log leftTape ((left ++ tail).take start) = log rightTape ((right ++ tail).take start)
-      have hLogLeft : log leftTape ((left ++ tail).take start) = log leftTape left :=
-        rspVerifierPrefixLog_appended_tail S p.security p.depth p.bits p.calibration p.defect (V.msgBound x) N
-          p.modes (sourceFirstDecoder p.evalCode) leftTape left tail hLeft
-      have hLogRight : log rightTape ((right ++ tail).take start) = log rightTape right :=
-        rspVerifierPrefixLog_appended_tail S p.security p.depth p.bits p.calibration p.defect (V.msgBound x) N
-          p.modes (sourceFirstDecoder p.evalCode) rightTape right tail hRight
-      rwa [hLogLeft,hLogRight]
+  · exact RSPMBQCFrontNextSpec.message_eq_of_pairedComputationPrefix hValid hModes hPlans hLeftSetup hRightSetup
+      hLeft hRight hKeep hempty (congrArg RSPAttemptLog.computationLabels hLog) hDone hL hR
 
 /-- Two raw prefixes with the same grouped verifier log give the same
 source acceptance under the shared literal tag reply. -/
