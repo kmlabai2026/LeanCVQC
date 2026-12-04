@@ -103,6 +103,49 @@ theorem scheduledAfterFair_basis {cap time : ℕ} {f : Str → Str} (P : Prover)
       Steane.replaceBits_inside place input sample (localFair j)]
     exact congrFun hRead j
 
+/-- Every individual prepared fair history is in the actual coherent
+prepass, with its original amplitude. The protected fair bits make all
+of the initialized workspaces disjoint. -/
+theorem scheduledAfterFair_basisFamily {cap time : ℕ} {f : Str → Str} (P : Prover)
+    (original rounds bits diagnosis continuation policy C₀ d κ L : ℕ) (modes : List RSPComputationMode)
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ r, Fintype (M.tm.Γ r)] (hWidth : P.size ≤ 2*cap)
+    (hd : d ≤ modes.length)
+    (hTime : ∀ i, M.time.eval (scheduledWords original rounds bits diagnosis continuation policy C₀ d κ L modes i).length ≤ time)
+    (hCap : ∀ i, (scheduledWords original rounds bits diagnosis continuation policy C₀ d κ L modes i).length +
+      time * pushMax M.tm.m ≤ cap) :
+    let K := modes.length
+    let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
+    let area := arenaWidth P.n rounds (baseWidth original rounds K bits diagnosis continuation policy + reserved)
+    let e := placedFairCoins P.n original rounds K bits diagnosis continuation policy reserved
+    let t := protectedWidth original rounds bits + K*(bits+bits)
+    let post := scheduledAfterFair (time := time) P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth
+    let prepass := scheduledCircuit (time := time) P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth
+    ∃ record : Qubits t → Qubits area,
+      (∀ a, runLayered post (basisAmplitudes (Steane.replaceBits e (fun _ => false) a)) = basisAmplitudes (record a)) ∧
+      (∀ a, record a ∘ e = a) ∧ ∀ a, runLayered prepass (zeroState area) (record a) = uniformFactor ^ t := by
+  intro K reserved area e t post prepass
+  classical
+  have hPrepare (a : Qubits t) := scheduledAfterFair_basis P original rounds bits diagnosis continuation policy C₀ d κ L
+    modes M hWidth hd hTime hCap a
+  choose record hRun hRead using hPrepare
+  have hAppend : prepass = fairTapeCircuit e ++ post :=
+    scheduledCircuit_eq_fair_append P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth
+  have hCoh : runLayered prepass (zeroState area) = ∑ a : Qubits t, (uniformFactor ^ t) • basisAmplitudes (record a) := by
+    calc
+      _ = nativeCircuitLinear post (runLayered (fairTapeCircuit e) (zeroState area)) := by
+        rw [hAppend, nativeCircuitLinear_apply]
+        exact List.foldl_append ..
+      _ = ∑ a : Qubits t, nativeCircuitLinear post ((uniformFactor ^ t) • basisAmplitudes (Steane.replaceBits e (fun _ => false) a)) := by
+        rw [fairTapeCircuit_basis_sum,map_sum]
+      _ = _ := Finset.sum_congr rfl (fun a _ => by rw [map_smul,nativeCircuitLinear_apply,hRun a])
+  refine ⟨record,hRun,hRead,fun a => ?_⟩
+  rw [hCoh, Finset.sum_apply,Finset.sum_eq_single a]
+  · simp [basisAmplitudes]
+  · intro b _ hb
+    have h : record a ≠ record b := fun he => hb ((hRead b).symm.trans ((congrArg (fun z => z ∘ e) he).symm.trans (hRead a)))
+    simp [basisAmplitudes,h]
+  · simp
+
 /-- The Born mass of any event on an actual scheduled prefix is the
 uniform average over its literal independent fair input assignments.
 All earlier original reports and the extractor may remain coherent. -/
