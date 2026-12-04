@@ -140,4 +140,34 @@ theorem nativeSourceOriginalRawWindow_density (P : Prover) (S : QFHEScheme) (κ 
   exact nativeUnretainedPublicTransform_single k S κ L (nativeOriginalSourceStep P k i false)
     (nativeOriginalSourceStep P k i true) decode (request i) h x
 
+/-- When the before-window uses the original setup requests fixed at
+their absolute attempt indices, earlier private label replacements only
+change the previous record. The intervening raw response product is
+independent of that record. -/
+theorem nativeSourceOriginalRawWindowPath_prefix (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (decode : RSPFirstDecoder) (request : ℕ → RSPAttemptRequest)
+    (window : List ℕ) (history : List NativeSourcePublicRecord)
+    (raw : NativeSourceRawWindow
+      (fun i => NativeUnretainedAttemptRecord S κ L (nativeOriginalSourceStep P k i false)
+        (nativeOriginalSourceStep P k i true)) window) :
+    let step := nativeSourceOriginalRawWindowStep P S κ L k decode (fun i _ => request i)
+    let q := nativeSourceRawWindowPath step window [] raw
+    nativeSourceRawWindowPath step window history raw = (history ++ q.1,q.2) := by
+  intro step q
+  induction window generalizing history with
+  | nil => simp only [nativeSourceRawWindowPath,q,List.append_nil]
+  | cons i rest ih =>
+    obtain ⟨r,v⟩ := raw
+    let row := (step i [] r).1
+    let op := (step i [] r).2
+    have hAt : step i history r = (history ++ row,op) := rfl
+    have h0 : step i [] r = (row,op) := rfl
+    change
+      ((nativeSourceRawWindowPath step rest (step i history r).1 v).1,
+        (nativeSourceRawWindowPath step rest (step i history r).1 v).2 * (step i history r).2) =
+      (history ++ (nativeSourceRawWindowPath step rest (step i [] r).1 v).1,
+        (nativeSourceRawWindowPath step rest (step i [] r).1 v).2 * (step i [] r).2)
+    rw [hAt,h0,ih (history ++ row) v,ih row v]
+    simp only [List.append_assoc]
+
 end QSampVerif.HNTest.NativeLabel
