@@ -632,4 +632,176 @@ theorem nativeSourceMarkedSideWindows_tagged (P : Prover) (S : QFHEScheme) (κ L
   simp only [hAt]
   rfl
 
+private def pairedLength {n k : ℕ} (m : ℕ) (x : NativeSourcePairedHistory n k) : Prop :=
+  ∀ p : PairedRecord n k, p.1.length ≠ m → x p = 0
+
+private theorem pairedLength_single {n k : ℕ} (p : PairedRecord n k) (v : ℝ) :
+    pairedLength p.1.length (Finsupp.single p v : NativeSourcePairedHistory n k) := by
+  intro q hq
+  rw [Finsupp.single_eq_of_ne]
+  exact fun he => hq (congrArg (fun t => t.1.length) he)
+
+private theorem pairedLength_step {n k l : ℕ} (f : PairedRecord n k → NativeSourcePairedHistory n l)
+    (inc : ℕ) (h : ∀ p, pairedLength (p.1.length+inc) (f p)) {m : ℕ}
+    {x : NativeSourcePairedHistory n k} (hx : pairedLength m x) :
+    pairedLength (m+inc) (Finsupp.linearCombination ℝ f x) := by
+  intro q hq
+  simp only [Finsupp.linearCombination_apply,Finsupp.sum,Finset.sum_apply',Finsupp.smul_apply,smul_eq_mul]
+  apply Finset.sum_eq_zero
+  intro p hp
+  by_cases he : p.1.length = m
+  · rw [h p q (he.symm ▸ hq),mul_zero]
+  · rw [hx p he,zero_mul]
+
+private theorem pairedLength_unretained {n k m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (decode : RSPFirstDecoder)
+    (request : List NativeSourcePublicRecord → RSPAttemptRequest)
+    (x : NativeSourcePairedHistory n k) (hx : pairedLength m x) :
+    pairedLength (m+1) (unretainedPairStep k S κ L first next decode request x) := by
+  unfold unretainedPairStep
+  refine pairedLength_step _ 1 (fun p q hq => ?_) hx
+  rw [Finset.sum_apply']
+  apply Finset.sum_eq_zero
+  intro r _
+  exact pairedLength_single _ 1 q (by simpa only [List.length_append,List.length_singleton] using hq)
+
+private theorem pairedLength_preparation {n k m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (choose : List NativeSourcePublicRecord → NativeSourceChoice)
+    (x : NativeSourcePairedHistory n k) (hx : pairedLength m x) :
+    pairedLength (m+1) (preparationPairStep k S κ L first next choose x) := by
+  unfold preparationPairStep
+  refine pairedLength_step _ 1 (fun p q hq => ?_) hx
+  rw [Finset.sum_apply']
+  apply Finset.sum_eq_zero
+  intro r _
+  exact pairedLength_single _ 1 q (by simpa only [List.length_append,List.length_singleton] using hq)
+
+private theorem pairedLength_marked {n k m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (choose : List NativeSourcePublicRecord → NativeSourceChoice)
+    (f : SourceDefectFamily) (x : NativeSourcePairedHistory n k) (hx : pairedLength m x) :
+    pairedLength (m+1) (markedPairStep k S κ L first next choose f x) := by
+  unfold markedPairStep
+  refine pairedLength_step _ 1 (fun p q hq => ?_) hx
+  rw [Finset.sum_apply']
+  apply Finset.sum_eq_zero
+  intro r _
+  exact nativeSourceMarkedPairPacketPaths_off_record k S κ L first next (choose p.1) f p.1 r p.2.1 p.2.2 q
+    (fun he => hq (by simpa only [List.length_append,List.length_singleton] using congrArg List.length he))
+
+private theorem recordRetainedSecond_length (h : List NativeSourcePublicRecord) (raw : Str) :
+    (recordRetainedSecond h raw).length = h.length := by
+  unfold recordRetainedSecond
+  cases he : h.getLast? with
+  | none => rw [List.getLast?_eq_none_iff.mp he]
+  | some r =>
+    have hp : 0 < h.length := by
+      apply List.length_pos_iff.mpr
+      intro hz
+      rw [hz] at he
+      cases he
+    simp only [List.length_append,List.length_dropLast,List.length_singleton]
+    omega
+
+private theorem pairedLength_second {n k m : ℕ} (next : RoundStep (nativeSourceWidth n k))
+    (anchor : Fin 9) (x : NativeSourcePairedHistory n (k+1)) (hx : pairedLength m x) :
+    pairedLength m (secondPairStep k next anchor x) := by
+  unfold secondPairStep
+  refine pairedLength_step _ 0 (fun p q hq => ?_) hx
+  rw [Finset.sum_apply']
+  apply Finset.sum_eq_zero
+  intro r _
+  exact pairedLength_single _ 1 q (by simpa only [recordRetainedSecond_length,Nat.add_zero] using hq)
+
+private theorem pairedLength_attemptWindow {n k : ℕ} (U : ℕ → NativeSourcePairedHistory n k →ₗ[ℝ] NativeSourcePairedHistory n k)
+    (hU : ∀ i m x, pairedLength m x → pairedLength (m+1) (U i x)) (w : List ℕ)
+    (m : ℕ) (x : NativeSourcePairedHistory n k) (hx : pairedLength m x) :
+    pairedLength (m+w.length) (nativeAttemptWindow U w x) := by
+  rw [nativeAttemptWindow_apply]
+  induction w generalizing m x with
+  | nil => exact hx
+  | cons i tail ih =>
+    rw [List.foldl_cons,List.length_cons,show m+(tail.length+1) = (m+1)+tail.length by omega]
+    exact ih (m+1) (U i x) (hU i m x hx)
+
+private theorem pairedLength_chronological {n : ℕ} (windows : RSPKeepWindows)
+    (X : NativeSourcePairedHistory n 0) (hX : pairedLength 0 X)
+    (step : ∀ i : Fin windows.before.length, NativeSourcePairedHistory n i.val →ₗ[ℝ] NativeSourcePairedHistory n (i.val+1))
+    (hStep : ∀ (i : Fin windows.before.length) (m : ℕ) (x : NativeSourcePairedHistory n i.val), pairedLength m x →
+      pairedLength ((m+(windows.before.get i).1.length)+1) (step i x)) :
+    let N := windows.before.length
+    let clock (k : ℕ) := ((windows.before.take k).flatMap (fun w => w.1++[w.2])).length
+    pairedLength (clock N) (dependentChronologicalApply (NativeSourcePairedHistory n) X N step) := by
+  intro N clock
+  let pathPrefix (k : ℕ) (hk : k ≤ N) := dependentChronologicalApply (NativeSourcePairedHistory n) X k
+    (fun i => step (Fin.castLE hk i))
+  have hPrefix (k : ℕ) (hk : k ≤ N) : pairedLength (clock k) (pathPrefix k hk) := by
+    induction k with
+    | zero => exact hX
+    | succ k ih =>
+      let i : Fin N := ⟨k,hk⟩
+      have hClock : clock (k+1) = (clock k + (windows.before.get i).1.length)+1 := by
+        unfold clock
+        rw [List.take_succ_eq_append_getElem i.isLt,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,
+          List.length_append,List.length_append,List.length_singleton,Nat.add_assoc]
+        rfl
+      have he : pathPrefix (k+1) hk = step i (pathPrefix k (Nat.le_of_succ_le hk)) :=
+        dependentChronologicalApply_succ (NativeSourcePairedHistory n) X k (fun j => step (Fin.castLE hk j))
+      rw [he,hClock]
+      exact hStep i (clock k) (pathPrefix k (Nat.le_of_succ_le hk)) (ih (Nat.le_of_succ_le hk))
+  have he : pathPrefix N le_rfl = dependentChronologicalApply (NativeSourcePairedHistory n) X N step := by
+    apply congrArg (dependentChronologicalApply (NativeSourcePairedHistory n) X N)
+    funext i
+    rfl
+  exact he ▸ hPrefix N le_rfl
+
+/-- Every surviving original paired record includes one report for
+each attempt, including those after the last retained preparation. -/
+theorem nativeSourceMarkedPairWindows_off_length (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (windows : RSPKeepWindows) (anchor : ℕ → Fin 9) (decode : RSPFirstDecoder)
+    (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (ψ φ : QState P.n) (mode : Fin windows.before.length → Bool ⊕ SourceDefectFamily)
+    (p : List NativeSourcePublicRecord × (QState (nativeSourceWidth P.n windows.before.length) ×
+      QState (nativeSourceWidth P.n windows.before.length)))
+    (hp : p.1.length ≠ windows.flatten.length) :
+    nativeSourceMarkedPairWindows P S κ L windows anchor decode request choose ψ φ mode p = 0 := by
+  let N := windows.before.length
+  let first := nativeOriginalRetainedStep P windows false
+  let next := nativeOriginalRetainedStep P windows true
+  let U k j := unretainedPairStep k S κ L (nativeOriginalSourceStep P k j false)
+    (nativeOriginalSourceStep P k j true) decode (request j)
+  let R (i : Fin N) := match mode i with
+    | .inl b => preparationPairStep i.val S κ L (first i.val) (next i.val)
+      (fun h => {choose i.val h with ideal := b})
+    | .inr f => markedPairStep i.val S κ L (first i.val) (next i.val) (choose i.val) f
+  let X : NativeSourcePairedHistory P.n 0 := Finsupp.single ([],(ψ,φ)) 1
+  let step (i : Fin N) := ((secondPairStep i.val (next i.val) (anchor i.val)).comp (R i)).comp
+    (nativeAttemptWindow (U i.val) (windows.before.get i).1)
+  have hU (k i m : ℕ) (x : NativeSourcePairedHistory P.n k) (hx : pairedLength m x) :
+      pairedLength (m+1) (U k i x) :=
+    pairedLength_unretained S κ L (nativeOriginalSourceStep P k i false) (nativeOriginalSourceStep P k i true)
+      decode (request i) x hx
+  have hR (i : Fin N) (m : ℕ) (x : NativeSourcePairedHistory P.n i.val) (hx : pairedLength m x) :
+      pairedLength (m+1) (R i x) := by
+    unfold R
+    split
+    · exact pairedLength_preparation S κ L _ _ _ x hx
+    · exact pairedLength_marked S κ L _ _ _ _ x hx
+  have hStep (i : Fin N) (m : ℕ) (x : NativeSourcePairedHistory P.n i.val) (hx : pairedLength m x) :
+      pairedLength ((m+(windows.before.get i).1.length)+1) (step i x) := by
+    let skipped := nativeAttemptWindow (U i.val) (windows.before.get i).1 x
+    have hSkipped : pairedLength (m+(windows.before.get i).1.length) skipped :=
+      pairedLength_attemptWindow (U i.val) (hU i.val) (windows.before.get i).1 m x hx
+    have hKeep : pairedLength (m+(windows.before.get i).1.length+1) (R i skipped) := hR i _ _ hSkipped
+    exact pairedLength_second (next i.val) (anchor i.val) (R i skipped) hKeep
+  let clock (k : ℕ) := ((windows.before.take k).flatMap (fun w => w.1++[w.2])).length
+  have hX : pairedLength 0 X := pairedLength_single (n := P.n) (k := 0) ([],(ψ,φ)) 1
+  let Y := dependentChronologicalApply (NativeSourcePairedHistory P.n) X N step
+  have hY : pairedLength (clock N) Y := pairedLength_chronological windows X hX step hStep
+  have hClock : windows.flatten.length = clock N + windows.after.length := by
+    simp only [clock,N,List.take_length,RSPKeepWindows.flatten,List.length_append]
+  have hs := pairedLength_attemptWindow (U N) (hU N) windows.after (clock N) Y hY
+  rw [← hClock] at hs
+  exact hs p hp
+
 end QSampVerif.HNTest.NativeLabel

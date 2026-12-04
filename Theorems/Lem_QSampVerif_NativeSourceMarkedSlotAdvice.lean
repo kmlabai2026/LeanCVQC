@@ -60,6 +60,29 @@ private theorem nativeSourceAdviceReport_reindex {G C U D W T : Type*} [Fintype 
       symm
       exact (Fintype.sum_prod_type _).trans (Finset.sum_congr rfl (fun _ _ => Fintype.sum_prod_type _))
 
+/-- The full original marked-slot operation under one independent
+per-attempt advice draw, with both of its original raw words recorded. -/
+noncomputable def nativeSourceMarkedDrawAverage {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (c : NativeSourceChoice)
+    (f : SourceDefectFamily) (right : Bool) (history : List NativeSourcePublicRecord)
+    (ψ : QState (nativeSourceWidth n k)) : NativeSourcePublicState n (k+1) :=
+  let report := nativeSourceMarkedReportDensity k S κ L first next c f right false history ψ
+  ∑ a : NativeSourceMarkedAdvice S κ L, nativeSourceMarkedAdviceWeight S κ L a •
+    ∑ u : Qubits first.outW.length,
+      let axes := f.1.1.elim c.axes (fun j => independentForcedAxes j a.2.1)
+      let r : SourceRecord S κ L first := (a.1.1,a.1.2,u)
+      let w := a.2.2 ∘ coreWire 19 1
+      if markedReconstructsLabel (.paired f) then ∑ label : Qubits 9, report axes r w label label
+      else report axes r w (fun _ => false) (preparationBits (oldSourceLabel S κ L first axes c.decode r))
+
+/-- The original marked packet instrument followed by its literal
+reserved raw response at the same chart cut. -/
+noncomputable def nativeSourceMarkedCompletedSide {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (anchor : Fin 9)
+    (choose : List NativeSourcePublicRecord → NativeSourceChoice) (f : SourceDefectFamily) (right : Bool)
+    (X : NativeSourcePublicState n k) : NativeSourcePublicState n (k+1) :=
+  nativeRetainedSecondTransform k next anchor (nativeSourceMarkedSideFirstDensity k S κ L first next choose f right X)
+
 /-- The retained positive marked channel uses exactly the original
 per-slot independent advice law, with the reserved raw response still
 recorded by its physical matrix at each measured report. -/
@@ -67,17 +90,15 @@ theorem nativeSourceMarkedSideRetained_adviceAverage {n : ℕ} (k : ℕ) (S : QF
     (first next : RoundStep (nativeSourceWidth n k)) (choose : List NativeSourcePublicRecord → NativeSourceChoice)
     (f : SourceDefectFamily) (right : Bool) (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n k)) :
     let c := choose history
-    let report := nativeSourceMarkedReportDensity k S κ L first next c f right false history ψ
-    let branch (a : SourceAxisRequest) (r : SourceRecord S κ L first) (w : Qubits 19) :=
-      if markedReconstructsLabel (.paired f) then ∑ label : Qubits 9, report a r w label label
-      else report a r w (fun _ => false) (preparationBits (oldSourceLabel S κ L first a c.decode r))
     nativeRetainedSecondTransform k next c.anchor
       (nativeSourceMarkedSideFirstDensity k S κ L first next choose f right
         (Finsupp.single history (Matrix.vecMulVec ψ (star ψ)))) =
-      ∑ a : NativeSourceMarkedAdvice S κ L, nativeSourceMarkedAdviceWeight S κ L a •
-        ∑ u : Qubits first.outW.length, branch (f.1.1.elim c.axes (fun j => independentForcedAxes j a.2.1))
-          (a.1.1,a.1.2,u) (a.2.2 ∘ coreWire 19 1) := by
-  intro c report branch
+      nativeSourceMarkedDrawAverage k S κ L first next c f right history ψ := by
+  intro c
+  let report := nativeSourceMarkedReportDensity k S κ L first next c f right false history ψ
+  let branch (a : SourceAxisRequest) (r : SourceRecord S κ L first) (w : Qubits 19) :=
+    if markedReconstructsLabel (.paired f) then ∑ label : Qubits 9, report a r w label label
+    else report a r w (fun _ => false) (preparationBits (oldSourceLabel S κ L first a c.decode r))
   let read (a : SourceAxisRequest) (r : SourceRecord S κ L first) (w : Qubits 19) :=
     nativeSourceCipherWeight S κ L • branch a r w
   have hUnforced (hf : f.1.1 = none) (r : SourceRecord S κ L first) (w : Qubits 19) :
@@ -91,5 +112,15 @@ theorem nativeSourceMarkedSideRetained_adviceAverage {n : ℕ} (k : ℕ) (S : QF
     (fun r (d : Fin 8 → Axis) (w : Qubits 20) =>
       branch (f.1.1.elim c.axes (fun j => independentForcedAxes j d)) r (w ∘ coreWire 19 1))
   exact hWindow.trans (hAux.trans hJoint)
+
+theorem nativeSourceMarkedCompletedSide_adviceAverage {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (choose : List NativeSourcePublicRecord → NativeSourceChoice)
+    (f : SourceDefectFamily) (right : Bool) (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n k)) :
+    let c := choose history
+    nativeSourceMarkedCompletedSide k S κ L first next c.anchor choose f right
+      (Finsupp.single history (Matrix.vecMulVec ψ (star ψ))) =
+      nativeSourceMarkedDrawAverage k S κ L first next c f right history ψ := by
+  intro c
+  exact nativeSourceMarkedSideRetained_adviceAverage (n := n) k S κ L first next choose f right history ψ
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass

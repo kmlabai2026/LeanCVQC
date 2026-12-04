@@ -107,6 +107,78 @@ noncomputable def nativeSourceMarkedPairPacketPaths {n : ℕ} (k : ℕ) (S : QFH
     (ψ φ : QState (nativeSourceWidth n k)) : NativeSourcePairedHistory n (k+1) :=
   (nativeSourceMarkedPairWeights k S κ L first next c f h r ψ φ).val
 
+private theorem sumWeights_off_point {A I : Type*} (s : Finset I) (f : I → NonnegativeSourceWeights A)
+    (p : A) (h : ∀ i ∈ s, (f i).val p = 0) : (sumWeights s f).val p = 0 := by
+  unfold sumWeights
+  exact (Finset.sum_apply' p).trans (Finset.sum_eq_zero h)
+
+private theorem scaleWeights_off_point {A : Type*} (w : ℝ) (hw : 0 ≤ w)
+    (f : NonnegativeSourceWeights A) (p : A) (h : f.val p = 0) : (scaleWeights w hw f).val p = 0 := by
+  simp only [scaleWeights,Finsupp.smul_apply,h,smul_zero]
+
+private theorem markedReadWeights_off_point {n : ℕ} {A : Type*} (S : QFHEScheme) (κ L : ℕ)
+    (first : RoundStep n) (c : NativeSourceChoice) (f : SourceDefectFamily) (r : NativeSourcePublicRecord)
+    (save : Qubits 9 → SourceAxisRequest → SourceRecord S κ L first → Qubits 19 → NonnegativeSourceWeights A)
+    (p : A) (hSave : ∀ label axes s w, (save label axes s w).val p = 0) :
+    (markedReadWeights S κ L first c f r save).val p = 0 := by
+  let select := nativeSourcePublicSelection S κ L first (r.1,r.2.1)
+  let read (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (w : Qubits 19) :=
+    if markedReconstructsLabel (.paired f) then save r.2.2 axes s w
+    else if r.2.2 = preparationBits (oldSourceLabel S κ L first axes c.decode s) then
+      save (fun _ => false) axes s w else zeroWeights
+  have hRead (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (w : Qubits 19) :
+      (read axes s w).val p = 0 := by
+    unfold read
+    split
+    · exact hSave _ _ _ _
+    · split
+      · exact hSave _ _ _ _
+      · exact Finsupp.zero_apply
+  let stage (i : Fin 19) (tags : Fin 8 → Axis) :=
+    let axes := independentForcedAxes i tags
+    sumWeights (select (preparationQuestion 9 axes)) fun s =>
+      scaleWeights ((1 / 2 : ℝ)^19) (pow_nonneg (by norm_num) 19) <|
+        sumWeights (Finset.univ : Finset (Qubits 19)) fun w => read axes s w
+  let paths := match f.1.1 with
+    | none => sumWeights (select (preparationQuestion 9 c.axes)) fun s => read c.axes s (fun _ => false)
+    | some i => scaleWeights ((5 : ℝ)^8)⁻¹ (inv_nonneg.mpr (pow_nonneg (by norm_num) 8)) <|
+        sumWeights (Finset.univ : Finset (Fin 8 → Axis)) (stage i)
+  change paths.val p = 0
+  unfold paths
+  split
+  · exact sumWeights_off_point _ _ p (fun s _ => hRead c.axes s _)
+  · rename_i i hi
+    apply scaleWeights_off_point
+    apply sumWeights_off_point
+    intro tags _
+    unfold stage
+    apply sumWeights_off_point
+    intro s _
+    apply scaleWeights_off_point
+    exact sumWeights_off_point _ _ p (fun w _ => hRead (independentForcedAxes i tags) s w)
+
+/-- Every refinement of one marked packet appends exactly that public
+record to the existing shared history. -/
+theorem nativeSourceMarkedPairPacketPaths_off_record {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (c : NativeSourceChoice)
+    (f : SourceDefectFamily) (h : List NativeSourcePublicRecord) (r : NativeSourcePublicRecord)
+    (ψ φ : QState (nativeSourceWidth n k))
+    (p : List NativeSourcePublicRecord × (QState (nativeSourceWidth n (k+1)) × QState (nativeSourceWidth n (k+1))))
+    (hp : p.1 ≠ h ++ [r]) :
+    nativeSourceMarkedPairPacketPaths k S κ L first next c f h r ψ φ p = 0 := by
+  let save (label : Qubits 9) (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :=
+    let w := nativeSourceWidth n k
+    let pair := nativeSourceMarkedPairKet S κ L first next c f axes s ψ φ
+    let C := nativeMarkedContinuationWord w (.paired f) c.axes twirl false
+    singleWeight (h++[r],(retainedRecordedKet label (runLayered C pair.1) ∘ retainedLayoutBasis w,
+      retainedRecordedKet label (runLayered C pair.2) ∘ retainedLayoutBasis w))
+  have hSave (label : Qubits 9) (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (w : Qubits 19) :
+      (save label axes s w).val p = 0 := by
+    unfold save singleWeight
+    rw [Finsupp.single_eq_of_ne]
+    exact fun he => hp (congrArg Prod.fst he)
+  exact markedReadWeights_off_point S κ L first c f r save p hSave
+
 /-- The exact choice of inherited or freshly drawn native settings on
 a fixed public packet. The reading function receives the complete
 compatible raw record and native twirl. -/

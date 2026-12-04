@@ -35,18 +35,13 @@ theorem nativeSourceSparseMarkedSlot_average {rounds bits : ℕ}
         (S.eval (packetEvaluationKey msg) code (packetCiphertext msg)).outW.length ≤ clip)
       (ψ : QState (nativeSourceWidth P.n k)),
     let hrank : k+1 = nativeSparseChartCount keep (i.val+1) := by simp [k,nativeSparseChartCount,hKeep]
-    let report := nativeSourceMarkedReportDensity k S κ L first next c f right false history ψ
-    let branch (a : SourceAxisRequest) (r : SourceRecord S κ L first) (w : Qubits 19) :=
-      if markedReconstructsLabel (.paired f) then ∑ label : Qubits 9, report a r w label label
-      else report a r w (fun _ => false) (preparationBits (oldSourceLabel S κ L first a c.decode r))
     cast (congrArg (NativeSourcePublicState P.n) hrank)
-      (∑ a : A, nativeSourceMarkedAdviceWeight S κ L a • ∑ u : Qubits first.outW.length,
-        branch (f.1.1.elim W (fun j => independentForcedAxes j a.2.1)) (a.1.1,a.1.2,u) (a.2.2 ∘ coreWire 19 1)) =
+      (nativeSourceMarkedDrawAverage k S κ L first next c f right history ψ) =
       ∑ a : A, nativeSourceMarkedAdviceWeight S κ L a • ∑ p : ScheduledHistoryReport P i,
         (if nativeSourceSelectedReport right policy p then 1 else 0 : ℝ) •
         nativeSourceRecordDyad (n := P.n) (history ++ [(draw a).publicRecordAt S reference C₀ d κ L modes code clip i p])
           ((draw a).sparseStep S reference right P C₀ d κ L modes code clip anchor keep i.val p ψ) := by
-  intro fixed A draw keep coins req policy k first next c hKeep hReq hPolicy hFit ψ hrank report branch
+  intro fixed A draw keep coins req policy k first next c hKeep hReq hPolicy hFit ψ hrank
   let transport := cast (congrArg (NativeSourcePublicState P.n) hrank)
   let good := if right then (sourceDefectPair f.2).2 else (sourceDefectPair f.2).1
   let density (cipher : RSPAttemptCipherCoins S κ L) (fresh : Fin 8 → Axis) (w : Qubits 19) (phase : Bool) :
@@ -94,7 +89,6 @@ theorem nativeSourceSparseMarkedSlot_average {rounds bits : ℕ}
     have hSelect : raw a = sumRaw := by
       apply Finset.sum_congr rfl
       intro p _
-      change (if nativeSourceSelectedReport right policy p then 1 else 0 : ℝ) • _ = _
       rw [hPolicy]
       by_cases hp : p.2.1.1 = good
       · have hSel : nativeSourceSelectedReport right (.paired f) p = true := beq_iff_eq.mpr hp
