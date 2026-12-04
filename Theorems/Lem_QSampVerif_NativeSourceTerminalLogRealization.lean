@@ -76,6 +76,45 @@ theorem nativeSourceTerminalProtectedLog_realized
     rw [hRow]
     exact hVal
 
+/-- The physical terminal can read the fixed protected addresses
+directly on any supported source record. -/
+theorem nativeSourceTerminalPlacedLog_realized
+    {S : QFHEScheme} (p : RSPPublicSetup) (cap : ℕ) (A : RSPPreparedSourceAdvice S p.security p.depth cap)
+    (hCode : p.evalCode = sourceCircuit.code)
+    {packetSize data gates reports : ℕ}
+    (hPackets : SourcePacketsFit S p.security p.depth packetSize data gates reports)
+    (hCap : reports ≤ cap) (hNine : 9 ≤ cap)
+    (coins : ℕ → RSPAttemptCoins S p.security p.depth p.bits) (later : Str)
+    {tape : ℕ} (record : Qubits tape) :
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let request := rspIndexedRequest p.calibration p.defect p.modes coins
+    ∀ (live : ℕ → ℕ) (width : Fin N → ℕ)
+      (T : ∀ i : Fin N, NativeSourceLoggedCall (live i.val) (live (i.val+1)) (width i))
+      (slot : ∀ i : Fin N, Fin (width i) ↪ Fin tape) (label : ℕ → Fin 9 → Fin tape),
+      (∀ i : Fin N, ∀ j, label i.val j = slot i ((T i).ports j)) →
+      (∀ i, ∃ row : (T i).call.Report, record ∘ slot i = (T i).call.record row) →
+      (∀ (i : Fin N) (trial : Trial 9), request i.val = .test trial →
+        ∃ r s : ℕ, ∃ e : (Qubits r × Qubits s) ≃ (T i).call.Report,
+          ∀ u v, (T i).label ((T i).call.record (e (u,v))) 0 =
+            trial.acceptsReport (rspAttemptDecode (sourceFirstDecoder sourceCircuit.code) (.test trial)
+              (coins i.val) (List.ofFn u)) (List.ofFn v)) →
+      ∃ w, ProtocolSourceLogRealized S p cap later
+        (nativeSourceProtectedLog p.modes.length N request (fun i j => record (label i j))) w := by
+  intro N request live width T slot label hLabel hSupport hTests
+  obtain ⟨w,hReal⟩ := nativeSourceTerminalProtectedLog_realized p cap A hCode hPackets hCap hNine
+    coins later record live width T slot hSupport hTests
+  refine ⟨w,?_⟩
+  let read (j : ℕ) : Qubits 9 :=
+    if h : j < N then (T ⟨j,h⟩).label (record ∘ slot ⟨j,h⟩) else fun _ => false
+  have hLog : nativeSourceProtectedLog p.modes.length N request read =
+      nativeSourceProtectedLog p.modes.length N request (fun i j => record (label i j)) := by
+    apply nativeSourceProtectedLog_congr
+    intro i hi
+    simp only [read,dif_pos hi]
+    funext j
+    exact congrArg record (hLabel ⟨i,hi⟩ j).symm
+  exact hLog ▸ hReal
+
 end QSampVerif.HNTest.NativeLabel
 
 namespace QSampVerif.HNTest.NativeMeasurement

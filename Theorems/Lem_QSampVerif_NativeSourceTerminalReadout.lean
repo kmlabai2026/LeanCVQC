@@ -48,6 +48,24 @@ theorem nativeSourceTapeHistoryPrefix_protectedLog {tape N : ℕ} {width : Fin N
   rw [hLength,show (fun j => labels.getD j (fun _ => false)) =
     (fun j => if h : j < N then entry ⟨j,h⟩ (a ∘ dst ⟨j,h⟩) else fun _ => false) from funext hEntry]
 
+/-- The protected log only reads ports belonging to actual attempt
+positions. A fixed fallback port may totalize the physical addresses. -/
+theorem nativeSourceTapeHistoryPrefix_placedLog {tape N : ℕ} {width : Fin N → ℕ}
+    (K : ℕ) (request : ℕ → RSPAttemptRequest) (slot : ∀ i, Fin (width i) ↪ Fin tape)
+    (ports : ∀ i, Fin 9 → Fin (width i)) (label : ℕ → Fin 9 → Fin tape)
+    (hLabel : ∀ i : Fin N, ∀ j, label i.val j = slot i (ports i j)) (record : Qubits tape) :
+    let entry (i : Fin N) (a : Qubits (width i)) := a ∘ ports i
+    let labels := nativeSourceTapeHistoryPrefix slot entry N record
+    nativeSourceProtectedLog K labels.length request (fun j => labels.getD j (fun _ => false)) =
+      nativeSourceProtectedLog K N request (fun i j => record (label i j)) := by
+  intro entry labels
+  refine (nativeSourceTapeHistoryPrefix_protectedLog K request slot entry record).trans ?_
+  apply nativeSourceProtectedLog_congr
+  intro i hi
+  rw [dif_pos hi]
+  funext j
+  exact congrArg record (hLabel ⟨i,hi⟩ j).symm
+
 /-- The original Bell message is fixed by the original setup before
 the selected key and ciphertext are chosen. -/
 theorem rspFixedBellRequest_sections {S : QFHEScheme} {κ L bits N : ℕ} (C₀ K d side : ℕ)

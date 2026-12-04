@@ -115,6 +115,22 @@ noncomputable def nativeSourceOrderedCopiedTerminal {r m tape p : ℕ}
   Steane.embedCircuit (nativeSourceTerminalOrder m tape p).toEmbedding
     (nativeSourceCopiedTerminal source dst (packetWire m tape) new W)
 
+theorem nativeSourceOrderedCopiedTerminal_valid {r m tape p : ℕ}
+    (src : Fin r ↪ Fin m) (place : Fin (r+tape) ↪ Fin p) (W : Layered p)
+    (hW : ∀ l ∈ W, LayerOk l) : ∀ l ∈ nativeSourceOrderedCopiedTerminal src place W, LayerOk l := by
+  unfold nativeSourceOrderedCopiedTerminal
+  apply NativeRoutedLookup.embedCircuit_valid
+  intro l hl
+  rcases List.mem_append.mp hl with h | h
+  · exact NativeWireGather.circuit_valid _ l h
+  · exact NativeRoutedLookup.embedCircuit_valid _ _ hW l h
+
+theorem nativeSourceOrderedCopiedTerminal_size {r m tape p : ℕ}
+    (src : Fin r ↪ Fin m) (place : Fin (r+tape) ↪ Fin p) (W : Layered p) :
+    numInstr (nativeSourceOrderedCopiedTerminal src place W) ≤ tape+numInstr W := by
+  rw [nativeSourceOrderedCopiedTerminal,NativeRoutedLookup.embedCircuit_numInstr]
+  exact nativeSourceCopiedTerminal_size _ _ _ _ _
+
 theorem nativeSourceOrderedCopiedTerminal_preserves {r m tape p : ℕ}
     (src : Fin r ↪ Fin m) (place : Fin (r+tape) ↪ Fin p) (W : Layered p) :
     ∀ l ∈ nativeSourceOrderedCopiedTerminal src place W, ∀ g ∈ l, ∀ j,

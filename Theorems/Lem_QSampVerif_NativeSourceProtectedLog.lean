@@ -114,7 +114,7 @@ theorem nativeSourceProtectedLog_eq_indexed_replace {S : QFHEScheme} {κ L bits 
   rw [← hOld]
   simp only [nativeSourceProtectedLog,hVerdicts,List.map_reverse,List.map_map,Function.comp_def]
 
-private theorem nativeSourceProtectedLog_congr (K N : ℕ) (request : ℕ → RSPAttemptRequest)
+theorem nativeSourceProtectedLog_congr (K N : ℕ) (request : ℕ → RSPAttemptRequest)
     (left right : ℕ → Qubits 9) (h : ∀ i < N, left i = right i) :
     nativeSourceProtectedLog K N request left = nativeSourceProtectedLog K N request right := by
   have hTests : (protectedTestIndices request N).map (fun i => left i 0) =
