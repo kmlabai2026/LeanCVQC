@@ -16,6 +16,27 @@ noncomputable section
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
 variable (P : CCZGlobalPreparationLayout v depth ambient before after)
 
+/-- Unopened evaluation auxiliaries lie outside the original physical
+Section 10 tree on that root's roster. -/
+theorem originalRootUntouched_away (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
+    (hSlots : ∀ k : PreparationTreeKind, 6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
+    (A : TargetCCZAuxiliaryBank v before.length depth P.roster) :
+    let F := P.fourRosterReplay gates reports hDigits hSlots
+    let keep := fun a : (Σ j : Fin (cczGlobalJobs depth before after).length,
+        Fin ((cczGlobalJobs depth before after)[j].realCopies depth)) =>
+      FourRosterReplay.isPreparedLeaf a ∧ before.length < a.1.val ∧ a.1.val < before.length+cczEvaluationJobs.length
+    SupportedAwayFrom (Set.range P.place) (forestSelectedProduct F.originalWirePlacement keep F.preparedLeaf) := by
+  intro F keep x y h
+  let order := targetCCZSecretOrder before.length (FourRosterReplay.secrets P.tapes)
+  have hx := P.selectedCCZInterval_targetAux gates reports hDigits hSlots A order
+    (P.targetSecretOrder_eq_originalJobSecret gates reports hDigits hSlots) x
+  have hy := P.selectedCCZInterval_targetAux gates reports hDigits hSlots A order
+    (P.targetSecretOrder_eq_originalJobSecret gates reports hDigits hSlots) y
+  change forestSelectedProduct F.originalWirePlacement keep F.preparedLeaf x = _ at hx
+  change forestSelectedProduct F.originalWirePlacement keep F.preparedLeaf y = _ at hy
+  rw [hx,hy]
+  exact targetCCZFreshResource_congrBits _ _ _ _ _ _ (fun ⟨p,q⟩ => h _ (P.targetUseFresh_not_tree p q))
+
 /-- The completed original root and the untouched selected Four
 auxiliaries give the precise frozen CCZ resource consumed by the target.
 Only the originally retired tree wires remain in the branch residue. -/
@@ -73,16 +94,7 @@ theorem originalRootHandoff (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d
     exact (P.retainedCCZTreeWires_at root member r p).trans
       ((congrArg (fun a => P.place (a,finProdFinEquiv p)) (hPacket r)).trans
         (P.retainedCCZTreeWires_at root actual r p).symm)
-  have hUntouched : SupportedAwayFrom (Set.range P.place) untouched := by
-    intro x y h
-    have hx := P.selectedCCZInterval_targetAux gates reports hDigits hSlots A order
-      (P.targetSecretOrder_eq_originalJobSecret gates reports hDigits hSlots) x
-    have hy := P.selectedCCZInterval_targetAux gates reports hDigits hSlots A order
-      (P.targetSecretOrder_eq_originalJobSecret gates reports hDigits hSlots) y
-    change untouched x = _ at hx
-    change untouched y = _ at hy
-    rw [hx,hy]
-    exact targetCCZFreshResource_congrBits _ _ _ _ _ _ (fun ⟨p,q⟩ => h _ (P.targetUseFresh_not_tree p q))
+  have hUntouched : SupportedAwayFrom (Set.range P.place) untouched := P.originalRootUntouched_away gates reports hDigits hSlots A
   have hScope : targetFrozenCCZWires P hDepth first state ∩ Set.range P.place ⊆ P.treeTargetWires member hDepth :=
     fun _ w => hFootprint.symm ▸ w.1
   obtain ⟨ρ,hWithin,hAway,hOutput⟩ := P.physicalRootBlock_step member split tracks π R leafKeys hDepth _ hScope
