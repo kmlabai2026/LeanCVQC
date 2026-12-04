@@ -34,6 +34,36 @@ private theorem sourceFixedIdealDraw_sum {A Cipher First Label Second Twirl V : 
       simp only [hMove,Finset.smul_sum]
       exact Finset.sum_comm
 
+/-- The exact normalized ideal raw density at given preparation
+coordinates and at a fixed original cipher and twirl draw. -/
+noncomputable def nativeSourceIdealFixedDensityFor {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (anchor : Fin 9) (axes : SourceAxisRequest) (reference : Question 9)
+    (c : NativeSourceChoice)
+    (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n k))
+    (cipher : RSPAttemptCipherCoins S κ L) (q : IdealTwirlCoins) : NativeSourcePublicState n (k+1) :=
+  ∑ u : Qubits first.outW.length, ∑ label : Qubits 9, ∑ v : Qubits next.outW.length,
+    let r : SourceRecord S κ L first := (cipher.1,cipher.2,u)
+    let record := nativeSourceIdealFixedRawRecord S κ L first c label r (List.ofFn v)
+    let φ := (nativeMarkedSecondLinear next anchor [] v).toMatrix' *ᵥ
+      nativeSourceIdealRecordedWord S κ L first next anchor axes reference r q label ψ
+    Finsupp.single (history++[record]) (Matrix.vecMulVec φ (star φ))
+
+/-- The normalized ideal slot density at one cipher and twirl draw
+keeps the complete original replies and the reconstructed label. -/
+noncomputable abbrev nativeSourceIdealFixedDensity {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (c : NativeSourceChoice)
+    (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n k))
+    (cipher : RSPAttemptCipherCoins S κ L) (q : IdealTwirlCoins) : NativeSourcePublicState n (k+1) :=
+  nativeSourceIdealFixedDensityFor k S κ L first next c.anchor c.axes c.reference c history ψ cipher q
+
+/-- Average the original normalized ideal densities using their exact
+joint cipher and twirl distribution. -/
+noncomputable def nativeSourceIdealDrawAverage {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (c : NativeSourceChoice)
+    (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n k)) : NativeSourcePublicState n (k+1) :=
+  ∑ a : RSPAttemptCipherCoins S κ L, ∑ q : IdealTwirlCoins,
+    nativeSourceRetainedAdviceWeight S κ L (.inl false) • nativeSourceIdealFixedDensity k S κ L first next c history ψ a q
+
 /-- Rewrite the original ideal window as a draw of its genuine cipher
 and ideal word with its full raw replies and public ciphertext. -/
 theorem nativeSourceIdealWindow_fixedCipherTwirlRecords {n : ℕ} (S : QFHEScheme) (κ L k : ℕ)
@@ -46,17 +76,11 @@ theorem nativeSourceIdealWindow_fixedCipherTwirlRecords {n : ℕ} (S : QFHESchem
     let B := next k
     let c := choose k history
     let ρ := Matrix.vecMulVec ψ (star ψ)
-    let w := nativeSourceRetainedAdviceWeight S κ L (.inl false)
     nativeRetainedSecondTransform k B c.anchor
         (nativeSourcePublicTransform S κ L first next choose k (Finsupp.single history (before * ρ * beforeᴴ))) =
-      ∑ a : RSPAttemptCipherCoins S κ L, ∑ q : IdealTwirlCoins, w •
-        ∑ u : Qubits A.outW.length, ∑ label : Qubits 9, ∑ v : Qubits B.outW.length,
-          let r : SourceRecord S κ L A := (a.1,a.2,u)
-          let record :=  nativeSourceIdealFixedRawRecord S κ L A c label r (List.ofFn v)
-          let φ := (nativeMarkedSecondLinear B c.anchor [] v).toMatrix' *ᵥ
-            (nativeSourceIdealRecordedWord S κ L A B c.anchor c.axes c.reference r q label (before *ᵥ ψ))
-          Finsupp.single (history++[record]) (Matrix.vecMulVec φ (star φ)) := by
-  intro A B c ρ w
+      nativeSourceIdealDrawAverage k S κ L A B c history (before *ᵥ ψ) := by
+  intro A B c ρ
+  let w := nativeSourceRetainedAdviceWeight S κ L (.inl false)
   let C := RSPAttemptCipherCoins S κ L
   let First := Qubits A.outW.length
   let Label := Qubits 9
