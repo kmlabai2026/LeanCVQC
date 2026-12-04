@@ -168,4 +168,24 @@ theorem sourceHistoryExactDiagnosticAverage_le {original rounds K bits : ℕ} (d
   rw [hRounded,← rspFairAverage_const original err,← rspFairAverage_add]
   exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum (fun u _ => hPoint u)) (by positivity)
 
+/-- In the whole-clock payoff the auxiliary draw enters only through
+the actual sampled axes. The counters read the original raw reports. -/
+theorem nativeSourceHistoryCounterPayoff_diagnostic_congr {rounds bits : ℕ} (S : QFHEScheme) (reference : Question 9)
+    (right : Bool) (P : Prover) (C₀ d κ L : ℕ) (modes : List RSPComputationMode) (code : Str) (clip : ℕ)
+    (anchor : Fin rounds → Fin 9) (pay : SourceCounters rounds modes.length d → ℝ)
+    (x : NativeSourceHistoryInputs rounds modes.length bits) (u : Fin rounds → Qubits (tagSampleBits bits))
+    (hAxes : ∀ i, sampleRSPTagAxes bits (x.diagnostic i) = sampleRSPTagAxes bits (u i)) :
+    nativeSourceHistoryCounterPayoff S reference right P C₀ d κ L modes code clip anchor pay x =
+      nativeSourceHistoryCounterPayoff S reference right P C₀ d κ L modes code clip anchor pay {x with diagnostic := u} := by
+  let y : NativeSourceHistoryInputs rounds modes.length bits := {x with diagnostic := u}
+  let step (v : NativeSourceHistoryInputs rounds modes.length bits) :=
+    v.step S reference right P C₀ d κ L modes code clip anchor
+  have hStep : step x = step y := x.step_diagnostic_congr S reference right P C₀ d κ L modes code clip anchor u hAxes
+  unfold nativeSourceHistoryCounterPayoff
+  apply Finset.sum_congr rfl
+  intro p _
+  have hBorn : bornWeight (nativeArenaHistoryKet (step x) (zeroState P.n) rounds p) =
+      bornWeight (nativeArenaHistoryKet (step y) (zeroState P.n) rounds p) := by rw [hStep]
+  exact congrArg₂ (· * ·) rfl hBorn
+
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
