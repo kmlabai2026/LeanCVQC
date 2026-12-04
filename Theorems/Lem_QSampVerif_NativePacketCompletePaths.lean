@@ -78,7 +78,7 @@ private theorem NativePacketPathFields.record_fromRecords {n : ℕ} (tr : List (
       rw [hr,List.getD_eq_getElem _ _ hi']
   exact Prod.ext ((congrArg some hf).trans hStep.symm) (Prod.ext hMsg hRaw)
 
-private theorem NativePacketReadPath.records_ofFn {n : ℕ} {m : ℕ → ℕ} (R : NativePacketReadPath n m) (k h : ℕ) :
+theorem NativePacketReadPath.records_ofFn {n : ℕ} {m : ℕ → ℕ} (R : NativePacketReadPath n m) (k h : ℕ) :
     R.records k h = List.ofFn (fun i : Fin h => (some (R.step (k+i)),R.msg (k+i),List.ofFn (R.raw (k+i)))) := by
   induction h generalizing k with
   | zero => simp only [NativePacketReadPath.records,List.ofFn_zero]

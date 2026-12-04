@@ -1,4 +1,6 @@
 import Theorems.Lem_QSampVerif_NativePacketPauliRefinement
+import Theorems.Lem_QSampVerif_NativePacketCompletePaths
+import Theorems.Lem_QSampVerif_NativeAdaptiveRecordIndices
 
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
@@ -170,6 +172,56 @@ private theorem nativePacketHistoryPrefix_self {n : ℕ} (m : ℕ → ℕ) (step
     (total : ℕ) (H : NativePacketPauliHistory m step total) : nativePacketHistoryPrefix m step H total le_rfl = H :=
   (nativePacketPauliHistoryArray m step total).symm_apply_apply H
 
+private theorem adaptiveRecords_take_replies_foldl (P : Prover) (next : Transcript → Str)
+    (start h : ℕ) (a : Path P start h) (initial : Transcript) (k : ℕ) :
+    (((adaptiveRecords P next start h a initial).take k).map (fun r => r.2.2)).foldl
+      (fun tr raw => tr ++ [(next tr,raw)]) initial =
+      initial ++ ((adaptiveRecords P next start h a initial).take k).map Prod.snd := by
+  induction h generalizing start initial k with
+  | zero => simp [adaptiveRecords]
+  | succ h ih =>
+    cases k with
+    | zero => simp
+    | succ k =>
+      obtain ⟨head,tail⟩ := a
+      rw [adaptiveRecords,List.take_succ_cons,List.map_cons,List.map_cons,List.foldl_cons,ih]
+      rw [List.append_assoc,List.singleton_append]
+
+private theorem nativePacketProverPauliPathEquiv_array_replies (P : Prover) (m : ℕ → ℕ) (start h : ℕ)
+    (next : Transcript → Str) (initial : Transcript) (a : Path P start h) (q : FutureUseMasks m 0 h) :
+    let step (k : ℕ) := nativePacketProverStep P (start+k)
+    let H := nativePacketProverPauliPathEquiv P m start h (a,q)
+    List.ofFn (fun i => List.ofFn (nativePacketPauliHistoryArray m step h H i).1) =
+      (adaptiveRecords P next start h a initial).map (fun r => r.2.2) := by
+  intro step H
+  rw [nativePacketProverPathArray_replies]
+  have hArray : nativePacketPauliHistoryArray m step h H = _ :=
+    (nativePacketPauliHistoryArray m step h).apply_symm_apply _
+  rw [hArray]
+  rfl
+
+/-- Every prefix of the Pauli history sees exactly the same public
+verifier announcements and full prover replies as the original record. -/
+theorem nativePacketProverPauliPathEquiv_prefix (P : Prover) (m : ℕ → ℕ) (start h : ℕ)
+    (next : Transcript → Str) (initial : Transcript) (a : Path P start h) (q : FutureUseMasks m 0 h)
+    (k : ℕ) (hk : k ≤ h) :
+    let step (j : ℕ) := nativePacketProverStep P (start+j)
+    let H := nativePacketProverPauliPathEquiv P m start h (a,q)
+    nativePacketPauliTranscript m step next initial k (nativePacketHistoryPrefix m step H k hk) =
+      initial ++ ((adaptiveRecords P next start h a initial).take k).map Prod.snd := by
+  intro step H
+  rw [nativePacketPauliTranscript_eq_foldl,← adaptiveRecords_take_replies_foldl]
+  have hArray : nativePacketPauliHistoryArray m step k (nativePacketHistoryPrefix m step H k hk) =
+      fun i : Fin k => nativePacketPauliHistoryArray m step h H (i.castLE hk) :=
+    (nativePacketPauliHistoryArray m step k).apply_symm_apply _
+  rw [hArray,List.map_take,← nativePacketProverPauliPathEquiv_array_replies _ m _ _ _ _ _ q]
+  apply congrArg (fun raws : List (List Bool) => raws.foldl (fun tr raw => tr ++ [(next tr,raw)]) initial)
+  apply List.ext_getElem
+  · simp only [List.length_ofFn,List.length_take,Nat.min_eq_left hk]
+  · intro j hj hj'
+    rw [List.getElem_ofFn,List.getElem_take,List.getElem_ofFn]
+    rfl
+
 /-- The original announcements and replies of a single chronological
 history, with its strict acceptance fibers attached only on the clear side. -/
 noncomputable def nativePacketHistoryReadPath {n : ℕ} (m : ℕ → ℕ) (step : ℕ → RoundStep n)
@@ -180,6 +232,55 @@ noncomputable def nativePacketHistoryReadPath {n : ℕ} (m : ℕ → ℕ) (step 
     nativePacketPauliTranscript m step next initial k (nativePacketHistoryPrefix m step H k hk) else initial
   ⟨step,fun k => next (logAt k), fun k => (nativePacketHistoryCut m step H k).1,
     fun k => select k (logAt k),accept⟩
+
+/-- The fixed ciphertext operator attached to an adaptive Pauli history
+sees all the fields of the original complete prover path. -/
+theorem nativePacketHistoryReadPath_adaptive_records (P : Prover) (m : ℕ → ℕ) (start h : ℕ)
+    (next : Transcript → Str) (initial : Transcript) (a : Path P start h) (q : FutureUseMasks m 0 h)
+    (hLen : start+h ≤ P.steps.length)
+    (select : ∀ k, Transcript → Qubits (nativePacketProverStep P (start+k)).outW.length → NativeMeasuredWord (m k))
+    (accept : ∀ k, Finset (NativeMeasuredWord (m k))) :
+    let step (k : ℕ) := nativePacketProverStep P (start+k)
+    let H := nativePacketProverPauliPathEquiv P m start h (a,q)
+    (nativePacketHistoryReadPath m step next initial H select accept).records 0 h =
+      adaptiveRecords P next start h a initial := by
+  intro step H
+  let original := adaptiveRecords P next start h a initial
+  let R := nativePacketHistoryReadPath m step next initial H select accept
+  change R.records 0 h = original
+  let record (k : ℕ) : RoundRecord P.n := (some (R.step k),R.msg k,List.ofFn (R.raw k))
+  rw [R.records_ofFn]
+  change List.ofFn (fun i : Fin h => record (0+i.val)) = original
+  simp only [Nat.zero_add]
+  have hOriginal : original.length = h := adaptiveRecords_length P next start h a initial
+  apply List.ext_getElem
+  · rw [List.length_ofFn,hOriginal]
+  · intro k hRecorded hk
+    rw [List.getElem_ofFn]
+    let rawRecord := original[k]
+    have hk' : k < h := hOriginal ▸ hk
+    obtain ⟨hStep,hMsg,_⟩ := adaptiveRecords_at P next start h a initial k rawRecord (List.getElem?_eq_getElem hk)
+    have hs : start+k < P.steps.length := by omega
+    have hr : some (R.step k) = rawRecord.1 := by
+      rw [hStep,List.getElem?_eq_getElem hs]
+      simp only [R,nativePacketHistoryReadPath,step,nativePacketProverStep,List.getElem?_eq_getElem hs,Option.getD_some]
+    have hm : R.msg k = rawRecord.2.1 := by
+      simp only [R,nativePacketHistoryReadPath,dif_pos hk'.le]
+      rw [nativePacketProverPauliPathEquiv_prefix,hMsg]
+      apply congrArg next
+      rw [List.take_append,List.take_of_length_le (by omega : initial.length ≤ initial.length+k),
+        Nat.add_sub_cancel_left,List.map_take]
+    have hL := nativePacketProverPauliPathEquiv_array_replies P m start h next initial a q
+    have hRaw : List.ofFn (R.raw k) = rawRecord.2.2 := by
+      have he := congrArg (fun l : List (List Bool) => l[k]?) hL
+      rw [List.getElem?_map,List.getElem?_eq_getElem hk,Option.map_some] at he
+      rw [List.getElem?_eq_getElem (by simpa only [List.length_ofFn] using hk' : k < (List.ofFn
+        (fun i => List.ofFn (nativePacketPauliHistoryArray m step h H i).1)).length),List.getElem_ofFn] at he
+      change List.ofFn (nativePacketHistoryCut m step H k).1 = rawRecord.2.2
+      have hCut : nativePacketHistoryCut m step H k = nativePacketPauliHistoryArray m step h H ⟨k,hk'⟩ := dif_pos hk'
+      rw [hCut]
+      exact Option.some.inj he
+    exact Prod.ext hr (Prod.ext hm hRaw)
 
 private theorem nativePacketPhysicalReadPathEnd_zero (h : ℕ) : physicalReadPathEnd 0 h = h := by
   rw [physicalReadPathEnd_eq_add,Nat.zero_add]
