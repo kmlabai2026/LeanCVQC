@@ -67,6 +67,61 @@ theorem registerPads_explicit {Ref : Type*} {v n : ℕ} (π : Equiv.Perm (Positi
     applyRegisterPads π k D a r = (∏ j, sign ((k j).z ⬝ᵥ (a j + (k j).x))) *
       D (fun j => rawZIndex π (k j) (a j)) r := rfl
 
+/-- The original pad phases and shifted addresses in the data, X-check
+and Z-check coordinates, with arbitrary joint input amplitude. -/
+theorem applyRegisterPads_syndromeCoordinates {Ref : Type*} {v : ℕ} (π : Equiv.Perm (Positions v))
+    (k : RegisterKeys v 78) (φ : RegisterBasis v 78 → Ref → ℂ)
+    (a : RegisterBasis v 42) (x : Fin 3 → Fin 3 → Report v) (z : Fin 3 → Fin 9 → Report v) (r : Ref) :
+    let E := syndromeRegisterBasis (Report v)
+    let aK := syndromeDataKeys k
+    let sK := syndromeReportKeys k
+    let phase (key : Pad (Positions v)) (label : Report v) := sign (key.z ⬝ᵥ (label+key.x))
+    applyRegisterPads π k φ (E.symm (a,x,z)) r =
+      ((∏ j : Fin 42, phase (aK j) (a j)) * ((∏ j : Fin 3, ∏ c : Fin 3, phase (sK.2 j c) (x j c)) *
+        (∏ j : Fin 3, ∏ c : Fin 9, phase (sK.1 j c) (z j c)))) *
+      φ (E.symm (fun j => rawZIndex π (aK j) (a j),fun j c => rawZIndex π (sK.2 j c) (x j c),
+        fun j c => rawZIndex π (sK.1 j c) (z j c))) r := by
+  intro E aK sK phase
+  let pos := E.symm (a,x,z)
+  let h (j : Fin 78) := phase (k j) (pos j)
+  have hPos : E pos = (a,x,z) := E.apply_symm_apply _
+  have hData (j : Fin 42) : (syndromeRegisterBasis ℂ h).1 j = phase (aK j) (a j) := by
+    obtain ⟨⟨d,i⟩,rfl⟩ := (finProdFinEquiv : Fin 3 × Fin 14 ≃ Fin 42).surjective j
+    change (syndromeRegisterBasis ℂ h).1 (transversalAddress i d) = _
+    rw [dataChart]
+    have he := congrArg (fun w : RegisterBasis v 42 × ((Fin 3 → Fin 3 → Report v) × (Fin 3 → Fin 9 → Report v)) =>
+      w.1 (transversalAddress i d)) hPos
+    change (syndromeRegisterBasis (Report v) pos).1 (transversalAddress i d) = a (transversalAddress i d) at he
+    rw [dataChart] at he
+    rw [show h (syndromeDataSite d i) = phase (k (syndromeDataSite d i)) (pos (syndromeDataSite d i)) from rfl,he]
+    change _ = phase (aK (transversalAddress i d)) (a (transversalAddress i d))
+    unfold aK syndromeDataKeys
+    rw [dataChart]
+  have hX (j c : Fin 3) : (syndromeRegisterBasis ℂ h).2.1 j c = phase (sK.2 j c) (x j c) := by
+    rw [xChart]
+    have he := congrArg (fun w : RegisterBasis v 42 × ((Fin 3 → Fin 3 → Report v) × (Fin 3 → Fin 9 → Report v)) =>
+      w.2.1 j c) hPos
+    change (syndromeRegisterBasis (Report v) pos).2.1 j c = x j c at he
+    rw [xChart] at he
+    change phase (sK.2 j c) (pos (syndromeXSite j c)) = _
+    rw [he]
+  have hZ (j : Fin 3) (c : Fin 9) : (syndromeRegisterBasis ℂ h).2.2 j c = phase (sK.1 j c) (z j c) := by
+    rw [zChart]
+    have he := congrArg (fun w : RegisterBasis v 42 × ((Fin 3 → Fin 3 → Report v) × (Fin 3 → Fin 9 → Report v)) =>
+      w.2.2 j c) hPos
+    change (syndromeRegisterBasis (Report v) pos).2.2 j c = z j c at he
+    rw [zChart] at he
+    change phase (sK.1 j c) (pos (syndromeZSite j c)) = _
+    rw [he]
+  have hPhase := prod_chart h
+  simp only [hData,hX,hZ] at hPhase
+  have hShift := rawZIndex_chart π k pos
+  change E (fun j => rawZIndex π (k j) (pos j)) = _ at hShift
+  rw [hPos] at hShift
+  rw [registerPads_explicit]
+  change (∏ j, h j) * φ _ r = _
+  rw [hPhase,← hShift,Equiv.symm_apply_apply]
+
 /-- Apply the original independent pad keys to the three actual tensor
 factors, preserving arbitrary ciphertext data and syndrome packets. -/
 theorem applyRegisterPads_syndromeReadProduct {Ref : Type*} {v : ℕ}
