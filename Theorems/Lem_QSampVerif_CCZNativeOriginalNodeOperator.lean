@@ -17,7 +17,7 @@ open scoped Classical Matrix
 attribute [local irreducible] NativePacketReadPath.fixedDirectPauliOperator nativeUseLayerPrepareAt
   originalDecoderDirectOuter nativeOriginalSyndromePrepare CCZGlobalPreparationLayout.originalDecoderFullSyndromePrepare
 
-private def originalNodeFieldSuffix {n : ℕ} (F : NativePacketPathFields n) (k : ℕ) :
+def originalNodeFieldSuffix {n : ℕ} (F : NativePacketPathFields n) (k : ℕ) :
     NativePacketPathFields n :=
   ⟨fun j => F.step (k+j),fun j => F.msg (k+j),fun j => F.raw (k+j)⟩
 
@@ -32,6 +32,18 @@ variable (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
 
 private abbrev Joint := P.OriginalUseSyndromeJointRef node member
 private abbrev Output := P.OriginalDecoderRetainedBasis node member
+
+/-- The complete original ciphertext tail after the fourteen native
+use invocations, on the actual physical syndrome input register. -/
+noncomputable def originalNodeCiphertextTail {n : ℕ}
+    (cap : ℕ) (F : NativePacketPathFields n) (s : Syn v) (d : OriginalDecoderPauliTape v)
+    (A : Matrix (Qubits n) (Qubits ambient) ℂ) : Matrix (Qubits n) (P.Output node member) ℂ :=
+  let K := A * (nativeOriginalSyndromePrepare (P.syndromePlace node member))ᴴ
+  let G₂ := nativePacketResponsePauli (F.step 141) (nativeOriginalSyndromeSelector v cap)
+    (F.msg 141) K (F.raw 141) s
+  let G₃ := answerOperator (F.step 142) (F.msg 142) (F.raw 142) * G₂ *
+    (P.originalDecoderFullSyndromePrepare node member)ᴴ
+  originalDecoderDirectOuter cap (originalNodeFieldSuffix F 143) (Equiv.refl _) (fun _ => (false,false)) d G₃
 
 /-- The exact common ciphertext operator for the complete original
 node. The input is already expressed in the outer encoder's physical
@@ -48,12 +60,7 @@ noncomputable def originalNodeCiphertextOperator {n : ℕ}
   let W := nativeUseLayerPrepareAt (Ref := P.Joint node member) v split tr
   let G₁ := L.fixedDirectPauliOperator (C := C) W 0 (14*10) q G
   let E := P.originalUseSyndromeJointBoundary node member split tr
-  let K := G₁.submatrix id E.symm * (nativeOriginalSyndromePrepare (P.syndromePlace node member))ᴴ
-  let G₂ := nativePacketResponsePauli (F.step 141) (nativeOriginalSyndromeSelector v cap)
-    (F.msg 141) K (F.raw 141) s
-  let G₃ := answerOperator (F.step 142) (F.msg 142) (F.raw 142) * G₂ *
-    (P.originalDecoderFullSyndromePrepare node member)ᴴ
-  originalDecoderDirectOuter cap (originalNodeFieldSuffix F 143) (Equiv.refl _) (fun _ => (false,false)) d G₃
+  P.originalNodeCiphertextTail node member cap F s d (G₁.submatrix id E.symm)
 
 /-- The same fixed ciphertext operator transports every accepted
 decoded refinement of the same complete native record through the
@@ -89,11 +96,7 @@ theorem originalNodeCiphertextOperator_of_guards {n : ℕ}
       originalDecoderDirectOuter_independent _ _ _ _ _ _ _ _
     _ = _ := by
       let tail (J : Matrix (Qubits n) (C (physicalReadPathEnd 0 (14*10))) ℂ) :=
-        originalDecoderDirectOuter cap (originalNodeFieldSuffix F 143) (Equiv.refl _) (fun _ => (false,false)) d
-          (answerOperator (F.step 142) (F.msg 142) (F.raw 142) *
-            nativePacketResponsePauli (F.step 141) (nativeOriginalSyndromeSelector v cap) (F.msg 141)
-              (J.submatrix id E.symm * (nativeOriginalSyndromePrepare (P.syndromePlace node member))ᴴ)
-              (F.raw 141) s * (P.originalDecoderFullSyndromePrepare node member)ᴴ)
+        P.originalNodeCiphertextTail node member cap F s d (J.submatrix id E.symm)
       change tail G₁ = tail (P₁.fixedDirectPauliOperator (C := C) W 0 (14*10) q G)
       exact congrArg tail hUse
 

@@ -30,6 +30,16 @@ noncomputable def nativeOriginalSyndromeChart {v ambient : ℕ} (place : Wires v
     (((syndromeRegisterBasis (Report v)).prodCongr (Equiv.refl _)).trans
       (nativeOriginalSyndromeReadLabels v (AmbientPacketReference place)))
 
+/-- The complete original syndrome register consists of the 36
+measured packet words and the 42 carried data packets. -/
+theorem nativeOriginalSyndromeChart_card (v : ℕ) :
+    Fintype.card (RegisterBasis v 78) =
+      Fintype.card (NativeMeasuredWord (Width v)) * Fintype.card (RegisterBasis v 42) := by
+  let E := ((syndromeRegisterBasis (Report v)).prodCongr (Equiv.refl Unit)).trans
+    (nativeOriginalSyndromeReadLabels v Unit)
+  have h := Fintype.card_congr E
+  simpa only [Fintype.card_prod,Fintype.card_unit,mul_one] using h
+
 /-- The measured coordinates are exactly the scheduled original native
 syndrome response, including its X-then-Z wire order. -/
 theorem nativeOriginalSyndromeChart_reply {v ambient : ℕ} (place : Wires v ambient) (x : Qubits ambient) :
