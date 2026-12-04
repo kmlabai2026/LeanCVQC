@@ -11,6 +11,83 @@ open QAlgorithms QAlgorithms.Complexity Turing
 open NativeFixedTranscript BoundedStackExecution E261Clock NativeTapeTemplate NativePacket AdaptiveArena
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
+private theorem header_le_arena (P : Prover) (header block : ℕ) : header ≤ tapeWidth P header block :=
+  (Nat.le_add_right ..).trans (Nat.le_add_right ..)
+
+private def protectedCoreHeader (P : Prover) (header block : ℕ) :
+    Fin (P.n+header) ↪ Fin (P.n+tapeWidth P header block) :=
+  Fin.castLEEmb (Nat.add_le_add_left (header_le_arena P header block) P.n)
+
+/-- The exact live-core and copied header inputs to the compiled
+suffix. The verifier work, distinguisher, and answer wire start clean. -/
+def protectedSuffixInputPlacement (P : Prover) (header block d : ℕ) :
+    Fin (P.n+header) ↪ Fin (d+(P.n+tapeWidth P header block)+1) :=
+  (protectedCoreHeader P header block).trans ((packetWire d (P.n+tapeWidth P header block)).trans
+    (coreWire (d+(P.n+tapeWidth P header block)) 1))
+
+private theorem protectedCoreHeader_onRegister {header : ℕ} (P : Prover) (block : ℕ)
+    (a : Qubits header) (ψ : QState P.n) :
+    withPacket ψ (cleanTape P block a) = Steane.onRegister (protectedCoreHeader P header block) (withPacket ψ a) := by
+  classical
+  let e := protectedCoreHeader P header block
+  let t := tapeWidth P header block
+  funext x
+  have hCore : x ∘ coreWire P.n t = (x ∘ e) ∘ coreWire P.n header := rfl
+  have hHead (j : Fin header) : e (packetWire P.n header j) = packetWire P.n t ⟨j.val,j.isLt.trans_le (header_le_arena P header block)⟩ := rfl
+  have hRange (i : Fin (P.n+t)) : i ∈ Set.range e ↔ i.val < P.n+header := by
+    constructor
+    · rintro ⟨j,rfl⟩
+      exact j.isLt
+    · intro hi
+      exact ⟨⟨i.val,hi⟩,Fin.ext rfl⟩
+  have hRecord : x ∘ packetWire P.n t = cleanTape P block a ↔
+      Steane.outsideZero e x ∧ (x ∘ e) ∘ packetWire P.n header = a := by
+    constructor
+    · intro h
+      constructor
+      · intro i hi
+        have hBound := Nat.le_of_not_gt (fun hz => hi ((hRange i).mpr hz))
+        let j : Fin t := ⟨i.val-P.n,by have := i.isLt; omega⟩
+        have hj : packetWire P.n t j = i := by apply Fin.ext; change P.n+(i.val-P.n)=i.val; omega
+        have hBit := congrFun h j
+        change x (packetWire P.n t j) = _ at hBit
+        rw [hj] at hBit
+        change x i = (if h : j.val < header then a ⟨j.val,h⟩ else false) at hBit
+        exact hBit.trans (dif_neg (by change ¬i.val-P.n < header; omega))
+      · funext j
+        change x (e (packetWire P.n header j)) = a j
+        rw [hHead]
+        have hBit := congrFun h (⟨j.val,j.isLt.trans_le (header_le_arena P header block)⟩ : Fin t)
+        exact hBit.trans (dif_pos j.isLt)
+    · rintro ⟨hZero,hHeadRecord⟩
+      funext j
+      by_cases hj : j.val < header
+      · have h := congrFun hHeadRecord (⟨j.val,hj⟩ : Fin header)
+        change x (e (packetWire P.n header ⟨j.val,hj⟩)) = a ⟨j.val,hj⟩ at h
+        rw [hHead] at h
+        change x (packetWire P.n t j) = if h : j.val < header then a ⟨j.val,h⟩ else false
+        rw [dif_pos hj]
+        exact h
+      · change x (packetWire P.n t j) = if h : j.val < header then a ⟨j.val,h⟩ else false
+        rw [dif_neg hj]
+        apply hZero
+        intro hi
+        have hh := (hRange _).mp hi
+        change P.n+j.val < P.n+header at hh
+        exact hj (by omega)
+  change (if x ∘ packetWire P.n t = cleanTape P block a then ψ (x ∘ coreWire P.n t) else 0) =
+    (if Steane.outsideZero e x then withPacket ψ a (x ∘ e) else 0)
+  simp only [hRecord,hCore,withPacket,ite_and]
+
+/-- The input used in the physical suffix proof is exactly the original
+live state and protected header installed at the stated addresses. -/
+theorem protectedSuffixInputPlacement_init {header : ℕ} (P : Prover) (block d : ℕ)
+    (a : Qubits header) (ψ : QState P.n) :
+    withPacket (Steane.onRegister (packetWire d (P.n+tapeWidth P header block)) (withPacket ψ (cleanTape P block a)))
+      (fun _ : Fin 1 => false) = Steane.onRegister (protectedSuffixInputPlacement P header block d) (withPacket ψ a) := by
+  rw [Steane.withPacket_zero_onRegister,protectedCoreHeader_onRegister,Steane.onRegister_comp,Steane.onRegister_comp]
+  rfl
+
 private theorem scheduledSuffix_read_initial {header : ℕ} (A : SyntheticSuffixData header) (P : Prover)
     {send clipped : Str → Str}
     (M : TM2ComputableInPolyTime (id : Str → Str) id clipped) [∀ k, Fintype (M.tm.Γ k)]
