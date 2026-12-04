@@ -16,7 +16,8 @@ open scoped Classical
 
 private abbrev TargetPadPair (v : ℕ) := Report v × Report v
 
-private def targetCCZAuxPacketEquiv : TargetCCZAuxPacket ≃
+/-- Original auxiliary packet index of one prepared target CCZ bank. -/
+def targetCCZAuxPacketEquiv : TargetCCZAuxPacket ≃
     (Fin 4 × Fin 2) ⊕ ((Fin 3 × GadgetEndpoint 2) ⊕ (Fin 3 × Fin 2)) where
   toFun
     | .hadamard g r => .inl (g,r)

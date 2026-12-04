@@ -13,6 +13,44 @@ namespace QSampVerif
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval RealCompilerLayout TrapCode Distillation TriorthogonalCCZ CCZInjection
 attribute [local irreducible] protocolScale
 
+/-- The original H commands agree across private pad choices when their
+physical live chart and prepared resource roster agree. -/
+theorem targetHadamardCommand_eq_of_layout_keys {context bank bounds send : Str → Str} {clock : Str → ℕ}
+    (hContext : TargetFrontContextSpec clock bank context) (hSend : TargetHadamardSendSpec context bounds send)
+    (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right : List (Str × Str))
+    (ambient gates reports : ℕ) (i : Fin (compiledTargetWord lam C).length) (q : Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (hGate : (compiledTargetWord lam C)[i] = .h q) :
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let logical := ambientWidth C.n (targetTicketBits lam C)
+    let viewL := V.view x leftTape left
+    let viewR := V.view x rightTape right
+    ∀ (B : TargetAcceptedLayout v depth ambient lam C)
+      (chart : LivePreparedRoster v depth logical (targetInstructionRosterBase lam C i.val) (protocolPreparationJobs lam C))
+      (padsL padsR : Fin logical → Pad (Positions v)),
+      bank viewL = tup [wireList (List.ofFn B.perm),tup B.roster] → bank viewR = tup [wireList (List.ofFn B.perm),tup B.roster] →
+      bounds x = tup [unary ambient,unary gates,unary reports] →
+      2*(3*7^v) ≤ gates → 2*(3*7^v) ≤ reports →
+      send (TargetReadRound.callbackInput (.hadamard i.val) (tup [viewL,tup (chart.rows B.place padsL)])) =
+        send (TargetReadRound.callbackInput (.hadamard i.val) (tup [viewR,tup (chart.rows B.place padsR)])) := by
+  intro x μ v depth logical viewL viewR B chart padsL padsR hBankL hBankR hBounds hGates hReports
+  obtain ⟨L,hLeaf,hFit,hWidths,hRoster,hWire⟩ := targetHadamardFromAcceptedRoster v depth B.bits B.base ambient B.sourceRounds
+    lam C B.perm B.tapes B.keys B.tapesLength B.dataFits B.keysFit i q hGate
+  let place := (targetHadamardLiveAddress i q hGate chart).trans B.place
+  have hResource (j : Fin (3*7^v)) : preparationLeafPacket L ⟨0,hLeaf⟩ ⟨0,by decide⟩ j = place (1,j) :=
+    hWire ⟨0,by decide⟩ j
+  have hModel (tape : Str) (tr : List (Str × Str)) (pads : Fin logical → Pad (Positions v))
+      (hb : bank (V.view x tape tr) = tup [wireList (List.ofFn B.perm),tup B.roster]) :=
+    let live := chart.rows B.place pads
+    have hLive : q.val < live.length := by simpa only [live,LivePreparedRoster.rows,targetLiveRecords_length] using q.isLt
+    have hData : live[q.val]'hLive = targetLivePacket (fun j => place (0,j)) (pads q) := targetLiveRecords_at _ _ _
+    hSend V lam C tape tr i q place (pads q) L B.keys B.roster live depth (clock x) gates reports
+      (wireList (List.ofFn B.perm)) hLeaf hLive hGate hData hResource hFit hWidths B.keyDigits hRoster hGates hReports
+      (hContext V lam C tape tr _ _ hb) hBounds
+  exact (hModel leftTape left padsL hBankL).trans (hModel rightTape right padsR hBankR).symm
+
 /-- Under the same typed live H packet and accepted resource roster,
 the two original verifier callbacks emit the exact same circuit word. -/
 theorem targetHadamardCommand_eq_of_layout {context bank bounds send : Str → Str} {clock : Str → ℕ}
@@ -37,18 +75,39 @@ theorem targetHadamardCommand_eq_of_layout {context bank bounds send : Str → S
       send (TargetReadRound.callbackInput (.hadamard i.val) (tup [viewL,tup live])) =
         send (TargetReadRound.callbackInput (.hadamard i.val) (tup [viewR,tup live])) := by
   intro x μ v depth logical viewL viewR B chart pads hBankL hBankR hBounds hGates hReports live
-  obtain ⟨L,hLeaf,hFit,hWidths,hRoster,hWire⟩ := targetHadamardFromAcceptedRoster v depth B.bits B.base ambient B.sourceRounds
-    lam C B.perm B.tapes B.keys B.tapesLength B.dataFits B.keysFit i q hGate
-  let place := (targetHadamardLiveAddress i q hGate chart).trans B.place
-  have hLive : q.val < live.length := by simpa only [live,LivePreparedRoster.rows,targetLiveRecords_length] using q.isLt
-  have hData : live[q.val]'hLive = targetLivePacket (fun j => place (0,j)) (pads q) := targetLiveRecords_at _ _ _
-  have hResource (j : Fin (3*7^v)) : preparationLeafPacket L ⟨0,hLeaf⟩ ⟨0,by decide⟩ j = place (1,j) :=
-    hWire ⟨0,by decide⟩ j
-  have hModel (tape : Str) (tr : List (Str × Str)) (hb : bank (V.view x tape tr) = tup [wireList (List.ofFn B.perm),tup B.roster]) :=
-    hSend V lam C tape tr i q place (pads q) L B.keys B.roster live depth (clock x) gates reports
-      (wireList (List.ofFn B.perm)) hLeaf hLive hGate hData hResource hFit hWidths B.keyDigits hRoster hGates hReports
-      (hContext V lam C tape tr _ _ hb) hBounds
-  exact (hModel leftTape left hBankL).trans (hModel rightTape right hBankR).symm
+  exact targetHadamardCommand_eq_of_layout_keys hContext hSend V lam C leftTape rightTape left right
+    ambient gates reports i q hGate B chart pads pads hBankL hBankR hBounds hGates hReports
+
+/-- The original terminal Z command depends on its final physical wire
+placement, while the consuming decoder may use different private pads. -/
+theorem targetTerminalCommand_eq_of_layout_keys {context bank bounds send : Str → Str} {clock : Str → ℕ}
+    (hContext : TargetFrontContextSpec clock bank context) (hSend : TargetTerminalSendSpec context bounds send)
+    (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right : List (Str × Str))
+    (ambient gates reports cut : ℕ) (i : Fin (targetTerminalWires lam C).length) :
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let logical := ambientWidth C.n (targetTicketBits lam C)
+    let viewL := V.view x leftTape left
+    let viewR := V.view x rightTape right
+    ∀ (B : TargetAcceptedLayout v depth ambient lam C)
+      (chart : LivePreparedRoster v depth logical cut (protocolPreparationJobs lam C)) (padsL padsR : Fin logical → Pad (Positions v)),
+      bank viewL = tup [wireList (List.ofFn B.perm),tup B.roster] → bank viewR = tup [wireList (List.ofFn B.perm),tup B.roster] →
+      bounds x = tup [unary ambient,unary gates,unary reports] → 3*7^v ≤ reports →
+      send (TargetReadRound.callbackInput (.terminalZ i.val) (tup [viewL,tup (chart.rows B.place padsL)])) =
+        send (TargetReadRound.callbackInput (.terminalZ i.val) (tup [viewR,tup (chart.rows B.place padsR)])) := by
+  intro x μ v depth logical viewL viewR B chart padsL padsR hBankL hBankR hBounds hReports
+  let q := (targetTerminalWires lam C)[i]
+  let place := targetTerminalLivePlacement i chart B.place
+  have hModel (tape : Str) (tr : List (Str × Str)) (pads : Fin logical → Pad (Positions v))
+      (hb : bank (V.view x tape tr) = tup [wireList (List.ofFn B.perm),tup B.roster]) :=
+    let live := chart.rows B.place pads
+    have hLive : q.val < live.length := by simpa only [live,LivePreparedRoster.rows,targetLiveRecords_length] using q.isLt
+    have hRow := targetTerminalLivePlacement_row i chart B.place pads
+    hSend V lam C tape tr i place (pads q) live B.roster depth (clock x) gates reports
+      (wireList (List.ofFn B.perm)) hLive hRow hReports (hContext V lam C tape tr _ _ hb) hBounds
+  exact (hModel leftTape left padsL hBankL).trans (hModel rightTape right padsR hBankR).symm
 
 /-- The target terminal read command uses the same ordered physical
 address whenever the final logical live chart agrees. -/
@@ -71,14 +130,8 @@ theorem targetTerminalCommand_eq_of_layout {context bank bounds send : Str → S
       send (TargetReadRound.callbackInput (.terminalZ i.val) (tup [viewL,tup live])) =
         send (TargetReadRound.callbackInput (.terminalZ i.val) (tup [viewR,tup live])) := by
   intro x μ v depth logical viewL viewR B chart pads hBankL hBankR hBounds hReports live
-  let q := (targetTerminalWires lam C)[i]
-  let place := targetTerminalLivePlacement i chart B.place
-  have hLive : q.val < live.length := by simpa only [live,LivePreparedRoster.rows,targetLiveRecords_length] using q.isLt
-  have hRow := targetTerminalLivePlacement_row i chart B.place pads
-  have hModel (tape : Str) (tr : List (Str × Str)) (hb : bank (V.view x tape tr) = tup [wireList (List.ofFn B.perm),tup B.roster]) :=
-    hSend V lam C tape tr i place (pads q) live B.roster depth (clock x) gates reports
-      (wireList (List.ofFn B.perm)) hLive hRow hReports (hContext V lam C tape tr _ _ hb) hBounds
-  exact (hModel leftTape left hBankL).trans (hModel rightTape right hBankR).symm
+  exact targetTerminalCommand_eq_of_layout_keys hContext hSend V lam C leftTape rightTape left right ambient
+    gates reports cut i B chart pads pads hBankL hBankR hBounds hReports
 
 /-- If paired views prepare the same rooted attempt and have identical
 clipped reports on its completed cuts, the next original CCZ command is
