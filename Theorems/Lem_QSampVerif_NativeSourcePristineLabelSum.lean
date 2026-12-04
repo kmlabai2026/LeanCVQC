@@ -88,6 +88,19 @@ theorem nativeSourcePristineLabelEquiv_computation (x : NativeSourcePristineChoi
     (v : NativeSourcePristineSite r marks) :
     (nativeSourcePristineLabelEquiv r marks x).2 v = (x v).2 0 := rfl
 
+/-- The checked coordinates of the physical pristine tape are the
+private labels the original verifier reads on those same graph ports. -/
+theorem nativeSourcePristineLabelEquiv_checked_of_log (x : NativeSourcePristineChoice r marks)
+    (log : RSPAttemptLog)
+    (h : ∀ p : NativeSourcePristineTagPort r marks,
+      ((x p.1).1 p.2,(x p.1).2 p.2.succ) = rspTagPrivateLabel r log (p.1.val,p.2)) :
+    (nativeSourcePristineLabelEquiv r marks x).1.1 =
+      (rspCheckedTagAssignments r marks (rspTagPrivateLabel r log)).1 := by
+  funext i
+  rw [nativeSourcePristineLabelEquiv_pair,rspCheckedTagAssignments_pair]
+  exact Prod.ext (h (nativeSourcePristineCheckedPort r marks (i,false)))
+    (h (nativeSourcePristineCheckedPort r marks (i,true)))
+
 /-- The finite source sum can average the original checked tag labels
 independently while holding the original computation bits and unchecked
 pristine tags fixed. -/

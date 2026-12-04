@@ -18,9 +18,10 @@ abbrev NativeSourceLowActiveKeptRaw {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (fir
   | some _ => ↥(nativeSourceQuestionSupport S κ L first reference) × Qubits next.outW.length
 
 noncomputable instance nativeSourceLowActiveKeptRawFintype {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
-    (first next : RoundStep n) (reference : Question 9) (family : Option SourceDefectFamily) :
-    Fintype (NativeSourceLowActiveKeptRaw S κ L first next reference family) := by
-  cases family <;> unfold NativeSourceLowActiveKeptRaw <;> infer_instance
+    (first next : RoundStep n) (reference : Question 9) :
+    (family : Option SourceDefectFamily) → Fintype (NativeSourceLowActiveKeptRaw S κ L first next reference family)
+  | none => inferInstanceAs (Fintype (Qubits 9 × SourceRecord S κ L first × Qubits next.outW.length))
+  | some _ => inferInstanceAs (Fintype (↥(nativeSourceQuestionSupport S κ L first reference) × Qubits next.outW.length))
 
 def nativeSourceLowActiveKeptRaw_toRaw {n : ℕ} {S : QFHEScheme} {κ L : ℕ}
     {first next : RoundStep n} {reference : Question 9} (family : Option SourceDefectFamily) :

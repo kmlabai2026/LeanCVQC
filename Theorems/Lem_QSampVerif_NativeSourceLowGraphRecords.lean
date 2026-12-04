@@ -61,4 +61,26 @@ theorem rspKeepWindows_before_index (windows : RSPKeepWindows) (attempts : ℕ)
   rw [hValue,List.getD_eq_getElem _ _ hLength,List.getElem_range,List.length_append] at hAt
   exact hAt
 
+/-- A retained raw row found at its exact chronological offset supplies
+the original graph vertex with that row's actual label bits. -/
+theorem nativeSourceGroupedLog_keptRow_fromPrefix {r : ℕ} [NeZero r]
+    (request : ℕ → RSPAttemptRequest) (history : List NativeSourcePublicRecord) (windows : RSPKeepWindows)
+    (hLen : windows.before.length = r*r)
+    (hWindows : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares request) (r*r) history.length)
+    (hKeep : r*r ≤ (nativeSourceGroupedLog (r*r) request history).retained.length)
+    (v : RSPTagVertex r) (pre : List NativeSourcePublicRecord) (row : NativeSourcePublicRecord)
+    (hPre : pre ++ [row] <+: history) (hIndex : pre.length = (windows.before.get (Fin.cast hLen.symm (rspTagVertexOrder r v))).2) :
+    let i := (windows.before.get (Fin.cast hLen.symm (rspTagVertexOrder r v))).2
+    keptAtTagVertex r (nativeSourceGroupedLog (r*r) request history) hKeep v =
+      ⟨i,sourceRequestAxes (request i),row.2.2⟩ := by
+  intro i
+  rw [nativeSourceGroupedLog_keptRow_of_windows request history windows hLen hWindows hKeep v]
+  change pre.length = i at hIndex
+  have hAt : history.getD i ([],[],fun _ => false) = row := by
+    obtain ⟨tail,hTail⟩ := hPre
+    rw [← hIndex,← hTail,List.append_assoc,List.singleton_append,List.getD_eq_getElem?_getD,
+      List.getElem?_append_right (Nat.le_refl _),Nat.sub_self]
+    rfl
+  rw [hAt]
+
 end QSampVerif.HNTest.NativeLabel
