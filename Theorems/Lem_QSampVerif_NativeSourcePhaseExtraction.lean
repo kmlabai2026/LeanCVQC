@@ -7,7 +7,7 @@ set_option maxRecDepth 9000
 
 namespace QSampVerif.HNTest.NativeLabel
 
-open QAlgorithms QAlgorithms.Complexity NativePacket
+open QAlgorithms QAlgorithms.Complexity NativePacket NativeLiteralMatch
 open scoped Classical Matrix
 
 /-- Appending zero phase wires to the actual source arena creates the
@@ -85,6 +85,57 @@ theorem DefectRecordLayout.extractPhaseCircuit_size {n m : ℕ} (D : DefectRecor
   have hApp {d : ℕ} (a b : Layered d) : numInstr (a++b) = numInstr a+numInstr b := by simp [numInstr]
   simp only [extractPhaseCircuit,hApp,NativeRoutedLookup.embedCircuit_numInstr]
   exact Nat.add_le_add_left (D.phaseCircuit_size pair z tail) _
+
+/-- The selected phase stage never populates another protected history
+or leaves its initialized dispatch scratch dirty. Both statements hold
+before selecting the two stored phase guard bits. -/
+theorem DefectRecordLayout.extractPhaseCircuit_support {n m : ℕ} (D : DefectRecordLayout n m) (next : RoundStep n)
+    (anchor : Fin 9) (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n))
+    (initial : QState m) (hInit : ∀ y, D.dirtySpace y → initial y = 0) (x : Qubits (m+1+1)) :
+    (D.dirtySpace (x ∘ coreWire m 2) ∨ ∀ y, initial (Steane.replaceBits D.data (x ∘ coreWire m 2) y) = 0) →
+    runLayered (D.extractPhaseCircuit next anchor pair z tail) (withPacket (n := m) (packet := 2) initial (fun _ => false)) x = 0 := by
+  intro hZero
+  let W := Steane.embedCircuit D.data (nativeMarkedExtraction next anchor)
+  let ψ := runLayered W initial
+  let ready := withPacket ψ (fun _ : Fin 2 => false)
+  let layout := extendPolarizedDefectLayout D.dispatchLayout
+  let dirty (a : Qubits (m+1+1)) := D.dirtySpace (a ∘ coreWire m 2)
+  have hSpace (s : DefectSetting) (_ : s ∈ defectDispatchSettings) (a : Qubits (m+1+1)) :
+      dirty a ↔ NativeLiteralMatch.dirty (layout.branch s) a ∨ a (layout.branch s).target = true :=
+    (D.dirtySpace_case s _).trans (extendPolarizedDefectLayout_dirty D.dispatchLayout s a).symm
+  have hReady (a : Qubits (m+1+1)) (ha : dirty a) : ready a = 0 := by
+    have hScratch := markedExtraction_keeps_dispatchScratch D next anchor initial hInit _ ha
+    simp only [ready,withPacket,show ψ (a ∘ coreWire m 2) = 0 from hScratch,ite_self]
+  have hSupport : dirty x ∨ ∀ y, ready (Steane.replaceBits layout.data x y) = 0 := by
+    rcases hZero with h | h
+    · exact Or.inl h
+    · right
+      have hFiber (u : Qubits (regularTagWidth n)) : ψ (Steane.replaceBits D.data (x ∘ coreWire m 2) u) = 0 := by
+        have hReplace (v : Qubits (regularTagWidth n)) : Steane.replaceBits D.data
+            (Steane.replaceBits D.data (x ∘ coreWire m 2) u) v = Steane.replaceBits D.data (x ∘ coreWire m 2) v := by
+          funext j
+          by_cases hj : j ∈ Set.range D.data
+          · obtain ⟨i,rfl⟩ := hj
+            simp only [Steane.replaceBits_inside]
+          · simp only [Steane.replaceBits_outside _ _ _ _ hj]
+        have hLocal : (fun v => initial (Steane.replaceBits D.data
+            (Steane.replaceBits D.data (x ∘ coreWire m 2) u) v)) = (0 : QState (regularTagWidth n)) := funext fun v => by
+          rw [hReplace,h]
+          rfl
+        change runLayered (Steane.embedCircuit D.data (nativeMarkedExtraction next anchor)) initial
+          (Steane.replaceBits D.data (x ∘ coreWire m 2) u) = 0
+        rw [Steane.runEmbedded_apply,hLocal]
+        exact congrFun (Steane.runLayered_zero (nativeMarkedExtraction next anchor)) _
+      intro y
+      change withPacket (n := m) (packet := 2) ψ (fun _ => false) (Steane.replaceBits layout.data x y) = 0
+      rw [extendPolarizedDefectLayout_fiber]
+      change choiceFresh (zeroControlInput (fun u => ψ (Steane.replaceBits D.data (x ∘ coreWire m 2) u))) y = 0
+      rw [show (fun u => ψ (Steane.replaceBits D.data (x ∘ coreWire m 2) u)) = 0 from funext hFiber]
+      simp [choiceFresh,withPacket,zeroControlInput]
+  rw [extractPhaseCircuit,show ∀ U V : Layered (m+1+1), ∀ α : QState (m+1+1),
+      runLayered (U++V) α = runLayered V (runLayered U α) from fun _ _ _ => List.foldl_append ..,withPacket_embed]
+  exact NativeWordDispatch.circuit_support layout defectDispatchSettings
+    (fun s => (polarizedRetainedWord n pair z s tail).flatten) dirty hSpace ready hReady x hSupport
 
 /-- The combined physical extraction and phase instrument agrees on
 each actual first reply with the normalized phase branch, while all

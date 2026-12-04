@@ -117,6 +117,48 @@ theorem circuit_apply {A : Type*} [DecidableEq A] {n m : ℕ}
   | none => rfl
   | some a => by_cases ha : a ∈ cases <;> simp [ha, runLayer]
 
+/-- A compiled dispatch restores its shared clean workspace and cannot
+produce amplitude outside an incoming spectator fiber, regardless of
+the values on its literal control inputs. -/
+theorem circuit_support {A : Type*} {n m : ℕ}
+    (L : Layout A n m) (cases : List A) (words : A → List (Instr n)) (dirtySpace : Qubits m → Prop)
+    (hSpace : ∀ a ∈ cases, ∀ x, dirtySpace x ↔ dirty (L.branch a) x ∨ x (L.branch a).target = true)
+    (ψ : QState m) (hInit : ∀ x, dirtySpace x → ψ x = 0) (x : Qubits m) :
+    (dirtySpace x ∨ ∀ y, ψ (Steane.replaceBits L.data x y) = 0) → runLayered (circuit L cases words) ψ x = 0 := by
+  have hMem (g : MatchedInstruction m) (hg : g ∈ table L cases words) :
+      ∃ a ∈ cases, ∃ j ∈ words a, g.layout = L.branch a ∧ g.gate = Steane.embedInstr L.data j := by
+    obtain ⟨a,ha,hWord⟩ := List.mem_flatMap.mp hg
+    obtain ⟨j,hj,rfl⟩ := List.mem_map.mp hWord
+    exact ⟨a,ha,j,hj,rfl,rfl⟩
+  have hShared (g : MatchedInstruction m) (hg : g ∈ table L cases words) (y : Qubits m) :
+      dirtySpace y ↔ dirty g.layout y ∨ y g.layout.target = true := by
+    obtain ⟨a,ha,_,_,hLayout,_⟩ := hMem g hg
+    rw [hLayout]
+    exact hSpace a ha y
+  intro hZero
+  by_cases hd : dirtySpace x
+  · exact tableCircuit_clean _ dirtySpace hShared ψ hInit x hd
+  · have hInput := hZero.resolve_left hd
+    have hData (a) (ha : a ∈ table L cases words) (b) (hb : b ∈ table L cases words)
+        (t : Fin m × Bool) (ht : t ∈ a.layout.pattern) : t.1 ∉ b.gate.support := by
+      obtain ⟨i,_,_,_,hA,_⟩ := hMem a ha
+      obtain ⟨_,_,g,_,_,hB⟩ := hMem b hb
+      rw [hA] at ht
+      rw [hB]
+      exact embed_support_off _ g t.1 (L.patternOff i t ht)
+    have hSelected (slots : List A) : selectedGates (table L slots words) x =
+        (slots.flatMap fun a => if patternMatches (L.branch a) x then words a else []).map (Steane.embedInstr L.data) := by
+      induction slots with
+      | nil => rfl
+      | cons a slots ih =>
+        change selectedGates (matchedWord L a (words a) ++ table L slots words) x = _
+        rw [selectedGates_append,selectedGates_matchedWord,ih]
+        cases h : patternMatches (L.branch a) x <;> simp [h]
+    rw [circuit,run_tableCircuit _ dirtySpace hShared hData ψ hInit x hd,hSelected]
+    change runLayered (Steane.embedCircuit L.data
+      [(cases.flatMap fun a => if patternMatches (L.branch a) x then words a else [])]) ψ x = _
+    rw [Steane.runEmbedded_apply,funext hInput,Steane.runLayered_zero]
+
 theorem circuit_valid {A : Type*} {n m : ℕ} (L : Layout A n m) (cases : List A) (words : A → List (Instr n)) :
     ∀ l ∈ circuit L cases words, LayerOk l := tableCircuit_valid _
 
