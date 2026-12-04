@@ -9,7 +9,7 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity NativeFiniteChoice NativePacket
 open scoped Classical Matrix
 
-private theorem retainedChartPlacement_cover {n m : ℕ} (e : Fin n ↪ Fin m)
+theorem retainedChartPlacement_cover {n m : ℕ} (e : Fin n ↪ Fin m)
     (j : Fin (regularTagWidth m)) : j ∈ Set.range (regularTagInputWire m) ∨ j ∈ Set.range (retainedChartPlacement e) := by
   rcases selector_body_clean_cover (m + 1) regularTagCount j with ⟨i,rfl⟩ | ⟨i,rfl⟩ | ⟨i,rfl⟩
   · exact Or.inr ⟨_,retainedChartPlacement_selector e i⟩
@@ -18,7 +18,7 @@ private theorem retainedChartPlacement_cover {n m : ℕ} (e : Fin n ↪ Fin m)
     · exact Or.inl ⟨k,rfl⟩
   · exact Or.inr ⟨_,retainedChartPlacement_clean e i⟩
 
-private theorem retainedChartPlacement_originalData_preimage {n m : ℕ} (e : Fin n ↪ Fin m)
+theorem retainedChartPlacement_originalData_preimage {n m : ℕ} (e : Fin n ↪ Fin m)
     (j : Fin (regularTagWidth n)) :
     retainedChartPlacement e j ∈ Set.range (regularTagInputWire m) ↔ j ∈ Set.range (regularTagInputWire n) := by
   constructor
@@ -104,5 +104,59 @@ theorem nativeMarkedRoundBranch_eq_second {n : ℕ} (B : RoundStep n) (anchor : 
         (runLayered (t.word n) (MarkedKeepLayout.signedBranch B anchor decoded active good ψ))) := by
   rw [nativeMarkedSecondLinear_apply]
   rfl
+
+/-- The selected marked branch immediately after inverse extraction and
+before its reserved original second reply. -/
+noncomputable def nativeMarkedReentryBranch {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
+    (decoded : DefectSetting) (active good : Bool) (t : MarkedContinuationSetting)
+    (label : Qubits 9) (ψ : QState n) : QState (regularTagWidth n) :=
+  runLayered (inverseNativeCircuit (nativeMarkedExtraction B anchor))
+    (resetMarkedReport label (runLayered (t.word n) (MarkedKeepLayout.signedBranch B anchor decoded active good ψ)))
+
+theorem nativeMarkedReentryBranch_zero {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
+    (decoded : DefectSetting) (active good : Bool) (t : MarkedContinuationSetting) (label : Qubits 9) :
+    nativeMarkedReentryBranch B anchor decoded active good t label (0 : QState n) = 0 := by
+  have hReport : resetMarkedReport label (0 : QState (regularTagWidth n)) = 0 := by
+    funext z
+    simp [resetMarkedReport,reportSlice]
+  have hRun : runLayered (t.word n) (0 : QState (regularTagWidth n)) = 0 := Steane.runLayered_zero _
+  rw [nativeMarkedReentryBranch,MarkedKeepLayout.signedBranch_zero,hRun,hReport]
+  exact Steane.runLayered_zero _
+
+theorem nativeMarkedRoundBranch_eq_reply {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
+    (decoded : DefectSetting) (active good : Bool) (t : MarkedContinuationSetting) (message : Str)
+    (label : Qubits 9) (raw : Qubits B.outW.length) (ψ : QState n) :
+    nativeMarkedRoundBranch B anchor decoded active good t message label raw ψ =
+      nativeChartResponse (regularTagInputWire n) B message
+        (nativeMarkedReentryBranch B anchor decoded active good t label ψ) raw := rfl
+
+/-- The reentered branch at the current attempt has identical amplitudes
+when it is placed in any strictly ordered earlier live history. -/
+theorem nativeMarkedReentryBranch_place {n m : ℕ} (core : Fin n ↪ Fin m) (hCore : StrictMono core)
+    (B : RoundStep n) (anchor : Fin 9) (decoded : DefectSetting) (active good : Bool)
+    (t : MarkedContinuationSetting) (label : Qubits 9) (ψ : QState m) (x : Qubits (regularTagWidth m)) :
+    let φ : QState n := fun v => ψ (Steane.replaceBits core (x ∘ regularTagInputWire m) v)
+    nativeMarkedReentryBranch (placeSourceRound core B) anchor decoded active good t label ψ x =
+      nativeMarkedReentryBranch B anchor decoded active good t label φ (x ∘ retainedChartPlacement core) := by
+  intro φ
+  let e := retainedChartPlacement core
+  let A := MarkedKeepLayout.signedBranch (placeSourceRound core B) anchor decoded active good ψ
+  let D := MarkedKeepLayout.signedBranch B anchor decoded active good φ
+  have hBranch : (fun y => A (Steane.replaceBits e x y)) = D :=
+    funext (nativeMarkedSignedBranch_place core hCore B anchor decoded active good ψ x)
+  have hReport : (fun y => resetMarkedReport label (runLayered (t.word m) A) (Steane.replaceBits e x y)) =
+      resetMarkedReport label (runLayered (t.word n) D) :=
+    (markedContinuationReport_fiber core t label A x).trans (congrArg (fun p => resetMarkedReport label (runLayered (t.word n) p)) hBranch)
+  have hWord : inverseNativeCircuit (nativeMarkedExtraction (placeSourceRound core B) anchor) =
+      Steane.embedCircuit e (inverseNativeCircuit (nativeMarkedExtraction B anchor)) := by
+    rw [nativeMarkedExtraction_place core hCore B anchor,inverseNativeCircuit_embed]
+  calc
+    _ = runLayered (Steane.embedCircuit e (inverseNativeCircuit (nativeMarkedExtraction B anchor)))
+        (resetMarkedReport label (runLayered (t.word m) A)) x :=
+      congrArg (fun c => runLayered c (resetMarkedReport label (runLayered (t.word m) A)) x) hWord
+    _ = runLayered (inverseNativeCircuit (nativeMarkedExtraction B anchor))
+        (fun y => resetMarkedReport label (runLayered (t.word m) A) (Steane.replaceBits e x y)) (x ∘ e) :=
+      Steane.runEmbedded_apply e _ _ x
+    _ = _ := congrArg (fun p => runLayered (inverseNativeCircuit (nativeMarkedExtraction B anchor)) p (x ∘ e)) hReport
 
 end QSampVerif.HNTest.NativeLabel

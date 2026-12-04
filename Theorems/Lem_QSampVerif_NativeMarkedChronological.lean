@@ -253,7 +253,7 @@ private theorem beforeRelease {n m : ℕ} (L : MarkedKeepLayout n m) (x : Qubits
       · simp only [y, reportedBasis, Steane.replaceBits_outside _ _ _ _ hd, Function.update_of_ne hjH,
           resultBasis_off_record _ _ _ (hOff _) (hOff _) (hOff _) (hOff _), Function.update_of_ne hjMarker]
 
-private theorem applySiteEffects_zero {m : ℕ} (L : RotationLayout m) (axes : Fin 9 → Axis)
+theorem applySiteEffects_zero {m : ℕ} (L : RotationLayout m) (axes : Fin 9 → Axis)
     (v : Qubits 9) (l : List (Fin 9)) : applySiteEffects L axes v 0 l = 0 := by
   induction l with
   | nil => rfl
@@ -261,6 +261,11 @@ private theorem applySiteEffects_zero {m : ℕ} (L : RotationLayout m) (axes : F
     rw [applySiteEffects, ih]
     funext x
     simp [siteMix, apply1]
+
+theorem signedBranch_zero {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
+    (decoded : DefectSetting) (active good : Bool) : signedBranch B anchor decoded active good (0 : QState n) = 0 := by
+  funext z
+  simp only [signedBranch,Matrix.mulVec_zero,map_zero,applySiteEffects_zero,Pi.zero_apply,sub_self,ite_self]
 
 private theorem read_update_off {m : ℕ} (x : Qubits m) {j k : Fin m} (h : j ≠ k) (b : Bool) :
     Function.update x k b j = x j := Function.update_of_ne h b x

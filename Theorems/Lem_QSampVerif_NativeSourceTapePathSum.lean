@@ -163,7 +163,7 @@ theorem circuit_event_eq_paths (ss : List (NativeSourceRecordedStage n tape)) (a
       ∑ p : Path ss, let out := outputs ss p a ψ; if accept out.1 then bornWeight out.2 else 0 :=
   circuit_event_eq_statePaths ss a ψ (Replays.onState ss a ψ hReplay) hProtected hDistinct accept
 
-private theorem norm_sum_of_distinct_fibers {I X Key : Type*} [Fintype I]
+theorem norm_sum_of_distinct_fibers {I X Key : Type*} [Fintype I]
     (read : X → Key) (key : I → Key) (φ : I → X → ℂ) (hKey : Function.Injective key)
     (hSupport : ∀ i x, read x ≠ key i → φ i x = 0) (x : X) :
     ‖∑ i, φ i x‖^2 = ∑ i, ‖φ i x‖^2 := by

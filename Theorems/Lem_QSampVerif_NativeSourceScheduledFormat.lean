@@ -4,6 +4,7 @@ import Theorems.Lem_QSampVerif_RSPNativeMarkedStaticPolicy
 import Theorems.Lem_QSampVerif_RSPNativeMarkedFormatterComposition
 import Theorems.Lem_QSampVerif_RSPIndependentMarkedStaticDiagnosis
 import Theorems.Lem_QSampVerif_RSPIndependentMarkedStaticContinuation
+import Theorems.Lem_QSampVerif_NativeFormatterSpectators
 
 set_option autoImplicit false
 set_option maxHeartbeats 1400000
@@ -511,5 +512,147 @@ noncomputable def scheduledFormattedTrajectory {S : QFHEScheme} {cap time : ℕ}
     (coreWire base reserved)
   nativeMarkedRunTrajectory (S := S) A prepass (sourceFirstDecoder code) C₀ d κ L bits clip modes seed
     (fun x => (tapeLayout original rounds K bits).read (x ∘ position))
+
+/-- At a fixed seed and raw history, every machine computation in the
+actual formatter transports only classical spectator coordinates. -/
+theorem placedFormat_spectatorAmplitude {n original rounds rawWidth reserved k : ℕ} {f₀ f₁ f₂ : Str → Str}
+    (D : TM2ComputableInPolyTime (id : Str → Str) id f₀) [∀ j, Fintype (D.tm.Γ j)]
+    (C : TM2ComputableInPolyTime (id : Str → Str) id f₁) [∀ j, Fintype (C.tm.Γ j)]
+    (P : TM2ComputableInPolyTime (id : Str → Str) id f₂) [∀ j, Fintype (P.tm.Γ j)]
+    (cap₀ t₀ cap₁ t₁ cap₂ t₂ : ℕ) (hFit₀ : 36 ≤ cap₀) (hFit₁ : 54 ≤ cap₁) (hFit₂ : 3 ≤ cap₂)
+    (bits C₀ d κ L : ℕ) (modes : List RSPComputationMode) (i : Fin rounds) (code : Str) (clip : ℕ) :
+    let K := modes.length
+    let w₀ := Padded.width D.toTM2ComputableAux cap₀ t₀
+    let w₁ := Padded.width C.toTM2ComputableAux cap₁ t₁
+    let w₂ := Padded.width P.toTM2ComputableAux cap₂ t₂
+    let base := baseWidth original rounds K bits w₀ w₁ w₂
+    let extra := base+reserved
+    let area := arenaWidth n rounds extra
+    let e := attemptPlacement n rounds extra i
+    let bank := formatPlace n original rounds K bits w₀ w₁ w₂ reserved i
+    let word₀ := diagnosisWord (original := original) (rawWidth := rawWidth) bits C₀ d κ L modes i code clip
+    let word₁ := continuationWord (original := original) bits C₀ d κ L modes i
+    let word₂ := policyWord (original := original) bits C₀ d κ L modes i
+    ∀ (raw : Fin rawWidth ↪ Fin area)
+      (hRaw : ∀ j, raw j ∉ Set.range (markedFormatterBaseWire n rounds base reserved)) (live : Fin k ↪ Fin area),
+    (∀ j, arenaTail n rounds extra j ∉ Set.range live) →
+    (∀ j : Fin rounds, ∀ w, w ∉ Set.range (defect n).data → attemptPlacement n rounds extra j w ∉ Set.range live) →
+    (∀ j, raw j ∉ Set.range live) →
+    D.time.eval word₀.length ≤ t₀ → C.time.eval word₁.length ≤ t₁ → P.time.eval word₂.length ≤ t₂ →
+    word₀.length + t₀ * pushMax D.tm.m ≤ cap₀ → word₁.length + t₁ * pushMax C.tm.m ≤ cap₁ →
+    word₂.length + t₂ * pushMax P.tm.m ≤ cap₂ →
+    ∀ x, (∀ j, x (bank j) = false) →
+    ∃ y, (∀ j, j ∉ Set.range bank → j ∉ Set.range e → y j = x j) ∧
+      ∀ φ, runLayered ((placedFormat D C P cap₀ t₀ cap₁ t₁ cap₂ t₂ hFit₀ hFit₁ hFit₂
+        bits C₀ d κ L modes i code clip raw hRaw).circuit) (Steane.spectatorAmplitude live x φ) =
+        Steane.spectatorAmplitude live y φ := by
+  intro K w₀ w₁ w₂ base extra area e bank word₀ word₁ word₂ raw hRaw live hTail hAttempt hRawLive
+    hTime₀ hTime₁ hTime₂ hCap₀ hCap₁ hCap₂ x hBlank
+  let a := diagnosisWork w₀ w₁ w₂
+  let b := continuationWork w₀ w₁ w₂
+  let c := policyWork w₀ w₁ w₂
+  let P₀ := diagnosisProgramLayout i raw hRaw
+  let P₁ := formatProgramLayout (n := n) (original := original) (K := K) (bits := bits) (reserved := reserved) i b
+  let P₂ := formatProgramLayout (n := n) (original := original) (K := K) (bits := bits) (reserved := reserved) i c
+  let work := (formatInBase original rounds K bits w₀ w₁ w₂ i).trans (coreWire base reserved)
+  let S : MarkedFormatterPorts extra := {
+    defect := outputPort D (a.trans work) hFit₀
+    continuation := outputPort C (b.trans work) hFit₁
+    disjoint := fun _ _ h => diagnosisWork_ne_continuationWork w₀ w₁ w₂ _ _ (work.injective h) }
+  let G := S.layout (n := n) i
+  let J := markedPolicyGather (n := n) i (outputPort P (c.trans work) hFit₂)
+  let old := priorAbortPort n rounds extra i
+  let x₁ := Function.update x old (xor (x old) (priorAbortRead i x))
+  have hBankTail (j : Fin (formatWidth w₀ w₁ w₂)) : bank j = arenaTail n rounds extra (work j) := rfl
+  have hBankLive (j : _) : bank j ∉ Set.range live := by rw [hBankTail]; exact hTail _
+  have hBankChart (j : _) (u : _) : bank j ≠ e u := by
+    rw [hBankTail]
+    exact fun h => arenaTail_off_attempt n rounds extra i (work j) ⟨u,h.symm⟩
+  have hOutcome (j : Fin rounds) (w : NativeMarkedOutcome.Wire) (hw : w ≠ .good) :
+      attemptPlacement n rounds extra j (outcome n w) ∉ Set.range live :=
+    hAttempt j _ ((kept n).outcomeOff w hw)
+  have hAbort : ∀ φ, runLayered (priorAbortLoad n rounds extra i) (Steane.spectatorAmplitude live x φ) =
+      Steane.spectatorAmplitude live x₁ φ :=
+    priorAbortLoad_spectatorAmplitude i live (fun j _ => hOutcome j .abortNext (by decide)) (hOutcome i .priorAbort (by decide)) x
+  have hBlank₁ (j : _) : x₁ (bank j) = false := (Function.update_of_ne (hBankChart j _) _ _).trans (hBlank j)
+  have hSource₀ (j : _) : P₀.source j ∉ Set.range live := by
+    change Sum.elim (initialPlace n original rounds K bits w₀ w₁ w₂ reserved) raw (finSumFinEquiv.symm j) ∉ Set.range live
+    rcases finSumFinEquiv.symm j with u | u
+    · exact hTail _
+    · exact hRawLive u
+  obtain ⟨z₀,_,hRun₀⟩ := programCircuit_spectatorAmplitude D P₀ word₀ live x₁ hSource₀
+    (fun j => hBankLive (a j)) (fun j => hBlank₁ (a j)) hTime₀ hCap₀
+  let x₂ := Steane.replaceBits P₀.work x₁ z₀
+  have hCWork (j : Fin w₁) : P₁.work j ∉ Set.range P₀.work := fun ⟨u,hu⟩ =>
+    diagnosisWork_ne_continuationWork w₀ w₁ w₂ u j (bank.injective hu)
+  have hBlank₂ (j : Fin w₁) : x₂ (P₁.work j) = false :=
+    (Steane.replaceBits_outside _ _ _ _ (hCWork j)).trans (hBlank₁ (b j))
+  obtain ⟨z₁,_,hRun₁⟩ := programCircuit_spectatorAmplitude C P₁ word₁ live x₂ (fun j => hTail _)
+    (fun j => hBankLive (b j)) hBlank₂ hTime₁ hCap₁
+  let x₃ := Steane.replaceBits P₁.work x₂ z₁
+  let x₄ := NativeWireGather.gatherBasis G x₃
+  have hGChart (j : Fin 90) : G.output j ∈ Set.range e := by
+    obtain ⟨u,hu⟩ | ⟨u,hu⟩ := S.output_cases i j
+    · exact ⟨(defect n).record (.inr u),hu.symm⟩
+    · exact ⟨(continuation n).record u,hu.symm⟩
+  have hGOut (j : Fin 90) : G.output j ∉ Set.range live := by
+    obtain ⟨u,hu⟩ | ⟨u,hu⟩ := S.output_cases i j
+    · rw [show G.output j = _ from hu]
+      exact hAttempt i _ ((defect n).recordOff (.inr u))
+    · have hOff : (continuation n).record u ∉ Set.range (defect n).data := by
+        rintro ⟨v,hv⟩
+        exact (continuation n).recordOff u ⟨v,hv⟩
+      rw [show G.output j = _ from hu]
+      exact hAttempt i _ hOff
+  have hGp (j : Fin 90) : G.input j ∉ Set.range live := hTail _
+  have hPWork₀ (j : Fin w₂) : P₂.work j ∉ Set.range P₀.work := fun ⟨u,hu⟩ =>
+    diagnosisWork_ne_policyWork w₀ w₁ w₂ u j (bank.injective hu)
+  have hPWork₁ (j : Fin w₂) : P₂.work j ∉ Set.range P₁.work := fun ⟨u,hu⟩ =>
+    continuationWork_ne_policyWork w₀ w₁ w₂ u j (bank.injective hu)
+  have hBlank₄ (j : Fin w₂) : x₄ (P₂.work j) = false := by
+    have hOff : ¬∃ u, G.output u = P₂.work j := fun ⟨u,hu⟩ =>
+      let ⟨v,hv⟩ := hGChart u
+      hBankChart (c j) v (hu.symm.trans hv.symm)
+    exact (NativeWireGather.gatherBasis_outside G x₃ _ hOff).trans
+      ((Steane.replaceBits_outside _ _ _ _ (hPWork₁ j)).trans
+        ((Steane.replaceBits_outside _ _ _ _ (hPWork₀ j)).trans (hBlank₁ (c j))))
+  obtain ⟨z₂,_,hRun₂⟩ := programCircuit_spectatorAmplitude P P₂ word₂ live x₄ (fun j => hTail _)
+    (fun j => hBankLive (c j)) hBlank₄ hTime₂ hCap₂
+  let x₅ := Steane.replaceBits P₂.work x₄ z₂
+  let y := NativeWireGather.gatherBasis J x₅
+  have hJChart (j : Fin 3) : J.output j ∈ Set.range e := by
+    obtain ⟨u,_,hu⟩ := markedPolicyTarget_cases i j
+    exact ⟨outcome n u,hu.symm⟩
+  have hJOut (j : Fin 3) : J.output j ∉ Set.range live := by
+    obtain ⟨u,hu,hj⟩ := markedPolicyTarget_cases i j
+    have hn : u ≠ .good := by rcases hu with rfl | rfl | rfl <;> decide
+    rw [show J.output j = _ from hj]
+    exact hOutcome i u hn
+  refine ⟨y,?_,fun φ => ?_⟩
+  · intro j hBank hLoc
+    have hG : ¬∃ u, G.output u = j := fun ⟨u,hu⟩ => hLoc (hu ▸ hGChart u)
+    have hJ : ¬∃ u, J.output u = j := fun ⟨u,hu⟩ => hLoc (hu ▸ hJChart u)
+    exact (NativeWireGather.gatherBasis_outside J x₅ j hJ).trans
+      ((Steane.replaceBits_outside P₂.work _ _ _ (fun ⟨u,hu⟩ => hBank ⟨c u,hu⟩)).trans
+        ((NativeWireGather.gatherBasis_outside G x₃ j hG).trans
+          ((Steane.replaceBits_outside P₁.work _ _ _ (fun ⟨u,hu⟩ => hBank ⟨b u,hu⟩)).trans
+            ((Steane.replaceBits_outside P₀.work _ _ _ (fun ⟨u,hu⟩ => hBank ⟨a u,hu⟩)).trans
+              (Function.update_of_ne (fun h => hLoc ⟨outcome n .priorAbort,h.symm⟩) _ _)))))
+  · change runLayered (priorAbortLoad n rounds extra i ++
+        (((programCircuit D cap₀ t₀ P₀ word₀ ++ programCircuit C cap₁ t₁ P₁ word₁) ++ NativeWireGather.circuit G) ++
+          (programCircuit P cap₂ t₂ P₂ word₂ ++ NativeWireGather.circuit J))) (Steane.spectatorAmplitude live x φ) = _
+    have hAppend (u v : Layered area) (ψ : QState area) :
+        runLayered (u ++ v) ψ = runLayered v (runLayered u ψ) := List.foldl_append ..
+    simp only [hAppend,hAbort,hRun₀]
+    let finish (ψ : QState area) := runLayered (NativeWireGather.circuit J)
+      (runLayered (programCircuit P cap₂ t₂ P₂ word₂) ψ)
+    calc
+      _ = finish (runLayered (NativeWireGather.circuit G) (Steane.spectatorAmplitude live x₃ φ)) :=
+        congrArg (fun ψ => finish (runLayered (NativeWireGather.circuit G) ψ)) (hRun₁ φ)
+      _ = finish (Steane.spectatorAmplitude live x₄ φ) :=
+        congrArg finish (NativeWireGather.run_spectatorAmplitude G live hGp hGOut x₃ φ)
+      _ = runLayered (NativeWireGather.circuit J) (Steane.spectatorAmplitude live x₅ φ) :=
+        congrArg (runLayered (NativeWireGather.circuit J)) (hRun₂ φ)
+      _ = _ := NativeWireGather.run_spectatorAmplitude J live (fun j => hTail _) hJOut x₅ φ
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
