@@ -52,6 +52,50 @@ noncomputable def nativeSourcePairedSideMass {n k : ℕ}
     let u := if right then p.2.2 else p.2.1
     weight * (observedPair (k := k) effect p.1 u u).re
 
+/-- The positive side mass is the ordinary native continuation on the
+one retained state per branch after forgetting the other state. -/
+theorem nativeSourcePairedSideMass_eq_observable {n k : ℕ}
+    (effect : List NativeSourcePublicRecord → Matrix (Qubits n) (Qubits n) ℂ)
+    (x : NativeSourcePairedHistory n k) (right : Bool) :
+    nativeSourcePairedSideMass effect x right =
+      nativeSourceHistoryObservable n k effect
+        (nativeSourceKetDensity n k (nativeSourcePairedSide n k right x)) := by
+  let read := nativeSourceHistoryObservable n k effect
+  let f (p : List NativeSourcePublicRecord × (QState (nativeSourceWidth n k) ×
+      QState (nativeSourceWidth n k))) : ℝ :=
+    let u := if right then p.2.2 else p.2.1
+    (observedPair (k := k) effect p.1 u u).re
+  have h : Finsupp.linearCombination ℝ f =
+      (read.comp (nativeSourceKetDensity n k)).comp (nativeSourcePairedSide n k right) := by
+    apply Finsupp.lhom_ext
+    rintro ⟨history,u,v⟩ weight
+    rw [LinearMap.comp_apply,nativeSourcePairedSide_single,LinearMap.comp_apply]
+    simp only [nativeSourceKetDensity,Finsupp.linearCombination_single,map_smul]
+    change weight * f (history,(u,v)) =
+      weight * read (Finsupp.single history (Matrix.vecMulVec (if right then v else u) (star (if right then v else u))))
+    unfold read
+    rw [nativeSourceHistoryObservable,Finsupp.lsum_single]
+    rfl
+  exact LinearMap.congr_fun h x
+
+/-- The positive mass used for the stopped remainder evaluates the
+original terminal effect on the selected physical source execution. -/
+theorem nativeSourceMarkedPairWindows_positiveMass (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (windows : RSPKeepWindows) (anchor : ℕ → Fin 9) (decode : RSPFirstDecoder)
+    (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (ψ φ : QState P.n) (mode : Fin windows.before.length → Bool ⊕ SourceDefectFamily)
+    (right : Bool) (effect : List NativeSourcePublicRecord → Matrix (Qubits P.n) (Qubits P.n) ℂ) :
+    let k := windows.before.length
+    nativeSourcePairedSideMass effect
+      (nativeSourceMarkedPairWindows P S κ L windows anchor decode request choose ψ φ mode) right =
+    nativeSourceHistoryObservable P.n k effect
+      (nativeSourceKetDensity P.n k (nativeSourceMarkedSideWindows P S κ L windows anchor decode request choose
+        (if right then φ else ψ) mode right)) := by
+  intro k
+  rw [nativeSourcePairedSideMass_eq_observable,
+    nativeSourceMarkedPairWindows_ensemble P S κ L windows anchor decode request choose ψ φ mode right]
+
 /-- A common terminal test on the signed original history is bounded by
 the geometric mean of the accepted positive masses of its two paths. -/
 theorem nativeSourcePairedHistory_observable_le {n k : ℕ}

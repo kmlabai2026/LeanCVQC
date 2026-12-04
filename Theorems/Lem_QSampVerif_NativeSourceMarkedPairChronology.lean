@@ -277,4 +277,194 @@ theorem nativeSourceMarkedPairWindows_nonneg (P : Prover) (S : QFHEScheme) (κ L
       exact Finset.sum_nonneg fun record _ => nativeSourceMarkedPairPacketPaths_nonneg i.val S κ L
         _ _ (choose i.val p.1) f p.1 record p.2.1 p.2.2 r
 
+private abbrev SideRecord (n k : ℕ) := List NativeSourcePublicRecord × QState (nativeSourceWidth n k)
+
+private def pairedSideRecord {n k : ℕ} (right : Bool) (p : PairedRecord n k) : SideRecord n k :=
+  (p.1,if right then p.2.2 else p.2.1)
+
+private def repeatSideRecord {n k : ℕ} (p : SideRecord n k) : PairedRecord n k := (p.1,(p.2,p.2))
+
+private noncomputable def positiveSideStep {n k l : ℕ} (right : Bool)
+    (T : NativeSourcePairedHistory n k →ₗ[ℝ] NativeSourcePairedHistory n l) :
+    NativeSourceKetHistory n k →ₗ[ℝ] NativeSourceKetHistory n l :=
+  Finsupp.linearCombination ℝ fun p =>
+    nativeSourcePairedSide n l right (T (Finsupp.single (repeatSideRecord p) 1))
+
+private theorem positiveSideStep_project {n k l : ℕ} (right : Bool)
+    (T : NativeSourcePairedHistory n k →ₗ[ℝ] NativeSourcePairedHistory n l)
+    (h : ∀ p : PairedRecord n k,
+      nativeSourcePairedSide n l right (T (Finsupp.single p 1)) =
+        nativeSourcePairedSide n l right (T (Finsupp.single (repeatSideRecord (pairedSideRecord right p)) 1)))
+    (x : NativeSourcePairedHistory n k) :
+    nativeSourcePairedSide n l right (T x) =
+      positiveSideStep right T (nativeSourcePairedSide n k right x) := by
+  have he : (nativeSourcePairedSide n l right).comp T =
+      (positiveSideStep right T).comp (nativeSourcePairedSide n k right) := by
+    apply Finsupp.lhom_ext
+    rintro ⟨history,u,v⟩ weight
+    rw [LinearMap.comp_apply,LinearMap.comp_apply,nativeSourcePairedSide_single]
+    rw [positiveSideStep,Finsupp.linearCombination_single]
+    change nativeSourcePairedSide n l right (T (Finsupp.single (history,(u,v)) weight)) =
+      weight • nativeSourcePairedSide n l right
+        (T (Finsupp.single (repeatSideRecord (pairedSideRecord right (history,(u,v)))) 1))
+    rw [← Finsupp.smul_single_one, T.map_smul, (nativeSourcePairedSide n l right).map_smul, h]
+  exact LinearMap.congr_fun he x
+
+private theorem projectedCommonBranch {n k l : ℕ} (right : Bool)
+    (history : List NativeSourcePublicRecord)
+    (B : QState (nativeSourceWidth n k) → QState (nativeSourceWidth n l))
+    (u v : QState (nativeSourceWidth n k)) :
+    let q := if right then v else u
+    nativeSourcePairedSide n l right (Finsupp.single (history,(B u,B v)) 1) =
+      nativeSourcePairedSide n l right (Finsupp.single (history,(B q,B q)) 1) := by
+  intro q
+  simp only [nativeSourcePairedSide_single (n := n) (k := l)]
+  cases right <;> simp only [Bool.false_eq_true,if_false,if_true,q]
+
+private theorem projectedUnretainedPairStep {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (decode : RSPFirstDecoder)
+    (request : List NativeSourcePublicRecord → RSPAttemptRequest) (right : Bool)
+    (x : NativeSourcePairedHistory n k) :
+    let T := unretainedPairStep k S κ L first next decode request
+    nativeSourcePairedSide n k right (T x) = positiveSideStep right T (nativeSourcePairedSide n k right x) := by
+  intro T
+  apply positiveSideStep_project
+  intro p
+  simp only [T,unretainedPairStep,Finsupp.linearCombination_single,one_smul,map_sum,repeatSideRecord,pairedSideRecord]
+  apply Finset.sum_congr rfl
+  intro r _
+  exact projectedCommonBranch (n := n) (k := k) (l := k) right _
+    (fun u => (nativeUnretainedAttempt S κ L first next (request p.1)).op r *ᵥ u) p.2.1 p.2.2
+
+private theorem projectedPreparationPairStep {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (choose : List NativeSourcePublicRecord → NativeSourceChoice)
+    (right : Bool) (x : NativeSourcePairedHistory n k) :
+    let T := preparationPairStep k S κ L first next choose
+    nativeSourcePairedSide n (k+1) right (T x) = positiveSideStep right T (nativeSourcePairedSide n k right x) := by
+  intro T
+  apply positiveSideStep_project
+  intro p
+  simp only [T,preparationPairStep,Finsupp.linearCombination_single,one_smul,map_sum,repeatSideRecord,pairedSideRecord]
+  apply Finset.sum_congr rfl
+  intro r _
+  exact projectedCommonBranch (n := n) (k := k) (l := k+1) right _
+    (fun u => (nativeCompleteSourceCall S κ L first next (choose p.1)).op r *ᵥ u) p.2.1 p.2.2
+
+private theorem projectedSecondPairStep {n : ℕ} (k : ℕ) (next : RoundStep (nativeSourceWidth n k))
+    (anchor : Fin 9) (right : Bool) (x : NativeSourcePairedHistory n (k+1)) :
+    let T := secondPairStep k next anchor
+    nativeSourcePairedSide n (k+1) right (T x) = positiveSideStep right T (nativeSourcePairedSide n (k+1) right x) := by
+  intro T
+  apply positiveSideStep_project
+  intro p
+  simp only [T,secondPairStep,Finsupp.linearCombination_single,one_smul,map_sum,repeatSideRecord,pairedSideRecord]
+  apply Finset.sum_congr rfl
+  intro r _
+  exact projectedCommonBranch (n := n) (k := k+1) (l := k+1) right _
+    (fun u => (nativeMarkedSecondLinear next anchor [] r).toMatrix' *ᵥ u) p.2.1 p.2.2
+
+private theorem projectedMarkedPairStep {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (choose : List NativeSourcePublicRecord → NativeSourceChoice)
+    (f : SourceDefectFamily) (right : Bool) (x : NativeSourcePairedHistory n k) :
+    let T := markedPairStep k S κ L first next choose f
+    nativeSourcePairedSide n (k+1) right (T x) = positiveSideStep right T (nativeSourcePairedSide n k right x) := by
+  intro T
+  apply positiveSideStep_project
+  intro p
+  simp only [T,markedPairStep,Finsupp.linearCombination_single,one_smul,map_sum,repeatSideRecord,pairedSideRecord]
+  apply Finset.sum_congr rfl
+  intro r _
+  let u := if right then p.2.2 else p.2.1
+  have hInput : (if right then p.2.2 else p.2.1) = (if right then u else u) := by
+    simp only [ite_self,u]
+  exact nativeSourceMarkedPairPacketPaths_side_congr k S κ L first next (choose p.1) f p.1 r
+    p.2.1 p.2.2 u u right hInput
+
+/-- The complete positive marked side through the original test,
+preparation, and raw reply chronology. Each step consumes only the
+positive side already carried from the preceding attempt. -/
+noncomputable def nativeSourceMarkedSideWindows (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (windows : RSPKeepWindows) (anchor : ℕ → Fin 9) (decode : RSPFirstDecoder)
+    (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (ψ : QState P.n) (mode : Fin windows.before.length → Bool ⊕ SourceDefectFamily)
+    (right : Bool) : NativeSourceKetHistory P.n windows.before.length :=
+  let n := windows.before.length
+  let first := nativeOriginalRetainedStep P windows false
+  let second := nativeOriginalRetainedStep P windows true
+  let U k j := positiveSideStep right (unretainedPairStep k S κ L (nativeOriginalSourceStep P k j false)
+    (nativeOriginalSourceStep P k j true) decode (request j))
+  let K (i : Fin n) := match mode i with
+    | .inl b => positiveSideStep right (preparationPairStep i.val S κ L (first i.val) (second i.val)
+      (fun h => {choose i.val h with ideal := b}))
+    | .inr f => positiveSideStep right (markedPairStep i.val S κ L (first i.val) (second i.val) (choose i.val) f)
+  let initial : NativeSourceKetHistory P.n 0 := Finsupp.single ([],ψ) 1
+  nativeAttemptWindow (U n) windows.after
+    (dependentChronologicalApply (NativeSourceKetHistory P.n) initial n fun i =>
+      ((positiveSideStep right (secondPairStep i.val (second i.val) (anchor i.val))).comp (K i)).comp
+        (nativeAttemptWindow (U i.val) (windows.before.get i).1))
+
+theorem nativeSourceMarkedPairWindows_ensemble (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (windows : RSPKeepWindows) (anchor : ℕ → Fin 9) (decode : RSPFirstDecoder)
+    (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (ψ φ : QState P.n) (mode : Fin windows.before.length → Bool ⊕ SourceDefectFamily) (right : Bool) :
+    nativeSourcePairedSide P.n windows.before.length right
+      (nativeSourceMarkedPairWindows P S κ L windows anchor decode request choose ψ φ mode) =
+      nativeSourceMarkedSideWindows P S κ L windows anchor decode request choose (if right then φ else ψ) mode right := by
+  let n := windows.before.length
+  let first := nativeOriginalRetainedStep P windows false
+  let second := nativeOriginalRetainedStep P windows true
+  let U k j := unretainedPairStep k S κ L (nativeOriginalSourceStep P k j false)
+    (nativeOriginalSourceStep P k j true) decode (request j)
+  let V k j := positiveSideStep right (U k j)
+  let K (i : Fin n) := match mode i with
+    | .inl b => preparationPairStep i.val S κ L (first i.val) (second i.val)
+      (fun h => {choose i.val h with ideal := b})
+    | .inr f => markedPairStep i.val S κ L (first i.val) (second i.val) (choose i.val) f
+  let M (i : Fin n) := match mode i with
+    | .inl b => positiveSideStep right (preparationPairStep i.val S κ L (first i.val) (second i.val)
+      (fun h => {choose i.val h with ideal := b}))
+    | .inr f => positiveSideStep right (markedPairStep i.val S κ L (first i.val) (second i.val) (choose i.val) f)
+  let G (i : Fin n) := ((secondPairStep i.val (second i.val) (anchor i.val)).comp (K i)).comp
+    (nativeAttemptWindow (U i.val) (windows.before.get i).1)
+  let H (i : Fin n) := ((positiveSideStep right (secondPairStep i.val (second i.val) (anchor i.val))).comp (M i)).comp
+    (nativeAttemptWindow (V i.val) (windows.before.get i).1)
+  have hWindow (k : ℕ) (window : List ℕ) (x : NativeSourcePairedHistory P.n k) :
+      nativeSourcePairedSide P.n k right (nativeAttemptWindow (U k) window x) =
+        nativeAttemptWindow (V k) window (nativeSourcePairedSide P.n k right x) := by
+    simp only [nativeAttemptWindow_apply]
+    induction window generalizing x with
+    | nil => rfl
+    | cons j tail ih =>
+      simp only [List.foldl_cons,ih]
+      have h : nativeSourcePairedSide P.n k right ((U k j) x) =
+          (V k j) (nativeSourcePairedSide P.n k right x) :=
+        projectedUnretainedPairStep k S κ L (nativeOriginalSourceStep P k j false)
+          (nativeOriginalSourceStep P k j true) decode (request j) right x
+      rw [h]
+  let start : NativeSourcePairedHistory P.n 0 := Finsupp.single ([],(ψ,φ)) 1
+  let stop : NativeSourceKetHistory P.n 0 := Finsupp.single ([],if right then φ else ψ) 1
+  change nativeSourcePairedSide P.n n right
+    (nativeAttemptWindow (U n) windows.after (dependentChronologicalApply (NativeSourcePairedHistory P.n) start n G)) =
+    nativeAttemptWindow (V n) windows.after (dependentChronologicalApply (NativeSourceKetHistory P.n) stop n H)
+  rw [hWindow]
+  apply congrArg (nativeAttemptWindow (V n) windows.after)
+  rw [← show nativeSourcePairedSide P.n 0 right start = stop from
+    nativeSourcePairedSide_single (n := P.n) (k := 0) right [] ψ φ 1]
+  apply dependentChronologicalApply_map (fun k => nativeSourcePairedSide P.n k right)
+  intro i x
+  simp only [G,H,LinearMap.comp_apply]
+  let previous := nativeAttemptWindow (U i.val) (windows.before.get i).1 x
+  rw [projectedSecondPairStep i.val (second i.val) (anchor i.val) right (K i previous),← hWindow]
+  apply congrArg (positiveSideStep right (secondPairStep i.val (second i.val) (anchor i.val)))
+  cases hm : mode i with
+  | inl b =>
+    simp only [K,M,hm]
+    exact projectedPreparationPairStep i.val S κ L (first i.val) (second i.val)
+      (fun history => {choose i.val history with ideal := b}) right previous
+  | inr f =>
+    simp only [K,M,hm]
+    exact projectedMarkedPairStep i.val S κ L (first i.val) (second i.val) (choose i.val) f right previous
+
 end QSampVerif.HNTest.NativeLabel
