@@ -6,17 +6,21 @@ namespace QSampVerif
 
 open scoped BigOperators
 
+/-- One fixed power and error function provide every eventual simulation
+budget, with room for an exponential quadratic loss. -/
+def QFHEPowerSecurity (S : QFHEScheme) (b : ℕ) (η : ℕ → ℝ) : Prop :=
+  ∀ (budget loss : ℝ), ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
+    let κ := μ ^ b
+    let σ := Real.exp (budget * (μ : ℝ)^2)
+    (∀ L A, Prover.Valid A → (Prover.size A : ℝ) ≤ σ →
+      indcpaAdvantage S κ L A ≤ η μ) ∧
+    (∀ L, S.CorrectWithin κ L σ (η μ)) ∧
+    Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ))
+
 /-- The polynomial security parameter from the paper absorbs an exponential quadratic
 simulation budget and loss factor, eventually uniformly in the public depth bound. -/
 theorem IsSubexpQFHE.powerSecurityWithLoss {S : QFHEScheme} (hS : IsSubexpQFHE S) :
-    ∃ (b : ℕ) (η : ℕ → ℝ), 0 < b ∧ (∀ μ, 0 < η μ) ∧
-      ∀ (budget loss : ℝ), ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
-        let κ := μ ^ b
-        let σ := Real.exp (budget * (μ : ℝ)^2)
-        (∀ L A, Prover.Valid A → (Prover.size A : ℝ) ≤ σ →
-          indcpaAdvantage S κ L A ≤ η μ) ∧
-        (∀ L, S.CorrectWithin κ L σ (η μ)) ∧
-        Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ)) := by
+    ∃ (b : ℕ) (η : ℕ → ℝ), 0 < b ∧ (∀ μ, 0 < η μ) ∧ QFHEPowerSecurity S b η := by
   obtain ⟨_, a, c₁, c₂, κ₀, ha, _, hc₁, hc₂, hCrypto⟩ := hS
   obtain ⟨b, hb⟩ := exists_nat_gt (3 / a)
   have hbPower : (3 : ℝ) < (b : ℝ) * a := (div_lt_iff₀ ha).mp hb

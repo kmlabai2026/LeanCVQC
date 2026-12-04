@@ -90,27 +90,29 @@ private theorem sourceShortReadout_deficit {n : ℕ} (S : QFHEScheme) (κ L bits
 preparation projection obey the two one-attempt estimates with one security
 parameter. The trial's compiled preparation and continuation determine
 the size used by the CPA reduction. -/
-theorem sourceAttempt_of_subexp {S : QFHEScheme} (hS : IsSubexpQFHE S) :
-    ∃ (b : ℕ) (η : ℕ → ℝ), 0 < b ∧ (∀ μ, 0 < η μ) ∧
-      ∀ (simulation loss : ℝ), 0 ≤ simulation →
-        ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
-          let κ := μ ^ b
-          Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ)) ∧
-          (∀ L, S.CorrectWithin κ L (Real.exp (simulation * (μ : ℝ)^2)) (η μ)) ∧
-          ∀ {n : ℕ} (L bits : ℕ) (first second : RoundStep n) (prep : Layered n)
-            (decode : RSPFirstDecoder) (anchor : Fin 9) (m : ℕ),
-            sourceLocalSize first second prep (mixedRigidityGateBudget second) (conjugationGateBudget second) ≤ m →
-            κ + L ≤ m →
-            (m : ℝ) ≤ Real.exp (simulation * (μ : ℝ)^2) →
-            let ω := (22 + Real.sqrt 2) / 24
-            let ψ := runLayered prep (zeroState n)
-            let w := sampledCliffordScore S κ L (bits + 120) first second ψ decode
-            w ≤ ω + η μ / (24 * Real.sqrt 2) + ((2 : ℝ)^bits)⁻¹ ∧
-            ∀ axes : Fin 9 → Axis,
-              sourceAttemptFailure S κ L first second ψ decode anchor axes ≤
-                canonicalPreparationConstant * (max (ω - w) 0 + ((2 : ℝ)^bits)⁻¹ + η μ) := by
-  obtain ⟨b, η, hb, hη, hTrials⟩ := sourceHiding_of_subexp hS
-  refine ⟨b, η, hb, hη, ?_⟩
+def SourceAttemptAtPower (S : QFHEScheme) (b : ℕ) (η : ℕ → ℝ) : Prop :=
+  ∀ (simulation loss : ℝ), 0 ≤ simulation →
+    ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
+      let κ := μ ^ b
+      Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ)) ∧
+      (∀ L, S.CorrectWithin κ L (Real.exp (simulation * (μ : ℝ)^2)) (η μ)) ∧
+      ∀ {n : ℕ} (L bits : ℕ) (first second : RoundStep n) (prep : Layered n)
+        (decode : RSPFirstDecoder) (anchor : Fin 9) (m : ℕ),
+        sourceLocalSize first second prep (mixedRigidityGateBudget second) (conjugationGateBudget second) ≤ m →
+        κ + L ≤ m →
+        (m : ℝ) ≤ Real.exp (simulation * (μ : ℝ)^2) →
+        let ω := (22 + Real.sqrt 2) / 24
+        let ψ := runLayered prep (zeroState n)
+        let w := sampledCliffordScore S κ L (bits + 120) first second ψ decode
+        w ≤ ω + η μ / (24 * Real.sqrt 2) + ((2 : ℝ)^bits)⁻¹ ∧
+        ∀ axes : Fin 9 → Axis,
+          sourceAttemptFailure S κ L first second ψ decode anchor axes ≤
+            canonicalPreparationConstant * (max (ω - w) 0 + ((2 : ℝ)^bits)⁻¹ + η μ)
+
+theorem sourceAttempt_of_powerSecurity {S : QFHEScheme} (hS : S.Efficient) {b : ℕ} {η : ℕ → ℝ}
+    (hη : ∀ μ, 0 < η μ) (hSecure : QFHEPowerSecurity S b η) :
+    SourceAttemptAtPower S b η := by
+  have hTrials := sourceHiding_of_powerSecurity hS hSecure
   intro simulation loss hSimulation
   obtain ⟨μ₀, hRange⟩ := hTrials 3 simulation loss hSimulation
   refine ⟨μ₀, fun μ hμ => ?_⟩
@@ -145,5 +147,11 @@ theorem sourceAttempt_of_subexp {S : QFHEScheme} (hS : IsSubexpQFHE S) :
       have hBound := sourceAttemptFailure_le_mass S κ L first second ψ decode anchor axes
       rw [hMass] at hBound
       exact hBound.trans hDeficit
+
+/-- Choose one eventual security parameter for the encrypted source attempt. -/
+theorem sourceAttempt_of_subexp {S : QFHEScheme} (hS : IsSubexpQFHE S) :
+    ∃ (b : ℕ) (η : ℕ → ℝ), 0 < b ∧ (∀ μ, 0 < η μ) ∧ SourceAttemptAtPower S b η := by
+  obtain ⟨b, η, hb, hη, hSecure⟩ := hS.powerSecurityWithLoss
+  exact ⟨b, η, hb, hη, sourceAttempt_of_powerSecurity hS.1 hη hSecure⟩
 
 end QSampVerif.HNTest

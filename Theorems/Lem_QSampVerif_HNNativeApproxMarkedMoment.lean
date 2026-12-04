@@ -85,44 +85,46 @@ theorem SourceCounterEventMixtureCircuit.ofRoundedMark {S : QFHEScheme} {κ L bi
 /-- The original rational marked experiment may be analyzed using an
 approximate native recorder. Its event threshold stays γ. The native recorder
 can have half that event mass, with the stated differences in its rates. -/
-theorem nativeRecordedSourceMoment_of_approximate_prefix_mixture {S : QFHEScheme} (hS : IsSubexpQFHE S) :
-    ∃ (b : ℕ) (η : ℕ → ℝ), 0 < b ∧ (∀ μ, 0 < η μ) ∧
-      ∀ (simulation eventExponent lossExponent loss : ℝ),
-        0 ≤ simulation → 0 ≤ eventExponent → 0 ≤ lossExponent →
-        ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
-          let κ := μ ^ b
-          Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ)) ∧
-          ∀ {K d : ℕ} (N L bits : ℕ) (_hK : K ≤ N) (_hd : d ≤ N)
-            (mass : (i : ℕ) → SourceCounters i K d → ℝ)
-            (joint : (i : ℕ) → SourceCounters i K d → SourceAttempt → SourceCounters (i + 1) K d → ℝ)
-            (win fail : (i : ℕ) → SourceCounters i K d → ℝ)
-            (q r tiltCost s v δ comparison : ℝ),
-            q ∈ Set.Icc 0 1 → r ∈ Set.Icc 0 1 →
-            (∀ i x a y, 0 ≤ joint i x a y) →
-            (∀ i x a y, joint i x a y ≠ 0 → x.Lawful a y) →
-            (∀ x, 0 ≤ mass 0 x) → (∑ x, mass 0 x = 1) →
-            (∀ x, mass 0 x ≠ 0 → x.failures.val = 0) →
-            (∀ i y, mass (i + 1) y = ∑ x, eraseCounterAttempt (joint i x) y) →
-            (∀ i x, win i x ∈ Set.Icc 0 1) → (∀ i x, fail i x ∈ Set.Icc 0 1) →
-            (∀ i x a, (∑ y, joint i x a y) = mass i x * counterAttemptRate q (win i x) (fail i x) a) →
-            (∀ i x, mass i x = 0 → win i x = 0 ∧ fail i x = 0) →
-            ((κ + L : ℕ) : ℝ) ≤ Real.exp (simulation * (μ : ℝ)^2) →
-            0 ≤ comparison → 0 ≤ s → 0 ≤ v → v ≤ Real.log 2 →
-            r * canonicalPreparationConstant * (Real.exp s - 1) ≤ tiltCost →
-            (1 - q) * v = 2 * q * tiltCost →
-            let γ := Real.exp (-(eventExponent * (μ : ℝ)^2))
-            let ζ := Real.exp (-(lossExponent * (μ : ℝ)^2))
-            (∀ i < N, ∀ x, γ ≤ mass i x →
-              ∃ p' w' f' : ℝ, ∃ C : SourceCounterEventMixtureCircuit S κ L bits r p' w' f',
-                γ / 2 ≤ p' ∧ |win i x - w'| ≤ comparison ∧ |fail i x - f'| ≤ r * comparison ∧
-                (sourcePrefixBudget C.base.first C.base.second C.base.program : ℝ) ≤ Real.exp (simulation * (μ : ℝ)^2)) →
-            let ω := (22 + Real.sqrt 2) / 24
-            let ε := physicalDriftSlack bits (η μ) ζ + (1 + canonicalPreparationConstant) * comparison
-            (∑ x, mass N x * sourceAcceptedPayoff ω s (δ * N) x) ≤
-              Real.exp (v * δ * N + N * v ^ 2 / 8) +
-                Real.exp (s * d) * (((2 * (N + 1)^7 : ℕ) : ℝ) * γ + 2 * N * ε) := by
-  obtain ⟨b, η, hb, hη, hWindow⟩ := nativePrefixConditionalDrift_of_subexp hS
-  refine ⟨b, η, hb, hη, ?_⟩
+def ApproximateMarkedSourceMomentAtPower (S : QFHEScheme) (b : ℕ) (η : ℕ → ℝ) : Prop :=
+  ∀ (simulation eventExponent lossExponent loss : ℝ),
+    0 ≤ simulation → 0 ≤ eventExponent → 0 ≤ lossExponent →
+    ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
+      let κ := μ ^ b
+      Real.exp (loss * (μ : ℝ)^2) * η μ ≤ Real.exp (-(μ : ℝ)) ∧
+      ∀ {K d : ℕ} (N L bits : ℕ) (_hK : K ≤ N) (_hd : d ≤ N)
+        (mass : (i : ℕ) → SourceCounters i K d → ℝ)
+        (joint : (i : ℕ) → SourceCounters i K d → SourceAttempt → SourceCounters (i + 1) K d → ℝ)
+        (win fail : (i : ℕ) → SourceCounters i K d → ℝ)
+        (q r tiltCost s v δ comparison : ℝ),
+        q ∈ Set.Icc 0 1 → r ∈ Set.Icc 0 1 →
+        (∀ i x a y, 0 ≤ joint i x a y) →
+        (∀ i x a y, joint i x a y ≠ 0 → x.Lawful a y) →
+        (∀ x, 0 ≤ mass 0 x) → (∑ x, mass 0 x = 1) →
+        (∀ x, mass 0 x ≠ 0 → x.failures.val = 0) →
+        (∀ i y, mass (i + 1) y = ∑ x, eraseCounterAttempt (joint i x) y) →
+        (∀ i x, win i x ∈ Set.Icc 0 1) → (∀ i x, fail i x ∈ Set.Icc 0 1) →
+        (∀ i x a, (∑ y, joint i x a y) = mass i x * counterAttemptRate q (win i x) (fail i x) a) →
+        (∀ i x, mass i x = 0 → win i x = 0 ∧ fail i x = 0) →
+        ((κ + L : ℕ) : ℝ) ≤ Real.exp (simulation * (μ : ℝ)^2) →
+        0 ≤ comparison → 0 ≤ s → 0 ≤ v → v ≤ Real.log 2 →
+        r * canonicalPreparationConstant * (Real.exp s - 1) ≤ tiltCost →
+        (1 - q) * v = 2 * q * tiltCost →
+        let γ := Real.exp (-(eventExponent * (μ : ℝ)^2))
+        let ζ := Real.exp (-(lossExponent * (μ : ℝ)^2))
+        (∀ i < N, ∀ x, γ ≤ mass i x →
+          ∃ p' w' f' : ℝ, ∃ C : SourceCounterEventMixtureCircuit S κ L bits r p' w' f',
+            γ / 2 ≤ p' ∧ |win i x - w'| ≤ comparison ∧ |fail i x - f'| ≤ r * comparison ∧
+            (sourcePrefixBudget C.base.first C.base.second C.base.program : ℝ) ≤ Real.exp (simulation * (μ : ℝ)^2)) →
+        let ω := (22 + Real.sqrt 2) / 24
+        let ε := physicalDriftSlack bits (η μ) ζ + (1 + canonicalPreparationConstant) * comparison
+        (∑ x, mass N x * sourceAcceptedPayoff ω s (δ * N) x) ≤
+          Real.exp (v * δ * N + N * v ^ 2 / 8) +
+            Real.exp (s * d) * (((2 * (N + 1)^7 : ℕ) : ℝ) * γ + 2 * N * ε)
+
+theorem nativeRecordedSourceMoment_of_approximate_prefix_mixture_powerSecurity {S : QFHEScheme} (hS : S.Efficient)
+    {b : ℕ} {η : ℕ → ℝ} (hη : ∀ μ, 0 < η μ) (hSecure : QFHEPowerSecurity S b η) :
+    ApproximateMarkedSourceMomentAtPower S b η := by
+  have hWindow := nativePrefixConditionalDrift_of_powerSecurity hS hη hSecure
   intro simulation eventExponent lossExponent loss hSim hE hL
   let scale := simulation + (eventExponent + 1) + lossExponent + 66201
   obtain ⟨μ₀, hμ₀⟩ := hWindow scale loss (by unfold scale; positivity)
@@ -211,6 +213,12 @@ theorem nativeRecordedSourceMoment_of_approximate_prefix_mixture {S : QFHEScheme
     _ ≤ r * canonicalPreparationConstant * (ω - win i x + comparison) + r * ε0 + r * comparison :=
       add_le_add (add_le_add (mul_le_mul_of_nonneg_left hGap (mul_nonneg hr.1 hC)) le_rfl) le_rfl
     _ = _ := by unfold ε; ring
+
+/-- Choose one eventual security parameter for the physical marked source moment. -/
+theorem nativeRecordedSourceMoment_of_approximate_prefix_mixture {S : QFHEScheme} (hS : IsSubexpQFHE S) :
+    ∃ (b : ℕ) (η : ℕ → ℝ), 0 < b ∧ (∀ μ, 0 < η μ) ∧ ApproximateMarkedSourceMomentAtPower S b η := by
+  obtain ⟨b, η, hb, hη, hSecure⟩ := hS.powerSecurityWithLoss
+  exact ⟨b, η, hb, hη, nativeRecordedSourceMoment_of_approximate_prefix_mixture_powerSecurity hS.1 hη hSecure⟩
 
 /-- The single-setting recorder is recovered by a one-point mixture. -/
 theorem nativeRecordedSourceMoment_of_approximate_prefix {S : QFHEScheme} (hS : IsSubexpQFHE S) :
