@@ -9,6 +9,37 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity NativePacket NativeFixedTranscript
 open scoped Classical
 
+/-- A coherent copy of the original encrypted first reply gives the
+same guarded continuation weight as summing its actual raw branches. -/
+theorem nativeSourceRecordedFirstResponse_event {m : ℕ} (step : RoundStep m) (msg : Str) (ψ : QState m)
+    (G : Layered m) (accept : Qubits m → Bool) :
+    let out := step.outW
+    let e := NativeForgottenReport.dataWire m out.length
+    let C := recordFixedReply step msg ++ Steane.embedCircuit e G
+    let φ := runLayered step.circ (loadX step.inW (padEnc msg) ψ)
+    (∑ z : Qubits (m+out.length), if accept (z ∘ e) then
+      ‖runLayered C (withPacket ψ (fun _ => false)) z‖^2 else 0) =
+      ∑ raw : Qubits out.length, ∑ x : Qubits m, if accept x then ‖runLayered G (project out raw φ) x‖^2 else 0 := by
+  intro out e C φ
+  have hInput : runLayered (Steane.embedCircuit e (step.nativeResponse msg))
+      (withPacket (n := m) (packet := out.length) ψ (fun _ => false)) = NativeForgottenReport.freshReport out φ := by
+    rw [show e = coreWire m out.length from rfl,withPacket_embed,step.nativeResponse_run,step.responseMatrix_mulVec]
+    funext x
+    change (if x ∘ packetWire m out.length = (fun _ => false) then φ (x ∘ coreWire m out.length) else 0) =
+      (if ∀ j, (x ∘ packetWire m out.length) j = false then φ (x ∘ coreWire m out.length) else 0)
+    exact if_congr ⟨fun h => congrFun h,fun h => funext h⟩ rfl rfl
+  have hRun : runLayered C (withPacket (n := m) (packet := out.length) ψ (fun _ => false)) =
+      runLayered (NativeForgottenReport.runWithForgottenReport out G) (NativeForgottenReport.freshReport out φ) := by
+    have hAppend (U V : Layered (m+out.length)) (ξ : QState (m+out.length)) :
+        runLayered (U++V) ξ = runLayered V (runLayered U ξ) := List.foldl_append ..
+    unfold C recordFixedReply NativeForgottenReport.runWithForgottenReport
+    simp only [hAppend]
+    change runLayered (Steane.embedCircuit e G) (runLayered (NativeForgottenReport.copyReport out)
+      (runLayered (Steane.embedCircuit e (step.nativeResponse msg)) _)) = _
+    rw [hInput]
+  rw [hRun]
+  exact NativeForgottenReport.runWithForgottenReport_event out G φ accept
+
 /-- The comparison at the literal cut has the acceptance of the
 complete chronological circuit with the original encrypted response
 and its ordered raw copy. The continuation acts on the physical chart
@@ -37,29 +68,21 @@ theorem nativeSourceTapePreparedCut_recordedCircuit (n tape k extra K C : ℕ) (
     change runLayered (Steane.embedCircuit (coreWire m out.length) (Steane.embedCircuit core prep))
       (zeroState (m+out.length)) = _
     rw [← withPacket_zero m out.length,withPacket_embed,← Steane.onRegister_zero core,Steane.run_onRegister]
-  have hFirst : runLayered (Steane.embedCircuit data (s.nativeResponse msg))
-      (withPacket (Steane.onRegister core φ) (fun _ : Fin out.length => false)) =
-      NativeForgottenReport.freshReport out χ := by
-    rw [show data = coreWire m out.length from rfl,withPacket_embed,s.nativeResponse_run,s.responseMatrix_mulVec]
-    have hResponse : runLayered s.circ (loadX s.inW (padEnc msg) (Steane.onRegister core φ)) = χ := by
-      change runLayered (Steane.embedCircuit core first.circ)
-        (loadX (first.inW.map core) (padEnc msg) (Steane.onRegister core φ)) = _
-      rw [Steane.onRegister_loadX,Steane.run_onRegister]
-    rw [hResponse]
-    funext x
-    change (if x ∘ packetWire m out.length = (fun _ => false) then χ (x ∘ coreWire m out.length) else 0) =
-      (if ∀ j, (x ∘ packetWire m out.length) j = false then χ (x ∘ coreWire m out.length) else 0)
-    exact if_congr ⟨fun h => congrFun h,fun h => funext h⟩ rfl rfl
+  have hResponse : runLayered s.circ (loadX s.inW (padEnc msg) (Steane.onRegister core φ)) = χ := by
+    change runLayered (Steane.embedCircuit core first.circ)
+      (loadX (first.inW.map core) (padEnc msg) (Steane.onRegister core φ)) = _
+    rw [Steane.onRegister_loadX,Steane.run_onRegister]
   have hRun : runLayered all (zeroState (m+out.length)) =
-      runLayered (NativeForgottenReport.runWithForgottenReport out G) (NativeForgottenReport.freshReport out χ) := by
+      runLayered (recordFixedReply s msg ++ Steane.embedCircuit data G)
+        (withPacket (Steane.onRegister core φ) (fun _ : Fin out.length => false)) := by
     have hAppend (U W : Layered (m+out.length)) (ψ : QState (m+out.length)) :
         runLayered (U++W) ψ = runLayered W (runLayered U ψ) := List.foldl_append ..
-    unfold all recordFixedReply NativeForgottenReport.runWithForgottenReport
+    unfold all
     simp only [hAppend,hPrep]
-    change runLayered (Steane.embedCircuit data G) (runLayered (NativeForgottenReport.copyReport out)
-      (runLayered (Steane.embedCircuit data (s.nativeResponse msg)) _)) = _
-    rw [hFirst]
   rw [nativePlacedSourceBranchValue_eq_body,hRun]
-  exact (NativeForgottenReport.runWithForgottenReport_event out G χ (fun x => x answer)).symm
+  have hEvent := nativeSourceRecordedFirstResponse_event s msg (Steane.onRegister core φ) G (fun x => x answer)
+  dsimp only at hEvent
+  rw [hResponse] at hEvent
+  exact hEvent.symm
 
 end QSampVerif.HNTest.NativeLabel
