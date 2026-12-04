@@ -36,9 +36,11 @@ def mbqcOriginalRosterCuts_coherentLaw {n k : ℕ} {S : Type*} [Fintype S] [Deci
     (plans : List MBQCCopyPlan) (hk : k < mbqcPlanEdgeRounds plans) (cap : ℕ)
     (mode : Fin plans.length → ℕ → ℕ → MBQCHorizontalMode) (step : ℕ → RoundStep n)
     (raw : Qubits (step k).outW.length) : (mbqcOriginalRosterCuts plans S cap mode step k).CoherentLaw raw := by
-  rw [mbqcOriginalRosterCuts,dif_pos hk]
-  exact ⟨mbqcOriginalRosterCutAt_coherentAdvance plans hk cap mode (step k) raw,
-    nativeMBQCOriginalRosterCutAt_coherentAverage plans hk cap mode (step k) raw⟩
+  have h : mbqcOriginalRosterCuts plans S cap mode step k = mbqcOriginalRosterCutAt plans S hk cap mode (step k) := by
+    rw [mbqcOriginalRosterCuts,dif_pos hk]
+  exact h.symm ▸ (⟨mbqcOriginalRosterCutAt_coherentAdvance plans hk cap mode (step k) raw,
+    nativeMBQCOriginalRosterCutAt_coherentAverage plans hk cap mode (step k) raw⟩ :
+      (mbqcOriginalRosterCutAt plans S hk cap mode (step k)).CoherentLaw raw)
 
 private theorem physicalConjugation_cross {n : ℕ}
     (A : Matrix (Qubits n) (Qubits n) ℂ) (u v : Qubits n → ℂ) :
