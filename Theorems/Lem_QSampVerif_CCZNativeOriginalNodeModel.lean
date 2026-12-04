@@ -93,6 +93,29 @@ theorem OriginalNodeReplayMatches.child {model : HonestPlacedNodeReplay (v := v)
   obtain ⟨data,rfl⟩ := h
   exact data.child i
 
+/-- Reuse a node's raw certificate under the identical child-key table
+at a physical frontier. -/
+theorem OriginalNodeReplayMatches.transport_child {model : HonestPlacedNodeReplay (v := v) node member split tracks π}
+    (h : OriginalNodeReplayMatches split tracks π node member aux keys secret raw model)
+    (children : Fin 14 → RegisterKeys v 3) (hChildren : ∀ i, childInitialKeys node member split tracks π model i = children i) :
+    OriginalNodeReplayMatches split tracks π node member aux children secret raw model := by
+  have he : keys = children := funext fun i => (h.child i).symm.trans (hChildren i)
+  exact Eq.mp (congrArg (fun inputs => OriginalNodeReplayMatches split tracks π node member aux inputs secret raw model) he) h
+
+/-- The strict raw decoder produces the retained pads and scalar of
+the certified original model. -/
+theorem OriginalNodeReplayMatches.decode_eq {model : HonestPlacedNodeReplay (v := v) node member split tracks π}
+    (h : OriginalNodeReplayMatches split tracks π node member aux keys secret raw model) :
+    let decoded := originalNodeDecodedCandidates split tracks π secret aux keys raw.1
+    decoderFramePrefix π (originalNodeDecoderKeys aux) raw.2.2
+      (runThreeBlockCnotKeys outerDecoderGates (syndromeDataKeys (runSyndromeKeys
+        (originalNodeSyndromeKeys node member split tracks π aux keys decoded)))) 11 =
+      some (model.final,model.decoderScalar) := by
+  intro decoded
+  obtain ⟨data,hModel⟩ := h
+  have hFinal := (congrArg (fun (m : HonestPlacedNodeReplay (v := v) node member split tracks π) => (m.final,m.decoderScalar)) hModel).trans data.final_fields
+  exact data.decoder_eq.trans (congrArg some hFinal.symm)
+
 /-- The inactive member of an original replay is the physical column
 of the untouched prepared member at each original gadget address. -/
 theorem OriginalNodeReplayMatches.placedInactive {ambient : ℕ} {before after : List PreparationTreeKind}
