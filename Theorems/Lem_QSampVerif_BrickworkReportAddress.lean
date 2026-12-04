@@ -10,7 +10,9 @@ open QAlgorithms.Complexity HonestSourceEval UnaryTupleArithmetic
 
 def brickworkHorizontalRound (rows row column : ℕ) : ℕ := (brickworkEdges rows (column+1)).length + row
 
-private theorem brickworkEdges_split_horizontal (rows columns column : ℕ) (hc : column+1 < columns) :
+/-- The literal edge stream lists all current-column vertical instructions
+before its first outgoing horizontal instruction. -/
+theorem brickworkEdges_split_horizontal (rows columns column : ℕ) (hc : column+1 < columns) :
     ∃ later : List BrickworkEdge, brickworkEdges rows columns =
       brickworkEdges rows (column+1) ++ (List.range rows).map (fun row => .horizontal row column) ++ later := by
   let rest := (List.range (columns-(column+1))).map ((column+1) + ·)
