@@ -51,22 +51,22 @@ private noncomputable def targetRoundFaultSupport (v : ℕ)
 private abbrev TargetLabelTape (v lam : ℕ) (C : TargetCircuit) :=
   ∀ i : Fin (targetReadRounds lam C).length, RoundLabel v ((targetReadRounds lam C)[i.val]?)
 
-private def targetRoundLowWeight (v : ℕ) (r : Option TargetReadRound) (q : RoundLabel v r) : Prop :=
+def targetRoundLowWeight (v : ℕ) (r : Option TargetReadRound) (q : RoundLabel v r) : Prop :=
   ∀ p : targetRoundFaultPacket r, (targetRoundFaultSupport v r q p).card < 3^v
 
-private theorem targetRoundLowWeight_iff_group (v : ℕ) (r : TargetReadRound)
+theorem targetRoundLowWeight_iff_group (v : ℕ) (r : TargetReadRound)
     (q : RoundLabel v (some r)) :
     targetRoundLowWeight v (some r) q ↔ nativeUseGroupLowWeight v r.faultGroup
       (Equiv.cast (congrArg (fun w => NativeMeasuredWord w × NativeMeasuredWord w)
         (targetRoundPadWidth_group v r)) q) := by
   rfl
 
-private def targetRoundAvoidsTraps (v : ℕ) (π : Equiv.Perm (Positions v))
+def targetRoundAvoidsTraps (v : ℕ) (π : Equiv.Perm (Positions v))
     (r : Option TargetReadRound) (q : RoundLabel v r) : Prop :=
   ∀ p : targetRoundFaultPacket r,
     (targetRoundFaultSupport v r q p).map π.symm.toEmbedding ⊆ (targetRoundFaultBasis r p).unchecked
 
-private theorem targetRoundAvoidsTraps_iff_group (v : ℕ) (π : Equiv.Perm (Positions v))
+theorem targetRoundAvoidsTraps_iff_group (v : ℕ) (π : Equiv.Perm (Positions v))
     (r : TargetReadRound) (q : RoundLabel v (some r)) :
     targetRoundAvoidsTraps v π (some r) q ↔ nativeUseGroupAvoidsTrap v π r.faultGroup
       (Equiv.cast (congrArg (fun w => NativeMeasuredWord w × NativeMeasuredWord w)
