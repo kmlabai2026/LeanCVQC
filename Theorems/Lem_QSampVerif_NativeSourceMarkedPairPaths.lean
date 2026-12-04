@@ -107,6 +107,67 @@ noncomputable def nativeSourceMarkedPairPacketPaths {n : ℕ} (k : ℕ) (S : QFH
     (ψ φ : QState (nativeSourceWidth n k)) : NativeSourcePairedHistory n (k+1) :=
   (nativeSourceMarkedPairWeights k S κ L first next c f h r ψ φ).val
 
+/-- Resolve a marked packet at its original public record. Both sides of
+each alternative share the complete raw response and the exact
+auxiliary axes, reconstruction label and native twirl coins. -/
+theorem nativeSourceMarkedPairPacketPaths_fold {n : ℕ} {Y : Type*} [AddCommMonoid Y] [Module ℝ Y]
+    (k : ℕ) (S : QFHEScheme) (κ L : ℕ) (first next : RoundStep (nativeSourceWidth n k))
+    (c : NativeSourceChoice) (f : SourceDefectFamily) (h : List NativeSourcePublicRecord)
+    (r : NativeSourcePublicRecord) (ψ φ : QState (nativeSourceWidth n k))
+    (read : NativeSourcePairedHistory n (k+1) →ₗ[ℝ] Y) :
+    let w := nativeSourceWidth n k
+    let select := nativeSourcePublicSelection S κ L first (r.1,r.2.1)
+    let consume (label : Qubits 9) (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :=
+      let pair := nativeSourceMarkedPairKet S κ L first next c f axes s ψ φ
+      let C := nativeMarkedContinuationWord w (.paired f) c.axes twirl false
+      read (Finsupp.single (h++[r],(retainedRecordedKet label (runLayered C pair.1) ∘ retainedLayoutBasis w,
+        retainedRecordedKet label (runLayered C pair.2) ∘ retainedLayoutBasis w)) 1)
+    let raw (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :=
+      if markedReconstructsLabel (.paired f) then consume r.2.2 axes s twirl
+      else if r.2.2 = preparationBits (oldSourceLabel S κ L first axes c.decode s) then
+        consume (fun _ => false) axes s twirl else 0
+    read (nativeSourceMarkedPairPacketPaths k S κ L first next c f h r ψ φ) =
+      match f.1.1 with
+      | none => ∑ s ∈ select (preparationQuestion 9 c.axes), raw c.axes s (fun _ => false)
+      | some i => ((5 : ℝ)^8)⁻¹ • ∑ tags : Fin 8 → Axis,
+          let axes := independentForcedAxes i tags
+          ∑ s ∈ select (preparationQuestion 9 axes), (1 / 2 : ℝ)^19 • ∑ twirl : Qubits 19, raw axes s twirl := by
+  intro w select consume raw
+  let save (label : Qubits 9) (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :=
+    let pair := nativeSourceMarkedPairKet S κ L first next c f axes s ψ φ
+    let C := nativeMarkedContinuationWord w (.paired f) c.axes twirl false
+    singleWeight (h++[r],(retainedRecordedKet label (runLayered C pair.1) ∘ retainedLayoutBasis w,
+      retainedRecordedKet label (runLayered C pair.2) ∘ retainedLayoutBasis w))
+  have hRaw (axes : SourceAxisRequest) (s : SourceRecord S κ L first) (twirl : Qubits 19) :
+      read ((if markedReconstructsLabel (.paired f) then save r.2.2 axes s twirl
+        else if r.2.2 = preparationBits (oldSourceLabel S κ L first axes c.decode s) then
+          save (fun _ => false) axes s twirl else zeroWeights).val) = raw axes s twirl := by
+    unfold raw
+    split
+    · rfl
+    · split
+      · rfl
+      · exact map_zero read
+  cases hF : f.1.1 with
+  | none =>
+    simp only [nativeSourceMarkedPairPacketPaths, nativeSourceMarkedPairWeights, markedReadWeights,
+      hF, sumWeights, map_sum]
+    apply Finset.sum_congr rfl
+    intro s _
+    exact hRaw c.axes s _
+  | some i =>
+    simp only [nativeSourceMarkedPairPacketPaths, nativeSourceMarkedPairWeights, markedReadWeights,
+      hF, scaleWeights, sumWeights, map_smul, map_sum]
+    apply congrArg (fun z : Y => ((5 : ℝ)^8)⁻¹ • z)
+    apply Finset.sum_congr rfl
+    intro tags _
+    apply Finset.sum_congr rfl
+    intro s _
+    apply congrArg (fun z : Y => (1 / 2 : ℝ)^19 • z)
+    apply Finset.sum_congr rfl
+    intro twirl _
+    exact hRaw _ s twirl
+
 private theorem sourceWeights_ite_val {A : Type*} (p : Prop) [Decidable p] (a b : NonnegativeSourceWeights A) :
     (if p then a else b).val = if p then a.val else b.val := by split <;> rfl
 
