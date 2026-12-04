@@ -180,6 +180,51 @@ noncomputable def targetGateFuturePad {v lam : ℕ} {C : TargetCircuit}
   | _,0,_ => 1
   | i,h+1,p => targetGateFreshPad π split tracks b i p.1 ⊗ₖ targetGateFuturePad π split tracks b (i+1) h p.2
 
+/-- The same original fresh key fields are available for every strict
+refinement and every trap permutation. -/
+def targetGateFreshRefinementEquiv {v lam : ℕ} {C : TargetCircuit}
+    (π π' : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b d : TargetPadRefinement lam C) (i : ℕ) :
+    (targetCompiledGatePadCut π split tracks b i).Fresh ≃
+      (targetCompiledGatePadCut π' split tracks d i).Fresh :=
+  (Equiv.cast (targetGateFreshKeysAt_actual π split tracks b i)).trans
+    (Equiv.cast (targetGateFreshKeysAt_actual π' split tracks d i)).symm
+
+/-- Reuse the original fresh key tape under another choice of saved
+strict reports, preserving every packet key in chronological order. -/
+def targetGateFutureRefinementEquiv {v lam : ℕ} {C : TargetCircuit}
+    (π π' : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b d : TargetPadRefinement lam C) :
+    (i h : ℕ) → targetFreshPadSuffix (targetCompiledGatePadCut π split tracks b) i h ≃
+      targetFreshPadSuffix (targetCompiledGatePadCut π' split tracks d) i h
+  | _,0 => Equiv.refl Unit
+  | i,h+1 => (targetGateFreshRefinementEquiv π π' split tracks b d i).prodCongr
+      (targetGateFutureRefinementEquiv π π' split tracks b d (i+1) h)
+
+theorem targetGateFreshPad_refinementEquiv {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b d : TargetPadRefinement lam C) (i : ℕ) (p : (targetCompiledGatePadCut π split tracks b i).Fresh) :
+    targetGateFreshPad π split tracks b i p =
+      targetGateFreshPad π split tracks d i (targetGateFreshRefinementEquiv π π split tracks b d i p) := by
+  let eB := Equiv.cast (targetGateFreshKeysAt_actual π split tracks b i)
+  let eD := Equiv.cast (targetGateFreshKeysAt_actual π split tracks d i)
+  let P := targetGateFreshPadAt π (compiledTargetWord lam C)[i]?
+  change P (eB p) = P (eD (eD.symm (eB p)))
+  rw [eD.apply_symm_apply]
+
+/-- The whole unopened physical bank is padded by the same operator
+under each strict refinement of the original reports. -/
+theorem targetGateFuturePad_refinementEquiv {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b d : TargetPadRefinement lam C) (i h : ℕ)
+    (p : targetFreshPadSuffix (targetCompiledGatePadCut π split tracks b) i h) :
+    targetGateFuturePad π split tracks b i h p =
+      targetGateFuturePad π split tracks d i h (targetGateFutureRefinementEquiv π π split tracks b d i h p) := by
+  induction h generalizing i with
+  | zero => rfl
+  | succ h ih =>
+    exact congrArg₂ (· ⊗ₖ ·) (targetGateFreshPad_refinementEquiv π split tracks b d i p.1) (ih (i+1) p.2)
+
 /-- The carried retired keys are recorded at the same whole-gate
 boundaries as their corresponding physical ciphertext packets. -/
 def targetGatePastKeys (v lam : ℕ) (C : TargetCircuit) : ℕ → Type

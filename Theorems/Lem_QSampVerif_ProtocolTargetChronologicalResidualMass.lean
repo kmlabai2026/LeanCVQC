@@ -12,6 +12,33 @@ open scoped Classical Matrix Kronecker
 private abbrev End (lam : ℕ) (C : TargetCircuit) :=
   targetReadGateStart lam C (compiledTargetWord lam C).length+C.outW.length
 
+/-- The final original mask average may retain an arbitrary coherent
+outside register. Its marginal is combined with the maximally mixed
+physical bank before applying the same outer ciphertext operator. -/
+theorem targetChronologicalResidual_rowDensity {v lam : ℕ} {C : TargetCircuit} {R : Type} {Outer : Type*}
+    [Fintype R] [DecidableEq R]
+    (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2)
+    (G : Matrix Outer (targetChronologicalBasis v lam C R hOut split tracks (End lam C)) ℂ)
+    (ψ : targetChronologicalBasis v lam C R hOut split tracks (End lam C) → ℂ) :
+    let E := targetChronologicalResidualBankBasis v lam C R hOut split tracks
+    let pad (s : OriginalTargetResidualPads v lam C hOut) :=
+      targetChronologicalResidualPad hOut π split tracks (1 : Matrix R R ℂ) s (End lam C)
+    let ρ' := (amplitudeDensity ψ).submatrix E.symm E.symm
+    (Fintype.card (OriginalTargetResidualPads v lam C hOut) : ℂ)⁻¹ •
+      (∑ s : OriginalTargetResidualPads v lam C hOut, amplitudeDensity (G *ᵥ (pad s *ᵥ ψ))) =
+    physicalConjugation G ((liveReference (TargetResidualPacketIndex lam C hOut → Report v)
+      (traceExtracted ρ')).submatrix E E) := by
+  intro E pad ρ'
+  let ρ := amplitudeDensity ψ
+  have hRow (s : OriginalTargetResidualPads v lam C hOut) :
+      amplitudeDensity (G *ᵥ (pad s *ᵥ ψ)) = physicalConjugation G (pad s * ρ * (pad s)ᴴ) := by
+    rw [amplitudeDensity,← physicalConjugation_dyad G,← physicalConjugation_dyad (pad s)]
+    rfl
+  simp only [hRow,← map_sum,← map_smul]
+  exact congrArg (physicalConjugation G)
+    (targetChronologicalResidual_average (lam := lam) (C := C) (R := R) hOut π split tracks ρ)
+
 /-- When the source reference has already been incorporated in the
 ciphertext operator, the remaining original pads produce the uniform
 reference of the entire final chronological register. -/
