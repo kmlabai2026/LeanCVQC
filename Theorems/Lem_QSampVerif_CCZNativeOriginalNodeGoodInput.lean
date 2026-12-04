@@ -84,6 +84,48 @@ noncomputable def originalNodeSyndromeLogicalInput
   (∏ i, nativeUseClearLower v tr 3 (l i)) *
     (PauliBinary.sign (parity j.1 j.2.1 j.2.2) * ψ j (P.originalNodeLoadedSpectators node member ((E y).1).2))
 
+theorem originalNodeUseTerminalBasis_lowerBank
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (x : Qubits ambient) :
+    let E := P.originalNodeUseTerminalBasis node member split tr
+    let S := ambientPacketBasis (P.syndromePlace node member) x
+    (nativeUseLayerTerminalEquiv v split tr _ (E x).1).1.2 = P.originalUseSyndromeLowerBank node member S.2 := by
+  intro E S
+  funext i j
+  let e : Fin 3 × Fin 2 ≃ Fin 6 := finProdFinEquiv
+  obtain ⟨⟨g,s⟩,rfl⟩ := e.surjective j
+  exact P.originalNodeUseTerminalBasis_lower node member split tr x i g s
+
+theorem originalNodeUseTerminalBasis_syndromeData
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (x : Qubits ambient) :
+    let E := P.originalNodeUseTerminalBasis node member split tr
+    let S := ambientPacketBasis (P.syndromePlace node member) x
+    nativeUseLayerSyndromeData v split tr (E x).1 = (syndromeRegisterBasis (Report v) S.1).1 := by
+  intro E S
+  funext j
+  let e : Fin 3 × Fin 14 ≃ Fin 42 := finProdFinEquiv
+  obtain ⟨⟨s,i⟩,rfl⟩ := e.surjective j
+  have h := P.originalNodeUseTerminalBasis_working node member split tr x i s
+  dsimp only at h
+  rw [← P.syndromeData_eq_decoderWorking] at h
+  exact h
+
+theorem originalNodeUseTerminalBasis_ancillary
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (x : Qubits ambient)
+    (A : SyndromeRegisters (Report v → Unit → ℂ)) :
+    let E := P.originalNodeUseTerminalBasis node member split tr
+    let w := syndromeRegisterBasis (Report v) (ambientPacketBasis (P.syndromePlace node member) x).1
+    P.originalLoadedAncillaryAmplitude node member A ((E x).1).2 =
+      (∏ j : Fin 3, ∏ c : Fin 9, A.1 j c (w.2.2 j c) ()) * ∏ j : Fin 3, ∏ c : Fin 3, A.2 j c (w.2.1 j c) () := by
+  intro E w
+  let r := ((E x).1).2
+  have hx (j c : Fin 3) : r.2.1 (.inl (j,c)) = w.2.1 j c :=
+    P.originalNodeUseTerminalBasis_checkX node member split tr x j c
+  have hz (j : Fin 3) (c : Fin 9) : r.2.1 (.inr (.inl (j,c))) = w.2.2 j c :=
+    P.originalNodeUseTerminalBasis_checkZ node member split tr x j c
+  change (∏ j : Fin 3, ∏ c : Fin 9, A.1 j c (r.2.1 (.inr (.inl (j,c)))) ()) *
+    (∏ j : Fin 3, ∏ c : Fin 3, A.2 j c (r.2.1 (.inl (j,c))) ()) = _
+  simp only [hx,hz]
+
 /-- The compressed original all-good use state extends to the literal
 initial physical syndrome cut for arbitrary original joint spectators
 and the same separately supplied syndrome auxiliary columns. -/
@@ -112,28 +154,13 @@ theorem originalNodeCompressedGood_syndromeInput
   let f (r : P.Load node member) := originalLoadedAncillaryAmplitude P node member A r
   let g := P.originalNodeLoadedSpectators node member
   let ξ (j : Blocks Logical) (t : P.Spectator node member) := PauliBinary.sign (parity j.1 j.2.1 j.2.2) * ψ j t
-  have hLF : l = P.originalUseSyndromeLowerBank node member S.2 := by
-    funext i j
-    let e : Fin 3 × Fin 2 ≃ Fin 6 := finProdFinEquiv
-    obtain ⟨⟨g,s⟩,rfl⟩ := e.surjective j
-    exact P.originalNodeUseTerminalBasis_lower node member split tr x i g s
-  have hData : nativeUseLayerSyndromeData v split tr (E x).1 = w.1 := by
-    funext j
-    let e : Fin 3 × Fin 14 ≃ Fin 42 := finProdFinEquiv
-    obtain ⟨⟨s,i⟩,rfl⟩ := e.surjective j
-    have h := P.originalNodeUseTerminalBasis_working node member split tr x i s
-    dsimp only at h
-    rw [← P.syndromeData_eq_decoderWorking] at h
-    exact h
+  have hLF : l = P.originalUseSyndromeLowerBank node member S.2 :=
+    P.originalNodeUseTerminalBasis_lowerBank node member split tr x
+  have hData : nativeUseLayerSyndromeData v split tr (E x).1 = w.1 :=
+    P.originalNodeUseTerminalBasis_syndromeData node member split tr x
   have hF : g r = g ((E y).1).2 := P.originalNodeLoadedSpectators_syndromeFiber node member split tr x
-  have hf : f r = (∏ j : Fin 3, ∏ c : Fin 9, A.1 j c (w.2.2 j c) ()) * ∏ j : Fin 3, ∏ c : Fin 3, A.2 j c (w.2.1 j c) () := by
-    have hx (j c : Fin 3) : r.2.1 (.inl (j,c)) = w.2.1 j c :=
-      P.originalNodeUseTerminalBasis_checkX node member split tr x j c
-    have hz (j : Fin 3) (c : Fin 9) : r.2.1 (.inr (.inl (j,c))) = w.2.2 j c :=
-      P.originalNodeUseTerminalBasis_checkZ node member split tr x j c
-    change (∏ j : Fin 3, ∏ c : Fin 9, A.1 j c (r.2.1 (.inr (.inl (j,c)))) ()) *
-      (∏ j : Fin 3, ∏ c : Fin 3, A.2 j c (r.2.1 (.inl (j,c))) ()) = _
-    simp only [hx,hz]
+  have hf : f r = (∏ j : Fin 3, ∏ c : Fin 9, A.1 j c (w.2.2 j c) ()) * ∏ j : Fin 3, ∏ c : Fin 3, A.2 j c (w.2.1 j c) () :=
+    P.originalNodeUseTerminalBasis_ancillary node member split tr x A
   have hs : (fun j t => PauliBinary.sign (parity j.1 j.2.1 j.2.2) * seed j t) =
       fun j t => f t * ξ j (g t) := by
     funext j t
