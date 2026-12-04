@@ -1,4 +1,4 @@
-import Theorems.Lem_QSampVerif_NativePacketPauliTwirl
+import Theorems.Lem_QSampVerif_NativePacketDirectResponse
 import Theorems.Lem_QSampVerif_CCZLoadedSuffixReplay
 import Theorems.Lem_QSampVerif_CCZPhysicalGateInstruments
 
@@ -92,15 +92,52 @@ noncomputable def nativePacketTwirledSuffix {n : ℕ} {A C : ℕ → Type*}
       nativePacketTwirledSuffix m step msg raw select physical accept forward backward endPad (k+1) h
         (measuredPauliCoeff actual q) (fun c => (forward k *ᵥ ψ) (y+q.1,c))
 
-/-- Average the actual independent consumed masks on an arbitrary native
-prover suffix. The variable-width diagonal law is a conclusion of the
-native raw-round twirl, transported through the supplied original pad
-equalities at every cut. -/
-theorem nativePacketPhysicalSuffix_eq_twirled {n : ℕ} {A C : ℕ → Type*}
+/-- The chronological Pauli expansion with the prover's original
+workspace as a whole at every cut. The measured word is a coordinate
+of the independent loaded plaintext chart. -/
+noncomputable def nativePacketDirectTwirledSuffix {n : ℕ} {C : ℕ → Type*}
+    [∀ k, Fintype (C k)]
+    (m : ℕ → ℕ) (step : ℕ → RoundStep n) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length)
+    (select : ∀ k, Qubits (step k).outW.length → Word m k)
+    (accept : ∀ k, Finset (Word m k))
+    (forward : ∀ k, Matrix (Word m k × C (k+1)) (C k) ℂ)
+    (backward : ∀ k, Matrix (C k) (Word m k × C (k+1)) ℂ)
+    (endPad : ∀ k, Matrix (C k) (C k) ℂ) :
+    (k h : ℕ) → Matrix (Qubits n) (C k) ℂ → (C k → ℂ) → Density n
+  | k, 0, G, ψ => nativePacketDyad (G *ᵥ (endPad k *ᵥ ψ))
+  | k, h+1, G, ψ =>
+    ∑ q : Key m k, ∑ y ∈ accept k,
+      nativePacketDirectTwirledSuffix m step msg raw select accept forward backward endPad (k+1) h
+        (nativePacketResponsePauli (step k) (select k) (msg k) (G * backward k) (raw k) q)
+        (fun c => (forward k *ᵥ ψ) (y+q.1,c))
+
+theorem nativePacketTwirledSuffix_eq_direct {n : ℕ} {A C : ℕ → Type*}
     [∀ k, Fintype (A k)] [∀ k, Fintype (C k)]
     (m : ℕ → ℕ) (step : ℕ → RoundStep n) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length)
     (select : ∀ k, Qubits (step k).outW.length → Word m k)
     (physical : ∀ k, Word m k × A k ≃ Qubits n)
+    (accept : ∀ k, Finset (Word m k))
+    (forward : ∀ k, Matrix (Word m k × C (k+1)) (C k) ℂ)
+    (backward : ∀ k, Matrix (C k) (Word m k × C (k+1)) ℂ)
+    (endPad : ∀ k, Matrix (C k) (C k) ℂ)
+    (k h : ℕ) (G : Matrix (Qubits n) (C k) ℂ) (ψ : C k → ℂ) :
+    nativePacketTwirledSuffix m step msg raw select physical accept forward backward endPad k h G ψ =
+      nativePacketDirectTwirledSuffix m step msg raw select accept forward backward endPad k h G ψ := by
+  induction h generalizing k with
+  | zero => rfl
+  | succ h ih =>
+    simp only [nativePacketTwirledSuffix,nativePacketDirectTwirledSuffix,
+      nativePacketResponsePauli_eq_factored (step _) (select _) (msg _) (physical _),ih]
+    rfl
+
+/-- Average the actual independent consumed masks on an arbitrary native
+prover suffix. The variable-width diagonal law is a conclusion of the
+native raw-round twirl, transported through the supplied original pad
+equalities at every cut. -/
+theorem nativePacketPhysicalSuffix_eq_directTwirled {n : ℕ} {C : ℕ → Type*}
+    [∀ k, Fintype (C k)]
+    (m : ℕ → ℕ) (step : ℕ → RoundStep n) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length)
+    (select : ∀ k, Qubits (step k).outW.length → Word m k)
     (accept : ∀ k, Finset (Word m k))
     (forward : ∀ k, Matrix (Word m k × C (k+1)) (C k) ℂ)
     (backward : ∀ k, Matrix (C k) (Word m k × C (k+1)) ℂ)
@@ -115,7 +152,7 @@ theorem nativePacketPhysicalSuffix_eq_twirled {n : ℕ} {A C : ℕ → Type*}
     (Fintype.card (FutureUseMasks m k h) : ℂ)⁻¹ •
       (∑ tape : FutureUseMasks m k h, nativePacketPhysicalSuffix m step msg raw select accept k h tape
         (nativePacketDyad (G *ᵥ (P k h tape *ᵥ ψ)))) =
-    nativePacketTwirledSuffix m step msg raw select physical accept forward backward (fun j => P j 0 ()) k h G ψ := by
+    nativePacketDirectTwirledSuffix m step msg raw select accept forward backward (fun j => P j 0 ()) k h G ψ := by
   induction h generalizing k with
   | zero =>
     change (Fintype.card Unit : ℂ)⁻¹ •
@@ -125,9 +162,8 @@ theorem nativePacketPhysicalSuffix_eq_twirled {n : ℕ} {A C : ℕ → Type*}
     let Tail := FutureUseMasks m (k+1) h
     let L (tail : Tail) := nativePacketPhysicalSuffix m step msg raw select accept (k+1) h tail
     let Prep (tail : Tail) := ((1 : Matrix (Word m k) (Word m k) ℂ) ⊗ₖ P (k+1) h tail) *ᵥ (forward k *ᵥ ψ)
-    let G₀ := (G * backward k).submatrix (physical k) id
     let N := answerOperator (step k) (msg k) (raw k) * G * backward k
-    let R := measuredPauliCoeff (nativePacketRawRound (step k) (select k) (msg k) (physical k) (raw k) * G₀)
+    let R := nativePacketResponsePauli (step k) (select k) (msg k) (G * backward k) (raw k)
     let χ (q : Key m k) (y : Word m k) (c : C (k+1)) := (forward k *ᵥ ψ) (y+q.1,c)
     let E (p : Key m k) (tail : Tail) : Density n :=
       if select k (raw k)+p.1 ∈ accept k then nativePacketDyad (N *ᵥ (nativePacketInputPad p *ᵥ Prep tail)) else 0
@@ -146,14 +182,10 @@ theorem nativePacketPhysicalSuffix_eq_twirled {n : ℕ} {A C : ℕ → Type*}
     have hRaw (tail : Tail) :
         (Fintype.card (Key m k) : ℂ)⁻¹ • (∑ p : Key m k, E p tail) =
           ∑ q : Key m k, ∑ y ∈ accept k, nativePacketDyad (R q *ᵥ (P (k+1) h tail *ᵥ χ q y)) := by
-      have hh := nativePacketRawRound_originalPad_twirl (step k) (select k) (msg k) (physical k) G₀ (raw k) (accept k)
-        (nativePacketDyad (Prep tail))
+      have hh := nativePacketResponse_originalPad_twirl (step k) (select k) (msg k) (G * backward k) (raw k)
+        (accept k) (nativePacketDyad (Prep tail))
       dsimp only at hh
-      have hK : G₀.submatrix (physical k).symm id = G * backward k := by
-        ext r s
-        change (G * backward k) (physical k ((physical k).symm r)) s = _
-        rw [Equiv.apply_symm_apply]
-      rw [hK,← Matrix.mul_assoc] at hh
+      rw [← Matrix.mul_assoc] at hh
       have hSlice (q : Key m k) (y : Word m k) :
           (fun c => Prep tail (y+q.1,c)) = P (k+1) h tail *ᵥ χ q y :=
         nativePacket_row_tensor (P (k+1) h tail) (forward k *ᵥ ψ) (y+q.1)
@@ -196,12 +228,41 @@ theorem nativePacketPhysicalSuffix_eq_twirled {n : ℕ} {A C : ℕ → Type*}
     rw [hAll]
     change tScale • (∑ q : Key m k, ∑ y ∈ accept k, ∑ tail : Tail, Q tail q y) = _
     rw [Finset.smul_sum]
-    unfold nativePacketTwirledSuffix
+    unfold nativePacketDirectTwirledSuffix
     apply Finset.sum_congr rfl
     intro q _
     rw [Finset.smul_sum]
     apply Finset.sum_congr rfl
     intro y _
     exact ih (k+1) (R q) (χ q y)
+
+/-- Average the actual independent consumed masks on an arbitrary native
+prover suffix. The variable-width diagonal law is a conclusion of the
+native raw-round twirl, transported through the supplied original pad
+equalities at every cut. -/
+theorem nativePacketPhysicalSuffix_eq_twirled {n : ℕ} {A C : ℕ → Type*}
+    [∀ k, Fintype (A k)] [∀ k, Fintype (C k)]
+    (m : ℕ → ℕ) (step : ℕ → RoundStep n) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length)
+    (select : ∀ k, Qubits (step k).outW.length → Word m k)
+    (physical : ∀ k, Word m k × A k ≃ Qubits n)
+    (accept : ∀ k, Finset (Word m k))
+    (forward : ∀ k, Matrix (Word m k × C (k+1)) (C k) ℂ)
+    (backward : ∀ k, Matrix (C k) (Word m k × C (k+1)) ℂ)
+    (P : ∀ k h, FutureUseMasks m k h → Matrix (C k) (C k) ℂ)
+    (phase : ∀ k h, Key m k → FutureUseMasks m (k+1) h → ZMod 2)
+    (hTransport : ∀ k h (p : Key m k) (tail : FutureUseMasks m (k+1) h) (ψ : C k → ℂ),
+      P k (h+1) (p,tail) *ᵥ ψ =
+        PauliBinary.sign (phase k h p tail) •
+          (backward k *ᵥ (nativePacketInputPad p *ᵥ
+            (((1 : Matrix (Word m k) (Word m k) ℂ) ⊗ₖ P (k+1) h tail) *ᵥ (forward k *ᵥ ψ)))))
+    (k h : ℕ) (G : Matrix (Qubits n) (C k) ℂ) (ψ : C k → ℂ) :
+    (Fintype.card (FutureUseMasks m k h) : ℂ)⁻¹ •
+      (∑ tape : FutureUseMasks m k h, nativePacketPhysicalSuffix m step msg raw select accept k h tape
+        (nativePacketDyad (G *ᵥ (P k h tape *ᵥ ψ)))) =
+    nativePacketTwirledSuffix m step msg raw select physical accept forward backward (fun j => P j 0 ()) k h G ψ := by
+  exact (nativePacketPhysicalSuffix_eq_directTwirled m step msg raw select accept forward backward P phase
+    hTransport k h G ψ).trans
+      (nativePacketTwirledSuffix_eq_direct m step msg raw select physical accept forward backward
+        (fun j => P j 0 ()) k h G ψ).symm
 
 end QSampVerif.NativeFixedTranscript
