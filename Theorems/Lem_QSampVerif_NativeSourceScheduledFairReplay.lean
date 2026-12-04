@@ -59,6 +59,7 @@ theorem scheduledFormattedPrefix_fairReplay {S : QFHEScheme} {original rounds ca
     let live := fun t ht => (nativeArenaPrefixChart P.n rounds extra t ht).live
     ∃ ready : Qubits fairWidth → Qubits area, ∃ log : ∀ t, t ≤ rounds → Qubits fairWidth → NativeArenaHistory (ScheduledHistoryReport P) t → Qubits area,
       (∀ a, ready a ∘ fair = a) ∧
+      (runLayered prepass (zeroState area) = ∑ a : Qubits fairWidth, (uniformFactor ^ fairWidth) • basisAmplitudes (ready a)) ∧
       (∀ t ht a p, log t ht a p ∘ place = ready a ∘ place) ∧
       (∀ t ht a p, log t ht a p ∘ fair = a) ∧
       (∀ t ht a p, nativeArenaHistoryRead read (log t ht a p) t = p) ∧
@@ -94,7 +95,7 @@ theorem scheduledFormattedPrefix_fairReplay {S : QFHEScheme} {original rounds ca
   have hProtected (t : ℕ) (ht : t ≤ rounds) (a : Qubits fairWidth) (p : NativeArenaHistory (ScheduledHistoryReport P) t) :
       log t ht a p ∘ fair = a :=
     (congrArg (fun v => v ∘ fairCoins original rounds K bits) (hKeep t ht a p)).trans (hFair a)
-  exact ⟨ready,log,hFair,hKeep,hProtected,fun t ht a p => hRead a t ht p,fun t ht a p => hSide a t ht p,
+  exact ⟨ready,log,hFair,hPrepass,hKeep,hProtected,fun t ht a p => hRead a t ht p,fun t ht a p => hSide a t ht p,
     fun t ht => runPrefix_fairHistory_sum A prepass t ready (uniformFactor ^ fairWidth) (live t ht) (log t ht)
       (fun a p => nativeArenaHistoryKet (next (ready a ∘ place)) (zeroState P.n) t p) hPrepass (fun a => hRun a t ht)⟩
 
