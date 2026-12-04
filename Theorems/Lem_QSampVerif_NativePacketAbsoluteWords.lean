@@ -46,6 +46,49 @@ private theorem absoluteWord_mem_cast {m : ℕ → ℕ} (accept : ∀ j, Finset 
   cases e
   exact hx
 
+/-- Read the original unshifted strict outcomes at the absolute
+native clock. Values beyond the allocated tape are unused. -/
+noncomputable def nativePacketAbsoluteOutcomes {m : ℕ → ℕ}
+    (raw : ∀ j, Word m j) (accept : ∀ j, Word m j → Finset (Word m j))
+    (h : ℕ) (y : FutureUseOutcomes m raw accept 0 h) (j : ℕ) : Word m j :=
+  nativePacketAbsoluteWords (fun i : Fin h => ((terminalReadOutcomesEquiv raw accept 0 h).symm y i).val) j
+
+theorem nativePacketAbsoluteOutcomes_fin {m : ℕ → ℕ}
+    (raw : ∀ j, Word m j) (accept : ∀ j, Word m j → Finset (Word m j))
+    (h : ℕ) (y : FutureUseOutcomes m raw accept 0 h) (i : Fin h) :
+    nativePacketAbsoluteOutcomes raw accept h y (0+i.val) = ((terminalReadOutcomesEquiv raw accept 0 h).symm y i).val :=
+  nativePacketAbsoluteWords_fin _ i
+
+theorem nativePacketAbsoluteOutcomes_mem {m : ℕ → ℕ}
+    (raw : ∀ j, Word m j) (accept : ∀ j, Word m j → Finset (Word m j))
+    (h : ℕ) (y : FutureUseOutcomes m raw accept 0 h) (j : ℕ) (hj : j < h) :
+    nativePacketAbsoluteOutcomes raw accept h y j ∈ accept j (raw j) := by
+  unfold nativePacketAbsoluteOutcomes nativePacketAbsoluteWords
+  rw [dif_pos hj]
+  exact absoluteWord_mem_cast (fun t => accept t (raw t)) (Nat.zero_add j) _
+    ((terminalReadOutcomesEquiv raw accept 0 h).symm y ⟨j,hj⟩).property
+
+/-- The deterministic recovered strict word table follows the same
+original absolute clear trajectory. -/
+theorem loadedSuffixPlain_absoluteOutcomes {V : ℕ → Type*} [∀ j, Fintype (V j)] [∀ j, DecidableEq (V j)]
+    (m : ℕ → ℕ) (U : ∀ j, Matrix (Word m j × V (j+1)) (V j) ℂ)
+    (raw : ∀ j, Word m j) (accept : ∀ j, Word m j → Finset (Word m j))
+    (n : ℕ) (q : ∀ j, Label m j) (y : FutureUseOutcomes m raw accept 0 n) (ψ : V 0 → ℂ) :
+    loadedSuffixPlain m V U raw accept 0 n (futureUseMasksEquiv m 0 n (fun i => q (0+i.val))) y ψ =
+      loadedClearTimeline U (fun j => nativePacketAbsoluteOutcomes raw accept n y j+(q j).1) ψ
+        (physicalReadPathEnd 0 n) := by
+  let table := (terminalReadOutcomesEquiv raw accept 0 n).symm y
+  apply loadedClearTimeline_suffix
+  have h := terminalReadShifted_table raw accept 0 n (fun i => q (0+i.val)) table
+  change terminalReadShifted raw accept 0 n (futureUseMasksEquiv m 0 n (fun i => q (0+i.val)))
+    (terminalReadOutcomesEquiv raw accept 0 n table) = _ at h
+  rw [(terminalReadOutcomesEquiv raw accept 0 n).apply_symm_apply y] at h
+  have hy : (fun i : Fin n => (table i).val+(q (0+i.val)).1) =
+      fun i : Fin n => nativePacketAbsoluteOutcomes raw accept n y (0+i.val)+(q (0+i.val)).1 := by
+    funext i
+    rw [nativePacketAbsoluteOutcomes_fin]
+  rwa [hy] at h
+
 /-- Any strict outcome tape recovers its same compatible absolute
 outcomes and evaluates along the original clear trajectory. -/
 theorem loadedSuffixPlain_absoluteWords {V : ℕ → Type*} [∀ j, Fintype (V j)] [∀ j, DecidableEq (V j)]
@@ -54,23 +97,8 @@ theorem loadedSuffixPlain_absoluteWords {V : ℕ → Type*} [∀ j, Fintype (V j
     (n : ℕ) (q : ∀ j, Label m j) (y : FutureUseOutcomes m raw accept 0 n) (ψ : V 0 → ℂ) :
     ∃ Y : ∀ j, Word m j, (∀ j, j < n → Y j ∈ accept j (raw j)) ∧
       loadedSuffixPlain m V U raw accept 0 n (futureUseMasksEquiv m 0 n (fun i => q (0+i.val))) y ψ =
-        loadedClearTimeline U (fun j => Y j+(q j).1) ψ (physicalReadPathEnd 0 n) := by
-  let table := (terminalReadOutcomesEquiv raw accept 0 n).symm y
-  let Y := nativePacketAbsoluteWords (fun i : Fin n => (table i).val)
-  refine ⟨Y,?_,?_⟩
-  · intro j hj
-    unfold Y nativePacketAbsoluteWords
-    rw [dif_pos hj]
-    exact absoluteWord_mem_cast (fun t => accept t (raw t)) (Nat.zero_add j) _ (table ⟨j,hj⟩).property
-  · apply loadedClearTimeline_suffix
-    have h := terminalReadShifted_table raw accept 0 n (fun i => q (0+i.val)) table
-    change terminalReadShifted raw accept 0 n (futureUseMasksEquiv m 0 n (fun i => q (0+i.val)))
-      (terminalReadOutcomesEquiv raw accept 0 n table) = _ at h
-    rw [(terminalReadOutcomesEquiv raw accept 0 n).apply_symm_apply y] at h
-    have hy : (fun i : Fin n => (table i).val+(q (0+i.val)).1) =
-        fun i : Fin n => Y (0+i.val)+(q (0+i.val)).1 := by
-      funext i
-      rw [show Y (0+i.val) = (table i).val from nativePacketAbsoluteWords_fin _ i]
-    rwa [hy] at h
+        loadedClearTimeline U (fun j => Y j+(q j).1) ψ (physicalReadPathEnd 0 n) :=
+  ⟨nativePacketAbsoluteOutcomes raw accept n y,nativePacketAbsoluteOutcomes_mem raw accept n y,
+    loadedSuffixPlain_absoluteOutcomes m U raw accept n q y ψ⟩
 
 end QSampVerif.NativeFixedTranscript

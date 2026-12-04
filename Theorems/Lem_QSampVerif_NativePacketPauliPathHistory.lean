@@ -168,6 +168,36 @@ def nativePacketHistoryCut {n : ℕ} (m : ℕ → ℕ) (step : ℕ → RoundStep
     Qubits (step k).outW.length × Label m k :=
   if hk : k < total then nativePacketPauliHistoryArray m step total H ⟨k,hk⟩ else (fun _ => false,(0,0))
 
+/-- Appending a native response extends its cut table with precisely
+the new physical report and label. -/
+theorem nativePacketHistoryCut_snoc {n : ℕ} (m : ℕ → ℕ) (step : ℕ → RoundStep n)
+    {h : ℕ} (prev : NativePacketPauliHistory m step h)
+    (raw : Qubits (step h).outW.length) (q : Label m h) (i : Fin (h+1)) :
+    nativePacketHistoryCut m step (total := h+1) (prev,raw,q) i.val =
+      Fin.snoc (α := fun j : Fin (h+1) => Qubits (step j.val).outW.length × Label m j.val)
+        (fun j : Fin h => nativePacketHistoryCut m step prev j.val) (raw,q) i := by
+  rw [nativePacketHistoryCut,dif_pos i.isLt]
+  have hBefore : (fun j : Fin h => nativePacketHistoryCut m step prev j.val) =
+      nativePacketPauliHistoryArray m step h prev := by
+    funext j
+    exact dif_pos j.isLt
+  rw [hBefore]
+  rfl
+
+/-- The native history reindex preserves the original Fourier label
+at every valid cut, including the width transport from the zero clock. -/
+theorem nativePacketProverPauliPathEquiv_label (P : Prover) (m : ℕ → ℕ) (start h : ℕ)
+    (a : Path P start h) (q : FutureUseMasks m 0 h) (i : Fin h) :
+    let step (j : ℕ) := nativePacketProverStep P (start+j)
+    (nativePacketHistoryCut m step (nativePacketProverPauliPathEquiv P m start h (a,q)) i.val).2 =
+      Equiv.cast (congrArg (Label m) (Nat.zero_add i.val)) ((futureUseMasksEquiv m 0 h).symm q i) := by
+  intro step
+  rw [nativePacketHistoryCut,dif_pos i.isLt]
+  have hArray : nativePacketPauliHistoryArray m step h (nativePacketProverPauliPathEquiv P m start h (a,q)) = _ :=
+    (nativePacketPauliHistoryArray m step h).apply_symm_apply _
+  rw [hArray]
+  rfl
+
 private theorem nativePacketHistoryPrefix_self {n : ℕ} (m : ℕ → ℕ) (step : ℕ → RoundStep n)
     (total : ℕ) (H : NativePacketPauliHistory m step total) : nativePacketHistoryPrefix m step H total le_rfl = H :=
   (nativePacketPauliHistoryArray m step total).symm_apply_apply H
