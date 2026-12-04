@@ -15,7 +15,7 @@ private abbrev Last (lam : ℕ) (C : TargetCircuit) := (compiledTargetWord lam C
 
 /-- The terminal guard on the original pad tape is exactly the original
 verifier output after the certified final live replay. -/
-theorem targetSelectedTerminalOutput_iff {v depth ambient lam : ℕ} {C : TargetCircuit}
+theorem targetSelectedTerminalOutput_iff {v depth ambient lam proverWidth : ℕ} {C : TargetCircuit}
     (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v))
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (b : TargetPadRefinement lam C) (p : OriginalTargetPadTape π split tracks b)
@@ -23,7 +23,7 @@ theorem targetSelectedTerminalOutput_iff {v depth ambient lam : ℕ} {C : Target
     (selected : (TargetCCZIndex lam C × Fin 3) → Bool)
     (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin ambient)
     (V : ClassicalVerifier) (tape : Str) (start : ℕ) (tr : Transcript) (current : Option Str)
-    (native : ℕ → RoundStep ambient) (raw : ∀ k, Qubits (native k).outW.length)
+    (native : ℕ → RoundStep proverWidth) (raw : ∀ k, Qubits (native k).outW.length)
     (output : Qubits C.outW.length) :
     let x := commonInput lam C
     let cap := V.msgBound x

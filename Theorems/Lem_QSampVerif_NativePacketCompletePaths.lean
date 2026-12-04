@@ -108,6 +108,36 @@ theorem NativePacketPathFields.adaptive_step (P : Prover) (next : Transcript →
   change (L.getD k (none,[],[])).1.getD ⟨[],[],[]⟩ = _
   rw [List.getD_eq_getElem _ _ hp,hAt]
 
+/-- The packet field reader has the same complete raw reply as the
+literal adaptive path, including its empty reply at a missing step. -/
+theorem NativePacketPathFields.adaptive_raw_at (P : Prover) (next : Transcript → Str) (start h : ℕ)
+    (a : Path P start h) (tr : Transcript) (k : ℕ) (hk : k < h) :
+    let full := tr ++ (adaptiveRecords P next start h a tr).map Prod.snd
+    List.ofFn ((NativePacketPathFields.adaptive P next start h a tr).raw k) =
+      (full.getD (tr.length+k) ([],[])).2 := by
+  intro full
+  let records := adaptiveRecords P next start h a tr
+  have hk' : k < records.length := (adaptiveRecords_length P next start h a tr).symm ▸ hk
+  let r := records[k]'hk'
+  have hRecord : records[k]? = some r := List.getElem?_eq_getElem hk'
+  have hLength := (adaptiveRecords_at P next start h a tr k r hRecord).2.2
+  have hFull : full[tr.length+k]? = some r.2 := by
+    change (tr++records.map Prod.snd)[tr.length+k]? = _
+    rw [List.getElem?_append_right (Nat.le_add_right ..),Nat.add_sub_cancel_left,List.getElem?_map,hRecord]
+    rfl
+  rw [List.getD_eq_getElem?_getD,hFull,Option.getD_some]
+  apply List.ext_getElem
+  · rw [List.length_ofFn]
+    change ((records.getD k (none,[],[])).1.getD ⟨[],[],[]⟩).outW.length = r.2.2.length
+    rw [List.getD_eq_getElem _ _ hk']
+    change (r.1.getD ⟨[],[],[]⟩).outW.length = r.2.2.length
+    cases he : r.1 <;> simpa [he] using hLength.symm
+  · intro i hi hi'
+    rw [List.getElem_ofFn]
+    change (records.getD k (none,[],[])).2.2.getD i false = r.2.2[i]
+    rw [List.getD_eq_getElem _ _ hk']
+    exact List.getD_eq_getElem _ _ hi'
+
 def NativePacketPathFields.readPath {n : ℕ} {m : ℕ → ℕ} (S : NativePacketPathFields n)
     (select : ∀ k, Qubits (S.step k).outW.length → NativeMeasuredWord (m k))
     (accept : ∀ k, Finset (NativeMeasuredWord (m k))) : NativePacketReadPath n m :=

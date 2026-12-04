@@ -18,7 +18,7 @@ private abbrev Width (lam : ℕ) (C : TargetCircuit) := ambientWidth C.n (target
 layout uses the selected physical commands and installs the pad-tape
 successor on the original global live chart. -/
 theorem targetCCZSelectedStep_onLayout
-    {context sendContext bank roots offset prepare feedback bounds step command send : Str → Str} {clock : Str → ℕ}
+    {context sendContext bank roots offset prepare feedback bounds step command send : Str → Str} {clock : Str → ℕ} {proverWidth : ℕ}
     (hContext : TargetFrontContextSpec clock bank context) (hSendContext : TargetFrontContextSpec clock bank sendContext)
     (hRoots : TargetCCZRootFromViewSpec roots) (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
@@ -29,7 +29,7 @@ theorem targetCCZSelectedStep_onLayout
     (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : List (Str × Str))
     (ambient first offsetBits gates reports : ℕ) (i : TargetCCZIndex lam C) (a d e : Fin (Width lam C))
     (hGate : (compiledTargetWord lam C)[i.val] = .ccz a d e) (b : TargetPadRefinement lam C)
-    (native : ℕ → RoundStep ambient) (raw : ∀ k, Qubits (native k).outW.length)
+    (native : ℕ → RoundStep proverWidth) (raw : ∀ k, Qubits (native k).outW.length)
     (selected : (TargetCCZIndex lam C × Fin 3) → Bool) :
     let x := commonInput lam C
     let μ := protocolScale lam C.encode.length

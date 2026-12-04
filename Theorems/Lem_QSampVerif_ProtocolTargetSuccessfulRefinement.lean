@@ -23,7 +23,7 @@ private abbrev Width (lam : ℕ) (C : TargetCircuit) := ambientWidth C.n (target
 widths and exactly one strict record on its original physical key tape. -/
 theorem targetSuccessfulRefinement_of_actualOutput
     {context sendContext bank retained seed roots offset prepare feedback bounds hStep cStep hFeedback command send : Str → Str}
-    {clock : Str → ℕ}
+    {clock : Str → ℕ} {proverWidth : ℕ}
     (hContext : TargetFrontContextSpec clock bank context) (hSendContext : TargetFrontContextSpec clock bank sendContext)
     (hSeedSpec : TargetInitialFromViewSpec context seed)
     (hRoots : TargetCCZRootFromViewSpec roots) (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
@@ -34,7 +34,7 @@ theorem targetSuccessfulRefinement_of_actualOutput
     (hCmd : TargetCCZTranscriptCommandSpec split tracks command) (hSend : TargetCCZSendFromViewSpec sendContext prepare command bounds send)
     (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup) (tape : Str) (tr : Transcript)
     (ambient first offsetBits gates reports : ℕ)
-    (native : ℕ → RoundStep ambient) (msg : ℕ → Str) (raw : ∀ k, Qubits (native k).outW.length)
+    (native : ℕ → RoundStep proverWidth) (msg : ℕ → Str) (raw : ∀ k, Qubits (native k).outW.length)
     (output : Qubits C.outW.length) :
     let x := commonInput lam C
     let μ := protocolScale lam C.encode.length

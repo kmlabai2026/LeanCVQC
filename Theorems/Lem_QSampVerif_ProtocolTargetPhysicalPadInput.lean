@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_ProtocolTargetSelectedPadTrace
 import Theorems.Lem_QSampVerif_ProtocolTargetStrictRefinement
 
 set_option autoImplicit false
+set_option synthInstance.maxSize 512
 set_option maxHeartbeats 3100000
 set_option maxRecDepth 10500
 
@@ -20,6 +21,17 @@ structure TargetPhysicalPadInput (v lam : ℕ) (C : TargetCircuit) where
   initial : Fin (Width lam C) → PadPair v
   hadamard : TargetHadamardIndex lam C → PadPair v × PadPair v
   ccz : TargetCCZIndex lam C → TargetCCZPhysicalFreshPads v
+
+noncomputable instance (v lam : ℕ) (C : TargetCircuit) : Fintype (TargetPhysicalPadInput v lam C) := by
+  classical
+  letI : Fintype (TargetCCZPhysicalFreshPads v) :=
+    @instFintypeProd _ _ (inferInstanceAs (Fintype (Fin 3 → PadPair v)))
+      (inferInstanceAs (Fintype (TargetCCZAuxPacket → PadPair v)))
+  letI : Fintype (TargetCCZIndex lam C → TargetCCZPhysicalFreshPads v) := Pi.instFintype
+  exact Fintype.ofEquiv
+    ((Fin (Width lam C) → PadPair v) × (TargetHadamardIndex lam C → PadPair v × PadPair v) ×
+      (TargetCCZIndex lam C → TargetCCZPhysicalFreshPads v))
+    ⟨fun p => ⟨p.1,p.2.1,p.2.2⟩,fun p => (p.initial,p.hadamard,p.ccz),fun _ => rfl,fun _ => rfl⟩
 
 namespace TargetPhysicalPadInput
 
@@ -124,6 +136,123 @@ theorem tape_ccz (input : TargetPhysicalPadInput v lam C)
       ((targetGatePadStateAt π split tracks b (input.tape π split tracks b) i.val.val i.val.isLt.le).openFuture i.val).1 = input.ccz i := by
   rw [input.tape_fresh π split tracks b i.val,input.freshAt_eq π split tracks b i.val (.ccz a d e) hGate]
   exact (Equiv.cast _).apply_symm_apply _
+
+private theorem hadamardGate (i : TargetHadamardIndex lam C) :
+    ∃ q : Fin (Width lam C), (compiledTargetWord lam C)[i.val] = .h q := by
+  cases h : (compiledTargetWord lam C)[i.val] with
+  | h q => exact ⟨q,rfl⟩
+  | ccz a d e => have hTag := i.2; rw [h] at hTag; contradiction
+
+private theorem cczGate (i : TargetCCZIndex lam C) :
+    ∃ op : Fin 3 → Fin (Width lam C), (compiledTargetWord lam C)[i.val] = .ccz (op 0) (op 1) (op 2) := by
+  cases h : (compiledTargetWord lam C)[i.val] with
+  | h q => exact (i.2 (by rw [h]; rfl)).elim
+  | ccz a d e => exact ⟨![a,d,e],rfl⟩
+
+/-- Recover the physical original prepared-packet keys from the same
+chronological input tape, before any strict decoder is applied. -/
+noncomputable def ofTape (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (p : OriginalTargetPadTape π split tracks b) : TargetPhysicalPadInput v lam C where
+  initial := p.1
+  hadamard i :=
+    let h := hadamardGate i
+    cast (congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_hadamard π split tracks b i.val h.choose h.choose_spec))
+      ((targetGatePadStateAt π split tracks b p i.val.val i.val.isLt.le).openFuture i.val).1
+  ccz i :=
+    let h := cczGate i
+    cast (congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_ccz π split tracks b i.val h.choose h.choose_spec))
+      ((targetGatePadStateAt π split tracks b p i.val.val i.val.isLt.le).openFuture i.val).1
+
+private theorem ofTape_freshAt (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (p : OriginalTargetPadTape π split tracks b) (i : Fin (Last lam C)) :
+    (ofTape π split tracks b p).freshAt π split tracks b i =
+      ((targetGatePadStateAt π split tracks b p i.val i.isLt.le).openFuture i).1 := by
+  let s := targetGatePadStateAt π split tracks b p i.val i.isLt.le
+  cases hGate : (compiledTargetWord lam C)[i] with
+  | h q =>
+    rw [freshAt_eq _ π split tracks b i (.h q) hGate]
+    let j : TargetHadamardIndex lam C := ⟨i,by rw [hGate]; rfl⟩
+    let eq := congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_hadamard π split tracks b i q hGate)
+    have hChosen : (ofTape π split tracks b p).hadamard j = (Equiv.cast eq) (s.openFuture i).1 := by
+      let h := hadamardGate j
+      have he : h.choose = q := RealInstr.h.inj (h.choose_spec.symm.trans hGate)
+      have hl (a : Fin (Width lam C)) (ha : (compiledTargetWord lam C)[i] = .h a) (he : a = q) :
+          cast (congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_hadamard π split tracks b i a ha)) (s.openFuture i).1 =
+            (Equiv.cast eq) (s.openFuture i).1 := by cases he; rfl
+      exact hl h.choose h.choose_spec he
+    change (Equiv.cast eq).symm ((ofTape π split tracks b p).hadamard j) = (s.openFuture i).1
+    rw [hChosen,Equiv.symm_apply_apply]
+  | ccz a d e =>
+    rw [freshAt_eq _ π split tracks b i (.ccz a d e) hGate]
+    let j : TargetCCZIndex lam C := ⟨i,by simp [hGate,PhysicalEmitter.gateTag]⟩
+    let op : Fin 3 → Fin (Width lam C) := ![a,d,e]
+    let eq := congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_ccz π split tracks b i op hGate)
+    have hChosen : (ofTape π split tracks b p).ccz j = (Equiv.cast eq) (s.openFuture i).1 := by
+      let h := cczGate j
+      obtain ⟨h0,h1,h2⟩ := RealInstr.ccz.inj (h.choose_spec.symm.trans hGate)
+      have he : h.choose = op := by funext r; fin_cases r <;> assumption
+      have hl (o : Fin 3 → Fin (Width lam C)) (ho : (compiledTargetWord lam C)[i] = .ccz (o 0) (o 1) (o 2)) (he : o = op) :
+          cast (congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_ccz π split tracks b i o ho)) (s.openFuture i).1 =
+            (Equiv.cast eq) (s.openFuture i).1 := by cases he; rfl
+      exact hl h.choose h.choose_spec he
+    change (Equiv.cast eq).symm ((ofTape π split tracks b p).ccz j) = (s.openFuture i).1
+    rw [hChosen,Equiv.symm_apply_apply]
+
+theorem tape_ofTape (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (p : OriginalTargetPadTape π split tracks b) :
+    (ofTape π split tracks b p).tape π split tracks b = p := by
+  let input := ofTape π split tracks b p
+  let cut := targetCompiledGatePadCut π split tracks b
+  let same (i : ℕ) (hi : i ≤ Last lam C) :=
+    input.future π split tracks b i = (targetGatePadStateAt π split tracks b p i hi).future
+  have hLast : same (Last lam C) le_rfl := by
+    have : Subsingleton (targetFreshPadSuffix cut (Last lam C) (Last lam C-Last lam C)) := by
+      rw [Nat.sub_self]
+      exact inferInstanceAs (Subsingleton Unit)
+    exact Subsingleton.elim (α := targetFreshPadSuffix cut (Last lam C) (Last lam C-Last lam C)) _ _
+  have hStep (k : ℕ) (hk : k < Last lam C) (hNext : same (k+1) hk) : same k hk.le := by
+    let i : Fin (Last lam C) := ⟨k,hk⟩
+    let s := targetGatePadStateAt π split tracks b p k i.isLt.le
+    let E := Equiv.cast (congrArg (targetFreshPadSuffix cut k) (targetGateRemaining_succ i))
+    apply E.injective
+    exact (input.future_succ π split tracks b i).trans (Prod.ext (ofTape_freshAt π split tracks b p i) hNext)
+  exact Prod.ext rfl (Nat.decreasingInduction (motive := same) hStep hLast (Nat.zero_le _))
+
+/-- The physical prepared-packet coordinates and chronological tape
+have identical uniform averages for every logical refinement. -/
+noncomputable def tapeEquiv (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) : TargetPhysicalPadInput v lam C ≃ OriginalTargetPadTape π split tracks b :=
+  Equiv.ofBijective (fun p => p.tape π split tracks b) (by
+    constructor
+    · intro x y h
+      cases x with
+      | mk initialX hadamardX cczX =>
+        cases y with
+        | mk initialY hadamardY cczY =>
+          change (TargetPhysicalPadInput.mk initialX hadamardX cczX).tape π split tracks b =
+            (TargetPhysicalPadInput.mk initialY hadamardY cczY).tape π split tracks b at h
+          have he : initialX = initialY := congrArg Prod.fst h
+          have hh : hadamardX = hadamardY := by
+            funext i
+            let a := hadamardGate i
+            have hx := tape_hadamard ⟨initialX,hadamardX,cczX⟩ π split tracks b i.val a.choose a.choose_spec
+            have hy := tape_hadamard ⟨initialY,hadamardY,cczY⟩ π split tracks b i.val a.choose a.choose_spec
+            rw [h] at hx
+            exact hx.symm.trans hy
+          have hc : cczX = cczY := by
+            funext i
+            let a := cczGate i
+            have hx := tape_ccz ⟨initialX,hadamardX,cczX⟩ π split tracks b i (a.choose 0) (a.choose 1) (a.choose 2) a.choose_spec
+            have hy := tape_ccz ⟨initialY,hadamardY,cczY⟩ π split tracks b i (a.choose 0) (a.choose 1) (a.choose 2) a.choose_spec
+            rw [h] at hx
+            exact hx.symm.trans hy
+          rw [he,hh,hc]
+    · intro p
+      exact ⟨ofTape π split tracks b p,tape_ofTape π split tracks b p⟩)
 
 end TargetPhysicalPadInput
 

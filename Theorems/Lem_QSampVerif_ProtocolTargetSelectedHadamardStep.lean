@@ -16,7 +16,7 @@ attribute [local irreducible] protocolScale
 /-- A passing Hadamard row of the original strict tape advances the
 actual live table with precisely the tape successor keys on the common
 physical chart, even on an arbitrary clipped native transcript. -/
-theorem targetHadamardStep_fromSelectedTape {context bank feedback step : Str → Str} {clock : Str → ℕ}
+theorem targetHadamardStep_fromSelectedTape {context bank feedback step : Str → Str} {clock : Str → ℕ} {proverWidth : ℕ}
     (hContext : TargetFrontContextSpec clock bank context) (hFeedback : TargetHadamardTranscriptAdvanceSpec feedback)
     (hStep : ∀ ctx retained i live, step (tup [tup [tup [ctx,retained],unary i],live]) = feedback (tup [tup [ctx,unary i],live]))
     (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : List (Str × Str)) (ambient : ℕ)
@@ -24,7 +24,7 @@ theorem targetHadamardStep_fromSelectedTape {context bank feedback step : Str �
     (selected : (TargetCCZIndex lam C × Fin 3) → Bool)
     (i : Fin (compiledTargetWord lam C).length) (q : Fin (ambientWidth C.n (targetTicketBits lam C)))
     (hGate : (compiledTargetWord lam C)[i] = .h q) (b : TargetPadRefinement lam C)
-    (native : ℕ → RoundStep ambient) (raw : ∀ k, Qubits (native k).outW.length) (retained : Str) :
+    (native : ℕ → RoundStep proverWidth) (raw : ∀ k, Qubits (native k).outW.length) (retained : Str) :
     let x := commonInput lam C
     let μ := protocolScale lam C.encode.length
     let v := Nat.clog 3 (μ^3)

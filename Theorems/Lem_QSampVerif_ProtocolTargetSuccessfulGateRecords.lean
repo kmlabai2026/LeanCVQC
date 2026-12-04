@@ -19,7 +19,7 @@ private abbrev Width (lam : ℕ) (C : TargetCircuit) := ambientWidth C.n (target
 /-- Successful gate callbacks uniquely identify both the H and CCZ
 gate records using the authenticated old table at each original cut. -/
 theorem targetSuccessfulGateRecords_fromLayout
-    {context bank retained roots offset prepare feedback bounds hStep cStep hFeedback : Str → Str} {clock : Str → ℕ}
+    {context bank retained roots offset prepare feedback bounds hStep cStep hFeedback : Str → Str} {clock : Str → ℕ} {proverWidth : ℕ}
     (hContext : TargetFrontContextSpec clock bank context) (hRoots : TargetCCZRootFromViewSpec roots)
     (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
@@ -29,7 +29,7 @@ theorem targetSuccessfulGateRecords_fromLayout
     (hCStep : TargetCCZAdvanceFromViewSpec prepare feedback bounds cStep)
     (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : Transcript)
     (ambient first offsetBits gates reports : ℕ)
-    (native : ℕ → RoundStep ambient) (raw : ∀ k, Qubits (native k).outW.length) :
+    (native : ℕ → RoundStep proverWidth) (raw : ∀ k, Qubits (native k).outW.length) :
     let x := commonInput lam C
     let μ := protocolScale lam C.encode.length
     let v := Nat.clog 3 (μ^3)

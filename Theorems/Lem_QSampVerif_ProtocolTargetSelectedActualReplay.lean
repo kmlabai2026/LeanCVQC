@@ -21,7 +21,7 @@ private abbrev Width (lam : ℕ) (C : TargetCircuit) := ambientWidth C.n (target
 At CCZ it also identifies each physical send in the gate's replay. -/
 theorem targetSelectedActualReplay_stage
     {context sendContext bank retained roots offset prepare feedback bounds hStep cStep hFeedback command send : Str → Str}
-    {clock : Str → ℕ}
+    {clock : Str → ℕ} {proverWidth : ℕ}
     (hContext : TargetFrontContextSpec clock bank context) (hSendContext : TargetFrontContextSpec clock bank sendContext)
     (hRoots : TargetCCZRootFromViewSpec roots) (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
@@ -31,7 +31,7 @@ theorem targetSelectedActualReplay_stage
     (hCmd : TargetCCZTranscriptCommandSpec split tracks command) (hSend : TargetCCZSendFromViewSpec sendContext prepare command bounds send)
     (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : Transcript)
     (ambient first offsetBits gates reports : ℕ)
-    (b : TargetPadRefinement lam C) (native : ℕ → RoundStep ambient) (raw : ∀ k, Qubits (native k).outW.length)
+    (b : TargetPadRefinement lam C) (native : ℕ → RoundStep proverWidth) (raw : ∀ k, Qubits (native k).outW.length)
     (selected : (TargetCCZIndex lam C × Fin 3) → Bool) :
     let x := commonInput lam C
     let μ := protocolScale lam C.encode.length
@@ -173,7 +173,7 @@ theorem targetSelectedActualReplay_stage
 physical chart at every compiled boundary on a strict native path. -/
 theorem targetSelectedActualReplay_onStrictTape
     {context sendContext bank retained seed roots offset prepare feedback bounds hStep cStep hFeedback command send : Str → Str}
-    {clock : Str → ℕ}
+    {clock : Str → ℕ} {proverWidth : ℕ}
     (hContext : TargetFrontContextSpec clock bank context) (hSendContext : TargetFrontContextSpec clock bank sendContext)
     (hRoots : TargetCCZRootFromViewSpec roots) (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
@@ -183,7 +183,7 @@ theorem targetSelectedActualReplay_onStrictTape
     (hCmd : TargetCCZTranscriptCommandSpec split tracks command) (hSend : TargetCCZSendFromViewSpec sendContext prepare command bounds send)
     (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : Transcript)
     (ambient first offsetBits gates reports : ℕ)
-    (b : TargetPadRefinement lam C) (native : ℕ → RoundStep ambient) (raw : ∀ k, Qubits (native k).outW.length)
+    (b : TargetPadRefinement lam C) (native : ℕ → RoundStep proverWidth) (raw : ∀ k, Qubits (native k).outW.length)
     (selected : (TargetCCZIndex lam C × Fin 3) → Bool) :
     let x := commonInput lam C
     let μ := protocolScale lam C.encode.length
