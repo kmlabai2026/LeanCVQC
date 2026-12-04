@@ -50,6 +50,37 @@ def targetGatePastOfRetired (v lam : ℕ) (C : TargetCircuit)
   cast (congrArg (targetGatePastKeys v lam C) (targetGatePastEnd_sub 0 (Nat.zero_le (Last lam C))))
     (targetGatePastAppend v lam C 0 (Last lam C) () p)
 
+private def targetGatePastAppendEquiv (v lam : ℕ) (C : TargetCircuit) :
+    ∀ i h, (targetGatePastKeys v lam C i × TargetRetiredPadSuffix (targetReadRetiredPads v lam C) i h) ≃
+      targetGatePastKeys v lam C (physicalReadPathEnd i h)
+  | _,0 => Equiv.prodPUnit _
+  | i,h+1 =>
+    ((Equiv.prodAssoc _ _ _).symm.trans ((Equiv.prodComm _ _).prodCongr (Equiv.refl _))).trans
+      (targetGatePastAppendEquiv v lam C (i+1) h)
+
+private theorem targetGatePastAppendEquiv_apply (v lam : ℕ) (C : TargetCircuit)
+    (i h : ℕ) (past : targetGatePastKeys v lam C i) (p : TargetRetiredPadSuffix (targetReadRetiredPads v lam C) i h) :
+    targetGatePastAppendEquiv v lam C i h (past,p) = targetGatePastAppend v lam C i h past p := by
+  induction h generalizing i with
+  | zero => rfl
+  | succ h ih => exact ih (i+1) (p.1,past) p.2
+
+/-- Forward and accumulated representations of the retained original
+pad tape have the same independent product law. -/
+def targetGatePastOfRetiredEquiv (v lam : ℕ) (C : TargetCircuit) :
+    TargetRetiredPadSuffix (targetReadRetiredPads v lam C) 0 (Last lam C) ≃ targetGatePastKeys v lam C (Last lam C) :=
+  (Equiv.punitProd _).symm.trans
+    ((targetGatePastAppendEquiv v lam C 0 (Last lam C)).trans
+      (Equiv.cast (congrArg (targetGatePastKeys v lam C) (targetGatePastEnd_sub 0 (Nat.zero_le (Last lam C))))))
+
+theorem targetGatePastOfRetiredEquiv_apply (v lam : ℕ) (C : TargetCircuit)
+    (p : TargetRetiredPadSuffix (targetReadRetiredPads v lam C) 0 (Last lam C)) :
+    targetGatePastOfRetiredEquiv v lam C p = targetGatePastOfRetired v lam C p := by
+  unfold targetGatePastOfRetiredEquiv targetGatePastOfRetired
+  dsimp only [Equiv.trans_apply,Equiv.punitProd_symm_apply,Equiv.cast_apply]
+  change cast _ (targetGatePastAppendEquiv v lam C 0 (Last lam C) ((),p)) = _
+  rw [targetGatePastAppendEquiv_apply]
+
 private noncomputable def TargetGatePadState.remainingPast {v lam : ℕ} {C : TargetCircuit}
     {π : Equiv.Perm (Positions v)} {split : Fin 8 ≃ Fin 4 ⊕ Fin 4}
     {tracks : Fin 4 ≃ Bool × Fin 2} {b : TargetPadRefinement lam C} {i : ℕ}

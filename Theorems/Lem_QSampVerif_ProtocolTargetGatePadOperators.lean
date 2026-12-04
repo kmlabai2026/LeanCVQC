@@ -123,14 +123,14 @@ def targetGateRetiredKeysAt (v : ℕ) {n : ℕ} : Option (RealInstr n) → Type
   | some (.ccz _ _ _) => UseDiscardedPads (PadPair v) × TargetCCZInactivePads v
   | _ => Unit
 
-private theorem targetGateRetiredKeysAt_actual (v lam : ℕ) (C : TargetCircuit) (i : ℕ) :
+theorem targetGateRetiredKeysAt_actual (v lam : ℕ) (C : TargetCircuit) (i : ℕ) :
     targetReadRetiredPads v lam C i = targetGateRetiredKeysAt v (compiledTargetWord lam C)[i]? := by
   unfold targetReadRetiredPads
   cases (compiledTargetWord lam C)[i]? with
   | none => rfl
   | some g => cases g <;> rfl
 
-private noncomputable def targetGateRetiredPadAt {v n : ℕ} (π : Equiv.Perm (Positions v)) :
+noncomputable def targetGateRetiredPadAt {v n : ℕ} (π : Equiv.Perm (Positions v)) :
     (g : Option (RealInstr n)) → targetGateRetiredKeysAt v g →
       Matrix (targetGateRetiredBasisAt v g) (targetGateRetiredBasisAt v g) ℂ
   | some (.ccz _ _ _), p => targetCCZGateRetiredPad π p

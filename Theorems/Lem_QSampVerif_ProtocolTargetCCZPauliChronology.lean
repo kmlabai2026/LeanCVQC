@@ -19,6 +19,14 @@ abbrev TargetCCZPauliRegister (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
     (tracks : Fin 4 ≃ Bool × Fin 2) (R : Type*) (i : ℕ) :=
   NativeUseRegister v split tracks (cczClock i) R
 
+/-- Inside the actual CCZ window the chronological carrier is the
+native register at the corresponding finite cut. -/
+def targetCCZPauliFiniteBasis (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (R : Type*) (s : Fin 11) :
+    TargetCCZPauliRegister v split tracks R s.val ≃ NativeUseRegister v split tracks s R :=
+  Equiv.cast (congrArg (fun j => NativeUseRegister v split tracks j R)
+    (Fin.ext (min_eq_left (Nat.le_of_lt_succ s.isLt))))
+
 private abbrev KeyAt (v i : ℕ) :=
   NativeFixedTranscript.NativeMeasuredWord (nativeUseLayerGroupWidth v i) ×
     NativeFixedTranscript.NativeMeasuredWord (nativeUseLayerGroupWidth v i)
