@@ -49,6 +49,82 @@ noncomputable def nativeCCZUseAdvance {v ambient : ℕ} {roster : List Str} (spl
   | ⟨8,_⟩,P => useCNOTAdvance P split tracks 2 π s raw decoded
   | ⟨9,_⟩,P => useHAdvance P (0 : Fin 2) (1 : Fin 2) π s raw
 
+/-- Number of authenticated report packets consumed by the native
+feedback at a given physical cut. The prelude's extra rows are untouched
+by the strict decoder. -/
+def nativeCCZUseFeedbackPackets (stage : Fin 10) : ℕ :=
+  ![2,1,2,16,2,1,16,1,16,2] stage
+
+private theorem feedbackPrefix_guard {n : ℕ} {raw other : Str} (h : raw.take n = other.take n) :
+    n ≤ raw.length ↔ n ≤ other.length := by
+  have he := congrArg List.length h
+  simp only [List.length_take] at he
+  omega
+
+private theorem feedbackPrefix_word {n : ℕ} {raw other : Str} (h : raw.take n = other.take n) :
+    (fun j : Fin n => raw.getD j.val false) = fun j => other.getD j.val false := by
+  funext j
+  have hej := congrArg (fun a : Str => a.getD j.val false) h
+  simpa only [List.getD_eq_getElem?_getD,List.getElem?_take_of_lt j.isLt] using hej
+
+/-- The literal CCZ state advance depends on exactly the authenticated
+prefix of the original reply, including its short-reply guard. -/
+theorem nativeCCZUseAdvance_prefix_congr {v ambient : ℕ} {roster : List Str}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (s : NativeCCZKeyState v) (decoded order : Bool) (cell : ℕ) (stage : Fin 10)
+    (P : NativeCCZPlacedUse v (cczUseReadRoleCount stage) (cczUseWriteRoleCount stage) ambient roster)
+    (raw other : Str)
+    (hPrefix : raw.take (nativeCCZUseFeedbackPackets stage*(3*7^v)) =
+      other.take (nativeCCZUseFeedbackPackets stage*(3*7^v))) :
+    nativeCCZUseAdvance split tracks π s raw decoded order cell stage P =
+      nativeCCZUseAdvance split tracks π s other decoded order cell stage P := by
+  have hH {rows : ℕ} (keys : RegisterKeys v rows) (a b : Fin rows) (output : Pad (Positions v))
+      (h : raw.take (2*(3*7^v)) = other.take (2*(3*7^v))) :
+      nativeCCZAuthenticatedHKeys π keys a b output raw = nativeCCZAuthenticatedHKeys π keys a b output other := by
+    unfold nativeCCZAuthenticatedHKeys
+    rw [if_congr (feedbackPrefix_guard h) rfl rfl,feedbackPrefix_word h]
+  have hC (g : Fin 3) (keys : RegisterKeys v 16) (out : RegisterKeys v 5)
+      (h : raw.take (16*(3*7^v)) = other.take (16*(3*7^v))) :
+      nativeCCZAuthenticatedControlledKeys split tracks g π keys out raw decoded =
+        nativeCCZAuthenticatedControlledKeys split tracks g π keys out other decoded := by
+    unfold nativeCCZAuthenticatedControlledKeys
+    rw [if_congr (feedbackPrefix_guard h) rfl rfl,feedbackPrefix_word h]
+  have hD (B : MeasurementBasis) (key : Pad (Positions v))
+      (h : raw.take (3*7^v) = other.take (3*7^v)) :
+      nativeCCZAuthenticatedControl B π key raw order = nativeCCZAuthenticatedControl B π key other order := by
+    unfold nativeCCZAuthenticatedControl
+    rw [if_congr (feedbackPrefix_guard h) rfl rfl]
+    have hw : (fun j : Fin (1*(3*7^v)) => raw.getD j.val false) = fun j => other.getD j.val false :=
+      feedbackPrefix_word (by simpa only [Nat.one_mul] using h)
+    exact if_congr Iff.rfl (congrArg (fun input =>
+      (B.decode v π key (nativeRawPacket (reports := 1) input 0)).map fun c => (c,xor c order)) hw) rfl
+  have hUseH {reads : ℕ} (placed : NativeCCZPlacedUse v reads 1 ambient roster) (a b : Fin reads)
+      (state : NativeCCZKeyState v)
+      (h : raw.take (2*(3*7^v)) = other.take (2*(3*7^v))) :
+      useHAdvance placed a b π state raw = useHAdvance placed a b π state other :=
+    congrArg (placed.applyPatch state) (hH (placed.readKeys state) a b (placed.writeKeys state 0) h)
+  have hUseC (placed : NativeCCZPlacedUse v 16 5 ambient roster) (g : Fin 3)
+      (h : raw.take (16*(3*7^v)) = other.take (16*(3*7^v))) :
+      useCNOTAdvance placed split tracks g π s raw decoded = useCNOTAdvance placed split tracks g π s other decoded :=
+    congrArg (placed.applyPatch s) (hC g (placed.readKeys s) (placed.writeKeys s) h)
+  have hUseD {reads : ℕ} (placed : NativeCCZPlacedUse v reads 0 ambient roster) (B : MeasurementBasis)
+      (a : Fin reads) (state : NativeCCZKeyState v)
+      (h : raw.take (1*(3*7^v)) = other.take (1*(3*7^v))) :
+      useControlAdvance placed B a π state raw order cell = useControlAdvance placed B a π state other order cell :=
+    congrArg (Option.map fun bits : Bool × Bool => state.writeControl cell [bits.1,bits.2])
+      (hD B (placed.readKeys state a) (by simpa only [Nat.one_mul] using h))
+  fin_cases stage
+  · exact hUseH P (0 : Fin 6) (1 : Fin 6) (P.prelude 0 s) hPrefix
+  · exact hUseD P .x (0 : Fin 2) (P.prelude 1 s) hPrefix
+  · exact hUseH P (0 : Fin 2) (1 : Fin 2) s hPrefix
+  · exact hUseC P 0 hPrefix
+  · exact hUseH P (0 : Fin 2) (1 : Fin 2) s hPrefix
+  · exact hUseD P .z (0 : Fin 1) s hPrefix
+  · exact hUseC P 1 hPrefix
+  · exact hUseD P .z (0 : Fin 1) s hPrefix
+  · exact hUseC P 2 hPrefix
+  · exact hUseH P (0 : Fin 2) (1 : Fin 2) s hPrefix
+
 /-- The only control-cell writes occur on the three direct readouts.
 All other cells retain their recorded original bits on a passing step. -/
 theorem nativeCCZUseAdvance_control_at {v ambient : ℕ} {roster : List Str}
