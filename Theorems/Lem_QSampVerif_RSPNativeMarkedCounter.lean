@@ -11,6 +11,12 @@ record with actual attempt marks, G/B failures, and the current abort bit. -/
 def rspMarkedCounterWord (kept tested won marks failures : ℕ) (aborted : Bool) : Str :=
   tup [rspCounterWord kept tested won, unary marks, unary failures, [aborted]]
 
+theorem rspMarkedCounterWord_length (kept tested won marks failures : ℕ) (aborted : Bool) :
+    (rspMarkedCounterWord kept tested won marks failures aborted).length =
+      4 * (kept + tested + won) + 2 * (marks + failures) + 12 := by
+  simp [rspMarkedCounterWord,rspCounterWord,tup, selfDelim_length,unary]
+  omega
+
 private def countTrue (word : Str) : Str :=
   StringTransducers.rewriteBits [] [] (fun b => if b then [true] else []) word
 

@@ -246,6 +246,9 @@ theorem modifiedOutcome_off_formatRecord (n : ℕ) (w : NativeMarkedOutcome.Wire
 theorem continuationScratch_ne_history (n : ℕ) (j : Fin 59) : (continuation n).scratch j ≠ (kept n).history :=
   (slot_ne_slot _ 86 1 141 59 (by decide) (by decide) (by decide) 0 j).symm
 
+theorem continuationRecord_ne_history (n : ℕ) (j : Fin 54) : (continuation n).record j ≠ (kept n).history :=
+  (slot_ne_slot _ 86 1 87 54 (by decide) (by decide) (by decide) 0 j).symm
+
 theorem answer_ne_history (n : ℕ) (j : Fin 9) : (reentry n).answer j ≠ (kept n).history :=
   (slot_ne_slot _ 86 1 200 9 (by decide) (by decide) (by decide) 0 j).symm
 

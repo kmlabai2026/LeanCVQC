@@ -143,6 +143,50 @@ theorem scheduledFirstReply_auxBlank {cap time : ℕ} {f : Str → Str} (P : Pro
   exact scheduledMarkedAttempt_firstReply_blank_aux (time := time) P base M hWidth words future w hw
     (fun i => (formats i).inBank (hBanks i)) anchor init hInit
 
+/-- The actual first reply and all three installed programs leave every
+unused current auxiliary coordinate initialized before extraction. -/
+theorem scheduledFormatted_beforeKeep_blank {original rounds cap time : ℕ} {f f₀ f₁ f₂ : Str → Str}
+    (P : Prover) (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]
+    (hWidth : P.size ≤ 2*cap)
+    (D : TM2ComputableInPolyTime (id : Str → Str) id f₀) [∀ j, Fintype (D.tm.Γ j)]
+    (C : TM2ComputableInPolyTime (id : Str → Str) id f₁) [∀ j, Fintype (C.tm.Γ j)]
+    (B : TM2ComputableInPolyTime (id : Str → Str) id f₂) [∀ j, Fintype (B.tm.Γ j)]
+    (cap₀ t₀ cap₁ t₁ cap₂ t₂ : ℕ) (hFit₀ : 36 ≤ cap₀) (hFit₁ : 54 ≤ cap₁) (hFit₂ : 3 ≤ cap₂)
+    (bits C₀ d κ L : ℕ) (modes : List RSPComputationMode) (code : Str) (clip : ℕ) (i : Fin rounds)
+    (anchor : Fin rounds → Fin 9) :
+    let K := modes.length
+    let w₀ := Padded.width D.toTM2ComputableAux cap₀ t₀
+    let w₁ := Padded.width C.toTM2ComputableAux cap₁ t₁
+    let w₂ := Padded.width B.toTM2ComputableAux cap₂ t₂
+    let base := baseWidth original rounds K bits w₀ w₁ w₂
+    let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
+    let extra := base+reserved
+    let area := arenaWidth P.n rounds extra
+    let e := attemptPlacement P.n rounds extra i
+    let A := fun j => scheduledFormattedAttempt (original := original) (time := time) P M hWidth D C B cap₀ t₀ cap₁ t₁ cap₂ t₂
+      hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes j code clip (anchor j)
+    let prepass := scheduledCircuit (time := time) P original rounds bits w₀ w₁ w₂ C₀ d κ L modes M hWidth
+    let formatted := runLayered (A i).formatRecord (runLayered ((A i).firstPorts.circuit rounds) (prefixState A prepass i.val))
+    ∀ x : Qubits area, formatted x ≠ 0 → ∀ w, w ∉ Set.range (proverCore P.n) → w ∉ formatRecordWires P.n → x (e w) = false := by
+  intro K w₀ w₁ w₂ base reserved extra area e A prepass formatted x hx w hCore hOff
+  let formats := fun j : Fin rounds => scheduledReplyFormat (original := original) (time := time) P M hWidth D C B
+    cap₀ t₀ cap₁ t₁ cap₂ t₂ hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes j code clip
+  let raw := (A i).firstPorts.report.trans (arenaTail P.n rounds extra)
+  let input := runLayered ((A i).firstPorts.circuit rounds) (prefixState A prepass i.val)
+  have hInitial := scheduledFirstReply_auxBlank P original rounds bits w₀ w₁ w₂ C₀ d κ L modes M hWidth formats anchor i w hCore
+  have hTargets (l : List (Instr area)) (hl : l ∈ (formats i).circuit) (g : Instr area) (hg : g ∈ l) :
+      historyMixingWire g ≠ some (e w) := by
+    intro hm
+    rcases placedFormat_targets (n := P.n) (original := original) (reserved := reserved) D C B cap₀ t₀ cap₁ t₁ cap₂ t₂
+        hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes i code clip raw
+        (scheduledReport_off_formatterBase (time := time) P base M hWidth i false) l hl g hg (e w) hm with
+      ⟨j,hj⟩ | ⟨w',hw',he⟩
+    · exact arenaTail_off_attempt P.n rounds extra i (coreWire base reserved (formatInBase original rounds K bits w₀ w₁ w₂ i j))
+        ⟨w,hj.symm⟩
+    · exact hOff (e.injective he ▸ hw')
+  by_contra ht
+  exact hx (runLayered_blank_targets (formats i).circuit (e w) hTargets input hInitial x (Bool.eq_true_of_not_eq_false ht))
+
 /-- Immediately before extraction the current chart contains exactly
 the incoming live prover fiber, with all non-input chart bits zero. -/
 theorem scheduledBeforeExtraction_input {cap time : ℕ} {f : Str → Str} (P : Prover)

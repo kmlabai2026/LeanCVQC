@@ -50,6 +50,13 @@ remaining chart coordinates can be overwritten by the next quantum word. -/
 noncomputable def reportedBasis {n m : ℕ} (L : MarkedKeepLayout n m) (x : Qubits m) (b : Bool) : Qubits m :=
   Function.update (resultBasis L.outcome (Function.update x L.marker b)) L.history b
 
+theorem reportedBasis_off {n m : ℕ} (L : MarkedKeepLayout n m) (x : Qubits m) (b : Bool) (j : Fin m)
+    (hData : j ∉ Set.range L.defect.data) (hHistory : j ≠ L.history)
+    (hFailure : j ≠ L.outcome .failure) (hWrong : j ≠ L.outcome .wrong)
+    (hNow : j ≠ L.outcome .abortNow) (hNext : j ≠ L.outcome .abortNext) : L.reportedBasis x b j = x j := by
+  rw [reportedBasis,Function.update_of_ne hHistory,resultBasis_off_record _ _ _ hFailure hWrong hNow hNext]
+  exact Function.update_of_ne (fun h => hData ⟨retainedDefectWire n,h.symm⟩) b x
+
 /-- The stored outcome, counted failure, and abort read together with the
 continuation, even when reconstruction reuses the old outcome wire. -/
 theorem reportedBasis_counter {n m rounds K d : ℕ} {F : Type*}

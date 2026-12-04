@@ -63,24 +63,9 @@ theorem scheduledFormatted_counterUpdate {S : QFHEScheme} {original rounds cap t
     hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes j code clip
   let first := (A i).firstPorts.circuit rounds
   let input := prefixState A prepass i.val
-  let raw := (A i).firstPorts.report.trans (arenaTail P.n rounds extra)
   let formatted := runLayered (formats i).circuit (runLayered first input)
-  have hBlank (x : Qubits area) (hx : formatted x ≠ 0) (w : Fin (NativeMarkedKeepLayout.width P.n))
-      (hCore : w ∉ Set.range (proverCore P.n)) (hOff : w ∉ formatRecordWires P.n) : x (e w) = false := by
-    have hInitial := scheduledFirstReply_auxBlank P original rounds bits w₀ w₁ w₂ C₀ d κ L modes M hWidth formats anchor i w hCore
-    have hTargets (l : List (Instr area)) (hl : l ∈ (formats i).circuit) (g : Instr area) (hg : g ∈ l) :
-        historyMixingWire g ≠ some (e w) := by
-      intro hm
-      rcases placedFormat_targets (n := P.n) (original := original) (reserved := reserved) D C B cap₀ t₀ cap₁ t₁ cap₂ t₂
-          hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes i code clip raw
-          (scheduledReport_off_formatterBase (time := time) P base M hWidth i false) l hl g hg (e w) hm with
-        ⟨j,hj⟩ | ⟨w',hw',he⟩
-      · exact arenaTail_off_attempt P.n rounds extra i (coreWire base reserved (formatInBase original rounds K bits w₀ w₁ w₂ i j))
-          ⟨w,hj.symm⟩
-      · exact hOff (e.injective he ▸ hw')
-    by_contra ht
-    exact hx (runLayered_blank_targets (formats i).circuit (e w) hTargets (runLayered first input) hInitial x
-      (Bool.eq_true_of_not_eq_false ht))
+  have hBlank := scheduledFormatted_beforeKeep_blank (original := original) (time := time) P M hWidth D C B
+    cap₀ t₀ cap₁ t₁ cap₂ t₂ hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes code clip i anchor
   rw [prefixState_succ A prepass i.val i.isLt,circuit_run] at hy
   obtain ⟨z,hz,hFailure,hAbort,hSide,hAfter⟩ := (A i).completeReported_occupied i formatted hBlank y hy
   obtain ⟨_,_,hPolicy,a,ha,_,_,hPrior,hFormats⟩ :=

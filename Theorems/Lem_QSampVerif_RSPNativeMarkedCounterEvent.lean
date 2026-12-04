@@ -12,6 +12,17 @@ open scoped BigOperators
 
 variable {S : QFHEScheme} {κ L bits : ℕ}
 
+theorem rspMarkedCounterWord_of_counts_length_le {i K d : ℕ} (c : SourceCounters i K d) :
+    (rspMarkedCounterWord (min K c.keeps.val) c.tests.val c.wins.val c.marks.val c.failures.val c.aborted).length ≤
+      12*i + 2*(K+d) + 12 := by
+  rw [rspMarkedCounterWord_length]
+  have hk := (Nat.min_le_right K c.keeps.val).trans (Nat.le_of_lt_succ c.keeps.isLt)
+  have ht := Nat.le_of_lt_succ c.tests.isLt
+  have hw := Nat.le_of_lt_succ c.wins.isLt
+  have hm := Nat.le_of_lt_succ c.marks.isLt
+  have hf := Nat.le_of_lt_succ c.failures.isLt
+  omega
+
 /-- Before terminal shortage completion, every slot on the original
 attempt clock is either a keep or a test. -/
 theorem rspIndexedMarkedCounters_clock (decode : RSPFirstDecoder) (C₀ d : ℕ) (modes : List RSPComputationMode)
@@ -394,7 +405,7 @@ theorem markedCounterEventCircuit_acceptedEffect {f : Str → Str} {n N extra m 
     (hZeroSource : F.zero ∉ Set.range P.source) (hFlagsSource : ∀ j, F.flags j ∉ Set.range P.source)
     (hTargetSource : F.target ∉ Set.range P.source)
     (hTime : M.time.eval word.length ≤ t) (hCap : word.length + t * pushMax M.tm.m ≤ cap)
-    (hFit : ∀ x, (f (instantiate x word)).length ≤ cap)
+    (hFit : ∀ x, MarkedRuntimeAttempt.prefixState A prepass i x ≠ 0 → (f (instantiate x word)).length ≤ cap)
     (hGoal : (rspMarkedCounterWord (min modes.length target.keeps.val) target.tests.val target.wins.val
       target.marks.val target.failures.val target.aborted).length ≤ cap)
     (hOutput : ∀ x, MarkedRuntimeAttempt.prefixState A prepass i x ≠ 0 →
@@ -430,7 +441,7 @@ theorem markedCounterEventCircuit_acceptedEffect {f : Str → Str} {n N extra m 
       constructor
       · intro h
         have he := congrArg unpadBank h
-        rw [unpadBank_paddedBank, unpadBank_paddedBank, List.take_of_length_le (hFit x),
+        rw [unpadBank_paddedBank, unpadBank_paddedBank, List.take_of_length_le (hFit x hx),
           List.take_of_length_le hGoal] at he
         exact he
       · exact congrArg (paddedBank cap)

@@ -43,6 +43,21 @@ theorem onRegister_eq_of_blank {n m : ℕ} (e : Fin n ↪ Fin m) (ψ : QState m)
   · have hZero : ψ x = 0 := by by_contra h; exact hx (hBlank x h)
     simp only [onRegister,if_neg hx,hZero]
 
+theorem replaceBits_nested {k n m : ℕ} (e : Fin k ↪ Fin n) (f : Fin n ↪ Fin m)
+    (x : Qubits m) (y : Qubits n) (z : Qubits k) :
+    replaceBits f x (replaceBits e y z) = replaceBits (e.trans f) (replaceBits f x y) z := by
+  funext j
+  by_cases hj : j ∈ Set.range f
+  · obtain ⟨i,rfl⟩ := hj
+    rw [replaceBits_inside]
+    by_cases hi : i ∈ Set.range e
+    · obtain ⟨q,rfl⟩ := hi
+      exact (replaceBits_inside e y z q).trans (replaceBits_inside (e.trans f) (replaceBits f x y) z q).symm
+    · have hOff : f i ∉ Set.range (e.trans f) := fun ⟨q,hq⟩ => hi ⟨q,f.injective hq⟩
+      rw [replaceBits_outside _ _ _ _ hi,replaceBits_outside _ _ _ _ hOff,replaceBits_inside]
+  · have hOff : j ∉ Set.range (e.trans f) := fun ⟨q,hq⟩ => hj ⟨e q,hq⟩
+    rw [replaceBits_outside _ _ _ _ hj,replaceBits_outside _ _ _ _ hOff,replaceBits_outside _ _ _ _ hj]
+
 theorem onRegister_comp {n m p : ℕ} (e : Fin n ↪ Fin m) (f : Fin m ↪ Fin p) (ψ : QState n) :
     onRegister f (onRegister e ψ) = onRegister (e.trans f) ψ := by
   funext x
