@@ -49,4 +49,22 @@ theorem nativeSourceTapeInitialize_valid {n tape : ℕ} (a : Qubits tape) :
     ∀ l ∈ nativeSourceTapeInitialize (n := n) a, LayerOk l :=
   NativeRoutedLookup.embedCircuit_valid _ _ (singletonLayers_layerOk _)
 
+/-- A fresh raw-response address already blank in the fixed advice is
+never a target of the private tape initialization. -/
+theorem nativeSourceTapeInitialize_preserves_blank {n tape : ℕ} (a : Qubits tape) (p : Fin tape)
+    (hBlank : a p = false) :
+    ∀ l ∈ nativeSourceTapeInitialize (n := n) a, ∀ g ∈ l, historyMixingWire g ≠ some (packetWire n tape p) := by
+  intro l hl g hg hm
+  rw [nativeSourceTapeInitialize,Steane.embedCircuit] at hl
+  obtain ⟨row,hRow,rfl⟩ := List.mem_map.mp hl
+  obtain ⟨gate,hGate,rfl⟩ := List.mem_map.mp hg
+  simp only [sourceTapeBasisWord,singletonLayers,List.flatten_cons,List.flatten_nil,List.append_nil] at hRow
+  obtain ⟨reported,hReported,rfl⟩ := List.mem_map.mp hRow
+  obtain rfl := List.mem_singleton.mp hGate
+  obtain ⟨j,hj,rfl⟩ := List.mem_map.mp hReported
+  have hEq : packetWire n tape j = packetWire n tape p := Option.some.inj hm
+  have hTrue : a p = true := ((packetWire n tape).injective hEq) ▸ (List.mem_filter.mp hj).2
+  rw [hBlank] at hTrue
+  contradiction
+
 end QSampVerif.HNTest.NativeLabel
