@@ -61,6 +61,25 @@ private theorem rspMarkedCounter_substitution (decode : RSPFirstDecoder) (C₀ d
   simpa only [hC,dif_pos,SourceCounters.nextTapeMark,RSPMarkedTape.familyAt] using
     (tape.substitution_online C rank hKept hMarkers).symm
 
+/-- A reached retained slot with no selected family when one is
+required forces the terminal source selector to reject. -/
+theorem rspMarkedCounter_no_abort_policy (decode : RSPFirstDecoder) (C₀ d N : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (reply : ℕ → Str × Str) (tape : RSPMarkedTape modes.length)
+    (bad expectedBad : ℕ → Bool)
+    (hPass : (rspIndexedMarkedCounters decode C₀ d modes coins reply tape bad expectedBad N).aborted = false)
+    (i : ℕ) (hi : i < N) (hKeep : rspIndexedChoice C₀ modes.length d coins i = true)
+    (hBelow : rspIndexedMarkedKept C₀ modes.length d coins i < modes.length) :
+    tape.substitution d (rspIndexedMarkedKept C₀ modes.length d coins i) ≠ .abort := by
+  intro hAbort
+  let C := rspIndexedMarkedCounters decode C₀ d modes coins reply tape bad expectedBad i
+  have hSub :
+      sourceSubstitution C.marks.val d (SourceCounters.nextTapeMark tape.marks C.keeps.val)
+        (tape.familyAt C.keeps.val) = .abort :=
+    ((rspMarkedCounter_substitution decode C₀ d modes coins reply tape bad expectedBad i).2 hBelow).trans hAbort
+  have hNo := rspMarkedCounters_no_newAbort decode C₀ d N modes coins reply tape bad expectedBad hPass i hi
+  change (rspIndexedMarkedCounterReport decode C₀ d modes coins reply tape bad expectedBad i C.keeps.val).newAbort C = false at hNo
+  simp only [rspIndexedMarkedCounterReport,hKeep,if_true,SourceMarkedReport.newAbort,hSub,Bool.true_eq_false] at hNo
+
 /-- A selected paired family on a surviving marked history contributes
 exactly the failure bit requested by that physical side. -/
 theorem rspMarkedCounter_paired_failure (decode : RSPFirstDecoder) (C₀ d N : ℕ) (modes : List RSPComputationMode)

@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_NativeSourceMarkedCounterAgreement
 import Theorems.Lem_QSampVerif_NativeSourceMarkedIndexedSides
 import Theorems.Lem_QSampVerif_NativeSourceStoppedMarkedMass
 import Theorems.Lem_QSampVerif_SourceMarkedExpectedSide
+import Theorems.Lem_QSampVerif_RSPHonestTagSelection
 
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
@@ -13,6 +14,79 @@ open QAlgorithms QAlgorithms.Complexity SourceMarkNativeTicket
 open scoped Classical
 
 variable {S : QFHEScheme} {κ L bits : ℕ}
+
+/-- A surviving original history at the marked cutoff determines
+exactly the stopped mark set and a family at every marked position. -/
+theorem nativeSourceStoppedCounter_selectedFamilies
+    (decode : RSPFirstDecoder) (C₀ d N : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (reply : ℕ → Str × Str) (tape : RSPMarkedTape modes.length)
+    (bad expectedBad : ℕ → Bool) :
+    let C := rspIndexedMarkedCounters decode C₀ d modes coins reply tape bad expectedBad N
+    let log := rspIndexedLog decode C₀ d modes coins reply N
+    let A := Finset.univ.filter fun i => tape.marks i = true
+    C.aborted = false → rspAttemptChecks C₀ d modes.length log = true → C.marks.val = d →
+      A.card = d ∧ ∀ i : ↥A, (tape.families i.val).isSome = true := by
+  intro C log A hLive hCheck hD
+  let K := modes.length
+  let pick := rspIndexedChoice C₀ K d coins
+  let rows := rspKeptIndices pick K N
+  have hEnough : K ≤ log.retained.length := by
+    simp only [rspAttemptChecks,Bool.and_eq_true,decide_eq_true_eq] at hCheck
+    exact hCheck.1
+  have hLog : log.retained.length = min K C.keeps.val :=
+    (rspIndexedMarkedCounters_log decode C₀ d modes coins reply tape bad expectedBad N).2.2.2
+  have hKept : K ≤ C.keeps.val := hEnough.trans (hLog.le.trans (min_le_right _ _))
+  have hLen : rows.length = K := by
+    have he : rows.length = log.retained.length := by
+      simp only [log,rspIndexedLog,List.length_reverse,List.length_map,rows,pick,K]
+    rw [he,hLog,min_eq_left hKept]
+  have hPrefix (j : ℕ) :
+      SourceCounters.tapeCount tape.marks j = (A.filter fun i => i.val < j).card := by
+    unfold SourceCounters.tapeCount
+    let V := A.filter fun i => i.val < j
+    calc
+      _ = ∑ i : Fin K, if i ∈ V then (1 : ℕ) else 0 := by
+        apply Finset.sum_congr rfl
+        intro i _
+        by_cases hi : i.val < j <;> cases ht : tape.marks i <;> simp [V,A,hi,ht]
+      _ = _ := by
+        rw [← Finset.sum_filter,show Finset.univ.filter (fun i => i ∈ V) = V by ext i; simp]
+        simp only [Finset.sum_const,nsmul_eq_mul,mul_one,Nat.cast_id,V]
+  have hA : A.card = d := by
+    have hM : C.marks.val = SourceCounters.tapeCount tape.marks C.keeps.val :=
+      (rspIndexedMarkedCounters_tape decode C₀ d modes coins reply tape bad expectedBad N).1
+    rw [hPrefix,Finset.filter_eq_self.mpr (fun i _ => i.isLt.trans_le hKept)] at hM
+    exact hM.symm.trans hD
+  refine ⟨hA,?_⟩
+  intro i
+  have hAt : i.val.val < rows.length := hLen.symm ▸ i.val.isLt
+  let j := rows[i.val.val]
+  have hRank := rspKeptIndices_rank pick K N i.val.val hAt
+  change j < N ∧ pick j = true ∧ (rspKeptIndices pick K j).length = i.val.val at hRank
+  have hIndex : rspIndexedMarkedKept C₀ K d coins j = i.val.val := hRank.2.2
+  have hBelow : rspIndexedMarkedKept C₀ modes.length d coins j < modes.length := by
+    change rspIndexedMarkedKept C₀ K d coins j < K
+    rw [hIndex]
+    exact i.val.isLt
+  have hNot := rspMarkedCounter_no_abort_policy decode C₀ d N modes coins reply tape bad expectedBad
+    hLive j hRank.1 hRank.2.1 hBelow
+  have hHere : tape.marks i.val = true := (Finset.mem_filter.mp i.property).2
+  have hEarlier : SourceCounters.tapeCount tape.marks i.val.val < d := by
+    rw [hPrefix,← hA]
+    apply Finset.card_lt_card
+    rw [Finset.ssubset_iff_subset_ne]
+    refine ⟨Finset.filter_subset _ _,fun he => ?_⟩
+    exact lt_irrefl _ (Finset.mem_filter.mp (show i.val ∈ A.filter (fun p => p.val < i.val.val) from he.symm ▸ i.property)).2
+  cases hFamily : tape.families i.val with
+  | some f => rfl
+  | none =>
+    exfalso
+    apply hNot
+    change tape.substitution d (rspIndexedMarkedKept C₀ K d coins j) = .abort
+    rw [hIndex]
+    have hi : i.val.val < modes.length := i.val.isLt
+    simp only [RSPMarkedTape.substitution,if_pos hi,sourceSubstitution,if_pos hEarlier,
+      SourceCounters.nextTapeMark,dif_pos hi,RSPMarkedTape.familyAt,Fin.eta,hHere,if_true,hFamily]
 
 /-- At the physical end of the run, take the original retained windows
 with the exact stopped marked substitution at each reached position. -/
