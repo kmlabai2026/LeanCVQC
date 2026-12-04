@@ -142,13 +142,13 @@ theorem targetTerminalDeleteInput_compiled {v lam : ℕ} {C : TargetCircuit} {R 
 /-- The terminal clear rows in the original chronological register
 have the compiled conditional vector for every accepted low fault.
 A checked trap hit gives zero through the same outer operator. -/
-theorem targetChronologicalTerminalRows_factor {v lam ambient : ℕ} {C : TargetCircuit}
+theorem targetChronologicalTerminalRows_factor {v lam ambient : ℕ} {C : TargetCircuit} {Outer : Type*}
     (R : Type) [Fintype R] (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v))
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
     (step : ℕ → RoundStep ambient) (msg : ℕ → Str) (raw : ∀ j, Qubits (step j).outW.length)
     (ξ : targetGatePastBasis v lam C R (Last lam C) → ℂ)
-    (F : Matrix (Qubits ambient)
+    (F : Matrix Outer
       (targetChronologicalBasis v lam C R hOut split tracks (physicalReadPathEnd (Start lam C) C.outW.length)) ℂ)
     (q : FutureUseMasks (targetReadPadWidth v lam C) (Start lam C) C.outW.length) :
     let B := targetChronologicalBasis v lam C R hOut split tracks
@@ -204,5 +204,72 @@ theorem targetChronologicalTerminalSource_mass {v lam : ℕ} {C : TargetCircuit}
   rw [Fintype.sum_prod_type]
   simp only [ψ,targetGoodTerminalAmplitude,norm_mul,mul_pow,← Finset.mul_sum,← Finset.sum_mul,
     targetUnpaddedWorkColumn_weight]
+
+theorem amplitudeDensity_trace_re_nativePlainMass {A : Type*} [Fintype A] (ψ : A → ℂ) :
+    (amplitudeDensity ψ).trace.re = nativePlainMass ψ := by
+  simp only [amplitudeDensity,Matrix.trace_vecMulVec,dotProduct,Pi.star_apply,Complex.re_sum,nativePlainMass]
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Complex.star_def,Complex.mul_conj,Complex.ofReal_re,Complex.normSq_eq_norm_sq]
+
+/-- Summing the strict original terminal rows at fixed internal history
+leaves the compiled sample probabilities with one coefficient. The
+same clear suffix has zero mass whenever a checked trap is hit. -/
+theorem targetChronologicalTerminal_plainMass {v lam ambient : ℕ} {C : TargetCircuit}
+    (R : Type) [Fintype R] (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
+    (step : ℕ → RoundStep ambient) (msg : ℕ → Str) (raw : ∀ j, Qubits (step j).outW.length)
+    (ξ : targetGatePastBasis v lam C R (Last lam C) → ℂ)
+    (q : FutureUseMasks (targetReadPadWidth v lam C) (Start lam C) C.outW.length) :
+    let B := targetChronologicalBasis v lam C R hOut split tracks
+    let m := targetReadPadWidth v lam C
+    let k := Start lam C
+    let h := C.outW.length
+    let U := targetChronologicalPrepare R hOut split tracks (targetRefinedCCZMember b) (some (π,b))
+    let path := targetNativePauliPath π cap b output step msg raw
+    let select (j : ℕ) := path.select j (path.raw j)
+    let accept (j : ℕ) (_ : NativeMeasuredWord (m j)) := path.accept j
+    let source := targetGoodTerminalAmplitude v lam C hOut ξ
+    let ψ := targetTerminalDeleteInput v lam C source ∘ targetTerminalChronologicalEquivAt R hOut split tracks k le_rfl
+    let table := (futureUseMasksEquiv m k h).symm q
+    let qFlat := (targetTerminalReadWord v lam C (fun i => (table i).1),
+      targetTerminalReadWord v lam C (fun i => (table i).2))
+    let mass := ∑ y : FutureUseOutcomes m select accept k h,
+      nativePlainMass (loadedSuffixPlain m B U select accept k h q y ψ)
+    ((∀ j, (MeasurementBasis.z.flipSupport (nativeTerminalPauliErrors v h qFlat j)).card < 3^v) →
+      mass = if ∀ j, MeasurementBasis.z.undetectedFlip v π (nativeTerminalPauliErrors v h qFlat j) then
+        compiledTargetLaw lam C (some (List.ofFn output)) * nativePlainMass ξ else 0) ∧
+    (∀ j, ¬ (MeasurementBasis.z.flipSupport (nativeTerminalPauliErrors v h qFlat j)).map π.symm.toEmbedding ⊆
+      MeasurementBasis.z.unchecked → mass = 0) := by
+  intro B m k h U path select accept source ψ table qFlat mass
+  let L := B (physicalReadPathEnd k h)
+  let I : Matrix L L ℂ := 1
+  let η (x : L) := source output
+    (targetTerminalChronologicalEquivAt R hOut split tracks (physicalReadPathEnd k h)
+      (start_le_physicalReadPathEnd k h) x).2
+  have hFactor := targetChronologicalTerminalRows_factor R hOut π split tracks cap b output step msg raw ξ I q
+  have hMass : (∑ y : FutureUseOutcomes m select accept k h,
+        amplitudeDensity (I *ᵥ loadedSuffixPlain m B U select accept k h q y ψ)).trace.re = mass := by
+    simp only [I,Matrix.one_mulVec,Matrix.trace_sum,Complex.re_sum,amplitudeDensity_trace_re_nativePlainMass,mass]
+  have hSource : (physicalConjugation I (amplitudeDensity η)).trace.re =
+      compiledTargetLaw lam C (some (List.ofFn output)) * nativePlainMass ξ := by
+    unfold physicalConjugation I
+    simp only [LinearMap.coe_mk,AddHom.coe_mk,Matrix.one_mul,Matrix.conjTranspose_one,Matrix.mul_one,
+      amplitudeDensity_trace_re_nativePlainMass]
+    exact targetChronologicalTerminalSource_mass R hOut split tracks ξ output
+  constructor
+  · intro hLow
+    have hTrace := congrArg (fun D : Matrix L L ℂ => D.trace.re) (hFactor.1 hLow)
+    change _ = (if ∀ j, MeasurementBasis.z.undetectedFlip v π (nativeTerminalPauliErrors v h qFlat j) then
+      physicalConjugation I (amplitudeDensity η) else 0).trace.re at hTrace
+    by_cases hp : ∀ j, MeasurementBasis.z.undetectedFlip v π (nativeTerminalPauliErrors v h qFlat j)
+    · rw [hMass,if_pos hp,hSource] at hTrace
+      rwa [if_pos hp]
+    · rw [hMass,if_neg hp,Matrix.trace_zero,Complex.zero_re] at hTrace
+      rwa [if_neg hp]
+  · intro j hTrap
+    have hz := congrArg (fun D : Matrix L L ℂ => D.trace.re) (hFactor.2 j hTrap)
+    rwa [hMass,Matrix.trace_zero,Complex.zero_re] at hz
 
 end QSampVerif

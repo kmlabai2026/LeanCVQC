@@ -33,7 +33,7 @@ private def targetTerminalAcceptedRowsEquiv {v lam ambient : ℕ} {C : TargetCir
 /-- Group the terminal Z clear rows at a fixed original arbitrary
 response and Pauli history. The returned matrix still uses the full
 ciphertext map of that history and its surviving work registers. -/
-theorem targetNativeTerminalPauliRows_eq {v lam ambient : ℕ} {C : TargetCircuit} {L : ℕ → Type*}
+theorem targetNativeTerminalPauliRows_eq {v lam ambient : ℕ} {C : TargetCircuit} {L : ℕ → Type*} {Outer : Type*}
     [∀ j, Fintype (L j)] [∀ j, DecidableEq (L j)]
     (π : Equiv.Perm (Positions v)) (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
     (step : ℕ → RoundStep ambient) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length) :
@@ -48,7 +48,7 @@ theorem targetNativeTerminalPauliRows_eq {v lam ambient : ℕ} {C : TargetCircui
       (chart : ∀ j, k ≤ j → j < k+h → L j ≃ Word v lam C j × L (j+1)),
     (∀ j (h₁ : k ≤ j) (h₂ : j < k+h) (u : L j → ℂ), U j *ᵥ u = u ∘ (chart j h₁ h₂).symm) →
     ∀ (source : Qubits h → L last → ℂ) (ψ : L k → ℂ)
-      (F : Matrix (Qubits ambient) (L last) ℂ),
+      (F : Matrix Outer (L last) ℂ),
     (∀ (w : ∀ i : Fin h, Word v lam C (k+i)) r,
       ψ ((terminalReadBasis k h chart).symm (terminalReadWordsEquiv (Word v lam C) k h w,r)) =
         nativeTerminalPauliInput π source (targetTerminalReadWord v lam C w,r)) →
@@ -137,7 +137,7 @@ private theorem nativeTerminalPauliClearRows_trapZero {R B : Type*} [Fintype R] 
 /-- The terminal clear law holds for any fixed outer operator on the
 remaining chart. In particular the operator may be formed directly
 from every original raw reply on a prover of any workspace width. -/
-theorem targetNativeTerminalPauliRows_ofOperator {v lam ambient : ℕ} {C : TargetCircuit} {L : ℕ → Type*}
+theorem targetNativeTerminalPauliRows_ofOperator {v lam ambient : ℕ} {C : TargetCircuit} {L : ℕ → Type*} {Outer : Type*}
     [∀ j, Fintype (L j)] [∀ j, DecidableEq (L j)]
     (π : Equiv.Perm (Positions v)) (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
     (step : ℕ → RoundStep ambient) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length) :
@@ -152,7 +152,7 @@ theorem targetNativeTerminalPauliRows_ofOperator {v lam ambient : ℕ} {C : Targ
       (chart : ∀ j, k ≤ j → j < k+h → L j ≃ Word v lam C j × L (j+1)),
     (∀ j (h₁ : k ≤ j) (h₂ : j < k+h) (u : L j → ℂ), U j *ᵥ u = u ∘ (chart j h₁ h₂).symm) →
     ∀ (source : Qubits h → L last → ℂ) (ψ : L k → ℂ)
-      (F : Matrix (Qubits ambient) (L last) ℂ),
+      (F : Matrix Outer (L last) ℂ),
     (∀ (w : ∀ i : Fin h, Word v lam C (k+i)) r,
       ψ ((terminalReadBasis k h chart).symm (terminalReadWordsEquiv (Word v lam C) k h w,r)) =
         nativeTerminalPauliInput π source (targetTerminalReadWord v lam C w,r)) →
