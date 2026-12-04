@@ -81,6 +81,39 @@ theorem nativeSourceGroupedLog_eq_protected (K : ℕ) (request : ℕ → RSPAtte
       (fun i => (records.getD i ([],[],fun _ => false)).2.2) :=
   nativeSourceWindowPrefixLog_eq_protected K _ request _
 
+/-- Reconstructing preparation labels changes only the retained bits of
+the original verifier log. The attempts, tag axes and actual test
+verdicts keep their original positions. -/
+theorem nativeSourceProtectedLog_eq_indexed_replace {S : QFHEScheme} {κ L bits : ℕ}
+    (C₀ d N : ℕ) (modes : List RSPComputationMode) (decode : RSPFirstDecoder)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (raw : ℕ → Str × Str) (label : ℕ → Qubits 9) :
+    let request := rspIndexedRequest C₀ d modes coins
+    let original := rspIndexedLog decode C₀ d modes coins raw N
+    (∀ i < N, sourceRequestPrepares request i = false → label i 0 = rspIndexedWin decode C₀ d modes coins raw i) →
+    nativeSourceProtectedLog modes.length N request label =
+      {original with retained := original.retained.map (fun r => {r with label := label r.attempt})} := by
+  intro request original hWin
+  let read := nativeSourceIndexedRecord decode C₀ d modes coins raw
+  let old (i : ℕ) := (read i).2.2
+  have hOld : nativeSourceProtectedLog modes.length N request old = original :=
+    (nativeSourceWindowPrefixLog_eq_protected modes.length N request read).symm.trans
+      (nativeSourceWindowPrefixLog_indexed decode C₀ d modes coins raw N)
+  have hVerdicts : (protectedTestIndices request N).map (fun i => label i 0) =
+      (protectedTestIndices request N).map (fun i => old i 0) := by
+    apply List.map_congr_left
+    intro i hi
+    obtain ⟨hIndex,hNotPrepare⟩ := List.mem_filter.mp hi
+    have hTest : sourceRequestPrepares request i = false := by
+      cases h : sourceRequestPrepares request i <;> simp_all
+    rw [hWin i (List.mem_range.mp hIndex) hTest]
+    cases h : request i with
+    | test trial =>
+      simp only [read,old,nativeSourceIndexedRecord,rspIndexedWin,← show request = rspIndexedRequest C₀ d modes coins from rfl,
+        h,Fin.val_zero,decide_true,Bool.true_and]
+    | prepare axes => simp [sourceRequestPrepares,h] at hTest
+  rw [← hOld]
+  simp only [nativeSourceProtectedLog,hVerdicts,List.map_reverse,List.map_map,Function.comp_def]
+
 private theorem nativeSourceProtectedLog_congr (K N : ℕ) (request : ℕ → RSPAttemptRequest)
     (left right : ℕ → Qubits 9) (h : ∀ i < N, left i = right i) :
     nativeSourceProtectedLog K N request left = nativeSourceProtectedLog K N request right := by
@@ -112,6 +145,33 @@ private theorem instantiate_protectedAxisTemplate {tape : ℕ} (x : Qubits tape)
     (rspProtectedAxisWord a false).take 3 ++ [x j] by simp [instantiate, literal, List.map_map, Function.comp_def], hTake]
   rfl
 
+private noncomputable def protectedPreparationTemplate {tape : ℕ} (axes : SourceAxisRequest)
+    (label : Fin 9 → Fin tape) : Template tape :=
+  tuple (List.ofFn fun j => protectedAxisTemplate (axes j) (label j))
+
+private theorem instantiate_protectedPreparationTemplate {tape : ℕ} (x : Qubits tape) (i : ℕ)
+    (axes : SourceAxisRequest) (label : Fin 9 → Fin tape) :
+    instantiate x (protectedPreparationTemplate axes label) =
+      rspProtectedPreparationWord ⟨i,axes,fun j => x (label j)⟩ := by
+  simp only [protectedPreparationTemplate, instantiate_tuple, List.map_ofFn, Function.comp_def,
+    instantiate_protectedAxisTemplate, rspProtectedPreparationWord]
+
+/-- Read the retains in their actual chronological order for the native
+post-Bell continuation. The copied states remain at their original
+physical addresses, which are independent of the challenged ciphertext. -/
+noncomputable def nativeSourceRetainedHeader {tape : ℕ} (K N : ℕ)
+    (request : ℕ → RSPAttemptRequest) (label : ℕ → Fin 9 → Fin tape) : Template tape :=
+  tuple ((rspKeptIndices (sourceRequestPrepares request) K N).map fun i =>
+    protectedPreparationTemplate (sourceRequestAxes (request i)) (label i))
+
+theorem nativeSourceRetainedHeader_instantiate {tape : ℕ} (K N : ℕ)
+    (request : ℕ → RSPAttemptRequest) (label : ℕ → Fin 9 → Fin tape) (x : Qubits tape) :
+    let log := nativeSourceProtectedLog K N request (fun i j => x (label i j))
+    instantiate x (nativeSourceRetainedHeader K N request label) = tup (log.retained.reverse.map rspProtectedPreparationWord) := by
+  have h (i : ℕ) := instantiate_protectedPreparationTemplate x i (sourceRequestAxes (request i)) (label i)
+  simp only [nativeSourceRetainedHeader, instantiate_tuple, nativeSourceProtectedLog, List.reverse_reverse, List.map_map,
+    Function.comp_def, h]
+
 private noncomputable def protectedRowsInput (log : RSPAttemptLog) : Str :=
   tup (log.retained.reverse.map (fun row => tup [unary row.attempt,rspProtectedPreparationWord row]))
 
@@ -122,8 +182,7 @@ noncomputable def nativeSourceLoggedTagTemplate {tape : ℕ} (C₀ d K r N : ℕ
     (request : ℕ → RSPAttemptRequest) (label : ℕ → Fin 9 → Fin tape) : Template tape :=
   let tests := protectedTestIndices request N
   let keeps := rspKeptIndices (sourceRequestPrepares request) K N
-  let row (i : ℕ) := tuple [literal (unary i),tuple (List.ofFn fun j =>
-    protectedAxisTemplate (sourceRequestAxes (request i) j) (label i j))]
+  let row (i : ℕ) := tuple [literal (unary i),protectedPreparationTemplate (sourceRequestAxes (request i)) (label i)]
   tuple [literal (unary C₀),literal (unary K),literal (unary d),literal (unary r),literal (unary keeps.length),
     (tests.map (fun i => Sum.inr (label i 0))),tuple (keeps.map row)]
 
@@ -134,11 +193,11 @@ private theorem instantiate_loggedTagTemplate {tape : ℕ} (C₀ d K r N : ℕ)
     instantiate x (nativeSourceLoggedTagTemplate C₀ d K r N request label) =
       tup [unary C₀,unary K,unary d,unary r,unary log.retained.length,
         tests.map (fun i => x (label i 0)),protectedRowsInput log] := by
-  have hRow (i : ℕ) : instantiate x (tuple [literal (unary i),tuple (List.ofFn fun j =>
-      protectedAxisTemplate (sourceRequestAxes (request i) j) (label i j))]) =
+  have hRow (i : ℕ) : instantiate x
+      (tuple [literal (unary i),protectedPreparationTemplate (sourceRequestAxes (request i)) (label i)]) =
       tup [unary i,rspProtectedPreparationWord ⟨i,sourceRequestAxes (request i),fun j => x (label i j)⟩] := by
-    simp only [instantiate_tuple, instantiate_literal, List.map_cons, List.map_nil, List.map_ofFn, Function.comp_def,
-      instantiate_protectedAxisTemplate, rspProtectedPreparationWord]
+    simp only [instantiate_tuple, instantiate_literal, List.map_cons, List.map_nil,
+      instantiate_protectedPreparationTemplate x i]
   simp only [nativeSourceLoggedTagTemplate, protectedRowsInput, nativeSourceProtectedLog, List.length_reverse,
     List.length_map, List.reverse_reverse, instantiate_tuple, instantiate_literal, List.map_cons, List.map_nil,
     List.map_map, Function.comp_def, hRow]
