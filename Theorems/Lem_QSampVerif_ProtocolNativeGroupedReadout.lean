@@ -10,7 +10,7 @@ namespace QSampVerif.HNTest.NativeMeasurement
 open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript NativeLabel
 open scoped Classical Matrix
 
-private theorem protocolGroupedSourceEffect_weighted_trace {O : Type*} [Fintype O] [DecidableEq O]
+theorem protocolGroupedSourceEffect_weighted_trace {O : Type*} [Fintype O] [DecidableEq O]
     (S : QFHEScheme) (p : RSPPublicSetup) (V : ClassicalVerifier) (x : Str) (P : Prover)
     (decode : Str → Option O) (later : Str) (log : RSPAttemptLog)
     (weight : O → ℝ) (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ) :

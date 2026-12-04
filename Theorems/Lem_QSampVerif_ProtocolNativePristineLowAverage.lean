@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolNativePristineLowCell
 import Theorems.Lem_QSampVerif_NativeSourceLowPathPayoffs
+import Theorems.Lem_QSampVerif_NativeSourcePristineLowParts
 
 set_option autoImplicit false
 set_option maxRecDepth 13200
@@ -43,8 +44,8 @@ theorem protocolNativePristineLowAverage
     reports ≤ cap → 9 ≤ cap → 2*N+1 ≤ V.rounds x → front.rounds x ≤ V.rounds x →
     ∀ (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
       (pick : ℕ → Bool), K = p.side*p.side →
-    rspIndexedChoice p.calibration K p.defect
-      (rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N setupCoins (fun _ _ => Z)) cipher) = pick →
+    ∀ (hPick : rspIndexedChoice p.calibration K p.defect
+      (rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N setupCoins (fun _ _ => Z)) cipher) = pick),
     let windows := rspSourceKeepWindows pick (p.side*p.side) N
     ∀ (hLen : windows.before.length = p.side*p.side) (marks : Finset (RSPTagVertex p.side))
       (anchor : ℕ → Fin 9) (reference : Question 9) (t : ℝ),
@@ -90,18 +91,18 @@ theorem protocolNativePristineLowAverage
     let law (axes : Fin N → Fin 8 → Axis) := ∏ i, sourceDiagnosticExactLaw (axes i)
     let endpoint (right : Bool) := ∑ axes : Fin N → Fin 8 → Axis, law axes * side right axes
     let cellWeight := ((1 : ℝ)/Fintype.card (Fin 8 → Axis))^N
-    ∃ hKeep : ∀ f : Cell, p.side*p.side ≤ ((baseline f).log (p.side*p.side)).retained.length,
-    let part (f : Cell) := (baseline f).checkedOrientationPayoffs hLen (hKeep f)
-      (Matrix.vecMulVec ψ (star ψ)) hψ marks t effect
-    let minority := ∑ f ∈ cells, cellWeight * (part f).1
-    let consistent := ∑ f ∈ cells, cellWeight * (part f).2
-    (∑ axes : Fin N → Fin 8 → Axis, law axes * payoff axes) = minority+consistent ∧
+    let hRequests (a : Fin N → Fin 8 → Axis) : sourceRequestPrepares (request a) = pick :=
+      (nativeSourceIndexedRequest_prepares p.calibration p.defect p.modes _).trans
+        ((nativeSourceOriginalTagSetup_controls setupCoins a (fun _ _ => Z) cipher p.calibration p.defect p.modes).1.trans hPick)
+    let parts := nativeSourcePristineLowParts P S p.security p.depth pick reference marks hLen
+      (sourceFirstDecoder p.evalCode) anchor request hRequests (Matrix.vecMulVec ψ (star ψ)) hψ t effect modes hMarked initial
+    (∑ axes : Fin N → Fin 8 → Axis, law axes * payoff axes) = parts.1+parts.2 ∧
       (∀ right, 0 ≤ endpoint right) ∧
-      |minority| ≤ (24 / 25 : ℝ)^(((8-5*Real.sqrt 2)/2)*t - 8*marks.card) *
+      |parts.1| ≤ (24 / 25 : ℝ)^(((8-5*Real.sqrt 2)/2)*t - 8*marks.card) *
         Real.sqrt (endpoint false) * Real.sqrt (endpoint true) := by
   intro x K N cap later sideInstance advice packetSize data gates reports hPackets hReports hNine hStop hRounds
     setupCoins cipher pick hK hPick windows hLen marks anchor reference t e chart tag order count A modes hMarked initial ψ hψ
-    Background Tail Cell cells request pristine split baseline effect mode pairs payoff side law endpoint cellWeight
+    Background Tail Cell cells request pristine split baseline effect mode pairs payoff side law endpoint cellWeight hRequests parts
   let R (i : Fin count) := NativeSourceLowActiveWindowRaw P S p.security p.depth i.val
     (nativeOriginalRetainedStep P windows false i.val) (nativeOriginalRetainedStep P windows true i.val)
     reference (windows.before.get i).1 (modes i)
@@ -145,7 +146,9 @@ theorem protocolNativePristineLowAverage
     unfold endpoint
     simp only [hSide]
     exact hSplit _
-  refine ⟨hKeep,?_,?_,?_⟩
+  have hParts : parts = (∑ f ∈ cells, cellWeight * (part f).1, ∑ f ∈ cells, cellWeight * (part f).2) := rfl
+  rw [hParts]
+  refine ⟨?_,?_,?_⟩
   · simp only [hPayoff]
     rw [hSplit signed,← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun f _ => by rw [(hTerm f).1,mul_add]
