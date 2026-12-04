@@ -81,4 +81,35 @@ theorem nativePacketPhysicalSuffix_split {n : ℕ} {m : ℕ → ℕ}
       exact (congrArg (fun L => L.comp A) (ih (k+1) t.2)).trans (LinearMap.comp_assoc _ _ _)
     · simp only [if_neg h,LinearMap.comp_zero]
 
+/-- Average two successive native pad blocks in their original order.
+The initial joint density may depend on both parts of the original
+pad tape, so this reindexing preserves cross-block correlations. -/
+theorem nativePacketPhysicalSuffix_average_split {n : ℕ} {m : ℕ → ℕ}
+    (step : ℕ → RoundStep n) (msg : ℕ → Str) (raw : ∀ i, Qubits (step i).outW.length)
+    (select : ∀ i, Qubits (step i).outW.length → NativeMeasuredWord (m i))
+    (accept : ∀ i, Finset (NativeMeasuredWord (m i))) (k a b : ℕ)
+    (seed : FutureUseMasks m k a → FutureUseMasks m (k+a) b → Matrix (Qubits n) (Qubits n) ℂ) :
+    let e := splitFutureUseMasks m k a b
+    let suffix := nativePacketPhysicalSuffix m step msg raw select accept
+    (Fintype.card (FutureUseMasks m k (a+b)) : ℂ)⁻¹ • (∑ p : FutureUseMasks m k (a+b),
+      suffix k (a+b) p (seed (e p).1 (e p).2)) =
+    (Fintype.card (FutureUseMasks m (k+a) b) : ℂ)⁻¹ • (∑ t : FutureUseMasks m (k+a) b,
+      suffix (k+a) b t ((Fintype.card (FutureUseMasks m k a) : ℂ)⁻¹ •
+        (∑ s : FutureUseMasks m k a, suffix k a s (seed s t)))) := by
+  intro e suffix
+  let H := FutureUseMasks m k a
+  let T := FutureUseMasks m (k+a) b
+  have hCard : (Fintype.card (FutureUseMasks m k (a+b)) : ℂ) = (Fintype.card T : ℂ) * (Fintype.card H : ℂ) := by
+    rw [Fintype.card_congr e,Fintype.card_prod,Nat.cast_mul,mul_comm]
+  have hReplay (p : H × T) :
+      suffix k (a+b) (e.symm p) (seed (e (e.symm p)).1 (e (e.symm p)).2) =
+        suffix (k+a) b p.2 (suffix k a p.1 (seed p.1 p.2)) := by
+    have he : suffix k (a+b) (e.symm p) =
+        (suffix (k+a) b (e (e.symm p)).2).comp (suffix k a (e (e.symm p)).1) :=
+      nativePacketPhysicalSuffix_split step msg raw select accept k a b (e.symm p)
+    rw [he,Equiv.apply_symm_apply,LinearMap.comp_apply]
+  rw [hCard,mul_inv,← smul_smul,← e.symm.sum_comp,Fintype.sum_prod_type]
+  simp only [hReplay,map_smul,map_sum]
+  rw [Finset.sum_comm,Finset.smul_sum]
+
 end QSampVerif.NativeFixedTranscript

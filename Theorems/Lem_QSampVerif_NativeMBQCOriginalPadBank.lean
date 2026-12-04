@@ -20,7 +20,8 @@ noncomputable def mbqcOriginalPadBank {I S : Type*} [Fintype I] (key : I → Key
     Matrix ((I → Bool) × S) ((I → Bool) × S) ℂ :=
   fun x y => (∏ j, padXT (key j).1 (key j).2 (x.1 j) (y.1 j)) * M x.2 y.2
 
-private theorem coordinate_prod_focus {I M : Type*} [Fintype I] [CommMonoid M] (j : I) (f : I → M) :
+/-- Split a finite coordinate product at the currently addressed wire. -/
+theorem mbqcCoordinateProd_focus {I M : Type*} [Fintype I] [CommMonoid M] (j : I) (f : I → M) :
     (∏ i : I, f i) = f j * ∏ i : {a : I // a ≠ j}, f i.val := by
   calc
     _ = (∏ i ∈ ({j} : Finset I), f i) * ∏ i ∈ ({j} : Finset I)ᶜ, f i :=
@@ -39,7 +40,7 @@ theorem mbqcOriginalPadBank_focus {I S : Type*} [Fintype I] (j : I) (key : I →
   change (∏ i : I, padXT (key i).1 (key i).2 (x i) (y i)) * M s t =
     padXT (key j).1 (key j).2 (x j) (y j) *
       ((∏ i : {a : I // a ≠ j}, padXT (key i.val).1 (key i.val).2 (x i.val) (y i.val)) * M s t)
-  rw [coordinate_prod_focus j,mul_assoc]
+  rw [mbqcCoordinateProd_focus j,mul_assoc]
 
 /-- Both active physical pads in the original vertical chart are the
 literal original endpoint pads. Every other matrix factor remains in
@@ -68,7 +69,7 @@ theorem mbqcOriginalPadBank_vertical {rows cols k r c : ℕ} {S : Type*}
   let a (i : I) := padXT (key i).1 (key i).2 (x i) (y i)
   change (∏ i : I, a i) * M s t =
     (a top * a bottom) * ((∏ j : {i : J // i ≠ second}, a j.val.val) * M s t)
-  rw [coordinate_prod_focus top,coordinate_prod_focus second]
+  rw [mbqcCoordinateProd_focus top,mbqcCoordinateProd_focus second]
   change a top * (a bottom * _) * _ = _
   simp only [mul_assoc]
   apply congrArg (fun v : ℂ => a top * (a bottom * (v * M s t)))
