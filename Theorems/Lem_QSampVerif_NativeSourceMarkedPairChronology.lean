@@ -489,6 +489,87 @@ noncomputable def nativeSourceMarkedSideRetained (P : Prover) (S : QFHEScheme) (
     | .inr f => markedPairStep k S κ L first second (choose k) f
   (positiveSideStep right (secondPairStep k second (anchor k))).comp (positiveSideStep right kept)
 
+/-- A definite positive side sees the unchanged original unretained
+response on its live workspace and full classical record. -/
+theorem nativeSourceMarkedSideOrdinary_eq_ket (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (decode : RSPFirstDecoder) (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest) (right : Bool)
+    (k i : ℕ) :
+    nativeSourceMarkedSideOrdinary P S κ L decode request right k i =
+      nativeUnretainedKetStep k S κ L (nativeOriginalSourceStep P k i false)
+        (nativeOriginalSourceStep P k i true) decode (request i) := by
+  apply Finsupp.lhom_ext
+  rintro ⟨history,ψ⟩ weight
+  simp only [nativeSourceMarkedSideOrdinary,positiveSideStep,unretainedPairStep,nativeUnretainedKetStep,
+    repeatSideRecord,Finsupp.linearCombination_single,map_sum,one_smul,
+    nativeSourcePairedSide_single (n := P.n) (k := k),ite_self,nativeUnretainedAttempt_mulVec]
+
+/-- The exact positive selected side's second response, on the full
+original retained physical space. -/
+noncomputable def nativeSourceMarkedSideSecond {n : ℕ} (k : ℕ) (next : RoundStep (nativeSourceWidth n k))
+    (anchor : Fin 9) (right : Bool) : NativeSourceKetHistory n (k+1) →ₗ[ℝ] NativeSourceKetHistory n (k+1) :=
+  positiveSideStep right (secondPairStep k next anchor)
+
+theorem nativeSourceMarkedSideSecond_density {n : ℕ} (k : ℕ) (next : RoundStep (nativeSourceWidth n k))
+    (anchor : Fin 9) (right : Bool) (x : NativeSourceKetHistory n (k+1)) :
+    nativeSourceKetDensity n (k+1) (nativeSourceMarkedSideSecond k next anchor right x) =
+      nativeRetainedSecondTransform k next anchor (nativeSourceKetDensity n (k+1) x) := by
+  induction x using Finsupp.induction_linear with
+  | zero => simp only [map_zero]
+  | add x y hx hy => simp only [map_add,hx,hy]
+  | single p weight =>
+    obtain ⟨history,ψ⟩ := p
+    simp only [nativeSourceMarkedSideSecond,positiveSideStep,secondPairStep,repeatSideRecord,Finsupp.linearCombination_single,
+      nativeSourceKetDensity,map_sum,map_smul,one_smul,nativeSourcePairedSide_single (n := n) (k := k+1),ite_self]
+    apply congrArg (weight • ·)
+    rw [nativeRetainedSecondTransform,Finsupp.lsum_single]
+    simp only [nativePublicRecordedChannel,LinearMap.coe_mk,AddHom.coe_mk,Matrix.mul_vecMulVec,Matrix.vecMulVec_mul,
+      ← Matrix.star_mulVec]
+
+/-- At an unmarked retained call either physical alternative is
+followed by the same original reserved second response. -/
+theorem nativeSourceMarkedSideRetained_unmarked_eq_ket (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (anchor : ℕ → Fin 9) (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (right b : Bool) (k i : ℕ) :
+    let first := nativeOriginalSourceStep P k i false
+    let second := nativeOriginalSourceStep P k i true
+    nativeSourceMarkedSideRetained P S κ L anchor choose right k i (.inl b) =
+      (nativeSourceMarkedSideSecond k second (anchor k) right).comp
+        (nativeSourcePreparationKetStep k S κ L first second (fun h => {choose k h with ideal := b})) := by
+  intro first second
+  change (positiveSideStep right (secondPairStep k second (anchor k))).comp
+    (positiveSideStep right (preparationPairStep k S κ L first second (fun h => {choose k h with ideal := b}))) = _
+  apply congrArg (fun T => (nativeSourceMarkedSideSecond k second (anchor k) right).comp T)
+  apply Finsupp.lhom_ext
+  rintro ⟨history,ψ⟩ weight
+  simp only [positiveSideStep,preparationPairStep,nativeSourcePreparationKetStep,repeatSideRecord,
+    Finsupp.linearCombination_single,map_sum,one_smul,
+    nativeSourcePairedSide_single (n := P.n) (k := k+1),ite_self]
+
+private theorem positiveSideMarked_single {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep (nativeSourceWidth n k)) (choose : List NativeSourcePublicRecord → NativeSourceChoice)
+    (f : SourceDefectFamily) (right : Bool) (history : List NativeSourcePublicRecord)
+    (ψ : QState (nativeSourceWidth n k)) :
+    let c := choose history
+    positiveSideStep right (markedPairStep k S κ L first next choose f) (Finsupp.single (history,ψ) 1) =
+      ∑ r ∈ nativeSourceQuestionSupport S κ L first c.reference,
+        nativeSourcePairedSide n (k+1) right (nativeSourceMarkedPairPacketPaths k S κ L first next c f history r ψ ψ) := by
+  intro c
+  simp only [positiveSideStep,markedPairStep,Finsupp.linearCombination_single,repeatSideRecord,map_sum,one_smul,c]
+
+/-- A marked positive side retains the exact public packet and every
+compatible native refinement before the original reserved readout. -/
+theorem nativeSourceMarkedSideRetained_marked_single (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (anchor : ℕ → Fin 9) (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (right : Bool) (k i : ℕ) (f : SourceDefectFamily) (history : List NativeSourcePublicRecord)
+    (ψ : QState (nativeSourceWidth P.n k)) :
+    nativeSourceMarkedSideRetained P S κ L anchor choose right k i (.inr f) (Finsupp.single (history,ψ) 1) =
+      nativeSourceMarkedSideSecond k (nativeOriginalSourceStep P k i true) (anchor k) right
+        (∑ r ∈ nativeSourceQuestionSupport S κ L (nativeOriginalSourceStep P k i false) (choose k history).reference,
+          nativeSourcePairedSide P.n (k+1) right (nativeSourceMarkedPairPacketPaths k S κ L
+            (nativeOriginalSourceStep P k i false) (nativeOriginalSourceStep P k i true) (choose k history) f history r ψ ψ)) := by
+  simp only [nativeSourceMarkedSideRetained,LinearMap.comp_apply,nativeSourceMarkedSideSecond,
+    positiveSideMarked_single (n := P.n)]
+
 /-- Replay one side according to the actual chronological attempt list.
 Skipped source attempts and the original retained reply clocks survive
 the passage from windows to a single forward schedule. -/
