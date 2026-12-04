@@ -43,7 +43,9 @@ theorem mbqcOriginalPadBank_horizontalPair {rows cols k r c : ℕ} {S : Type*}
   simp only [Matrix.submatrix_apply,Matrix.kroneckerMap_apply]
   exact (mul_assoc ..).symm
 
-private theorem submatrix_mulVec_pullback {D E O : Type*} [Fintype D] [Fintype E]
+/-- Pull an original ciphertext matrix and pad action through a live
+basis equivalence without changing their state in the prover's basis. -/
+theorem mbqcPad_mulVec_pullback {D E O : Type*} [Fintype D] [Fintype E]
     (e : D ≃ E) (G : Matrix O D ℂ) (M : Matrix D D ℂ) (ψ : D → ℂ) :
     (G.submatrix id e.symm * M.submatrix e.symm e.symm) *ᵥ (ψ ∘ e.symm) = (G * M) *ᵥ ψ := by
   rw [Matrix.submatrix_mul_equiv,Matrix.submatrix_mulVec_equiv]
@@ -130,7 +132,7 @@ theorem nativeMBQCOriginalHorizontal_placed_accepted {O S : Type*} [DecidableEq 
   have hρ (l rKey : Key) : ρ l rKey =
       Matrix.vecMulVec (((G.submatrix id e.symm) * old l rKey) *ᵥ (ψ ∘ e.symm))
         (star (((H.submatrix id e.symm) * old l rKey) *ᵥ (φ ∘ e.symm))) := by
-    rw [← hOld,submatrix_mulVec_pullback,submatrix_mulVec_pullback]
+    rw [← hOld,mbqcPad_mulVec_pullback,mbqcPad_mulVec_pullback]
   simp only [hρ]
   exact nativeMBQCWholeDirectHorizontal_accepted_originalProverStep P cap mode (G.submatrix id e.symm)
     (H.submatrix id e.symm) rest (ψ ∘ e.symm) (φ ∘ e.symm) history start rounds next output
