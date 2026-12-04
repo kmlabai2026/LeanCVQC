@@ -14,7 +14,7 @@ open QAlgorithms QAlgorithms.Complexity NativeMeasurement
 pristine vertex are the labels of the actual native ideal call at
 that vertex's retained attempt. The row certificate is on the complete
 original response history, including all intervening attempts. -/
-theorem nativeSourceOrientationLabels_of_retainedRow {S : QFHEScheme} {κ L n r : ℕ} [NeZero r]
+theorem nativeSourceOrientationLabels_of_retainedRow {S : QFHEScheme} {κ L n r d : ℕ} [NeZero r]
     {I : Fin (r*r) → Type*} (x : NativeSourceOrientationHistory S κ L n r I)
     (request : ℕ → RSPAttemptRequest) (history : List NativeSourcePublicRecord) (windows : RSPKeepWindows)
     (hLen : windows.before.length = r*r)
@@ -23,7 +23,7 @@ theorem nativeSourceOrientationLabels_of_retainedRow {S : QFHEScheme} {κ L n r 
     (marks : Finset (RSPTagVertex r)) (v : RSPTagVertex r) (hv : v ∉ marks)
     (pre : List NativeSourcePublicRecord) (row : NativeSourcePublicRecord) (hPre : pre ++ [row] <+: history)
     (hIndex : pre.length = (windows.before.get (Fin.cast hLen.symm (rspTagVertexOrder r v))).2)
-    (J : NativeSourceFixedIdealCall S κ L (nativeSourceWidth n (rspTagVertexOrder r v).val))
+    (J : NativeSourceFixedIdealCall S κ L d)
     (hAxes : J.choice.axes = sourceRequestAxes (request pre.length)) (hLabel : J.label = row.2.2)
     (j : Fin 9) :
     let a := (rspCheckedTagAssignments r marks (rspTagPrivateLabel r x.log)).1

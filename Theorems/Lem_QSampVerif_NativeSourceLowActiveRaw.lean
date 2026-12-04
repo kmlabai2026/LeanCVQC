@@ -57,4 +57,18 @@ theorem nativeSourceLowActiveKeptBranch_active {n : ℕ} (S : QFHEScheme) (κ L 
     obtain ⟨r,second⟩ := raw
     rfl
 
+/-- The actual active raw word always selects the physical retained
+response after the original preceding attempts. -/
+theorem nativeSourceLowActiveWindowBranch_active (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (first next : RoundStep (nativeSourceWidth P.n k)) (decode : RSPFirstDecoder)
+    (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest) (anchor : ℕ → Fin 9)
+    (reference : Question 9) (axes : ℕ → List NativeSourcePublicRecord → SourceAxisRequest)
+    (family : Option SourceDefectFamily) (right : Bool) (window : List ℕ)
+    (history : List NativeSourcePublicRecord) (raw : NativeSourceLowActiveWindowRaw P S κ L k first next reference window family) :
+    (nativeSourceLowWindowBranch P S κ L k first next decode request anchor reference axes family right window history
+      (nativeSourceLowActiveWindowRaw_toRaw (P := P) raw)).active = true := by
+  let q := nativeSourceRawWindowPath (nativeSourceOriginalRawWindowStep P S κ L k decode request) window history raw.1
+  let c := nativeWindowChoice reference decode anchor axes k q.1
+  exact nativeSourceLowActiveKeptBranch_active S κ L first next c (anchor k) family right q.1 q.2 raw.2
+
 end QSampVerif.HNTest.NativeLabel
