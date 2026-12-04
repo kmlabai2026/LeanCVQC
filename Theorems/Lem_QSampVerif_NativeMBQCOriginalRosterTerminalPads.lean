@@ -23,7 +23,8 @@ noncomputable def mbqcOriginalTerminalBankPauli {I S : Type*} [Fintype I]
 
 /-- The complete published inverse preserves the joint reference
 budget of arbitrary native responses on the retained roster. -/
-theorem mbqcOriginalTerminalBankUndo_isometry {I S : Type*} [Fintype I] [Fintype S] [DecidableEq S] (τ : I → ZMod 4) :
+theorem mbqcOriginalTerminalBankUndo_isometry {I S : Type*} [Fintype I] [DecidableEq I] [Fintype S] [DecidableEq S]
+    (τ : I → ZMod 4) :
     (mbqcOriginalTerminalBankUndo (S := S) τ)ᴴ * mbqcOriginalTerminalBankUndo (S := S) τ = 1 := by
   let T (i : I) := gateT ^ (-((τ i).val : ZMod 8)).val
   have hAdj : (rowTensor T)ᴴ = rowTensor (fun i => (T i)ᴴ) := by
@@ -37,7 +38,7 @@ theorem mbqcOriginalTerminalBankUndo_isometry {I S : Type*} [Fintype I] [Fintype
 /-- All original terminal key downgrades leave the original clear
 roster unchanged and put their public inverses in the ciphertext
 operator, with arbitrary entangled spectators. -/
-theorem mbqcOriginalTerminalBank_transport {I S : Type*} [Fintype I] [Fintype S] [DecidableEq S]
+theorem mbqcOriginalTerminalBank_transport {I S : Type*} [Fintype I] [DecidableEq I] [Fintype S] [DecidableEq S]
     (key : I → Key) (aux : Matrix S S ℂ) :
     let τ := fun i => downgradeCommand (key i).1 (key i).2
     let p := fun i => ((key i).1,downgradePhase (key i).1 (key i).2)
@@ -56,7 +57,7 @@ theorem mbqcOriginalTerminalBank_transport {I S : Type*} [Fintype I] [Fintype S]
 /-- The full joint original terminal downgrade cancels its common
 phase even in a signed cross term and retains any original native
 raw-response product in the two carried matrices. -/
-theorem mbqcOriginalTerminalBank_cross {I S O : Type*} [Fintype I] [Fintype S] [DecidableEq S]
+theorem mbqcOriginalTerminalBank_cross {I S O : Type*} [Fintype I] [DecidableEq I] [Fintype S] [DecidableEq S]
     (key : I → Key) (aux : Matrix S S ℂ) (G H : Matrix O ((I → Bool) × S) ℂ)
     (ρ : Matrix ((I → Bool) × S) ((I → Bool) × S) ℂ) :
     let τ := fun i => downgradeCommand (key i).1 (key i).2

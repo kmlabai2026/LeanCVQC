@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalClearRows
+import Theorems.Lem_QSampVerif_MBQCRealPauliRecord
 
 set_option autoImplicit false
 set_option maxHeartbeats 3800000
@@ -63,5 +64,70 @@ theorem nativeMBQCOriginalHorizontalClearRow_product {R S : Type*}
     change PauliBinary.sign (q.2 ⬝ᵥ (d + q.1)) * (As *ᵥ φ) (d+q.1,b,r,s) =
       (PauliBinary.sign (q.2 ⬝ᵥ (d + q.1)) * (Ar *ᵥ ψ) (d+q.1,b,r)) * η s
     rw [hTransform,mul_assoc]
+
+private theorem measuredBit_add (a b : W) :
+    nativeMBQCMeasuredBit (a+b) = xor (nativeMBQCMeasuredBit a) (nativeMBQCMeasuredBit b) := by
+  change decide (a 0+b 0 = 1) = xor (decide (a 0 = 1)) (decide (b 0 = 1))
+  exact (by decide : ∀ x y : ZMod 2, decide (x+y = 1) = xor (decide (x = 1)) (decide (y = 1))) (a 0) (b 0)
+
+private theorem measuredBit_sign (a b : W) :
+    PauliBinary.sign (a ⬝ᵥ b) = (if nativeMBQCMeasuredBit a && nativeMBQCMeasuredBit b then (-1 : ℂ) else 1) := by
+  rw [dotProduct,Fin.sum_univ_one]
+  change PauliBinary.sign (a 0 * b 0) = (if decide (a 0 = 1) && decide (b 0 = 1) then (-1 : ℂ) else 1)
+  obtain ha | ha := (by decide : ∀ x : ZMod 2, x = 0 ∨ x = 1) (a 0) <;>
+    obtain hb | hb := (by decide : ∀ x : ZMod 2, x = 0 ∨ x = 1) (b 0) <;> simp [ha,hb,PauliBinary.sign]
+
+/-- With its actual fresh right-hand input, the original real horizontal
+clear row is the exact recorded one-qubit teleportation used by the
+faulty-copy analysis, on each arbitrary entangled spectator fiber. -/
+theorem nativeMBQCOriginalHorizontalClearRow_realRecord {R : Type*} [Fintype R] [DecidableEq R]
+    (γ : ZMod 8) (ψ : Bool × R → ℂ) (q : W × W) (d : W) (b : Bool) (r : R) :
+    nativeMBQCOriginalHorizontalClearRow (.real γ) (fun p : W × (Bool × R) =>
+      ψ (nativeMBQCMeasuredBit p.1,p.2.2) * equatorialState 0 p.2.1) q d (b,r) =
+      realTeleportPauliRecord γ (nativeMBQCMeasuredBit q.1) (nativeMBQCMeasuredBit q.2)
+        (fun bit => ψ (bit,r)) (nativeMBQCMeasuredBit d,b) := by
+  let U := mbqcHorizontalKnownTransform γ
+  let E := nativeMBQCMeasuredChart R
+  let A := (U ⊗ₖ (1 : Matrix R R ℂ)).submatrix E E
+  let φ (p : W × (Bool × R)) := ψ (nativeMBQCMeasuredBit p.1,p.2.2) * equatorialState 0 p.2.1
+  have hInput : (fun t : Bool × Bool => (φ ∘ E.symm) (t,r)) =
+      fun t => ψ (t.1,r) * equatorialState 0 t.2 := by
+    funext t
+    change ψ (nativeMBQCMeasuredBit (nativeMBQCMeasuredBit.symm t.1),r) * equatorialState 0 t.2 = _
+    rw [Equiv.apply_symm_apply]
+  have hEval (z : W) (c : Bool) : (A *ᵥ φ) (z,c,r) =
+      (U *ᵥ (fun t : Bool × Bool => ψ (t.1,r) * equatorialState 0 t.2)) (nativeMBQCMeasuredBit z,c) := by
+    unfold A
+    rw [Matrix.submatrix_mulVec_equiv]
+    change ((U ⊗ₖ (1 : Matrix R R ℂ)) *ᵥ (φ ∘ E.symm)) ((nativeMBQCMeasuredBit z,c),r) = _
+    rw [kronecker_identity_fiber,hInput]
+  change PauliBinary.sign (q.2 ⬝ᵥ (d+q.1)) * (A *ᵥ φ) (d+q.1,xor b (nativeMBQCMeasuredBit d),r) = _
+  rw [hEval,measuredBit_sign,measuredBit_add]
+  unfold realTeleportPauliRecord
+  rw [TrapCopy.measuredTrapPauli_mulVec]
+  rfl
+
+/-- The original clear trap row is the recorded measured-register
+Pauli response used by the trap product proof, on each arbitrary
+spectator fiber and with the original no-feedback convention. -/
+theorem nativeMBQCOriginalHorizontalClearRow_trapRecord {R : Type*} [Fintype R] [DecidableEq R]
+    (checked : Bool) (ψ : W × (Bool × R) → ℂ) (q : W × W) (d : W) (b : Bool) (r : R) :
+    let U := mbqcHorizontalKnownTransform (.trap checked : MBQCHorizontalMode).angle
+    let before := U *ᵥ fun t : Bool × Bool => ψ (nativeMBQCMeasuredBit.symm t.1,t.2,r)
+    let pauli := TrapCopy.measuredTrapPauli (nativeMBQCMeasuredBit q.1) (nativeMBQCMeasuredBit q.2)
+    nativeMBQCOriginalHorizontalClearRow (.trap checked) ψ q d (b,r) =
+      ((pauli ⊗ₖ (1 : Matrix Bool Bool ℂ)) *ᵥ before) (nativeMBQCMeasuredBit d,b) := by
+  intro U before pauli
+  let E := nativeMBQCMeasuredChart R
+  let A := (U ⊗ₖ (1 : Matrix R R ℂ)).submatrix E E
+  have hEval (z : W) : (A *ᵥ ψ) (z,b,r) = before (nativeMBQCMeasuredBit z,b) := by
+    unfold A
+    rw [Matrix.submatrix_mulVec_equiv]
+    change ((U ⊗ₖ (1 : Matrix R R ℂ)) *ᵥ (ψ ∘ E.symm)) ((nativeMBQCMeasuredBit z,b),r) = _
+    rw [kronecker_identity_fiber]
+    rfl
+  change PauliBinary.sign (q.2 ⬝ᵥ (d+q.1)) * (A *ᵥ ψ) (d+q.1,b,r) = _
+  rw [hEval,measuredBit_sign,measuredBit_add]
+  exact (TrapCopy.measuredTrapPauli_mulVec _ _ before (nativeMBQCMeasuredBit d) b).symm
 
 end QSampVerif.NativeFixedTranscript
