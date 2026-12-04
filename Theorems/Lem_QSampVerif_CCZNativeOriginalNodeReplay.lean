@@ -187,6 +187,28 @@ private theorem literalNodeSteps (state : Fin (cczDistillationNodeRounds+1) → 
     simp only [cczDistillationRoundAt_hadamard]
     exact hDecoder g
 
+structure HonestCCZNodeLiteralPath (node : CCZTreeNode depth) (fixed : CCZPublicMembers depth) (first : ℕ)
+    (digits : ∀ w ∈ P.keys, w.length ≤ 2)
+    (advance : Fin cczDistillationNodeRounds → Str → NativeCCZKeyState v → Option (NativeCCZKeyState v))
+    (rawAt : Fin cczDistillationNodeRounds → Str) (seed : NativeCCZKeyState v) (final : RegisterKeys v 42) where
+  state : Fin (cczDistillationNodeRounds+1) → NativeCCZKeyState v
+  start_eq : state 0 = seed
+  step : ∀ k, advance k (rawAt k) (state k.castSucc) = some (state k.succ)
+  known : ∀ (i : Fin 14) (s : Fin 10) g, (cczUseControlCut g).val ≤ s.val →
+    cczStateMembers first (state (useNodeRound i s).castSucc).verifierState node i g = fixed node i g
+  inputs : ∀ (i : Fin 14) (s : Fin 10) r,
+    node.useInputPacket (cczStateMembers first (state (useNodeRound i s).castSucc).verifierState) i r =
+      node.useInputPacket fixed i r
+  static : ∀ (k : Fin cczDistillationNodeRounds), 141 ≤ k.val →
+    cczStateMembers first (state k.castSucc).verifierState node = fixed node
+  finishMember : cczStateMembers first (state 154).verifierState node = fixed node
+  retained : ∀ r : Fin 3, P.liveTreePad digits (state 154) (node.retainedPacket fixed r) = final (firstCandidateAddress r)
+  away : ∀ a, (∀ j, cczEncoderPacket node j ≠ a) → (∀ i w, a ≠ originalUseBankPacket node fixed i w) →
+    (∀ j, node.decoderInputPacket fixed j ≠ a) → (∀ g, a ≠ .inr (node,CCZNodeAuxPacket.decoderH g 1)) →
+    P.liveTreePad digits (state 154) a = P.liveTreePad digits seed a
+  control : ∀ a, (∀ i g, a ≠ NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g) →
+    (state 154).controls[a]? = seed.controls[a]?
+
 /-- The original literal 154-round node accepts the strict native reports
 on its canonical prepared pad bank and installs exactly the three
 authenticated magic output pads. Only its actual node/control addresses
@@ -227,36 +249,8 @@ theorem literalNodeReplay_honest {reports nodes : ℕ}
     zeroSyndromeAccepted v π (syndromeReportKeys (runSyndromeKeys syndromeKeys)) syndrome →
     decoderFramePrefix π (originalNodeDecoderKeys K) decoder
       (runThreeBlockCnotKeys outerDecoderGates (syndromeDataKeys (runSyndromeKeys syndromeKeys))) 11 = some (final,scalar) →
-    ∃ (start : NativeCCZKeyState v) (B : Fin 15 → NativeCCZKeyState v) (S : Fin 14 → Fin 11 → NativeCCZKeyState v)
-      (finish : NativeCCZKeyState v),
-      P.roundAdvance split tracks node first π orders hDigits ⟨0,by decide⟩ rawEncoder seed = some start ∧
-      B 0 = start ∧
-      (∀ i, S i 0 = B i.castSucc ∧ S i 10 = B i.succ) ∧
-      (∀ (i : Fin 14) (s : Fin 10), P.roundAdvance split tracks node first π orders hDigits (useNodeRound i s) (pad i s)
-        (S i s.castSucc) = some (S i s.succ)) ∧
-      (∀ (i : Fin 14) (s : Fin 10) g, (cczUseControlCut g).val ≤ s.val →
-        cczStateMembers first (S i s.castSucc).verifierState node i g = fixed node i g) ∧
-      (∀ (i : Fin 14) (s : Fin 10) r, node.useInputPacket (cczStateMembers first (S i s.castSucc).verifierState) i r =
-        node.useInputPacket fixed i r) ∧
-      ((P.roundAdvance split tracks node first π orders hDigits ⟨141,by decide⟩ rawSyndrome (B 14)).bind
-        (P.roundAdvance split tracks node first π orders hDigits ⟨142,by decide⟩ rawClifford)).bind
-        (fun t => P.literalDecoderReplayPrefix split tracks node first π orders hDigits rawH t 11) = some finish ∧
-      cczStateMembers first finish.verifierState node = fixed node ∧
-      (∀ r : Fin 3, P.liveTreePad hDigits finish (node.retainedPacket fixed r) = final (firstCandidateAddress r)) ∧
-      (∀ a, (∀ j, cczEncoderPacket node j ≠ a) → (∀ i w, a ≠ originalUseBankPacket node fixed i w) →
-        (∀ j, node.decoderInputPacket fixed j ≠ a) → (∀ g, a ≠ .inr (node,CCZNodeAuxPacket.decoderH g 1)) →
-        P.liveTreePad hDigits finish a = P.liveTreePad hDigits seed a) ∧
-      (∀ a, (∀ i g, a ≠ NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g) →
-        finish.controls[a]? = seed.controls[a]?) ∧
-      ∃ state : Fin (cczDistillationNodeRounds+1) → NativeCCZKeyState v,
-        state 0 = seed ∧ state 154 = finish ∧
-        (∀ k, P.roundAdvance split tracks node first π orders hDigits k (rawAt k) (state k.castSucc) = some (state k.succ)) ∧
-        (∀ (i : Fin 14) (s : Fin 10) g, (cczUseControlCut g).val ≤ s.val →
-          cczStateMembers first (state (useNodeRound i s).castSucc).verifierState node i g = fixed node i g) ∧
-        (∀ (i : Fin 14) (s : Fin 10) r, node.useInputPacket
-          (cczStateMembers first (state (useNodeRound i s).castSucc).verifierState) i r = node.useInputPacket fixed i r) ∧
-        ∀ (k : Fin cczDistillationNodeRounds), 141 ≤ k.val →
-          cczStateMembers first (state k.castSucc).verifierState node = fixed node := by
+    Nonempty (P.HonestCCZNodeLiteralPath node fixed first hDigits
+      (P.roundAdvance split tracks node first π orders hDigits) rawAt seed final) := by
   intro K syndromeKeys pad rawAt hDecode hAccepted hDec
   obtain ⟨start,hStart,hStartCtrl,_,hEnc,hEncAway⟩ := P.roundAdvance_outerEncoder_honest split tracks node first π
     orders hDigits rawEncoder seed hValid.1 (originalNodeOuterKeys K) (fun j => hFresh _)
@@ -330,12 +324,15 @@ theorem literalNodeReplay_honest {reports nodes : ℕ}
       fixed node i g
     rw [he]
     rfl
-  refine ⟨start,B,S,finish,hStart,hB,hS,hSteps,hKnown,fun i s => hInputs i s.castSucc,hFinish,hFinishEq,?_,?_,?_,?_⟩
-  · intro r
+  have hKept (r : Fin 3) : P.liveTreePad hDigits finish (node.retainedPacket fixed r) =
+      final (firstCandidateAddress r) := by
     have h := hKeys (firstCandidateAddress r)
     rw [CCZTreeNode.decoderWorkingPackets_terminal,CCZTreeNode.retainedPacket,hFinishEq] at h
     exact h
-  · intro a hx hUse hSyn hDec
+  have hAway (a : CCZTreePacket depth) (hx : ∀ j, cczEncoderPacket node j ≠ a)
+      (hUse : ∀ i w, a ≠ originalUseBankPacket node fixed i w)
+      (hSyn : ∀ j, node.decoderInputPacket fixed j ≠ a) (hDec : ∀ g, a ≠ .inr (node,CCZNodeAuxPacket.decoderH g 1)) :
+      P.liveTreePad hDigits finish a = P.liveTreePad hDigits seed a := by
     refine (hEndAway a ?_ hDec).trans ((hOutside a hUse).trans (hEncAway a hx))
     intro j
     let z := (finProdFinEquiv : Fin 3 × Fin 14 ≃ Fin 42).symm j
@@ -357,54 +354,61 @@ theorem literalNodeReplay_honest {reports nodes : ℕ}
       rw [hFixed]
     rw [he,← hf]
     exact hSyn j
-  · intro a ha
+  have hControl (a : ℕ) (ha : ∀ i g, a ≠ NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g) :
+      finish.controls[a]? = seed.controls[a]? := by
     rw [hFinishCtrl,hUnchanged a ha,hStartCtrl]
-  · obtain ⟨state,hStateZero,hStateUse,hStateSy,hStateCl,hStateBell⟩ := literalNodeStatePath seed mid B S D hS
-    have hFinal : state 154 = finish := (hStateBell 11).trans hLast
-    refine ⟨state,hStateZero,hFinal,?_,?_,?_,?_⟩
-    · refine literalNodeSteps state (P.roundAdvance split tracks node first π orders hDigits)
-        rawEncoder rawSyndrome rawClifford pad rawH ?_ ?_ ?_ ?_ ?_
-      · have hOne : state 1 = start :=
-          ((hStateUse 0 0).1.trans (hS 0).1).trans hB
-        rw [hStateZero,hOne]
-        exact hStart
-      · intro i g
-        rw [(hStateUse i g).1,(hStateUse i g).2]
-        exact hSteps i g
-      · rw [hStateSy,hStateCl]
-        exact hMid
-      · have hStateReady : state 143 = D 0 := hStateBell 0
-        rw [hStateCl,hStateReady]
-        exact hReady
-      · intro g k
-        have hPrevious : state k.castSucc = D g.castSucc := by
-          exact hStateBell g.castSucc
-        have hNext : state k.succ = D g.succ := by
-          rw [show k.succ = ⟨143+g.succ.val,by have := g.succ.isLt; change 143+g.succ.val < 155; omega⟩ from Fin.ext (by
-            change 143+g.val+1 = 143+(g.val+1); omega)]
-          exact hStateBell g.succ
-        rw [hPrevious,hNext]
-        exact hDStep g
-    · intro i g s hBefore
-      rw [(hStateUse i g).1]
-      exact hKnown i g s hBefore
-    · intro i g r
-      rw [(hStateUse i g).1]
-      exact hInputs i g.castSucc r
-    · intro k hk
-      have hControls : (state k.castSucc).controls = (B 14).controls := by
-        rcases literalNodeRoundCases k with rfl | ⟨i,g,rfl⟩ | rfl | rfl | ⟨g,hg⟩
-        · contradiction
-        · have hi : (useNodeRound i g).val < 141 := Nat.add_lt_add_left (finProdFinEquiv (i,g)).isLt 1
-          omega
-        · exact congrArg NativeCCZKeyState.controls hStateSy
-        · exact (congrArg NativeCCZKeyState.controls hStateCl).trans hMidCtrl
-        · rw [show k.castSucc = ⟨143+g.castSucc.val,by have := g.castSucc.isLt; change 143+g.castSucc.val < 155; omega⟩ from Fin.ext hg,
-            hStateBell]
-          exact hDCtrl g.castSucc
-      unfold cczStateMembers NativeCCZVerifierState.member
-      rw [show (state k.castSucc).verifierState.controls = (B 14).verifierState.controls from hControls]
-      exact hFixed
+  obtain ⟨state,hStateZero,hStateUse,hStateSy,hStateCl,hStateBell⟩ := literalNodeStatePath seed mid B S D hS
+  have hFinal : state 154 = finish := (hStateBell 11).trans hLast
+  refine ⟨⟨state,hStateZero,?_,?_,?_,?_,hFinal.symm ▸ hFinishEq,?_,?_,?_⟩⟩
+  · refine literalNodeSteps state (P.roundAdvance split tracks node first π orders hDigits)
+      rawEncoder rawSyndrome rawClifford pad rawH ?_ ?_ ?_ ?_ ?_
+    · have hOne : state 1 = start :=
+        ((hStateUse 0 0).1.trans (hS 0).1).trans hB
+      rw [hStateZero,hOne]
+      exact hStart
+    · intro i g
+      rw [(hStateUse i g).1,(hStateUse i g).2]
+      exact hSteps i g
+    · rw [hStateSy,hStateCl]
+      exact hMid
+    · have hStateReady : state 143 = D 0 := hStateBell 0
+      rw [hStateCl,hStateReady]
+      exact hReady
+    · intro g k
+      have hPrevious : state k.castSucc = D g.castSucc := by
+        exact hStateBell g.castSucc
+      have hNext : state k.succ = D g.succ := by
+        rw [show k.succ = ⟨143+g.succ.val,by have := g.succ.isLt; change 143+g.succ.val < 155; omega⟩ from Fin.ext (by
+          change 143+g.val+1 = 143+(g.val+1); omega)]
+        exact hStateBell g.succ
+      rw [hPrevious,hNext]
+      exact hDStep g
+  · intro i g s hBefore
+    rw [(hStateUse i g).1]
+    exact hKnown i g s hBefore
+  · intro i g r
+    rw [(hStateUse i g).1]
+    exact hInputs i g.castSucc r
+  · intro k hk
+    have hControls : (state k.castSucc).controls = (B 14).controls := by
+      rcases literalNodeRoundCases k with rfl | ⟨i,g,rfl⟩ | rfl | rfl | ⟨g,hg⟩
+      · contradiction
+      · have hi : (useNodeRound i g).val < 141 := Nat.add_lt_add_left (finProdFinEquiv (i,g)).isLt 1
+        omega
+      · exact congrArg NativeCCZKeyState.controls hStateSy
+      · exact (congrArg NativeCCZKeyState.controls hStateCl).trans hMidCtrl
+      · rw [show k.castSucc = ⟨143+g.castSucc.val,by have := g.castSucc.isLt; change 143+g.castSucc.val < 155; omega⟩ from Fin.ext hg,
+          hStateBell]
+        exact hDCtrl g.castSucc
+    unfold cczStateMembers NativeCCZVerifierState.member
+    rw [show (state k.castSucc).verifierState.controls = (B 14).verifierState.controls from hControls]
+    exact hFixed
+  · rw [hFinal]
+    exact hKept
+  · rw [hFinal]
+    exact hAway
+  · rw [hFinal]
+    exact hControl
 
 end
 
