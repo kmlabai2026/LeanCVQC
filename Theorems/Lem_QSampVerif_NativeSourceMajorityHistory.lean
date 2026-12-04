@@ -40,6 +40,24 @@ noncomputable def computationTest (x : NativeSourceOrientationHistory H κ L n r
   (nativeSourceTagTapeTest (A := A) (Q := SourceTape r) (r*r) (fun _ => Qubits 9) _
     (nativeSourceTagTapeSplit (Qubits 9)) (x.response S) e x.finish).comp load
 
+private theorem sourceKronecker_sub {α β : Type*} (U : Matrix α α ℂ) (X Y : Matrix β β ℂ) :
+    U ⊗ₖ (X - Y) = U ⊗ₖ X - U ⊗ₖ Y :=
+  map_sub (Matrix.kroneckerBilinear (R := ℝ) U) X Y
+
+theorem computationTest_monotone (x : NativeSourceOrientationHistory H κ L n r I) (a : TagLabelArray r S) :
+    Monotone (x.computationTest S a) := by
+  let A (i : ℕ) := Qubits (nativeSourceWidth n i)
+  let e := (Equiv.refl (A 0)).prodCongr (nativeSourceGraphTagBasis r)
+  have hPSD : (x.tagInput S a).PosSemidef :=
+    Matrix.nonneg_iff_posSemidef.mp (tagSiteProduct_nonneg _ fun _ => orientedSourceTagState_nonneg _ _)
+  intro y z hyz
+  apply nativeSourceTagTapeTest_monotone (A := A) (Q := SourceTape r) (r*r) (fun _ => Qubits 9) _
+    (nativeSourceTagTapeSplit (Qubits 9)) (x.response S) e x.finish x.finish_monotone
+  change x.input ⊗ₖ (x.tagInput S a ⊗ₖ y) ≤ x.input ⊗ₖ (x.tagInput S a ⊗ₖ z)
+  apply Matrix.le_iff.mpr
+  rw [← sourceKronecker_sub,← sourceKronecker_sub]
+  exact (Matrix.nonneg_iff_posSemidef.mp x.input_nonneg).kronecker (hPSD.kronecker (Matrix.le_iff.mp hyz))
+
 theorem physicalMass_computationTest (x : NativeSourceOrientationHistory H κ L n r I) (a : TagLabelArray r S) :
     let comp := orientationProduct fun v => orientedSourceTagState (x.orientation S v) (x.labels S a v 0)
     x.physicalMass S a = x.computationTest S a comp := by
