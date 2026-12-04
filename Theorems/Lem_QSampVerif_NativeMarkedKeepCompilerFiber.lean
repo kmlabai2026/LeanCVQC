@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativeMarkedKeepCompiler
+import Theorems.Lem_QSampVerif_NativeBlankRegister
 
 set_option autoImplicit false
 set_option maxHeartbeats 1300000
@@ -7,6 +8,23 @@ set_option maxRecDepth 6400
 namespace QSampVerif.HNTest.NativeLabel
 
 open QAlgorithms QAlgorithms.Complexity
+
+/-- Before extraction, a fixed spectator assignment has the ordinary
+prover state on the live coordinates and zeros on the rest of its chart. -/
+theorem markedKeepInput_of_chartBlank {n m : ℕ} (D : DefectRecordLayout n m) (ψ : QState m)
+    (hBlank : ∀ j, j ∉ Set.range (regularTagInputWire n) → ∀ x, x (D.data j) = true → ψ x = 0)
+    (x : Qubits m) :
+    let φ : QState n := fun v => ψ (Steane.replaceBits D.data x
+      (Steane.replaceBits (regularTagInputWire n) (fun _ => false) v))
+    ∀ z, ψ (Steane.replaceBits D.data x z) = Steane.onRegister (regularTagInputWire n) φ z := by
+  intro φ z
+  let input : QState (regularTagWidth n) := fun y => ψ (Steane.replaceBits D.data x y)
+  have hInput (y : Qubits (regularTagWidth n)) (hy : input y ≠ 0) : Steane.outsideZero (regularTagInputWire n) y := by
+    intro j hj
+    by_contra h
+    have hp : y j = true := Bool.eq_true_of_not_eq_false h
+    exact hy (hBlank j hj _ ((Steane.replaceBits_inside D.data x y j).trans hp))
+  exact (congrFun (Steane.onRegister_eq_of_blank (regularTagInputWire n) input hInput) z).symm
 
 /-- The actual kept-call compiler carries the selected G/B branch
 through its private continuation and copied answer into the inverse

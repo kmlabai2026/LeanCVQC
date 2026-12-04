@@ -26,6 +26,23 @@ theorem onRegister_zero {n m : ℕ} (e : Fin n ↪ Fin m) : onRegister e (zeroSt
     exact if_congr (by simpa only [hx, true_and] using h) rfl rfl
   · rw [if_neg hx, if_neg (fun he => hx (h.mpr he).1)]
 
+/-- A state supported on its initialized register is exactly its live
+input amplitude extended by the other blank coordinates. -/
+theorem onRegister_eq_of_blank {n m : ℕ} (e : Fin n ↪ Fin m) (ψ : QState m)
+    (hBlank : ∀ x, ψ x ≠ 0 → outsideZero e x) :
+    onRegister e (fun y => ψ (replaceBits e (fun _ => false) y)) = ψ := by
+  funext x
+  by_cases hx : outsideZero e x
+  · have hReplace : replaceBits e (fun _ => false) (x ∘ e) = x := by
+      funext j
+      by_cases h : j ∈ Set.range e
+      · obtain ⟨i,rfl⟩ := h
+        exact replaceBits_inside e _ _ i
+      · exact (replaceBits_outside e _ _ j h).trans (hx j h).symm
+    simp only [onRegister,if_pos hx,hReplace]
+  · have hZero : ψ x = 0 := by by_contra h; exact hx (hBlank x h)
+    simp only [onRegister,if_neg hx,hZero]
+
 theorem onRegister_comp {n m p : ℕ} (e : Fin n ↪ Fin m) (f : Fin m ↪ Fin p) (ψ : QState n) :
     onRegister f (onRegister e ψ) = onRegister (e.trans f) ψ := by
   funext x

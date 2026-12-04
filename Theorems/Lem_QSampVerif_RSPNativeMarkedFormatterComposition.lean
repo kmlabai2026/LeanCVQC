@@ -24,6 +24,21 @@ theorem priorAbortLoad_target_mem {n rounds extra : ℕ} (i : Fin rounds)
     exact ⟨outcome n .priorAbort,Option.some.inj hu⟩
   · cases hl
 
+/-- Loading the old abort carrier never writes the current extractor. -/
+theorem priorAbortLoad_chartTarget_free {n rounds extra : ℕ} (i : Fin rounds) (j : Fin (regularTagWidth n)) :
+    ∀ l ∈ priorAbortLoad n rounds extra i, ∀ g ∈ l,
+      historyMixingWire g ≠ some (attemptPlacement n rounds extra i ((defect n).data j)) := by
+  unfold priorAbortLoad
+  split
+  · intro l hl g hg he
+    obtain rfl := List.mem_singleton.mp hl
+    obtain rfl := List.mem_singleton.mp hg
+    have h : outcome n .priorAbort = (defect n).data j :=
+      (attemptPlacement n rounds extra i).injective (Option.some.inj he)
+    exact (kept n).outcomeOff .priorAbort (by decide) ⟨j,h.symm⟩
+  · intro l hl
+    cases hl
+
 /-- A format stage confined to its designated private work bank and the
 current attempt slot can be inserted into the literal chronology. -/
 structure PlacedMarkedFormat {n rounds extra privateWidth : ℕ} (i : Fin rounds)

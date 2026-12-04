@@ -114,6 +114,43 @@ noncomputable def placedFormat {n original rounds rawWidth reserved : ℕ} {f₀
       (PlacedMarkedFormat.controls i (outputPort P (c.trans work) hFit₂) P L₂
         (policyWord (original := original) bits C₀ d κ L modes i) bank (fun j => ⟨c j,rfl⟩)))
 
+/-- The scheduled formatter preserves every initialized extraction
+coordinate between the original first reply and the signed instrument. -/
+theorem placedFormat_chartTarget_free {n original rounds rawWidth reserved : ℕ} {f₀ f₁ f₂ : Str → Str}
+    (D : TM2ComputableInPolyTime (id : Str → Str) id f₀) [∀ j, Fintype (D.tm.Γ j)]
+    (C : TM2ComputableInPolyTime (id : Str → Str) id f₁) [∀ j, Fintype (C.tm.Γ j)]
+    (P : TM2ComputableInPolyTime (id : Str → Str) id f₂) [∀ j, Fintype (P.tm.Γ j)]
+    (cap₀ t₀ cap₁ t₁ cap₂ t₂ : ℕ) (hFit₀ : 36 ≤ cap₀) (hFit₁ : 54 ≤ cap₁) (hFit₂ : 3 ≤ cap₂)
+    (bits C₀ d κ L : ℕ) (modes : List RSPComputationMode) (i : Fin rounds) (code : Str) (clip : ℕ)
+    (raw : Fin rawWidth ↪ Fin (arenaWidth n rounds
+      (baseWidth original rounds modes.length bits (Padded.width D.toTM2ComputableAux cap₀ t₀)
+        (Padded.width C.toTM2ComputableAux cap₁ t₁) (Padded.width P.toTM2ComputableAux cap₂ t₂)+reserved)))
+    (hRaw : ∀ j, raw j ∉ Set.range (markedFormatterBaseWire n rounds
+      (baseWidth original rounds modes.length bits (Padded.width D.toTM2ComputableAux cap₀ t₀)
+        (Padded.width C.toTM2ComputableAux cap₁ t₁) (Padded.width P.toTM2ComputableAux cap₂ t₂)) reserved))
+    (j : Fin (regularTagWidth n)) :
+    let extra := baseWidth original rounds modes.length bits (Padded.width D.toTM2ComputableAux cap₀ t₀)
+      (Padded.width C.toTM2ComputableAux cap₁ t₁) (Padded.width P.toTM2ComputableAux cap₂ t₂) + reserved
+    let circuit := (placedFormat (original := original) D C P cap₀ t₀ cap₁ t₁ cap₂ t₂
+      hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes i code clip raw hRaw).circuit
+    ∀ l ∈ circuit, ∀ g ∈ l,
+      historyMixingWire g ≠ some (attemptPlacement n rounds extra i ((defect n).data j)) := by
+  intro extra formatter l hl g hg he
+  simp only [formatter,placedFormat,PlacedMarkedFormat.append,PlacedMarkedFormat.abort,PlacedMarkedFormat.diagnosis,
+    PlacedMarkedFormat.controls,List.mem_append] at hl
+  have hTail (a : Fin extra) : attemptPlacement n rounds extra i ((defect n).data j) ≠ arenaTail n rounds extra a :=
+    fun h => arenaTail_off_attempt n rounds extra i a ⟨(defect n).data j,h⟩
+  rcases hl with hAbort | hPrograms | hPolicy
+  · exact priorAbortLoad_chartTarget_free i j l hAbort g hg he
+  · apply MarkedFormatterPorts.programCircuit_chartTarget_free _ i D C _ _ _ _ _ _ _ _ j _ _ l hPrograms g hg he
+    · rintro ⟨k,hk⟩
+      exact hTail _ hk.symm
+    · rintro ⟨k,hk⟩
+      exact hTail _ hk.symm
+  · apply markedPolicyProgramCircuit_chartTarget_free i _ P _ _ j _ l hPolicy g hg he
+    rintro ⟨k,hk⟩
+    exact hTail _ hk.symm
+
 /-- The current diagnosis reads the original first reply, on the
 unmodified report embedding allocated by the scheduled source prepass. -/
 noncomputable def scheduledFormattedAttempt {original rounds cap time : ℕ} {f f₀ f₁ f₂ : Str → Str}

@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_RSPNativeMarkedFormatter
 import Theorems.Lem_QSampVerif_RSPMarkedRecordPorts
 import Theorems.Lem_QSampVerif_NativeTapeProgramFiber
+import Theorems.Lem_QSampVerif_NativeTapeProgramTargets
 
 set_option autoImplicit false
 set_option maxRecDepth 4500
@@ -27,6 +28,28 @@ noncomputable def programCircuit {n rounds extra tape₀ tape₁ : ℕ} {f₀ f�
     (P₁ : ProgramLayout (arenaWidth n rounds extra) tape₁ (Padded.width C.toTM2ComputableAux cap₁ time₁))
     (w₀ : Template tape₀) (w₁ : Template tape₁) : Layered (arenaWidth n rounds extra) :=
   (NativeTapeTemplate.programCircuit D cap₀ time₀ P₀ w₀ ++ NativeTapeTemplate.programCircuit C cap₁ time₁ P₁ w₁) ++ S.circuit i
+
+/-- Loading both private records leaves each extractor coordinate
+unchanged, including the chart's fresh selector and scratch wires. -/
+theorem programCircuit_chartTarget_free {n rounds extra tape₀ tape₁ : ℕ} {f₀ f₁ : Str → Str}
+    (S : MarkedFormatterPorts extra) (i : Fin rounds)
+    (D : TM2ComputableInPolyTime (id : Str → Str) id f₀) [∀ j, Fintype (D.tm.Γ j)]
+    (C : TM2ComputableInPolyTime (id : Str → Str) id f₁) [∀ j, Fintype (C.tm.Γ j)]
+    (cap₀ time₀ cap₁ time₁ : ℕ)
+    (P₀ : ProgramLayout (arenaWidth n rounds extra) tape₀ (Padded.width D.toTM2ComputableAux cap₀ time₀))
+    (P₁ : ProgramLayout (arenaWidth n rounds extra) tape₁ (Padded.width C.toTM2ComputableAux cap₁ time₁))
+    (w₀ : Template tape₀) (w₁ : Template tape₁) (j : Fin (regularTagWidth n))
+    (h₀ : attemptPlacement n rounds extra i ((NativeMarkedKeepLayout.defect n).data j) ∉ Set.range P₀.work)
+    (h₁ : attemptPlacement n rounds extra i ((NativeMarkedKeepLayout.defect n).data j) ∉ Set.range P₁.work) :
+    ∀ l ∈ S.programCircuit i D C cap₀ time₀ cap₁ time₁ P₀ P₁ w₀ w₁, ∀ g ∈ l,
+      historyMixingWire g ≠ some (attemptPlacement n rounds extra i ((NativeMarkedKeepLayout.defect n).data j)) := by
+  intro l hl g hg he
+  rcases List.mem_append.mp hl with hPrograms | hCopy
+  · rcases List.mem_append.mp hPrograms with ha | hb
+    · exact h₀ (programCircuit_target_mem D _ _ P₀ w₀ ha hg he)
+    · exact h₁ (programCircuit_target_mem C _ _ P₁ w₁ hb hg he)
+  · obtain ⟨k,hk⟩ := gather_target_mem (S.layout i) hCopy hg he
+    exact S.output_off_chart i k ⟨j,hk.symm⟩
 
 /-- All occupied output fibers of the actual program pair have the selected
 defect and continuation code. The input may already be entangled with any

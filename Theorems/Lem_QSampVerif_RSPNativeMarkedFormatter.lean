@@ -71,6 +71,20 @@ def layout {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin roun
     ⟨target n (finSumFinEquiv.symm b), h.symm⟩
   route := some
 
+/-- The diagnosis and continuation transfers address only the local
+record banks, so they preserve the whole current extraction chart. -/
+theorem output_off_chart {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin rounds) (j : Fin 90) :
+    (S.layout i).output j ∉ Set.range ((NativeMarkedKeepLayout.defect n).data.trans
+      (attemptPlacement n rounds extra i)) := by
+  rintro ⟨k,hk⟩
+  have he : (NativeMarkedKeepLayout.defect n).data k = target n (finSumFinEquiv.symm j) :=
+    (attemptPlacement n rounds extra i).injective hk
+  rcases hq : (finSumFinEquiv.symm j : Fin 36 ⊕ Fin 54) with a | a
+  · rw [hq] at he
+    exact (NativeMarkedKeepLayout.defect n).recordOff _ ⟨k,he⟩
+  · rw [hq] at he
+    exact (NativeMarkedKeepLayout.continuation n).recordOff a ⟨k,he⟩
+
 /-- A fixed-size reversible transfer installs the exact formatter records
 on the two native dispatcher layouts of the current attempt. -/
 def circuit {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin rounds) : Layered (arenaWidth n rounds extra) :=

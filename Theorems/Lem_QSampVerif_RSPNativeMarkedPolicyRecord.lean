@@ -75,6 +75,24 @@ theorem markedPolicyProgramCircuit_target_mem {n rounds extra tape cap time : �
   · obtain ⟨j,hj⟩ := gather_target_mem (markedPolicyGather i port) hl hg hu
     exact Or.inr ⟨outcome n (markedPolicyWire j),hj⟩
 
+/-- Active, missing and expected-side controls lie outside the local
+extraction chart. The policy computation never modifies that chart. -/
+theorem markedPolicyProgramCircuit_chartTarget_free {n rounds extra tape cap time : ℕ} {f : Str → Str}
+    (i : Fin rounds) (port : Fin 3 ↪ Fin extra) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (P : ProgramLayout (arenaWidth n rounds extra) tape (Padded.width M.toTM2ComputableAux cap time))
+    (w : Template tape) (j : Fin (regularTagWidth n))
+    (hOff : attemptPlacement n rounds extra i ((defect n).data j) ∉ Set.range P.work) :
+    ∀ l ∈ markedPolicyProgramCircuit i port M P w, ∀ g ∈ l,
+      historyMixingWire g ≠ some (attemptPlacement n rounds extra i ((defect n).data j)) := by
+  intro l hl g hg he
+  rcases List.mem_append.mp hl with hProgram | hGather
+  · exact hOff (programCircuit_target_mem M _ _ P w hProgram hg he)
+  · obtain ⟨k,hk⟩ := gather_target_mem (markedPolicyGather i port) hGather hg he
+    have hk' : outcome n (markedPolicyWire k) = (defect n).data j :=
+      (attemptPlacement n rounds extra i).injective hk
+    have hWire : markedPolicyWire k ≠ .good := by fin_cases k <;> decide
+    exact (kept n).outcomeOff _ hWire ⟨j,hk'.symm⟩
+
 /-- The installed controls are exact on every occupied fiber, even when
 the original raw reply and the prover's quantum state are entangled. -/
 theorem markedPolicyProgramCircuit_records {n rounds extra tape cap time : ℕ} {f : Str → Str}
