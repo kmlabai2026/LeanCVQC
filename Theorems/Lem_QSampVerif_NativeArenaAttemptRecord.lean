@@ -48,6 +48,25 @@ theorem nativeArenaAttemptOutput_outside {n m second : ℕ} (slot : Fin (width n
     nativeArenaAttemptOutput slot read₁ formatted p v j = formatted j :=
   (Steane.replaceBits_outside read₁ _ _ _ hRaw).trans (Steane.replaceBits_outside slot _ _ _ hSlot)
 
+/-- The side against which this attempt is counted is the formatter's
+original policy bit throughout extraction and the second reply. -/
+theorem nativeArenaAttemptOutput_expectedBad {n m second : ℕ} (slot : Fin (width n) ↪ Fin m)
+    (read₁ : Fin second ↪ Fin m) (formatted : Qubits m) (p : Bool × Qubits 9) (v : Qubits second)
+    (hRaw : slot (outcome n .expectedBad) ∉ Set.range read₁) :
+    nativeArenaAttemptOutput slot read₁ formatted p v (slot (outcome n .expectedBad)) = formatted (slot (outcome n .expectedBad)) := by
+  let K := kept n
+  let w := outcome n .expectedBad
+  have hAnswer : w ∉ Set.range (reentry n).answer := fun ⟨j,hj⟩ => answer_ne_outcome n j .expectedBad hj
+  have hData : w ∉ Set.range K.defect.data := K.outcomeOff .expectedBad (by decide)
+  have hNe (q : NativeMarkedOutcome.Wire) (hq : q ≠ .expectedBad) : w ≠ K.outcome q :=
+    fun h => hq ((K.outcome.injective h).symm)
+  calc
+    _ = markedKeptRecord (formatted ∘ slot) p.1 p.2 w :=
+      (Steane.replaceBits_outside read₁ _ _ _ hRaw).trans (Steane.replaceBits_inside slot _ _ w)
+    _ = K.reportedBasis (formatted ∘ slot) p.1 w := Steane.replaceBits_outside _ _ _ _ hAnswer
+    _ = _ := K.reportedBasis_off _ _ _ hData (K.historyOffOutcome .expectedBad).symm
+      (hNe .failure (by decide)) (hNe .wrong (by decide)) (hNe .abortNow (by decide)) (hNe .abortNext (by decide))
+
 /-- Apart from the current local slot and formatter workspace, only the
 two copied raw report banks change in the recorded basis assignment. -/
 def nativeArenaAttemptTouched {n m bank first second : ℕ} (slot : Fin (width n) ↪ Fin m)

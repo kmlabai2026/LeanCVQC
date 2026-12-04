@@ -79,6 +79,20 @@ theorem scheduledHistoryTouched_off_reply {rounds cap time bankWidth : ℕ} {f :
   · exact scheduledRawReport_off_placedReply (time := time) P base M hWidth i j true b
       (fun h => hij (congrArg Prod.fst h)) v (hv.symm ▸ hu)
 
+theorem scheduledHistoryTouched_off_seed {rounds cap time : ℕ} {f : Str → Str} (P : Prover)
+    (original K bits diagnosis continuation policy : ℕ)
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)] (hWidth : P.size ≤ 2*cap) :
+    let base := baseWidth original rounds K bits diagnosis continuation policy
+    let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
+    let _work := formatInBase original rounds K bits diagnosis continuation policy
+    let bank := formatPlace P.n original rounds K bits diagnosis continuation policy reserved
+    let place := initialPlace P.n original rounds K bits diagnosis continuation policy reserved
+    ∀ j i, place j ∉ scheduledHistoryTouched (time := time) P base M hWidth bank i := by
+  intro base reserved work bank place j i
+  exact scheduledHistoryTouched_off_base (time := time) P base M hWidth work i
+    (initialInBase original rounds K bits diagnosis continuation policy j)
+    (initialInBase_off_formatInBase original rounds K bits diagnosis continuation policy i j)
+
 /-- Carry the initialized seed, future work and future reply banks
 from the chosen prepass basis through any recorded prefix. -/
 theorem scheduledHistoryFrame_current {rounds cap time : ℕ} {f : Str → Str} (P : Prover)

@@ -122,7 +122,9 @@ theorem scheduledAfterFair_basisFamily {cap time : ℕ} {f : Str → Str} (P : P
     let prepass := scheduledCircuit (time := time) P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth
     ∃ record : Qubits t → Qubits area,
       (∀ a, runLayered post (basisAmplitudes (Steane.replaceBits e (fun _ => false) a)) = basisAmplitudes (record a)) ∧
-      (∀ a, record a ∘ e = a) ∧ ∀ a, runLayered prepass (zeroState area) (record a) = uniformFactor ^ t := by
+      (∀ a, record a ∘ e = a) ∧
+      (runLayered prepass (zeroState area) = ∑ a : Qubits t, (uniformFactor ^ t) • basisAmplitudes (record a)) ∧
+      ∀ a, runLayered prepass (zeroState area) (record a) = uniformFactor ^ t := by
   intro K reserved area e t post prepass
   classical
   have hPrepare (a : Qubits t) := scheduledAfterFair_basis P original rounds bits diagnosis continuation policy C₀ d κ L
@@ -138,7 +140,7 @@ theorem scheduledAfterFair_basisFamily {cap time : ℕ} {f : Str → Str} (P : P
       _ = ∑ a : Qubits t, nativeCircuitLinear post ((uniformFactor ^ t) • basisAmplitudes (Steane.replaceBits e (fun _ => false) a)) := by
         rw [fairTapeCircuit_basis_sum,map_sum]
       _ = _ := Finset.sum_congr rfl (fun a _ => by rw [map_smul,nativeCircuitLinear_apply,hRun a])
-  refine ⟨record,hRun,hRead,fun a => ?_⟩
+  refine ⟨record,hRun,hRead,hCoh,fun a => ?_⟩
   rw [hCoh, Finset.sum_apply,Finset.sum_eq_single a]
   · simp [basisAmplitudes]
   · intro b _ hb

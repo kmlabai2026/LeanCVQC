@@ -27,6 +27,21 @@ def nativeArenaHistoryRead {m : ℕ} {R : ℕ → Type} (read : ∀ j, Qubits m 
   | 0 => ()
   | t+1 => (nativeArenaHistoryRead read x t, read t x)
 
+def nativeArenaHistoryGet {R : ℕ → Type} : ∀ t, NativeArenaHistory R t → (j : ℕ) → j < t → R j
+  | 0, _, _, hj => (Nat.not_lt_zero _ hj).elim
+  | t+1, p, j, hj => if h : j = t then h.symm ▸ p.2
+    else nativeArenaHistoryGet t p.1 j (lt_of_le_of_ne (Nat.le_of_lt_succ hj) h)
+
+theorem nativeArenaHistoryGet_read {m : ℕ} {R : ℕ → Type} (read : ∀ j, Qubits m → R j) (x : Qubits m)
+    (t j : ℕ) (hj : j < t) : nativeArenaHistoryGet t (nativeArenaHistoryRead read x t) j hj = read j x := by
+  induction t with
+  | zero => exact (Nat.not_lt_zero _ hj).elim
+  | succ t ih =>
+    by_cases h : j = t
+    · subst j
+      simp only [nativeArenaHistoryGet,nativeArenaHistoryRead,dif_pos rfl]
+    · simpa only [nativeArenaHistoryGet,nativeArenaHistoryRead,dif_neg h] using ih (lt_of_le_of_ne (Nat.le_of_lt_succ hj) h)
+
 theorem nativeArenaHistoryRead_agree {m : ℕ} {R : ℕ → Type} (read : ∀ j, Qubits m → R j) (x y : Qubits m)
     (t : ℕ) (h : ∀ j < t, read j x = read j y) : nativeArenaHistoryRead read x t = nativeArenaHistoryRead read y t := by
   induction t with
@@ -42,6 +57,17 @@ noncomputable def nativeArenaHistoryKet {R : ℕ → Type} {liveWidth : ℕ → 
     ∀ t, NativeArenaHistory R t → QState (liveWidth t)
   | 0, _ => start
   | t+1, p => next t p.2 (nativeArenaHistoryKet next start t p.1)
+
+theorem nativeArenaHistoryKet_congr {R : ℕ → Type} {liveWidth : ℕ → ℕ}
+    (a b : ∀ j, R j → QState (liveWidth j) → QState (liveWidth (j+1))) (start : QState (liveWidth 0))
+    (t : ℕ) (h : ∀ j < t, a j = b j) : nativeArenaHistoryKet a start t = nativeArenaHistoryKet b start t := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    funext p
+    have hOld := ih (fun j hj => h j (Nat.lt_succ_of_lt hj))
+    exact (congrFun (congrFun (h t (Nat.lt_succ_self t)) p.2) (nativeArenaHistoryKet a start t p.1)).trans
+      (congrArg (b t p.2) (congrFun hOld p.1))
 
 private noncomputable def nativeArenaHistoryLog {m rounds : ℕ} {R : ℕ → Type} {valid : ℕ → Qubits m → Prop}
     (advance : ∀ i : Fin rounds, { x : Qubits m // valid i.val x } → R i.val → { y : Qubits m // valid (i.val+1) y })
