@@ -14,7 +14,9 @@ open scoped Classical Matrix
 attribute [local irreducible] originalDecoderSplitInputPads originalDecoderPadTape originalDecoderLiteralReadPath
   nativeOriginalSyndromeRetainedInput CCZGlobalPreparationLayout.originalDecoderFullSyndromePrepare
 
-private theorem syndromeDecoderDensity_mulVec {A B : Type*} [Fintype A] (G : Matrix B A ℂ) (ψ : A → ℂ) :
+/-- An arbitrary original reply applies its rectangular operator on
+both sides of the carried amplitude density. -/
+theorem syndromeDecoderDensity_mulVec {A B : Type*} [Fintype A] (G : Matrix B A ℂ) (ψ : A → ℂ) :
     amplitudeDensity (G *ᵥ ψ) = G * amplitudeDensity ψ * Gᴴ := by
   rw [amplitudeDensity,amplitudeDensity,Matrix.mul_vecMulVec,Matrix.vecMulVec_mul,← Matrix.star_mulVec]
 
