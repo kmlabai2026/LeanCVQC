@@ -163,6 +163,36 @@ theorem placedCircuit_blank (n original rounds K bits diagnosis continuation pol
   have hOutside : ¬Steane.outsideZero place x := fun hz => h (hz j hj)
   exact hx (by simp only [Steane.onRegister,if_neg hOutside])
 
+/-- The dedicated zero carry is initialized outside every fair tape and
+ticket comparator in the actual source prepass. -/
+theorem placedCircuit_zeroWire (n original rounds K bits diagnosis continuation policy reserved d : ℕ) (hd : d ≤ K) :
+    let base := baseWidth original rounds K bits diagnosis continuation policy
+    let place := initialPlace n original rounds K bits diagnosis continuation policy reserved
+    ∀ x : Qubits (arenaWidth n rounds (base+reserved)),
+      runLayered (placedCircuit n original rounds K bits diagnosis continuation policy reserved d)
+        (zeroState (arenaWidth n rounds (base+reserved))) x ≠ 0 → x (place (zeroWire original rounds K bits)) = false := by
+  intro base place x hx
+  have hRun (a b : Layered (width original rounds K bits)) (ψ : QState (width original rounds K bits)) :
+      runLayered (a++b) ψ = runLayered b (runLayered a ψ) := List.foldl_append ..
+  have hLocal : runLayered (circuit original rounds K bits d) (zeroState (width original rounds K bits)) (x ∘ place) ≠ 0 := by
+    intro h
+    rw [placedCircuit_run] at hx
+    change Steane.onRegister place (runLayered (circuit original rounds K bits d) (zeroState (width original rounds K bits))) x ≠ 0 at hx
+    exact hx (by simp [Steane.onRegister,h])
+  rw [circuit,hRun] at hLocal
+  obtain ⟨_,_,hBlank⟩ := markedSourceFairArray_occupied (ticketBank original rounds K bits) (protectedCoins original rounds K bits)
+    (protectedCoins_off_ticketBank original rounds K bits) d hd (x ∘ place) hLocal
+  apply hBlank
+  · rintro ⟨j,hj⟩
+    have h := congrArg Fin.val hj
+    change protectedWidth original rounds bits + (finProdFinEquiv j).val = protectedWidth original rounds bits + K*MarkFamilySlot.width bits at h
+    have hj' := (finProdFinEquiv j).isLt
+    omega
+  · rintro ⟨j,hj⟩
+    have h := congrArg Fin.val hj
+    change j.val = protectedWidth original rounds bits + K*MarkFamilySlot.width bits at h
+    omega
+
 /-- The initial occupied branches give the literal mark and one-hot
 family readouts on the same placed private tape. -/
 theorem placedCircuit_records (n original rounds K bits diagnosis continuation policy reserved d : ℕ) (hd : d ≤ K) :

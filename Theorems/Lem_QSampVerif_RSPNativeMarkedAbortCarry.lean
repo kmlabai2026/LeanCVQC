@@ -51,6 +51,14 @@ theorem priorAbortRead_agree {n N extra : ℕ} (i : Fin N) (x y : Qubits (arenaW
     exact h (previousAttempt i hi) (Nat.sub_lt hi (by decide))
   · simp only [priorAbortRead,dif_neg hi]
 
+theorem priorAbortRead_eq_outcomeRead {n N extra : ℕ} (i : Fin N) (x : Qubits (arenaWidth n N extra)) :
+    priorAbortRead i x = if 0 < i.val then MarkedRuntimeAttempt.outcomeRead x .abortNext (i.val-1) else false := by
+  by_cases hi : 0 < i.val
+  · have hRound : i.val - 1 < N := (previousAttempt i hi).isLt
+    simp only [priorAbortRead,dif_pos hi,if_pos hi,MarkedRuntimeAttempt.outcomeRead,dif_pos hRound]
+    rfl
+  · simp only [priorAbortRead,dif_neg hi,if_neg hi]
+
 theorem priorAbortLoad_numInstr (n N extra : ℕ) (i : Fin N) : numInstr (priorAbortLoad n N extra i) ≤ 1 := by
   unfold priorAbortLoad
   split <;> simp [numInstr]

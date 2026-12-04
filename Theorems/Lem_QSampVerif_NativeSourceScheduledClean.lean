@@ -176,6 +176,41 @@ theorem scheduledBeforeExtraction_input {cap time : ℕ} {f : Str → Str} (P : 
     exact hj ⟨k,(defect P.n).data.injective hk⟩
   exact markedKeepInput_of_chartBlank chart ψ hBlank x
 
+/-- The coherent scheduled prefix preserves any condition on the
+initialized source tape, including at the end of the attempt clock. -/
+theorem scheduledPrefix_initial_support {cap time : ℕ} {f : Str → Str} (P : Prover)
+    (original rounds bits diagnosis continuation policy C₀ d κ L : ℕ) (modes : List RSPComputationMode)
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ r, Fintype (M.tm.Γ r)] (hWidth : P.size ≤ 2*cap) :
+    let K := modes.length
+    let base := baseWidth original rounds K bits diagnosis continuation policy
+    let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
+    let area := arenaWidth P.n rounds (base+reserved)
+    let baseWire := markedFormatterBaseWire P.n rounds base reserved
+    let work := formatInBase original rounds K bits diagnosis continuation policy
+    let place := initialPlace P.n original rounds K bits diagnosis continuation policy reserved
+    ∀ (formats : ∀ i : Fin rounds, PlacedMarkedFormat i ((work i).trans baseWire)) (anchor : Fin rounds → Fin 9)
+      (t : ℕ) (valid : Qubits (MarkedSourcePrepass.width original rounds K bits) → Prop),
+    let A := fun j => scheduledMarkedAttempt (time := time) P base M hWidth j (formats j).circuit (anchor j)
+    let prepass := scheduledCircuit (time := time) P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth
+    (∀ x, runLayered prepass (zeroState area) x ≠ 0 → valid (x ∘ place)) →
+    ∀ x, prefixState A prepass t x ≠ 0 → valid (x ∘ place) := by
+  intro K base reserved area baseWire work place formats anchor t valid A prepass hInitial
+  classical
+  let seed := initialInBase original rounds K bits diagnosis continuation policy
+  let word := prefixCircuit A [] t
+  let φ := runLayered prepass (zeroState area)
+  have hState : prefixState A prepass t = runLayered word φ := by
+    rw [← prefixCircuit_run A prepass t,prefixCircuit_run_from]
+    exact (prefixCircuit_run_from A [] t φ).symm
+  have hComm (b : Qubits (MarkedSourcePrepass.width original rounds K bits)) :
+      markedHistoryFiber (fun x => x ∘ place) b (runLayered word φ) =
+        runLayered word (markedHistoryFiber (fun x => x ∘ place) b φ) :=
+    scheduledPrefix_baseFiber (time := time) P base M hWidth work seed
+      (fun i j => initialInBase_off_formatInBase original rounds K bits diagnosis continuation policy i j)
+      id b t formats anchor φ
+  rw [hState]
+  exact historySupport_of_commutes word (fun x => x ∘ place) valid φ hComm hInitial
+
 /-- The first ciphertext reply and all earlier calls preserve validity
 of the actual initialized source tape on occupied branches. -/
 theorem scheduledFirstReply_initial_support {cap time : ℕ} {f : Str → Str} (P : Prover)
@@ -195,13 +230,10 @@ theorem scheduledFirstReply_initial_support {cap time : ℕ} {f : Str → Str} (
     (∀ x, runLayered prepass (zeroState area) x ≠ 0 → valid (x ∘ place)) →
     ∀ x, runLayered ((A i).firstPorts.circuit rounds) (prefixState A prepass i.val) x ≠ 0 → valid (x ∘ place) := by
   intro K base reserved area baseWire work place formats anchor i valid A prepass hInitial
-  classical
   let seed := initialInBase original rounds K bits diagnosis continuation policy
-  let validPair (pair : Qubits (MarkedSourcePrepass.width original rounds K bits) × Unit) := valid pair.1
   have hPrefix (x : Qubits area) (hx : prefixState A prepass i.val x ≠ 0) : valid (x ∘ place) :=
-    scheduledPrefix_slotBase_support (time := time) P base M hWidth i false work seed
-      (fun j => initialInBase_off_formatInBase original rounds K bits diagnosis continuation policy j)
-      id (fun _ => ()) validPair formats anchor prepass hInitial i.val le_rfl x hx
+    scheduledPrefix_initial_support P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth
+      formats anchor i.val valid hInitial x hx
   let ports := (A i).firstPorts
   let e := ports.placement rounds
   have hOff (j : Fin (MarkedSourcePrepass.width original rounds K bits)) : place j ∉ Set.range e :=
@@ -218,5 +250,40 @@ theorem scheduledFirstReply_initial_support {cap time : ℕ} {f : Str → Str} (
     exact h (hSame ▸ hPrefix _ hy)
   rw [hZero,Steane.runLayered_zero] at hx
   exact hx rfl
+
+/-- The physical mark bank and the zero abort input remain correct
+through each occupied prefix, including the terminal prefix. -/
+theorem scheduledPrefix_counterInputs {cap time : ℕ} {f : Str → Str} (P : Prover)
+    (original rounds bits diagnosis continuation policy C₀ d κ L : ℕ) (modes : List RSPComputationMode)
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ r, Fintype (M.tm.Γ r)] (hWidth : P.size ≤ 2*cap)
+    (hd : d ≤ modes.length)
+    (hTime : ∀ i, M.time.eval (scheduledWords original rounds bits diagnosis continuation policy C₀ d κ L modes i).length ≤ time)
+    (hCap : ∀ i, (scheduledWords original rounds bits diagnosis continuation policy C₀ d κ L modes i).length +
+      time * pushMax M.tm.m ≤ cap) :
+    let K := modes.length
+    let base := baseWidth original rounds K bits diagnosis continuation policy
+    let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
+    let area := arenaWidth P.n rounds (base+reserved)
+    let baseWire := markedFormatterBaseWire P.n rounds base reserved
+    let work := formatInBase original rounds K bits diagnosis continuation policy
+    let place := initialPlace P.n original rounds K bits diagnosis continuation policy reserved
+    ∀ (formats : ∀ i : Fin rounds, PlacedMarkedFormat i ((work i).trans baseWire)) (anchor : Fin rounds → Fin 9) (t : ℕ),
+    let A := fun j => scheduledMarkedAttempt (time := time) P base M hWidth j (formats j).circuit (anchor j)
+    let prepass := scheduledCircuit (time := time) P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth
+    ∀ x : Qubits area, prefixState A prepass t x ≠ 0 →
+    let v := x ∘ place
+    let tape := (tapeLayout original rounds K bits).read v
+    (∀ j, v (marks original rounds K bits j) = tape.marks j) ∧ v (zeroWire original rounds K bits) = false := by
+  intro K base reserved area baseWire work place formats anchor t A prepass
+  let valid (v : Qubits (MarkedSourcePrepass.width original rounds K bits)) : Prop :=
+    (∀ j, v (marks original rounds K bits j) = ((tapeLayout original rounds K bits).read v).marks j) ∧
+      v (zeroWire original rounds K bits) = false
+  apply scheduledPrefix_initial_support P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth formats anchor t valid
+  intro y hy
+  have hMark := (scheduledCircuit_records P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth
+    hd hTime hCap y hy).1
+  obtain ⟨x,hx,hSame⟩ := scheduledCircuit_occupied P original rounds bits diagnosis continuation policy C₀ d κ L modes M hWidth
+    hTime hCap y hy
+  exact ⟨hMark,(congrFun hSame _).trans (placedCircuit_zeroWire P.n original rounds K bits diagnosis continuation policy reserved d hd x hx)⟩
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
