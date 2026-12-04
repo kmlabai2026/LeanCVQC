@@ -107,25 +107,31 @@ noncomputable def treeFrontierState (done future : List (CCZTreeNode depth)) (ρ
   fun x => P.treeLiveAmplitude member split tr π R leafKeys done x *
     (P.treeFreshAmplitude member split tr π R future x * (ρ x * external x))
 
-/-- Advance the literal bottom-up tree by one complete 154-command block. -/
-theorem honestTreeStep_frontier {done future : List (CCZTreeNode depth)} {node : CCZTreeNode depth}
+private theorem node_not_live_before {done future : List (CCZTreeNode depth)} {node : CCZTreeNode depth}
+    (hOrder : cczTreeNodeOrder depth = done ++ node :: future) : Sum.inr node ∉ cczLiveSources done := by
+  intro h
+  have hd := (mem_cczLiveSources.mp h).1
+  exact (List.pairwise_append.mp (hOrder ▸ (cczTreeNodeOrder_pairwise (depth:=depth)))).2.2
+    node hd node (by simp) |>.1 rfl
+
+/-- Split the incoming frontier into the current node's live children
+and fresh packets, with the complementary physical state independent
+of every wire in the node. -/
+theorem honestTreeFrontier_nodeInput {done future : List (CCZTreeNode depth)} {node : CCZTreeNode depth}
     (hOrder : cczTreeNodeOrder depth = done ++ node :: future)
     (hKeys : ∀ i, childInitialKeys node member split tr π (R node) i =
       treeSourceKeys member split tr π R leafKeys (node.childSource i))
     (ρ external : QState ambient) (hρ : P.TreeResidueSupported member done ρ) (hExternal : P.TreeExternal member external) :
-    ∃ ρ', P.TreeResidueSupported member (done ++ [node]) ρ' ∧
-      P.honestTreeStep member split tr π R node
-        (P.treeFrontierState member split tr π R leafKeys done (node :: future) ρ external) =
-      P.treeFrontierState member split tr π R leafKeys (done ++ [node]) future ρ' external := by
+    let outside : QState ambient := fun x =>
+      (∏ s ∈ cczLiveSources done \ node.childSources, P.treeSourceColumn member split tr π R leafKeys s x) *
+        (P.treeFreshAmplitude member split tr π R future x * (ρ x * external x))
+    (∀ x y, P.OutsideNodeAgree member node x y → outside x = outside y) ∧
+    P.treeFrontierState member split tr π R leafKeys done (node :: future) ρ external =
+      P.honestPlacedNodeInput node member split tr π (R node) (outside ∘ P.outsideNodeLift member node) := by
+  intro remainder
   let M (s : MagicSource depth) (x : Qubits ambient) := P.treeSourceColumn member split tr π R leafKeys s x
   let left := cczLiveSources done \ node.childSources
-  have hNotNew : Sum.inr node ∉ cczLiveSources done := by
-    intro h
-    have hd := (mem_cczLiveSources.mp h).1
-    exact (List.pairwise_append.mp (hOrder ▸ (cczTreeNodeOrder_pairwise (depth:=depth)))).2.2
-      node hd node (by simp) |>.1 rfl
-  let remainder (x : Qubits ambient) := (∏ s ∈ left, M s x) *
-    (P.treeFreshAmplitude member split tr π R future x * (ρ x * external x))
+  have hNotNew := node_not_live_before hOrder
   have hRemainder {x y : Qubits ambient} (h : P.OutsideNodeAgree member node x y) :
       remainder x = remainder y := by
     have hL : (∏ s ∈ left, M s x) = ∏ s ∈ left, M s y := by
@@ -148,21 +154,42 @@ theorem honestTreeStep_frontier {done future : List (CCZTreeNode depth)} {node :
     change authenticatedMagicColumn π (treeSourceKeys member split tr π R leafKeys (node.childSource i))
       (fun r => P.decoderPacketReport x ((node.childSource i).packet member r)) = _
     simp only [CCZTreeNode.childSource_packet,hKeys i]
-  have hIn : P.treeFrontierState member split tr π R leafKeys done (node :: future) ρ external =
-      P.honestPlacedNodeInput node member split tr π (R node) background := by
-    funext x
-    rw [P.honestPlacedNodeInput_factors node member split tr π (R node),hBackground]
-    have hLive : P.treeLiveAmplitude member split tr π R leafKeys done x =
-        (∏ s ∈ left, M s x) * (∏ i, P.childInitialColumn node member split tr π (R node) i x) := by
-      rw [← hChildren]
-      exact (Finset.prod_sdiff (cczLiveSources_contains_children hOrder)).symm
-    unfold treeFrontierState
-    rw [hLive]
-    have hFresh : P.treeFreshAmplitude member split tr π R (node :: future) x =
-        P.honestPlacedNodeFresh node member split tr π (R node) x * P.treeFreshAmplitude member split tr π R future x := rfl
-    rw [hFresh]
-    unfold remainder
-    ac_rfl
+  refine ⟨fun _ _ => hRemainder,?_⟩
+  change _ = P.honestPlacedNodeInput node member split tr π (R node) background
+  funext x
+  rw [P.honestPlacedNodeInput_factors node member split tr π (R node),hBackground]
+  have hLive : P.treeLiveAmplitude member split tr π R leafKeys done x =
+      (∏ s ∈ left, M s x) * (∏ i, P.childInitialColumn node member split tr π (R node) i x) := by
+    rw [← hChildren]
+    exact (Finset.prod_sdiff (cczLiveSources_contains_children hOrder)).symm
+  unfold treeFrontierState
+  rw [hLive]
+  have hFresh : P.treeFreshAmplitude member split tr π R (node :: future) x =
+      P.honestPlacedNodeFresh node member split tr π (R node) x * P.treeFreshAmplitude member split tr π R future x := rfl
+  rw [hFresh]
+  unfold remainder
+  ac_rfl
+
+/-- Advance the literal bottom-up tree by one complete 154-command block. -/
+theorem honestTreeStep_frontier {done future : List (CCZTreeNode depth)} {node : CCZTreeNode depth}
+    (hOrder : cczTreeNodeOrder depth = done ++ node :: future)
+    (hKeys : ∀ i, childInitialKeys node member split tr π (R node) i =
+      treeSourceKeys member split tr π R leafKeys (node.childSource i))
+    (ρ external : QState ambient) (hρ : P.TreeResidueSupported member done ρ) (hExternal : P.TreeExternal member external) :
+    ∃ ρ', P.TreeResidueSupported member (done ++ [node]) ρ' ∧
+      P.honestTreeStep member split tr π R node
+        (P.treeFrontierState member split tr π R leafKeys done (node :: future) ρ external) =
+      P.treeFrontierState member split tr π R leafKeys (done ++ [node]) future ρ' external := by
+  let M (s : MagicSource depth) (x : Qubits ambient) := P.treeSourceColumn member split tr π R leafKeys s x
+  let left := cczLiveSources done \ node.childSources
+  let remainder (x : Qubits ambient) := (∏ s ∈ left, M s x) *
+    (P.treeFreshAmplitude member split tr π R future x * (ρ x * external x))
+  let background := remainder ∘ P.outsideNodeLift member node
+  have hNotNew := node_not_live_before hOrder
+  obtain ⟨hOutside,hIn⟩ := P.honestTreeFrontier_nodeInput member split tr π R leafKeys hOrder hKeys ρ external hρ hExternal
+  change _ = P.honestPlacedNodeInput node member split tr π (R node) background at hIn
+  have hBackground (x : Qubits ambient) : background (P.outsideNodeWord node member x) = remainder x :=
+    hOutside _ _ (P.outsideNodeLift_agree member node x)
   obtain ⟨retired,hRetired,hOut⟩ := P.honestPlacedNode_factor node member split tr π (R node) background
   let ρ' : QState ambient := fun x => retired x * ρ x
   refine ⟨ρ',?_,?_⟩
