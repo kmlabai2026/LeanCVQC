@@ -89,10 +89,11 @@ theorem nativeMarkedFamilyFailures_cover {K : ℕ} (A : Finset (Fin K))
       generalize (family i).2 = pair
       fin_cases pair <;> decide
 
-private abbrev StoppedMarkedTerm (K d : ℕ) :=
+/-- A selected mark set of the prescribed count with one family per mark. -/
+abbrev StoppedMarkedTerm (K d : ℕ) :=
   Σ A : ↥((Finset.univ : Finset (Fin K)).powersetCard d), ↥A.val → SourceDefectFamily
 
-private theorem sum_stoppedMarkedTerm {K d : ℕ} {E : Type*} [AddCommMonoid E]
+theorem sum_stoppedMarkedTerm {K d : ℕ} {E : Type*} [AddCommMonoid E]
     (g : (A : Finset (Fin K)) → (↥A → SourceDefectFamily) → E) :
     (∑ a : StoppedMarkedTerm K d, g a.1.val a.2) =
       ∑ A ∈ (Finset.univ : Finset (Fin K)).powersetCard d, ∑ f : ↥A → SourceDefectFamily, g A f := by
