@@ -46,6 +46,19 @@ private theorem physicalConjugation_cross {n : ℕ}
   change A * Matrix.vecMulVec u (star v) * Aᴴ = _
   rw [Matrix.mul_vecMulVec,Matrix.vecMulVec_mul,← Matrix.star_mulVec]
 
+/-- The original charged advance at the observed public angle. The
+total family is used only through the admitted graph window. -/
+def mbqcOriginalRosterCoherentAdvance {n : ℕ} {S : Type*} [Fintype S] [DecidableEq S]
+    (plans : List MBQCCopyPlan) (cap : ℕ) (mode : Fin plans.length → ℕ → ℕ → MBQCHorizontalMode)
+    (step : ℕ → RoundStep n) (raw : ∀ j, Qubits (step j).outW.length)
+    (angle : ∀ j, (mbqcOriginalRosterCuts plans S cap mode step j).Angle)
+    (j : ℕ) (w : MBQCOriginalRosterCoherentSide n plans S j)
+    (q : Word (mbqcOriginalRosterCuts plans S cap mode step j) × Word (mbqcOriginalRosterCuts plans S cap mode step j))
+    (d : Word (mbqcOriginalRosterCuts plans S cap mode step j)) (b : Bool) : MBQCOriginalRosterCoherentSide n plans S (j+1) :=
+  if hj : j < mbqcPlanEdgeRounds plans then
+    (mbqcOriginalRosterCuts_coherentLaw plans hj cap mode step (raw j)).nextSide (angle j) w q d b
+  else ⟨0,0,fun _ _ => 0⟩
+
 /-- The full original retained roster graph block implements its exact
 coherent source Fourier expansion. The complete original fixed raw
 replies, public angles, and every surviving original private key are
@@ -61,11 +74,7 @@ theorem nativeMBQCOriginalRosterCoherentSuffix_density {n : ℕ} {S : Type*} [Fi
     let msg j := (D j).message (angle j)
     let select j := (D j).select
     let accept j := (D j).accept
-    let advance j (w : MBQCOriginalRosterCoherentSide n plans S j) (q : Word (D j) × Word (D j))
-        (d : Word (D j)) (b : Bool) : MBQCOriginalRosterCoherentSide n plans S (j+1) :=
-      if hj : j < mbqcPlanEdgeRounds plans then
-        (mbqcOriginalRosterCuts_coherentLaw plans hj cap mode step (raw j)).nextSide (angle j) w q d b
-      else ⟨0,0,fun _ _ => 0⟩
+    let advance := mbqcOriginalRosterCoherentAdvance plans cap mode step raw angle
     let seed j l (t : FutureUseMasks m j l) (L R : MBQCOriginalRosterCoherentSide n plans S j) :=
       let key := mbqcOriginalRosterDeferredKeys D raw angle finish j l t
       Matrix.vecMulVec (L.ket key aux) (star (R.ket key aux))
@@ -78,7 +87,7 @@ theorem nativeMBQCOriginalRosterCoherentSuffix_density {n : ℕ} {S : Type*} [Fi
   intro j l hj tail L R
   let law : (D j).CoherentLaw (raw j) := mbqcOriginalRosterCuts_coherentLaw plans (by omega) cap mode step (raw j)
   have h := law.average (angle j) (mbqcOriginalRosterDeferredKeys D raw angle finish (j+1) l tail) aux L R
-  simp only [seed,mbqcOriginalRosterDeferredKeys,physicalConjugation_cross,advance,
+  simp only [seed,mbqcOriginalRosterDeferredKeys,physicalConjugation_cross,advance,mbqcOriginalRosterCoherentAdvance,
     dif_pos (show j < mbqcPlanEdgeRounds plans by omega)]
   exact h
 
