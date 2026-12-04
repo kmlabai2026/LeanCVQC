@@ -114,6 +114,23 @@ theorem mbqcOriginalCopyFixedRawKeyStep_horizontal_values {n rows cols k r c : �
   change (t.1,a (a.symm t.2.1)) = _
   rw [Equiv.apply_symm_apply]
 
+/-- The two consumed measured pad coordinates of the original
+fixed-raw fiber are preserved by its one-bit width transport. -/
+theorem mbqcOriginalCopyFixedRawKeyStep_horizontal_pad {n rows cols k r c : ℕ}
+    (hk : k < (brickworkEdges rows cols).length) (h : (brickworkEdges rows cols)[k]? = some (.horizontal r c))
+    (cap : ℕ) (mode : ℕ → ℕ → MBQCHorizontalMode) (s : RoundStep n) (raw : Qubits s.outW.length)
+    (old : Keys rows cols k) (mask : mbqcOriginalCopyFreshMask rows cols k) :
+    let v := mbqcOriginalCopyFixedRawKeyStep hk cap mode s raw (old,mask)
+    let e : mbqcOriginalCopyFreshMask rows cols k ≃ Bool := Equiv.cast (by simp only [mbqcOriginalCopyFreshMask,h])
+    let t := mbqcOriginalHorizontalFixedRawKeyCut h (mode r c) (nativeMBQCClippedFirst cap raw) (old,e mask)
+    let W := mbqcOriginalCopyHorizontalWord h
+    (W v.2.2.1,W v.2.2.2) = t.2.2 := by
+  intro v e t W
+  unfold v
+  rw [fixedRawKeyStep_horizontal hk h]
+  change (W (W.symm t.2.2.1),W (W.symm t.2.2.2)) = t.2.2
+  simp only [Equiv.apply_symm_apply,Prod.eta]
+
 /-- The zero-mask vertical fiber is the original CZ rekey on the
 retained chart, with no hidden measurement outcome. -/
 theorem mbqcOriginalCopyFixedRawKeyStep_vertical_key {n rows cols k r c : ℕ}
