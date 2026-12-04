@@ -10,7 +10,9 @@ namespace QSampVerif.NativeFixedTranscript
 open QAlgorithms QAlgorithms.Complexity Distillation
 open scoped Matrix Kronecker Classical
 
-private theorem packet_refMass_reindex_rows {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
+/-- Rewriting the output basis by an equivalence preserves the carried
+ciphertext trace mass. -/
+theorem nativePacket_refMass_reindex_rows {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
     (K : Matrix B A ℂ) (Ω : Matrix A A ℂ) (e : C ≃ B) : refMass Ω (K.submatrix e id) = refMass Ω K := by
   unfold refMass
   have h : K.submatrix e id * Ω * (K.submatrix e id)ᴴ = (K * Ω * Kᴴ).submatrix e e := by
@@ -52,7 +54,7 @@ theorem nativePacketPauliPhysicalRawBranch_reference {n width : ℕ} {A C D : Ty
   rw [nativePacketPauliCarriedRawBranch_reference]
   let Ω₀ := (((Fintype.card (NativeMeasuredWord width) : ℂ)⁻¹) • (1 : Matrix (NativeMeasuredWord width) (NativeMeasuredWord width) ℂ)) ⊗ₖ Ω
   change refMass Ω₀ ((K.submatrix id plain).submatrix physical id) = _
-  rw [packet_refMass_reindex_rows,refMass_reindex_columns]
+  rw [nativePacket_refMass_reindex_rows,refMass_reindex_columns]
   rfl
 
 /-- Each original round can consume a different width, retaining its
