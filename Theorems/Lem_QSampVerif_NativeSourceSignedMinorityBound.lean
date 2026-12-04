@@ -40,6 +40,52 @@ noncomputable def NativeSourceOrientationHistory.signedPhysicalMass
   let F := nativeSourceSignedOrientationStep J D I x.defect right (some x.copied)
   x.finish (dependentChronologicalApply V x.input (r*r) F ⊗ₖ nativeSourceUnreadBankInput (x.physicalBank marks a) (r*r))
 
+/-- The signed response before expanding the original ideal twirls. -/
+noncomputable def NativeSourceOrientationHistory.signedOriginalMass
+    (x : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (right : ∀ i : Fin (r*r), I i → Matrix (Qubits (nativeSourceWidth n (i.val+1))) (Qubits (nativeSourceWidth n i.val)) ℂ) : ℝ :=
+  let V (i : ℕ) := Matrix (Qubits (nativeSourceWidth n i)) (Qubits (nativeSourceWidth n i)) ℂ
+  let D := marks.map (rspTagVertexOrder r).toEmbedding
+  let J (i : Fin (r*r)) := (x.calls i).withLabels (x.labels marks a ((rspTagVertexOrder r).symm i))
+  let F := nativeSourceSignedOrientationStep J D I x.defect right none
+  x.finish (dependentChronologicalApply V x.input (r*r) F ⊗ₖ nativeSourceUnreadBankInput (x.physicalBank marks a) (r*r))
+
+theorem NativeSourceOrientationHistory.signedOriginalMass_copied
+    (x : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (right : ∀ i : Fin (r*r), I i → Matrix (Qubits (nativeSourceWidth n (i.val+1))) (Qubits (nativeSourceWidth n i.val)) ℂ) :
+    let D := marks.map (rspTagVertexOrder r).toEmbedding
+    x.signedOriginalMass marks a right =
+      ∑ s : Fin (r*r) → Bool, nativeSourceFixedOrientationWeight D *
+        ({x with copied := s} : NativeSourceOrientationHistory S κ L n r I).signedPhysicalMass marks a right := by
+  intro D
+  let V (i : ℕ) := Matrix (Qubits (nativeSourceWidth n i)) (Qubits (nativeSourceWidth n i)) ℂ
+  let J (i : Fin (r*r)) := (x.calls i).withLabels (x.labels marks a ((rspTagVertexOrder r).symm i))
+  let done := nativeSourceUnreadBankInput (x.physicalBank marks a) (r*r)
+  let B := Qubits (nativeSourceWidth n (r*r)) × (NativeSourceUnreadBank (r*r) (r*r) → Qubits 9)
+  let addTail : V (r*r) →ₗ[ℝ] Matrix B B ℂ := {
+    toFun Y := Y ⊗ₖ done
+    map_add' Y Z := Matrix.add_kronecker Y Z done
+    map_smul' c Y := by simpa only [RingHom.id_apply] using Matrix.smul_kronecker c Y done }
+  let read := x.finish.comp addTail
+  have h := nativeSourceSignedOrientation_chronological J D I x.defect right x.input
+  change dependentChronologicalApply V x.input (r*r) (nativeSourceSignedOrientationStep J D I x.defect right none) = _ at h
+  have hRead := congrArg read h
+  rw [map_sum] at hRead
+  simp only [map_smul,smul_eq_mul] at hRead
+  refine hRead.trans ?_
+  apply Finset.sum_congr rfl
+  intro s _
+  congr 1
+  let X : NativeSourceOrientationHistory S κ L n r I := {x with copied := s}
+  have hDone : done = nativeSourceUnreadBankInput (X.physicalBank marks a) (r*r) := by
+    ext u v
+    simp only [done,nativeSourceUnreadBankInput_done]
+  change x.finish (dependentChronologicalApply V x.input (r*r)
+    (nativeSourceSignedOrientationStep J D I x.defect right (some s)) ⊗ₖ done) = X.signedPhysicalMass marks a right
+  rw [hDone]; rfl
+
 /-- The exact signed high-minority contribution of an original fixed
 raw history is bounded by the common graph penalty times the geometric
 mean of the two unfiltered native positive masses. -/
