@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolTargetCompiledPadTape
 import Theorems.Lem_QSampVerif_CCZLoadedSuffixReplay
 import Theorems.Lem_QSampVerif_ProtocolTargetGoodTerminalTranscript
+import Theorems.Lem_QSampVerif_NativePacketCompletePaths
 
 set_option autoImplicit false
 set_option maxHeartbeats 2200000
@@ -9,28 +10,60 @@ set_option backward.isDefEq.respectTransparency false
 
 namespace QSampVerif
 
-open QAlgorithms QAlgorithms.Complexity TrapCode CCZInjection Distillation TriorthogonalCCZ RealCompilerLayout
+open QAlgorithms QAlgorithms.Complexity TrapCode CCZInjection Distillation TriorthogonalCCZ RealCompilerLayout NativeFixedTranscript
 open scoped Classical
 
 private abbrev RoundWordPad (m : ℕ → ℕ) (k : ℕ) :=
   NativeFixedTranscript.NativeMeasuredWord (m k) × NativeFixedTranscript.NativeMeasuredWord (m k)
 
 /-- Split the original tape at the indicated absolute read boundary. -/
-private def splitFutureUseMasks (m : ℕ → ℕ) (k a b : ℕ) :
-    FutureUseMasks m k (a+b) ≃ FutureUseMasks m k a × FutureUseMasks m (k+a) b := by
-  induction a generalizing k with
-  | zero =>
-    rw [Nat.zero_add,Nat.add_zero]
-    exact {
+private def splitFutureUseMasks (m : ℕ → ℕ) (k : ℕ) :
+    (a b : ℕ) → FutureUseMasks m k (a+b) ≃ FutureUseMasks m k a × FutureUseMasks m (k+a) b
+  | 0,b => (Equiv.cast (congrArg (FutureUseMasks m k) (Nat.zero_add b))).trans {
       toFun := fun x => ((),x)
       invFun := Prod.snd
       left_inv := fun _ => rfl
       right_inv := fun ⟨(),_⟩ => rfl }
+  | a+1,b =>
+    let length : a+1+b = a+b+1 := by omega
+    let start : k+1+a = k+(a+1) := by omega
+    (Equiv.cast (congrArg (FutureUseMasks m k) length)).trans
+      ((((Equiv.refl _).prodCongr (splitFutureUseMasks m (k+1) a b)).trans (Equiv.prodAssoc _ _ _).symm).trans
+        ((Equiv.refl _).prodCongr (Equiv.cast (congrArg (fun r => FutureUseMasks m r b) start))))
+
+private theorem nativeReadPasses_lengthCast {n k a b : ℕ} {m : ℕ → ℕ} (R : NativePacketReadPath n m)
+    (e : a = b) (p : FutureUseMasks m k a) :
+    R.passes k b ((Equiv.cast (congrArg (FutureUseMasks m k) e)) p) ↔ R.passes k a p := by
+  cases e
+  rfl
+
+private theorem nativeReadPasses_startCast {n k j h : ℕ} {m : ℕ → ℕ} (R : NativePacketReadPath n m)
+    (e : k = j) (p : FutureUseMasks m k h) :
+    R.passes j h ((Equiv.cast (congrArg (fun r => FutureUseMasks m r h) e)) p) ↔ R.passes k h p := by
+  cases e
+  rfl
+
+private theorem nativeReadPasses_split {n : ℕ} {m : ℕ → ℕ} (R : NativePacketReadPath n m)
+    (k a b : ℕ) (p : FutureUseMasks m k (a+b)) :
+    R.passes k (a+b) p ↔ R.passes k a (splitFutureUseMasks m k a b p).1 ∧
+      R.passes (k+a) b (splitFutureUseMasks m k a b p).2 := by
+  induction a generalizing k with
+  | zero =>
+    change R.passes k (0+b) p ↔ True ∧
+      R.passes k b ((Equiv.cast (congrArg (FutureUseMasks m k) (Nat.zero_add b))) p)
+    rw [true_and]
+    exact (nativeReadPasses_lengthCast R (Nat.zero_add b) p).symm
   | succ a ih =>
-    rw [show a+1+b = a+b+1 by omega,show k+(a+1) = k+1+a by omega]
-    change (RoundWordPad m k × FutureUseMasks m (k+1) (a+b)) ≃
-      (RoundWordPad m k × FutureUseMasks m (k+1) a) × FutureUseMasks m (k+1+a) b
-    exact ((Equiv.refl _).prodCongr (ih (k+1))).trans (Equiv.prodAssoc _ _ _).symm
+    let length : a+1+b = a+b+1 := by omega
+    let start : k+1+a = k+(a+1) := by omega
+    let t := (Equiv.cast (congrArg (FutureUseMasks m k) length)) p
+    let tail := splitFutureUseMasks m (k+1) a b t.2
+    refine (nativeReadPasses_lengthCast R length p).symm.trans ?_
+    change (R.select k (R.raw k)+t.1.1 ∈ R.accept k ∧ R.passes (k+1) (a+b) t.2) ↔
+      (R.select k (R.raw k)+t.1.1 ∈ R.accept k ∧ R.passes (k+1) a tail.1) ∧
+      R.passes (k+(a+1)) b ((Equiv.cast (congrArg (fun r => FutureUseMasks m r b) start)) tail.2)
+    rw [ih (k+1) t.2,nativeReadPasses_startCast R start tail.2]
+    exact and_assoc.symm
 
 abbrev TargetRetiredPadSuffix (retired : ℕ → Type) : ℕ → ℕ → Type
   | _,0 => Unit
@@ -47,29 +80,88 @@ private noncomputable def targetSpentPadReadEquiv {K : Type} (cut : ℕ → Targ
       FutureUseMasks m (start k) (start (k+h)-start k) × TargetRetiredPadSuffix retired k h := by
   induction h generalizing k with
   | zero =>
-    rw [Nat.add_zero,Nat.sub_self]
-    exact {
-      toFun := fun _ => ((),())
-      invFun := fun _ => ()
-      left_inv := fun () => rfl
-      right_inv := fun ((),()) => rfl }
+    let empty : Unit ≃ FutureUseMasks m (start k) 0 × Unit :=
+      { toFun := fun _ => ((),()), invFun := fun _ => (),
+        left_inv := fun () => rfl, right_inv := fun ((),()) => rfl }
+    exact empty.trans
+      ((Equiv.cast (congrArg (FutureUseMasks m (start k)) (Nat.sub_self (start k)).symm)).prodCongr (Equiv.refl _))
   | succ h ih =>
     let a := start (k+1)-start k
     let b := start (k+1+h)-start (k+1)
     have hBefore : start k ≤ start (k+1) := hStart (Nat.le_succ _)
     have hAfter : start (k+1) ≤ start (k+1+h) := hStart (Nat.le_add_right ..)
-    have hLen : start (k+(h+1))-start k = a+b := by
+    have hLen : a+b = start (k+(h+1))-start k := by
       dsimp only [a,b]
       rw [show k+(h+1) = k+1+h by omega]
       omega
-    have hTail : start k+a = start (k+1) := by dsimp only [a]; omega
-    rw [hLen]
+    have hTail : start (k+1) = start k+a := by dsimp only [a]; omega
     let join : (FutureUseMasks m (start k) a × FutureUseMasks m (start (k+1)) b) ≃
         FutureUseMasks m (start k) (a+b) :=
-      ((Equiv.refl _).prodCongr (Equiv.cast (congrArg (fun j => FutureUseMasks m j b) hTail.symm))).trans
+      ((Equiv.refl _).prodCongr (Equiv.cast (congrArg (fun j => FutureUseMasks m j b) hTail))).trans
         (splitFutureUseMasks m (start k) a b).symm
+    let length := Equiv.cast (congrArg (FutureUseMasks m (start k)) hLen)
     exact (((localPad k).prodCongr (ih (k+1))).trans (Equiv.prodProdProdComm _ _ _ _)).trans
-      (join.prodCongr (Equiv.refl _))
+      ((join.trans length).prodCongr (Equiv.refl _))
+
+/-- Test each consecutive block of spent pads in its original order. -/
+def targetSpentPadSuffixPasses {K : Type} (cut : ℕ → TargetGatePadCut K)
+    (test : ∀ k, (cut k).Spent → Prop) (k : ℕ) : (h : ℕ) → targetSpentPadSuffix cut k h → Prop
+  | 0,_ => True
+  | h+1,p => test k p.1 ∧ targetSpentPadSuffixPasses cut test (k+1) h p.2
+
+/-- Carry the original live keys while testing each instruction's
+actual current and freshly supplied packet keys. -/
+def targetOriginalPadTapePasses {K : Type} (cut : ℕ → TargetGatePadCut K)
+    (test : ∀ k, K → (cut k).Fresh → Prop) (k : ℕ) : (h : ℕ) → K × targetFreshPadSuffix cut k h → Prop
+  | 0,_ => True
+  | h+1,p =>
+    let next := (cut k).reindex (p.1,p.2.1)
+    test k p.1 p.2.1 ∧ targetOriginalPadTapePasses cut test (k+1) h (next.1,p.2.2)
+
+/-- The complete spent-pad guard replays the actual evolving live keys
+on the original fresh key tape. Fresh keys are consumed at their own
+gate, before testing the next gate. -/
+theorem targetSpentPadSuffixPasses_of_original {K : Type} (cut : ℕ → TargetGatePadCut K)
+    (test : ∀ k, (cut k).Spent → Prop) (k h : ℕ) (p : K × targetFreshPadSuffix cut k h) :
+    targetSpentPadSuffixPasses cut test k h ((targetOriginalPadTapeEquiv cut k h) p).2 ↔
+      targetOriginalPadTapePasses cut (fun i old fresh => test i ((cut i).reindex (old,fresh)).2) k h p := by
+  induction h generalizing k with
+  | zero => rfl
+  | succ h ih =>
+    exact and_congr Iff.rfl (ih (k+1) (((cut k).reindex (p.1,p.2.1)).1,p.2.2))
+
+private theorem targetSpentPadReadEquiv_passes {K : Type} {n : ℕ}
+    (cut : ℕ → TargetGatePadCut K) (m start : ℕ → ℕ) (hStart : Monotone start) (retired : ℕ → Type)
+    (localPad : ∀ k, (cut k).Spent ≃ FutureUseMasks m (start k) (start (k+1)-start k) × retired k)
+    (R : NativePacketReadPath n m) (k h : ℕ) (p : targetSpentPadSuffix cut k h) :
+    R.passes (start k) (start (k+h)-start k)
+        (targetSpentPadReadEquiv cut m start hStart retired localPad k h p).1 ↔
+      targetSpentPadSuffixPasses cut
+        (fun j a => R.passes (start j) (start (j+1)-start j) (localPad j a).1) k h p := by
+  induction h generalizing k with
+  | zero =>
+    change R.passes (start k) (start k-start k)
+      ((Equiv.cast (congrArg (FutureUseMasks m (start k)) (Nat.sub_self (start k)).symm)) ()) ↔ True
+    exact nativeReadPasses_lengthCast R (Nat.sub_self (start k)).symm ()
+  | succ h ih =>
+    let a := start (k+1)-start k
+    let b := start (k+1+h)-start (k+1)
+    have hBefore : start k ≤ start (k+1) := hStart (Nat.le_succ _)
+    have hAfter : start (k+1) ≤ start (k+1+h) := hStart (Nat.le_add_right ..)
+    have hLen : a+b = start (k+(h+1))-start k := by
+      dsimp only [a,b]
+      rw [show k+(h+1) = k+1+h by omega]
+      omega
+    have hTail : start (k+1) = start k+a := by dsimp only [a]; omega
+    let head := (localPad k p.1).1
+    let rest := (targetSpentPadReadEquiv cut m start hStart retired localPad (k+1) h p.2).1
+    let aligned := (Equiv.cast (congrArg (fun j => FutureUseMasks m j b) hTail)) rest
+    let joined := (splitFutureUseMasks m (start k) a b).symm (head,aligned)
+    change R.passes (start k) (start (k+(h+1))-start k)
+      ((Equiv.cast (congrArg (FutureUseMasks m (start k)) hLen)) joined) ↔ _
+    refine (nativeReadPasses_lengthCast R hLen joined).trans ((nativeReadPasses_split R _ _ _ joined).trans ?_)
+    rw [(splitFutureUseMasks m (start k) a b).apply_symm_apply, nativeReadPasses_startCast R hTail]
+    exact and_congr Iff.rfl (ih (k+1) p.2)
 
 /-- Width of the actual authenticated native read, indexed by the
 literal original target schedule. -/
@@ -104,87 +196,136 @@ private theorem targetCompiledPadReadStart_mono (lam : ℕ) (C : TargetCircuit) 
   intro a b h
   exact targetReadGateStart_mono lam C (min_le_min_right _ h)
 
+private noncomputable def targetGateReadFromTable {m : ℕ → ℕ} {clock k count duration : ℕ} {Spent Retired : Type}
+    (w : Fin count → ℕ) (hWidth : ∀ i : Fin count, w i = m (clock+i))
+    (hStart : clock = k) (hLength : count = duration)
+    (table : Spent ≃ (∀ i : Fin count, NativeMeasuredWord (w i) × NativeMeasuredWord (w i)) × Retired) :
+    Spent ≃ FutureUseMasks m k duration × Retired :=
+  let time := (Equiv.cast (congrArg (fun j => FutureUseMasks m j count) hStart)).trans
+    (Equiv.cast (congrArg (FutureUseMasks m k) hLength))
+  table.trans (((targetReadPadReindex w hWidth).trans time).prodCongr (Equiv.refl _))
+
+private theorem targetGateReadFromTable_passes {m : ℕ → ℕ} {clock k count duration n : ℕ} {Spent Retired : Type}
+    (w : Fin count → ℕ) (hWidth : ∀ i : Fin count, w i = m (clock+i))
+    (hStart : clock = k) (hLength : count = duration)
+    (table : Spent ≃ (∀ i : Fin count, NativeMeasuredWord (w i) × NativeMeasuredWord (w i)) × Retired)
+    (R : NativePacketReadPath n m) (p : Spent) :
+    let mask (i : Fin count) := (Equiv.cast (congrArg
+      (fun t => NativeMeasuredWord t × NativeMeasuredWord t) (hWidth i))) ((table p).1 i)
+    R.passes k duration ((targetGateReadFromTable w hWidth hStart hLength table) p).1 ↔
+      ∀ i : Fin count, R.select (clock+i.val) (R.raw (clock+i.val))+(mask i).1 ∈ R.accept (clock+i.val) := by
+  intro mask
+  let raw := futureUseMasksEquiv m clock count mask
+  let atStart := (Equiv.cast (congrArg (fun j => FutureUseMasks m j count) hStart)) raw
+  change R.passes k duration ((Equiv.cast (congrArg (FutureUseMasks m k) hLength)) atStart) ↔ _
+  exact (nativeReadPasses_lengthCast R hLength atStart).trans
+    ((nativeReadPasses_startCast R hStart raw).trans (R.passes_table clock count mask))
+
+private theorem targetCompiledPadReadStart_at {lam : ℕ} {C : TargetCircuit}
+    (i : Fin (compiledTargetWord lam C).length) :
+    targetReadGateStart lam C i.val = targetCompiledPadReadStart lam C i.val := by
+  simp only [targetCompiledPadReadStart,Nat.min_eq_left i.isLt.le]
+
+private theorem targetCompiledPadReadLength_at {lam : ℕ} {C : TargetCircuit}
+    (i : Fin (compiledTargetWord lam C).length) :
+    (TargetReadRound.gateRounds (PhysicalEmitter.gateTag (compiledTargetWord lam C)[i]) i.val).length =
+      targetCompiledPadReadStart lam C (i.val+1)-targetCompiledPadReadStart lam C i.val := by
+  rw [← targetCompiledPadReadStart_at i]
+  have hNext : targetCompiledPadReadStart lam C (i.val+1) = targetReadGateStart lam C (i.val+1) := by
+    simp only [targetCompiledPadReadStart,Nat.min_eq_left i.isLt]
+  rw [hNext,targetReadGateStart_succ,Nat.add_sub_cancel_left]
+
+private noncomputable def targetCompiledHadamardReadTable {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (i : Fin (compiledTargetWord lam C).length)
+    (wire : Fin (ambientWidth C.n (targetTicketBits lam C))) (hGate : (compiledTargetWord lam C)[i] = .h wire) :
+    (targetCompiledGatePadCut π split tracks b i).Spent ≃
+      (Fin 1 → NativeMeasuredWord (1*(3*7^v+3*7^v)) × NativeMeasuredWord (1*(3*7^v+3*7^v))) ×
+        targetReadRetiredPads v lam C i := by
+  let hSpent := congrArg TargetGatePadCut.Spent (targetCompiledGatePadCut_hadamard π split tracks b i wire hGate)
+  have hRet : targetReadRetiredPads v lam C i = Unit := by
+    unfold targetReadRetiredPads
+    rw [List.getElem?_eq_getElem i.isLt]
+    change (match some ((compiledTargetWord lam C)[i]) with
+      | some (.ccz _ _ _) => UseDiscardedPads (Report v × Report v) × TargetCCZInactivePads v
+      | _ => Unit) = _
+    rw [hGate]
+  let convert : (targetHadamardPadCut π wire (b.hadamard i)).Spent ≃
+      (Fin 1 → NativeMeasuredWord (1*(3*7^v+3*7^v)) × NativeMeasuredWord (1*(3*7^v+3*7^v))) × Unit :=
+    { toFun := fun p => (fun _ => p,())
+      invFun := fun p => p.1 0
+      left_inv := fun _ => rfl
+      right_inv := by
+        rintro ⟨p,u⟩
+        cases u
+        exact Prod.ext (funext fun j => congrArg p (Subsingleton.elim 0 j)) rfl }
+  exact (Equiv.cast hSpent).trans (convert.trans ((Equiv.refl _).prodCongr (Equiv.cast hRet.symm)))
+
+private noncomputable def targetCompiledCCZReadTable {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (i : Fin (compiledTargetWord lam C).length)
+    (op : Fin 3 → Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (hGate : (compiledTargetWord lam C)[i] = .ccz (op 0) (op 1) (op 2)) :
+    (targetCompiledGatePadCut π split tracks b i).Spent ≃
+      (∀ s : Fin 10, NativeMeasuredWord ((nativeUseLayerGroup s).width v) × NativeMeasuredWord ((nativeUseLayerGroup s).width v)) ×
+        targetReadRetiredPads v lam C i := by
+  let hSpent := congrArg TargetGatePadCut.Spent (targetCompiledGatePadCut_ccz π split tracks b i op hGate)
+  have hRet : targetReadRetiredPads v lam C i = (UseDiscardedPads (Report v × Report v) × TargetCCZInactivePads v) := by
+    unfold targetReadRetiredPads
+    rw [List.getElem?_eq_getElem i.isLt]
+    change (match some ((compiledTargetWord lam C)[i]) with
+      | some (.ccz _ _ _) => UseDiscardedPads (Report v × Report v) × TargetCCZInactivePads v
+      | _ => Unit) = _
+    rw [hGate]
+  exact (Equiv.cast hSpent).trans ((Equiv.prodAssoc _ _ _).trans ((Equiv.refl _).prodCongr (Equiv.cast hRet.symm)))
+
+private theorem targetCompiledHadamardReadWidth {v lam : ℕ} {C : TargetCircuit}
+    (i : Fin (compiledTargetWord lam C).length) (wire : Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (hGate : (compiledTargetWord lam C)[i] = .h wire) (s : Fin 1) :
+    1*(3*7^v+3*7^v) = targetReadPadWidth v lam C (targetReadGateStart lam C i.val+s.val) := by
+  have hs : s.val = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ s.isLt)
+  rw [hs,Nat.add_zero,targetReadPadWidth,targetReadRound_hadamard lam C i wire hGate,targetRoundPadWidth]
+
+private theorem targetCompiledCCZReadWidth {v lam : ℕ} {C : TargetCircuit}
+    (i : Fin (compiledTargetWord lam C).length) (op : Fin 3 → Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (hGate : (compiledTargetWord lam C)[i] = .ccz (op 0) (op 1) (op 2)) (s : Fin 10) :
+    (nativeUseLayerGroup s).width v = targetReadPadWidth v lam C (targetReadGateStart lam C i.val+s.val) := by
+  rw [targetReadPadWidth,targetReadRound_ccz lam C i (op 0) (op 1) (op 2) s hGate,targetRoundPadWidth]
+
+private noncomputable def targetCompiledGateSpentReadEquivAt {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (i : Fin (compiledTargetWord lam C).length) :
+    (g : RealInstr (ambientWidth C.n (targetTicketBits lam C))) → (compiledTargetWord lam C)[i] = g →
+    (targetCompiledGatePadCut π split tracks b i).Spent ≃
+      FutureUseMasks (targetReadPadWidth v lam C) (targetCompiledPadReadStart lam C i)
+        (targetCompiledPadReadStart lam C (i.val+1)-targetCompiledPadReadStart lam C i) × targetReadRetiredPads v lam C i
+  | .h wire,hGate =>
+    let hLen := targetCompiledPadReadLength_at i
+    let length : 1 = targetCompiledPadReadStart lam C (i.val+1)-targetCompiledPadReadStart lam C i :=
+      (by rw [hGate,PhysicalEmitter.gateTag,TargetReadRound.gateRounds_hadamard,List.length_singleton] at hLen; exact hLen)
+    targetGateReadFromTable (fun _ => 1*(3*7^v+3*7^v)) (targetCompiledHadamardReadWidth i wire hGate)
+      (targetCompiledPadReadStart_at i) length (targetCompiledHadamardReadTable π split tracks b i wire hGate)
+  | .ccz a d e,hGate =>
+    let hLen := targetCompiledPadReadLength_at i
+    let length : 10 = targetCompiledPadReadStart lam C (i.val+1)-targetCompiledPadReadStart lam C i :=
+      (by rw [hGate,PhysicalEmitter.gateTag,TargetReadRound.gateRounds_ccz,List.length_ofFn] at hLen; exact hLen)
+    targetGateReadFromTable (fun s => (nativeUseLayerGroup s).width v) (targetCompiledCCZReadWidth i ![a,d,e] hGate)
+      (targetCompiledPadReadStart_at i) length (targetCompiledCCZReadTable π split tracks b i ![a,d,e] hGate)
+
 private noncomputable def targetCompiledGateSpentReadEquiv {v lam : ℕ} {C : TargetCircuit}
     (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (b : TargetPadRefinement lam C) (k : ℕ) :
     (targetCompiledGatePadCut π split tracks b k).Spent ≃
       FutureUseMasks (targetReadPadWidth v lam C) (targetCompiledPadReadStart lam C k)
         (targetCompiledPadReadStart lam C (k+1)-targetCompiledPadReadStart lam C k) × targetReadRetiredPads v lam C k := by
-  let m := targetReadPadWidth v lam C
-  let start := targetCompiledPadReadStart lam C
   by_cases hk : k < (compiledTargetWord lam C).length
-  · let i : Fin (compiledTargetWord lam C).length := ⟨k,hk⟩
-    have hThis : start k = targetReadGateStart lam C k := by
-      simp only [start,targetCompiledPadReadStart,Nat.min_eq_left hk.le]
-    have hNext : start (k+1) = targetReadGateStart lam C (k+1) := by
-      simp only [start,targetCompiledPadReadStart,Nat.min_eq_left hk]
-    have hStart := targetReadGateStart_succ lam C i
-    cases hg : (compiledTargetWord lam C)[i] with
-    | h wire =>
-      have hSpent := congrArg TargetGatePadCut.Spent (targetCompiledGatePadCut_hadamard π split tracks b i wire hg)
-      have hLen : start (k+1)-start k = 1 := by
-        rw [hg] at hStart
-        rw [hNext,hThis]
-        change targetReadGateStart lam C (k+1) = targetReadGateStart lam C k+1 at hStart
-        rw [hStart,Nat.add_sub_cancel_left]
-      have hW : m (start k) = 1*(3*7^v+3*7^v) := by
-        rw [hThis]
-        unfold m targetReadPadWidth
-        rw [targetReadRound_hadamard lam C i wire hg,targetRoundPadWidth]
-      have hRet : targetReadRetiredPads v lam C k = Unit := by
-        unfold targetReadRetiredPads
-        rw [List.getElem?_eq_getElem hk]
-        change (match some ((compiledTargetWord lam C)[i]) with
-          | some (.ccz _ _ _) => UseDiscardedPads (Report v × Report v) × TargetCCZInactivePads v
-          | _ => Unit) = _
-        rw [hg]
-      change (targetCompiledGatePadCut π split tracks b k).Spent ≃
-        FutureUseMasks m (start k) (start (k+1)-start k) × targetReadRetiredPads v lam C k
-      rw [hSpent,hLen,hRet]
-      change (NativeFixedTranscript.NativeMeasuredWord _ × NativeFixedTranscript.NativeMeasuredWord _) ≃
-        (RoundWordPad m (start k) × Unit) × Unit
-      rw [show RoundWordPad m (start k) = (NativeFixedTranscript.NativeMeasuredWord (1*(3*7^v+3*7^v)) ×
-          NativeFixedTranscript.NativeMeasuredWord (1*(3*7^v+3*7^v))) from
-        congrArg (fun n => NativeFixedTranscript.NativeMeasuredWord n × NativeFixedTranscript.NativeMeasuredWord n) hW]
-      exact {
-        toFun := fun p => ((p,()),())
-        invFun := fun p => p.1.1
-        left_inv := fun _ => rfl
-        right_inv := fun ⟨⟨_,()⟩,()⟩ => rfl }
-    | ccz a d e =>
-      have hSpent := congrArg TargetGatePadCut.Spent (targetCompiledGatePadCut_ccz π split tracks b i ![a,d,e] hg)
-      have hLen : start (k+1)-start k = 10 := by
-        rw [hg] at hStart
-        rw [hNext,hThis]
-        change targetReadGateStart lam C (k+1) = targetReadGateStart lam C k +
-          (List.ofFn (TargetReadRound.ccz k)).length at hStart
-        rw [List.length_ofFn] at hStart
-        rw [hStart,Nat.add_sub_cancel_left]
-      have hW (s : Fin 10) : (nativeUseLayerGroup s).width v = m (start k+s) := by
-        rw [hThis]
-        unfold m targetReadPadWidth
-        rw [targetReadRound_ccz lam C i a d e s hg,targetRoundPadWidth]
-      have hRet : targetReadRetiredPads v lam C k =
-          (UseDiscardedPads (Report v × Report v) × TargetCCZInactivePads v) := by
-        unfold targetReadRetiredPads
-        rw [List.getElem?_eq_getElem hk]
-        change (match some ((compiledTargetWord lam C)[i]) with
-          | some (.ccz _ _ _) => UseDiscardedPads (Report v × Report v) × TargetCCZInactivePads v
-          | _ => Unit) = _
-        rw [hg]
-      change (targetCompiledGatePadCut π split tracks b k).Spent ≃
-        FutureUseMasks m (start k) (start (k+1)-start k) × targetReadRetiredPads v lam C k
-      rw [hSpent,hLen,hRet]
-      exact (Equiv.prodAssoc _ _ _).trans
-        ((targetReadPadReindex (fun s : Fin 10 => (nativeUseLayerGroup s).width v) hW).prodCongr (Equiv.refl _))
+  · exact targetCompiledGateSpentReadEquivAt π split tracks b ⟨k,hk⟩ (compiledTargetWord lam C)[k] rfl
   · have hRet : targetReadRetiredPads v lam C k = Unit := by
       unfold targetReadRetiredPads
       rw [List.getElem?_eq_none_iff.mpr (Nat.le_of_not_lt hk)]
-    have hLen : start (k+1)-start k = 0 := by
-      simp only [start,targetCompiledPadReadStart,Nat.min_eq_right (Nat.le_of_not_lt hk),
+    have hLen : targetCompiledPadReadStart lam C (k+1)-targetCompiledPadReadStart lam C k = 0 := by
+      simp only [targetCompiledPadReadStart,Nat.min_eq_right (Nat.le_of_not_lt hk),
         Nat.min_eq_right ((Nat.le_of_not_lt hk).trans (Nat.le_succ _)),Nat.sub_self]
-    change (targetCompiledGatePadCut π split tracks b k).Spent ≃
-        FutureUseMasks m (start k) (start (k+1)-start k) × targetReadRetiredPads v lam C k
     rw [targetCompiledGatePadCut,dif_neg hk,hRet,hLen]
     exact {
       toFun := fun _ => ((),())
@@ -207,11 +348,109 @@ noncomputable def targetCompiledSpentPadReadEquiv {v lam : ℕ} {C : TargetCircu
       targetReadGateStart lam C count := by
     rw [hZero,Nat.sub_zero,Nat.zero_add]
     simp only [targetCompiledPadReadStart,count,Nat.min_self]
-  have h := targetSpentPadReadEquiv (targetCompiledGatePadCut π split tracks b) (targetReadPadWidth v lam C)
-    (targetCompiledPadReadStart lam C) (targetCompiledPadReadStart_mono lam C)
+  let m := targetReadPadWidth v lam C
+  let start := targetCompiledPadReadStart lam C
+  let read := targetSpentPadReadEquiv (targetCompiledGatePadCut π split tracks b) m
+    start (targetCompiledPadReadStart_mono lam C)
     (targetReadRetiredPads v lam C) (targetCompiledGateSpentReadEquiv π split tracks b) 0 count
-  rw [hEnd,hZero] at h
-  exact h
+  let align := (Equiv.cast (congrArg (fun k => FutureUseMasks m k (start (0+count)-start 0)) hZero)).trans
+    (Equiv.cast (congrArg (FutureUseMasks m 0) hEnd))
+  exact read.trans (align.prodCongr (Equiv.refl _))
+
+/-- The native decoder guard on one original instruction's spent
+pad record. The read count is the size of its actual clock window. -/
+def targetCompiledNativeGateGuard {v lam n : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (R : NativePacketReadPath n (targetReadPadWidth v lam C))
+    (k : ℕ) (p : (targetCompiledGatePadCut π split tracks b k).Spent) : Prop :=
+  let start := targetCompiledPadReadStart lam C
+  R.passes (start k) (start (k+1)-start k) ((targetCompiledGateSpentReadEquiv π split tracks b k) p).1
+
+private theorem targetCompiledGateSpentReadEquiv_gate {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (i : Fin (compiledTargetWord lam C).length)
+    (g : RealInstr (ambientWidth C.n (targetTicketBits lam C))) (hGate : (compiledTargetWord lam C)[i] = g) :
+    targetCompiledGateSpentReadEquiv π split tracks b i = targetCompiledGateSpentReadEquivAt π split tracks b i g hGate := by
+  unfold targetCompiledGateSpentReadEquiv
+  rw [dif_pos i.isLt]
+  let f := targetCompiledGateSpentReadEquivAt π split tracks b i
+  exact Eq.rec (motive := fun g h => f (compiledTargetWord lam C)[i] rfl = f g h) rfl hGate
+
+/-- The Hadamard guard on the original tape tests its actual Bell mask
+at its single scheduled cut. -/
+theorem targetCompiledNativeGateGuard_hadamard {v lam n : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (R : NativePacketReadPath n (targetReadPadWidth v lam C))
+    (i : Fin (compiledTargetWord lam C).length) (wire : Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (hGate : (compiledTargetWord lam C)[i] = .h wire) (p : (targetCompiledGatePadCut π split tracks b i).Spent) :
+    let k := targetReadGateStart lam C i.val
+    let measured := (Equiv.cast (congrArg TargetGatePadCut.Spent
+      (targetCompiledGatePadCut_hadamard π split tracks b i wire hGate))) p
+    let mask : RoundWordPad (targetReadPadWidth v lam C) k :=
+      (Equiv.cast (congrArg (fun t => NativeMeasuredWord t × NativeMeasuredWord t)
+        (congrArg (targetRoundPadWidth v) (targetReadRound_hadamard lam C i wire hGate).symm))) measured
+    targetCompiledNativeGateGuard π split tracks b R i p ↔ R.select k (R.raw k)+mask.1 ∈ R.accept k := by
+  intro k measured mask
+  unfold targetCompiledNativeGateGuard
+  rw [targetCompiledGateSpentReadEquiv_gate π split tracks b i (.h wire) hGate]
+  have hLen := targetCompiledPadReadLength_at i
+  rw [hGate,PhysicalEmitter.gateTag,TargetReadRound.gateRounds_hadamard,List.length_singleton] at hLen
+  have h := targetGateReadFromTable_passes (fun _ => 1*(3*7^v+3*7^v)) (targetCompiledHadamardReadWidth i wire hGate)
+    (targetCompiledPadReadStart_at i) hLen (targetCompiledHadamardReadTable π split tracks b i wire hGate) R p
+  dsimp only at h
+  refine h.trans ⟨fun ht => ht 0,?_⟩
+  intro ht s
+  have hs : s = 0 := Subsingleton.elim _ _
+  subst s
+  exact ht
+
+/-- The CCZ guard on the original tape tests all ten measured masks
+in the original marked group order. -/
+theorem targetCompiledNativeGateGuard_ccz {v lam n : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (R : NativePacketReadPath n (targetReadPadWidth v lam C))
+    (i : Fin (compiledTargetWord lam C).length) (a d e : Fin (ambientWidth C.n (targetTicketBits lam C)))
+    (hGate : (compiledTargetWord lam C)[i] = .ccz a d e) (p : (targetCompiledGatePadCut π split tracks b i).Spent) :
+    let k := targetReadGateStart lam C i.val
+    let measured := (Equiv.cast (congrArg TargetGatePadCut.Spent
+      (targetCompiledGatePadCut_ccz π split tracks b i ![a,d,e] hGate))) p
+    let mask (s : Fin 10) : RoundWordPad (targetReadPadWidth v lam C) (k+s.val) :=
+      (Equiv.cast (congrArg (fun t => NativeMeasuredWord t × NativeMeasuredWord t)
+        (targetCompiledCCZReadWidth i ![a,d,e] hGate s))) (measured.1.1 s)
+    targetCompiledNativeGateGuard π split tracks b R i p ↔
+      ∀ s : Fin 10, R.select (k+s.val) (R.raw (k+s.val))+ (mask s).1 ∈ R.accept (k+s.val) := by
+  intro k measured mask
+  unfold targetCompiledNativeGateGuard
+  rw [targetCompiledGateSpentReadEquiv_gate π split tracks b i (.ccz a d e) hGate]
+  have hLen := targetCompiledPadReadLength_at i
+  rw [hGate,PhysicalEmitter.gateTag,TargetReadRound.gateRounds_ccz,List.length_ofFn] at hLen
+  exact targetGateReadFromTable_passes (fun s => (nativeUseLayerGroup s).width v) (targetCompiledCCZReadWidth i ![a,d,e] hGate)
+    (targetCompiledPadReadStart_at i) hLen (targetCompiledCCZReadTable π split tracks b i ![a,d,e] hGate) R p
+
+private theorem targetCompiledSpentPadReadEquiv_passes {v lam n : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (R : NativePacketReadPath n (targetReadPadWidth v lam C))
+    (p : targetSpentPadSuffix (targetCompiledGatePadCut π split tracks b) 0 (compiledTargetWord lam C).length) :
+    R.passes 0 (targetReadGateStart lam C (compiledTargetWord lam C).length)
+      (targetCompiledSpentPadReadEquiv π split tracks b p).1 ↔
+      targetSpentPadSuffixPasses (targetCompiledGatePadCut π split tracks b)
+        (targetCompiledNativeGateGuard π split tracks b R) 0 (compiledTargetWord lam C).length p := by
+  let count := (compiledTargetWord lam C).length
+  let m := targetReadPadWidth v lam C
+  let start := targetCompiledPadReadStart lam C
+  have hZero : start 0 = 0 := rfl
+  have hEnd : start (0+count)-start 0 = targetReadGateStart lam C count := by
+    rw [hZero,Nat.sub_zero]
+    simp only [start,targetCompiledPadReadStart,count,Nat.min_self,Nat.zero_add]
+  let pad := (targetSpentPadReadEquiv (targetCompiledGatePadCut π split tracks b) m start
+    (targetCompiledPadReadStart_mono lam C) (targetReadRetiredPads v lam C)
+    (targetCompiledGateSpentReadEquiv π split tracks b) 0 count p).1
+  let atZero := (Equiv.cast (congrArg (fun k => FutureUseMasks m k (start (0+count)-start 0)) hZero)) pad
+  change R.passes 0 (targetReadGateStart lam C count) ((Equiv.cast (congrArg (FutureUseMasks m 0) hEnd)) atZero) ↔ _
+  refine (nativeReadPasses_lengthCast R hEnd atZero).trans ((nativeReadPasses_startCast R hZero pad).trans ?_)
+  exact targetSpentPadReadEquiv_passes (targetCompiledGatePadCut π split tracks b) m start
+    (targetCompiledPadReadStart_mono lam C) (targetReadRetiredPads v lam C)
+    (targetCompiledGateSpentReadEquiv π split tracks b) R 0 count p
 
 /-- The exact literal terminal report selector on the whole arbitrary
 prover reply. The clipping bound is the original verifier bound. -/
@@ -231,7 +470,7 @@ theorem targetTerminalNativeSelector_accept {reports : ℕ} (v cap : ℕ) (raw :
   rw [if_pos hWidth]
   exact strictUseMeasurementWords_iff MeasurementBasis.z v π (padComponents _ p) _ b
 
-private noncomputable def targetTerminalPadReadEquiv (v lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup) :
+noncomputable def targetTerminalPadReadEquiv (v lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup) :
     (Fin (ambientWidth C.n (targetTicketBits lam C)) → Report v × Report v) ≃
       FutureUseMasks (targetReadPadWidth v lam C) (targetReadGateStart lam C (compiledTargetWord lam C).length)
         C.outW.length × (Fin (targetGoodWorkWidth lam C hOut) → Report v × Report v) := by
@@ -244,6 +483,26 @@ private noncomputable def targetTerminalPadReadEquiv (v lam : ℕ) (C : TargetCi
   let pack := Equiv.piCongrRight (fun _ : Fin C.outW.length => (useReportWord v).prodCongr (useReportWord v))
   exact (targetTerminalPadSplit v lam C hOut).trans
     ((pack.trans (targetReadPadReindex (fun _ => 3*7^v) hWidth)).prodCongr (Equiv.refl _))
+
+/-- The translated terminal mask tape uses the final live keys at
+the output wire ordinals, with the original width at each clock. -/
+theorem targetTerminalPadReadEquiv_passes {v n : ℕ} (lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup)
+    (R : NativePacketReadPath n (targetReadPadWidth v lam C))
+    (p : Fin (ambientWidth C.n (targetTicketBits lam C)) → Report v × Report v) :
+    let k := targetReadGateStart lam C (compiledTargetWord lam C).length
+    let m := targetReadPadWidth v lam C
+    let before (i : Fin C.outW.length) := p (targetOutputSelection lam C hOut i)
+    let width (i : Fin C.outW.length) : 3*7^v = m (k+i.val) :=
+      congrArg (targetRoundPadWidth v)
+        (targetReadRound_terminal lam C (Fin.cast (targetTerminalWires_length lam C).symm i)).symm
+    let q (i : Fin C.outW.length) : RoundWordPad m (k+i.val) :=
+      (Equiv.cast (congrArg (fun t => NativeMeasuredWord t × NativeMeasuredWord t) (width i)))
+        ((useReportWord v).prodCongr (useReportWord v) (before i))
+    R.passes k C.outW.length (targetTerminalPadReadEquiv v lam C hOut p).1 ↔
+      ∀ i : Fin C.outW.length, R.select (k+i.val) (R.raw (k+i.val))+(q i).1 ∈ R.accept (k+i.val) := by
+  intro k m before width q
+  change R.passes k C.outW.length (futureUseMasksEquiv m k C.outW.length q) ↔ _
+  exact R.passes_table k C.outW.length q
 
 /-- The original input and prepared gate pads are bijectively the masks
 of every literal native read, the final work keys, and the retired keys
@@ -262,13 +521,45 @@ noncomputable def targetOriginalNativeReadPadTapeEquiv {v lam : ℕ} {C : Target
   let k := targetReadGateStart lam C count
   have hLength : (targetReadRounds lam C).length = k+C.outW.length := by
     rw [targetReadRounds_length_eq,targetTerminalWires_length]
-  rw [hLength]
   let join : (FutureUseMasks m 0 k × FutureUseMasks m k C.outW.length) ≃ FutureUseMasks m 0 (k+C.outW.length) :=
     (((Equiv.refl _).prodCongr (Equiv.cast (congrArg (fun j => FutureUseMasks m j C.outW.length)
       (Nat.zero_add k).symm))).trans (splitFutureUseMasks m 0 k C.outW.length).symm)
+  let length := Equiv.cast (congrArg (FutureUseMasks m 0) hLength.symm)
   exact (targetOriginalPadTapeEquiv cut 0 count).trans
     (((targetTerminalPadReadEquiv v lam C hOut).prodCongr (targetCompiledSpentPadReadEquiv π split tracks b)).trans
       ((Equiv.prodProdProdComm _ _ _ _).trans
-        (((Equiv.prodComm _ _).prodCongr (Equiv.refl _)).trans (join.prodCongr (Equiv.refl _)))))
+        (((Equiv.prodComm _ _).prodCongr (Equiv.refl _)).trans ((join.trans length).prodCongr (Equiv.refl _)))))
+
+/-- Split the guard of the actual original uniform key tape into its
+chronological gate blocks and the original final live packet table.
+Both components are read from the very same pad witness. -/
+theorem targetOriginalNativeReadPadTapeEquiv_passes {v lam n : ℕ} {C : TargetCircuit}
+    (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (b : TargetPadRefinement lam C)
+    (R : NativePacketReadPath n (targetReadPadWidth v lam C))
+    (p : (Fin (ambientWidth C.n (targetTicketBits lam C)) → Report v × Report v) ×
+      targetFreshPadSuffix (targetCompiledGatePadCut π split tracks b) 0 (compiledTargetWord lam C).length) :
+    let cut := targetCompiledGatePadCut π split tracks b
+    let count := (compiledTargetWord lam C).length
+    let k := targetReadGateStart lam C count
+    let final := targetOriginalPadTapeEquiv cut 0 count p
+    R.passes 0 (targetReadRounds lam C).length (targetOriginalNativeReadPadTapeEquiv hOut π split tracks b p).1 ↔
+      targetSpentPadSuffixPasses cut (targetCompiledNativeGateGuard π split tracks b R) 0 count final.2 ∧
+      R.passes k C.outW.length (targetTerminalPadReadEquiv v lam C hOut final.1).1 := by
+  intro cut count k final
+  let m := targetReadPadWidth v lam C
+  let gate := (targetCompiledSpentPadReadEquiv π split tracks b final.2).1
+  let term := (targetTerminalPadReadEquiv v lam C hOut final.1).1
+  let atStart := (Equiv.cast (congrArg (fun j => FutureUseMasks m j C.outW.length) (Nat.zero_add k).symm)) term
+  let joined := (splitFutureUseMasks m 0 k C.outW.length).symm (gate,atStart)
+  have hLength : (targetReadRounds lam C).length = k+C.outW.length := by
+    rw [targetReadRounds_length_eq,targetTerminalWires_length]
+  change R.passes 0 (targetReadRounds lam C).length
+    ((Equiv.cast (congrArg (FutureUseMasks m 0) hLength.symm)) joined) ↔ _
+  refine (nativeReadPasses_lengthCast R hLength.symm joined).trans ((nativeReadPasses_split R 0 k C.outW.length joined).trans ?_)
+  rw [(splitFutureUseMasks m 0 k C.outW.length).apply_symm_apply]
+  exact and_congr (targetCompiledSpentPadReadEquiv_passes π split tracks b R final.2)
+    (nativeReadPasses_startCast R (Nat.zero_add k).symm term)
+
 
 end QSampVerif
