@@ -95,4 +95,46 @@ theorem nativeSourceCanonicalReplay_le_one {rounds bits : ℕ} (S : QFHEScheme) 
     anchor (nativeSourceHistoryInputs_ofAdvice S κ L setup tape a))
     (Finset.prod_nonneg (fun i _ => by unfold nativeSourceMarkedAdviceWeight nativeSourceCipherWeight sourceDiagnosticExactLaw; positivity))
 
+/-- The signed payoff of one below-cutoff physical term has absolute
+value at most one for every fixed original setup. -/
+theorem nativeSourceCanonicalReplay_signed_abs_le_one {rounds bits : ℕ} (S : QFHEScheme) (reference : Question 9)
+    (P : Prover) (C₀ d κ L : ℕ) (modes : List RSPComputationMode) (code : Str) (clip : ℕ)
+    (anchor : Fin rounds → Fin 9) (setup : Fin rounds → RSPAttemptSetupCoins bits)
+    (baseline : Fin rounds → NativeSourceMarkedAdvice S κ L)
+    (T : Finset (Fin modes.length)) (hT : T.card ≤ d) (family : ↥T → SourceDefectFamily)
+    (effect : List NativeSourcePublicRecord → Matrix (Qubits P.n) (Qubits P.n) ℂ)
+    (hEffect : ∀ h, (effect h).PosSemidef ∧ (1-effect h).PosSemidef) :
+    let A := NativeSourceMarkedAdvice S κ L
+    let tape := sourceStoppedCanonicalTape T family
+    let fixed := nativeSourceHistoryInputs_ofAdvice S κ L setup tape baseline
+    let coins := fun j => rspAttemptCoinsAt S κ L bits j fixed.original
+    let pick := rspIndexedChoice C₀ modes.length d coins
+    let windows := rspSourceKeepWindows pick modes.length rounds
+    let request := rspIndexedRequest C₀ d modes coins
+    let keptAnchor := nativeSourceWindowKeptAnchor windows anchor
+    let axes := nativeSourceWindowKeptAxes windows request
+    let choose := nativeWindowChoice reference (sourceFirstDecoder code) keptAnchor axes
+    let draw (a : A) := nativeSourceHistoryInputs_ofAdvice S κ L setup tape (fun _ => a)
+    ∀ (hFull : windows.before.length = modes.length),
+    let mode (k : Fin windows.before.length) := nativeSourceCanonicalMode d T family (Fin.cast hFull k)
+    (∀ (i : Fin rounds) (a : A), let msg := (draw a).message S reference C₀ d κ L modes i false
+      (S.eval (packetEvaluationKey msg) code (packetCiphertext msg)).outW.length ≤ clip) →
+    (∀ test : Qubits (bits+120), (sourceTrial (sampleSourceCoins (bits+120) test)).second.answerBits ≤ clip) →
+    (∀ h, rspAttemptChecks C₀ d modes.length (nativeSourceGroupedLog modes.length request h) = false → effect h = 0) →
+    |nativeSourceHistoryObservable P.n windows.before.length effect
+      (nativeSourcePairedDensity P.n windows.before.length
+        (nativeSourceMarkedPairWindows P S κ L windows keptAnchor (sourceFirstDecoder code)
+          (fun i _ => request i) choose (zeroState P.n) (zeroState P.n) mode))| ≤ 1 := by
+  intro A tape fixed coins pick windows request keptAnchor axes choose draw hFull mode hFit hTrial hReject
+  let paired := nativeSourceMarkedPairWindows P S κ L windows keptAnchor (sourceFirstDecoder code)
+    (fun i _ => request i) choose (zeroState P.n) (zeroState P.n) mode
+  have hPair : ∀ v, 0 ≤ paired v :=
+    nativeSourceMarkedPairWindows_nonneg P S κ L windows keptAnchor (sourceFirstDecoder code)
+      (fun i _ => request i) choose (zeroState P.n) (zeroState P.n) mode
+  have h := nativeSourcePairedHistory_observable_le effect (fun h => (hEffect h).1) paired hPair
+  have hOne (right : Bool) : nativeSourcePairedSideMass effect paired right ≤ 1 :=
+    nativeSourceCanonicalReplay_le_one S reference right P C₀ d κ L modes code clip anchor setup baseline T hT family
+      effect (fun h => (hEffect h).2) hFull hFit hTrial hReject
+  exact h.2.2.trans ((Real.sqrt_le_sqrt (mul_le_one₀ (hOne false) h.2.1 (hOne true))).trans_eq Real.sqrt_one)
+
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
