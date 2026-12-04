@@ -14,7 +14,9 @@ open scoped Classical Matrix Kronecker
 
 private abbrev Raw (v : ℕ) := Fin 14 → CCZGlobalPreparationLayout.UseBankReports v
 
-private theorem fixedReportLift_mul {L A R : Type*} [Fintype A] [Fintype R] [DecidableEq R]
+/-- Fixing an already recorded basis label and placing its corresponding
+diagonal factor preserves the exact carried reference density. -/
+theorem fixedReportLift_mul {L A R : Type*} [Fintype A] [Fintype R] [DecidableEq R]
     (b : R) (G : Matrix L A ℂ) (Ω : Matrix A A ℂ) :
     let K : Matrix L (A × R) ℂ := Matrix.of fun x y => if y.2 = b then G x y.1 else 0
     let ρ : Matrix (A × R) (A × R) ℂ :=

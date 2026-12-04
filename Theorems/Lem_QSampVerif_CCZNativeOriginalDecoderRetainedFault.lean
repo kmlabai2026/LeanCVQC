@@ -29,7 +29,7 @@ private theorem encryptBellPackets_refl_dataFault {v n : ℕ} {R : Type*}
 /-- A fixed data Pauli in the original 42-register input becomes one
 measured data-control fault and one separate retained fault. The
 fresh original H packets and all external amplitudes are preserved. -/
-theorem originalDecoderPackedInput_dataFault {v : ℕ} {Ref : Type*} [Fintype Ref]
+theorem originalDecoderPackedInput_dataFault {v : ℕ} {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
     (d : RegisterKeys v 42)
     (φ : RegisterBasis v 42 → (Fin 11 → BellRecord v) → Ref → ℂ)
     (ψ : (Fin 11 → BellRecord v) → OriginalDecoderPadReference v Ref → ℂ)
