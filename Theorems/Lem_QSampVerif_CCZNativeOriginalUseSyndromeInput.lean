@@ -18,14 +18,14 @@ private abbrev Outcomes (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 
   FutureUseOutcomes (nativeUseLayerGroupWidth v) (nativeUseLayerOriginalRawAt v split tr π raw b)
     (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 Cuts
 
-private theorem sourceClearSyndromeData_mulRef {R S : Type*} (v : ℕ)
+theorem sourceClearSyndromeData_mulRef {R S : Type*} (v : ℕ)
     (f : R → ℂ) (e : R → S) (ψ : Blocks Logical → S → ℂ) (a : RegisterBasis v 42) (r : R) :
     sourceClearSyndromeData v (fun w u => f u * ψ w (e u)) a r =
       f r * sourceClearSyndromeData v ψ a (e r) := by
   unfold sourceClearSyndromeData encodeRegister encodeThree
   simp only [Finset.mul_sum, mul_ite, mul_zero, mul_left_comm]
 
-private theorem syndromeLiveOperator_mulRef {R S : Type*} {v : ℕ} (i : Fin 14)
+theorem syndromeLiveOperator_mulRef {R S : Type*} {v : ℕ} (i : Fin 14)
     (M : Matrix (CoordinateTriple v) (CoordinateTriple v) ℂ)
     (f : R → ℂ) (e : R → S) (ψ : Blocks Logical → S → ℂ) (a : RegisterBasis v 42) (r : R) :
     syndromeLiveOperator i M (sourceClearSyndromeData v (fun w u => f u * ψ w (e u))) a r =
