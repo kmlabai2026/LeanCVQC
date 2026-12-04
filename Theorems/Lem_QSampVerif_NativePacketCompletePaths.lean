@@ -1,0 +1,152 @@
+import Theorems.Lem_QSampVerif_NativePacketOriginalPadReplay
+
+set_option autoImplicit false
+set_option maxHeartbeats 850000
+set_option maxRecDepth 6300
+
+namespace QSampVerif.NativeFixedTranscript
+
+open QAlgorithms QAlgorithms.Complexity CCZInjection
+
+private def completeRoundRecord {n : ℕ} (r : RoundRecord n) : Prop :=
+  ∃ step, r.1 = some step ∧ r.2.2.length = step.outW.length
+
+private theorem reply_length_some {n : ℕ} {s : Option (RoundStep n)} {step : RoundStep n}
+    (he : s = some step) (q : Outcome s) : (reply s q).length = step.outW.length := by
+  cases he
+  exact List.length_ofFn
+
+/-- All original recorded replies have the full length of their actual
+native step, whenever those steps exist. -/
+private theorem adaptiveRecords_complete {P : Prover} (next : Transcript → Str) (start h : ℕ)
+    (a : Path P start h) (tr : Transcript) (hLen : start+h ≤ P.steps.length) :
+    (adaptiveRecords P next start h a tr).length = h ∧
+      ∀ r ∈ adaptiveRecords P next start h a tr, completeRoundRecord r := by
+  induction h generalizing start tr with
+  | zero => simp [adaptiveRecords]
+  | succ h ih =>
+    obtain ⟨q,tail⟩ := a
+    let s := P.steps[start]?
+    let head := (next tr,reply s q)
+    change ((s,head) :: adaptiveRecords P next (start+1) h tail (tr++[head])).length = h+1 ∧ _
+    have hTail := ih (start+1) tail (tr++[head]) (by omega)
+    rw [List.length_cons,hTail.1]
+    refine ⟨rfl,?_⟩
+    intro r hr
+    change r ∈ (s,head) :: adaptiveRecords P next (start+1) h tail (tr++[head]) at hr
+    rw [List.mem_cons] at hr
+    rcases hr with rfl | hr
+    · have hs : start < P.steps.length := by omega
+      obtain ⟨step,he⟩ : ∃ step, s = some step := ⟨P.steps[start]'hs,List.getElem?_eq_getElem hs⟩
+      exact ⟨step,he,reply_length_some he q⟩
+    · exact hTail.2 r hr
+
+/-- An arbitrary complete native record reconstructed from its literal
+step and raw reply fields. Outside the finite observed window no reply
+is read. -/
+structure NativePacketPathFields (n : ℕ) where
+  step : ℕ → RoundStep n
+  msg : ℕ → Str
+  raw : ∀ k, Qubits (step k).outW.length
+
+private def NativePacketPathFields.record {n : ℕ} (S : NativePacketPathFields n) (k : ℕ) : RoundRecord n :=
+  (some (S.step k), S.msg k, List.ofFn (S.raw k))
+
+private def NativePacketPathFields.fromRecords {n : ℕ} (tr : List (RoundRecord n)) : NativePacketPathFields n :=
+  let r (k : ℕ) := tr.getD k (none,[],[])
+  let step (k : ℕ) := (r k).1.getD ⟨[],[],[]⟩
+  ⟨step, fun k => (r k).2.1, fun k i => (r k).2.2.getD i.val false⟩
+
+private theorem NativePacketPathFields.record_fromRecords {n : ℕ} (tr : List (RoundRecord n))
+    (k : Fin tr.length) (h : completeRoundRecord tr[k]) :
+    (NativePacketPathFields.fromRecords tr).record k = tr[k] := by
+  obtain ⟨s,hStep,hReply⟩ := h
+  let r := tr[k]
+  have hr : tr.getD k.val (none,[],[]) = r := List.getD_eq_getElem _ _ k.isLt
+  have hf : ((NativePacketPathFields.fromRecords tr).step k) = s := by
+    change (tr.getD k.val (none,[],[])).1.getD ⟨[],[],[]⟩ = _
+    rw [hr,hStep]
+    rfl
+  have hMsg : (NativePacketPathFields.fromRecords tr).msg k = r.2.1 := congrArg (fun a => a.2.1) hr
+  have hRaw : (List.ofFn ((NativePacketPathFields.fromRecords tr).raw k)) = r.2.2 := by
+    apply List.ext_getElem
+    · rw [List.length_ofFn,hf]
+      exact hReply.symm
+    · intro i hi hi'
+      rw [List.getElem_ofFn]
+      change ((tr.getD k.val (none,[],[])).2.2).getD i false = _
+      rw [hr,List.getD_eq_getElem _ _ hi']
+  exact Prod.ext ((congrArg some hf).trans hStep.symm) (Prod.ext hMsg hRaw)
+
+private theorem NativePacketReadPath.records_ofFn {n : ℕ} {m : ℕ → ℕ} (R : NativePacketReadPath n m) (k h : ℕ) :
+    R.records k h = List.ofFn (fun i : Fin h => (some (R.step (k+i)),R.msg (k+i),List.ofFn (R.raw (k+i)))) := by
+  induction h generalizing k with
+  | zero => simp only [NativePacketReadPath.records,List.ofFn_zero]
+  | succ h ih =>
+    rw [NativePacketReadPath.records,List.ofFn_succ,ih]
+    simp only [Fin.val_zero,Nat.add_zero,Fin.val_succ]
+    congr 1
+    apply congrArg List.ofFn
+    funext i
+    rw [show k+(i.val+1) = k+1+i.val by omega]
+
+/-- Recover the step, message and complete raw response at each original
+cut of the arbitrary prover's actual chronological path. -/
+def NativePacketPathFields.adaptive (P : Prover) (next : Transcript → Str) (start h : ℕ)
+    (a : Path P start h) (tr : Transcript) : NativePacketPathFields P.n :=
+  NativePacketPathFields.fromRecords (adaptiveRecords P next start h a tr)
+
+def NativePacketPathFields.readPath {n : ℕ} {m : ℕ → ℕ} (S : NativePacketPathFields n)
+    (select : ∀ k, Qubits (S.step k).outW.length → NativeMeasuredWord (m k))
+    (accept : ∀ k, Finset (NativeMeasuredWord (m k))) : NativePacketReadPath n m :=
+  ⟨S.step,S.msg,S.raw,select,accept⟩
+
+/-- The packet read chart of an actual complete path has exactly the
+verifier announcements and full prover reports of the literal record. -/
+theorem NativePacketPathFields.adaptive_readPath_records (P : Prover) (next : Transcript → Str)
+    (start h : ℕ) (a : Path P start h) (tr : Transcript) (hLen : start+h ≤ P.steps.length)
+    {m : ℕ → ℕ}
+    (select : ∀ k, Qubits (((NativePacketPathFields.adaptive P next start h a tr).step k).outW.length) →
+      NativeMeasuredWord (m k))
+    (accept : ∀ k, Finset (NativeMeasuredWord (m k))) :
+    ((NativePacketPathFields.adaptive P next start h a tr).readPath select accept).records 0 h =
+      adaptiveRecords P next start h a tr := by
+  let L := adaptiveRecords P next start h a tr
+  have hL := adaptiveRecords_complete next start h a tr hLen
+  let S := NativePacketPathFields.adaptive P next start h a tr
+  rw [NativePacketReadPath.records_ofFn]
+  change List.ofFn (fun i : Fin h => S.record (0+i.val)) = L
+  simp only [Nat.zero_add]
+  apply List.ext_getElem
+  · rw [List.length_ofFn]
+    exact hL.1.symm
+  · intro i hi hi'
+    rw [List.getElem_ofFn]
+    exact NativePacketPathFields.record_fromRecords L ⟨i,hi'⟩ (hL.2 _ (List.getElem_mem hi'))
+
+private abbrev WordPad (m : ℕ → ℕ) (k : ℕ) := NativeMeasuredWord (m k) × NativeMeasuredWord (m k)
+
+/-- The sorted original tape tests every cut with that cut's complete
+native reply and the corresponding strict hidden acceptance fibre. -/
+theorem NativePacketReadPath.passes_table {n : ℕ} {m : ℕ → ℕ} (R : NativePacketReadPath n m)
+    (k h : ℕ) (p : ∀ i : Fin h, WordPad m (k+i)) :
+    R.passes k h (futureUseMasksEquiv m k h p) ↔
+      ∀ i : Fin h, R.select (k+i) (R.raw (k+i)) + (p i).1 ∈ R.accept (k+i) := by
+  induction h generalizing k with
+  | zero => exact ⟨fun _ i => i.elim0, fun _ => trivial⟩
+  | succ h ih =>
+    let e (i : Fin h) : k+(i.succ : ℕ) = (k+1)+i := by
+      simp only [Fin.val_succ]
+      omega
+    let tail (i : Fin h) : WordPad m ((k+1)+i) := cast (congrArg (WordPad m) (e i)) (p i.succ)
+    let zero : Fin (h+1) := ⟨0,Nat.zero_lt_succ _⟩
+    change ((R.select (k+zero.val) (R.raw (k+zero.val)) + (p zero).1 ∈ R.accept (k+zero.val)) ∧
+      R.passes (k+1) h (futureUseMasksEquiv m (k+1) h tail)) ↔ _
+    rw [ih (k+1) tail,Fin.forall_fin_succ]
+    refine and_congr Iff.rfl (forall_congr' fun i => ?_)
+    have hCast {a b : ℕ} (eq : a = b) (q : WordPad m a) :
+        R.select b (R.raw b) + (cast (congrArg (WordPad m) eq) q).1 ∈ R.accept b ↔
+          R.select a (R.raw a) + q.1 ∈ R.accept a := by cases eq; rfl
+    exact hCast (e i) (p i.succ)
+
+end QSampVerif.NativeFixedTranscript

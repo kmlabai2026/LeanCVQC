@@ -14,7 +14,7 @@ open scoped Matrix Kronecker Classical
 private abbrev Wd (m : ℕ → ℕ) (k : ℕ) := NativeMeasuredWord (m k)
 private abbrev Pk (m : ℕ → ℕ) (k : ℕ) := Wd m k × Wd m k
 
-private theorem nativePacketInputPad_tensor {m : ℕ} {R : Type*} [Fintype R]
+theorem nativePacketInputPad_tensor {m : ℕ} {R : Type*} [Fintype R]
     (p : NativeMeasuredWord m × NativeMeasuredWord m) (S : Matrix R R ℂ) :
     nativePacketInputPad p * ((1 : Matrix (NativeMeasuredWord m) (NativeMeasuredWord m) ℂ) ⊗ₖ S) =
       wordPadMatrix p ⊗ₖ S := by
