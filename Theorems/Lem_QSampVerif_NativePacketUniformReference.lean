@@ -1,4 +1,4 @@
-import Theorems.Lem_QSampVerif_NativePreparedPacketPauliHistory
+import Theorems.Lem_QSampVerif_NativePacketDirectResponse
 
 set_option autoImplicit false
 set_option maxHeartbeats 1300000
@@ -52,6 +52,21 @@ theorem nativePreparedPacketHistory_uniform_reference {n : ℕ} {A B : ℕ → T
       (nativePreparedPacketHistoryOperator m step select next initial physical W K rounds history)) =
         refMass (nativePacketUniformReference (B 0)) K :=
   nativePreparedPacketHistory_reference m step select next initial physical W K (fun k => nativePacketUniformReference (B k))
+    (fun k tr => (nativePreparedPacketReference_uniform (W k tr) (hW k tr) (hCard k)).symm) rounds
+
+theorem nativePreparedPacketDirectHistory_uniform_reference {n : ℕ} {B : ℕ → Type*}
+    [∀ k, Fintype (B k)] [∀ k, DecidableEq (B k)]
+    (m : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (select : ∀ k, Transcript → Qubits (step k).outW.length → NativeMeasuredWord (m k))
+    (next : Transcript → Str) (initial : Transcript)
+    (W : ∀ k, Transcript → Matrix (NativeMeasuredWord (m k) × B (k+1)) (B k) ℂ)
+    (K : Matrix (Qubits n) (B 0) ℂ) (rounds : ℕ)
+    (hW : ∀ k tr, (W k tr)ᴴ * W k tr = 1)
+    (hCard : ∀ k, Fintype.card (B k) = Fintype.card (NativeMeasuredWord (m k) × B (k+1))) :
+    (∑ history : NativePacketPauliHistory m step rounds, refMass (nativePacketUniformReference (B rounds))
+      (nativePreparedPacketDirectHistoryOperator m step select next initial W K rounds history)) =
+        refMass (nativePacketUniformReference (B 0)) K :=
+  nativePreparedPacketDirectHistory_reference m step select next initial W K (fun k => nativePacketUniformReference (B k))
     (fun k tr => (nativePreparedPacketReference_uniform (W k tr) (hW k tr) (hCard k)).symm) rounds
 
 end QSampVerif.NativeFixedTranscript

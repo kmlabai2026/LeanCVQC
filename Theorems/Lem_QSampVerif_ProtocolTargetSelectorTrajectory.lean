@@ -131,6 +131,16 @@ noncomputable def targetHadamardSelectedSuccessor {v depth lam : ℕ} {C : Targe
   (targetHadamardLiveSuccessor i q hGate live (Fintype.equivFin (PreparedRosterAddress v depth
     (protocolPreparationJobs lam C))).toEmbedding).choose
 
+theorem targetHadamardSelectedSuccessor_at {v depth lam : ℕ} {C : TargetCircuit}
+    (i : Fin (compiledTargetWord lam C).length) (q : Fin (Width lam C)) (hGate : (compiledTargetWord lam C)[i] = .h q)
+    (live : LiveAt v depth lam C i.val) :
+    let next := targetHadamardSelectedSuccessor i q hGate live
+    (∀ j, next.place (q,j) = targetHadamardResourceAddress v depth lam C i q hGate (1,j)) ∧
+      ∀ r ≠ q, ∀ j, next.place (r,j) = live.place (r,j) := by
+  let E := (Fintype.equivFin (PreparedRosterAddress v depth (protocolPreparationJobs lam C))).toEmbedding
+  let h := targetHadamardLiveSuccessor i q hGate live E
+  exact ⟨h.choose_spec.1,h.choose_spec.2.1⟩
+
 private noncomputable def targetSelectorLiveStepAt (v depth : ℕ) {lam : ℕ} {C : TargetCircuit}
     (selection : (TargetCCZIndex lam C × Fin 3) → Bool) (i : Fin (compiledTargetWord lam C).length)
     (live : LiveAt v depth lam C i.val) :

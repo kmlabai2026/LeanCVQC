@@ -33,6 +33,43 @@ private abbrev OriginalTargetResidualPads (v lam : ℕ) (C : TargetCircuit) (hOu
   (Fin (targetGoodWorkWidth lam C hOut) → Report v × Report v) ×
     TargetRetiredPadSuffix (targetReadRetiredPads v lam C) 0 (compiledTargetWord lam C).length
 
+private theorem targetReadPadWidth_pos {v lam : ℕ} {C : TargetCircuit} {k : ℕ}
+    (hk : k < (targetReadRounds lam C).length) : 0 < targetReadPadWidth v lam C k := by
+  rw [targetReadPadWidth,List.getElem?_eq_getElem hk]
+  cases (targetReadRounds lam C)[k] with
+  | hadamard i => simp only [targetRoundPadWidth]; positivity
+  | terminalZ i => simp only [targetRoundPadWidth]; positivity
+  | ccz i s =>
+    simp only [targetRoundPadWidth]
+    unfold NativeUseGroup.width
+    split <;> positivity
+
+/-- A branch with all its original clipped reports wide enough contains
+every scheduled prover step in the target suffix. -/
+theorem targetNativePauliPath_widths_imply_steps_length {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
+    (P : Prover) (next : Transcript → Str) (start : ℕ)
+    (a : Path P start (targetReadRounds lam C).length) (tr : Transcript)
+    (hStart : start ≤ P.steps.length) :
+    let count := (targetReadRounds lam C).length
+    let R := targetNativePauliPath_adaptive π cap b output P next start a tr
+    (∀ k < count, targetReadPadWidth v lam C k ≤ ((List.ofFn (R.raw k)).take cap).length) →
+      start+count ≤ P.steps.length := by
+  intro count R hWidth
+  by_contra hLen
+  let k := P.steps.length-start
+  have hk : k < count := by omega
+  have hMissing : P.steps[start+k]? = none := List.getElem?_eq_none_iff.mpr (by omega)
+  have hEmpty : R.step k = ⟨[],[],[]⟩ := by
+    change (NativePacketPathFields.adaptive P next start count a tr).step k = _
+    rw [NativePacketPathFields.adaptive_step P next start count a tr k hk,hMissing]
+    rfl
+  have hRaw := hWidth k hk
+  have hMeasure := targetReadPadWidth_pos (v := v) hk
+  rw [List.length_take,List.length_ofFn,hEmpty] at hRaw
+  simp at hRaw
+  omega
+
 /-- The complete original target key average on one literal adaptive
 prover transcript is the joint chronological Pauli diagonal with the
 original retained work and retired packet pads. The hypotheses identify

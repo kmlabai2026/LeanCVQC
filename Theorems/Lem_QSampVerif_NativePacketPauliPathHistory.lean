@@ -294,6 +294,46 @@ private theorem nativePacketMatrixCols_atEq {n : ℕ} {C : ℕ → Type}
 /-- The fixed original raw reply/Pauli operator used by the Born
 expansion is the exact same ciphertext operator as the adaptive
 reference-budget history. Strict outcomes are absent on both sides. -/
+theorem nativePacketHistoryReadPath_directOperator {n : ℕ} {C : ℕ → Type}
+    [∀ k, Fintype (C k)]
+    (m : ℕ → ℕ) (step : ℕ → RoundStep n) (next : Transcript → Str) (initial : Transcript)
+    (select : ∀ k, Transcript → Qubits (step k).outW.length → NativeMeasuredWord (m k))
+    (accept : ∀ k, Finset (NativeMeasuredWord (m k)))
+    (W : ∀ k, Transcript → Matrix (NativeMeasuredWord (m k) × C (k+1)) (C k) ℂ)
+    (initialOperator : Matrix (Qubits n) (C 0) ℂ)
+    (total : ℕ) (H : NativePacketPauliHistory m step total) :
+    let logAt (k : ℕ) := if hk : k ≤ total then
+      nativePacketPauliTranscript m step next initial k (nativePacketHistoryPrefix m step H k hk) else initial
+    let R := nativePacketHistoryReadPath m step next initial H select accept
+    let q (k : ℕ) := (nativePacketHistoryCut m step H k).2
+    R.fixedDirectPauliOperator (fun k => W k (logAt k)) 0 total
+        (futureUseMasksEquiv m 0 total (fun j => q (0+j.val))) initialOperator =
+      (nativePreparedPacketDirectHistoryOperator m step select next initial W initialOperator total H).submatrix id
+        (Equiv.cast (congrArg C (nativePacketPhysicalReadPathEnd_zero total))) := by
+  intro logAt R q
+  let K (k : ℕ) : Matrix (Qubits n) (C k) ℂ := if hk : k ≤ total then
+      nativePreparedPacketDirectHistoryOperator m step select next initial W initialOperator k (nativePacketHistoryPrefix m step H k hk)
+    else 0
+  have hInit : K 0 = initialOperator := by simp only [K,dif_pos (Nat.zero_le _),nativePreparedPacketDirectHistoryOperator]
+  have hStep (k : ℕ) (_ : 0 ≤ k) (hk : k < 0+total) : K (k+1) =
+      nativePacketResponsePauli (R.step k) (R.select k) (R.msg k) (K k * (W k (logAt k))ᴴ) (R.raw k) (q k) := by
+    have ht : k < total := by simpa only [Nat.zero_add] using hk
+    simp only [K,dif_pos ht.le,dif_pos (Nat.succ_le_of_lt ht),nativePacketHistoryPrefix_succ _ _ H ht,
+      nativePreparedPacketDirectHistoryOperator,R,nativePacketHistoryReadPath,nativePacketHistoryCut,dif_pos ht,logAt,q]
+  let operator := R.fixedDirectPauliOperator (fun k => W k (logAt k)) 0 total
+    (futureUseMasksEquiv m 0 total (fun j => q (0+j.val)))
+  let e := nativePacketPhysicalReadPathEnd_zero total
+  calc
+    _ = operator (K 0) := congrArg operator hInit.symm
+    _ = K (physicalReadPathEnd 0 total) := R.fixedDirectPauliOperator_eq_prefix _ q K 0 total hStep
+    _ = (K total).submatrix id (Equiv.cast (congrArg C e)) := nativePacketMatrixCols_atEq K e
+    _ = _ := by
+      unfold K
+      rw [dif_pos (le_refl _),nativePacketHistoryPrefix_self]
+
+/-- The fixed original raw reply/Pauli operator used by the Born
+expansion is the exact same ciphertext operator as the adaptive
+reference-budget history. Strict outcomes are absent on both sides. -/
 theorem nativePacketHistoryReadPath_operator {n : ℕ} {A C : ℕ → Type}
     [∀ k, Fintype (A k)] [∀ k, Fintype (C k)]
     (m : ℕ → ℕ) (step : ℕ → RoundStep n) (next : Transcript → Str) (initial : Transcript)

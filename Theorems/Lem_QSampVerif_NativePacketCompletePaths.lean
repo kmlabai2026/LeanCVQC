@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativePacketOriginalPadReplay
+import Theorems.Lem_QSampVerif_NativeAdaptiveRecordIndices
 
 set_option autoImplicit false
 set_option maxHeartbeats 850000
@@ -95,6 +96,17 @@ cut of the arbitrary prover's actual chronological path. -/
 def NativePacketPathFields.adaptive (P : Prover) (next : Transcript → Str) (start h : ℕ)
     (a : Path P start h) (tr : Transcript) : NativePacketPathFields P.n :=
   NativePacketPathFields.fromRecords (adaptiveRecords P next start h a tr)
+
+/-- The adaptive field reader uses the actual scheduled step, with the
+empty response clock only when the original schedule has run out. -/
+theorem NativePacketPathFields.adaptive_step (P : Prover) (next : Transcript → Str) (start h : ℕ)
+    (a : Path P start h) (tr : Transcript) (k : ℕ) (hk : k < h) :
+    (NativePacketPathFields.adaptive P next start h a tr).step k = P.steps[start+k]?.getD ⟨[],[],[]⟩ := by
+  let L := adaptiveRecords P next start h a tr
+  have hp : k < L.length := (adaptiveRecords_length P next start h a tr).symm ▸ hk
+  have hAt := (adaptiveRecords_at P next start h a tr k L[k] (List.getElem?_eq_getElem hp)).1
+  change (L.getD k (none,[],[])).1.getD ⟨[],[],[]⟩ = _
+  rw [List.getD_eq_getElem _ _ hp,hAt]
 
 def NativePacketPathFields.readPath {n : ℕ} {m : ℕ → ℕ} (S : NativePacketPathFields n)
     (select : ∀ k, Qubits (S.step k).outW.length → NativeMeasuredWord (m k))

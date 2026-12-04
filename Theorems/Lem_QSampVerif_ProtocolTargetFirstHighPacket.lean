@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolTargetReadPadTape
+import Theorems.Lem_QSampVerif_NativePacketDirectResponse
 import Theorems.Lem_QSampVerif_NativePreparedPacketPauliHistory
 import Theorems.Lem_QSampVerif_CCZNativeFaultHistory
 import Theorems.Lem_QSampVerif_CCZNativeShiftedTrapDecode
@@ -211,5 +212,37 @@ theorem targetNativeHistoryFirstHigh_mass_le {n v : ℕ} (lam : ℕ) (C : Target
   intro m h firstHigh hp accepted hBudget hTrap
   exact nativePreparedPacketHistory_firstHigh_le m step select next initial physical W K Ω hReference h hp
     firstHigh accepted hBudget hTrap
+
+/-- Bound the earliest high support from the original target read clock
+against the actual prepared native reference mass of the arbitrary
+prover. The classifier uses the original variable-width packet labels. -/
+theorem targetNativeHistoryFirstHigh_directMass_le {n v : ℕ} (lam : ℕ) (C : TargetCircuit)
+    {B : ℕ → Type} [∀ k, Fintype (B k)]
+    (step : ℕ → RoundStep n)
+    (select : ∀ k, Transcript → Qubits (step k).outW.length → NativeMeasuredWord (targetReadPadWidth v lam C k))
+    (next : Transcript → Str) (initial : Transcript)
+    (W : ∀ k, Transcript → Matrix (NativeMeasuredWord (targetReadPadWidth v lam C k) × B (k+1)) (B k) ℂ)
+    (K : Matrix (Qubits n) (B 0) ℂ) (Ω : ∀ k, Matrix (B k) (B k) ℂ)
+    (hReference : ∀ k tr, Ω k = nativePreparedPacketReference (W k tr) (Ω (k+1))) :
+    let m := targetReadPadWidth v lam C
+    let h := (targetReadRounds lam C).length
+    let firstHigh := targetNativeHistoryFirstHigh v lam C step
+    (Ω h).PosSemidef →
+    ∀ accepted : NativePacketPauliHistory m step h → Equiv.Perm (Positions v) → ℝ,
+    (∀ q π, accepted q π ≤ refMass (Ω h) (nativePreparedPacketDirectHistoryOperator m step select next initial W K h q)) →
+    (∀ q π r, firstHigh q = some r → ¬ r.support.map π.symm.toEmbedding ⊆ r.basis.unchecked → accepted q π = 0) →
+    (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
+      (∑ π : Equiv.Perm (Positions v), ∑ q : NativePacketPauliHistory m step h,
+        if (firstHigh q).isSome then accepted q π else 0) ≤ (2 / 3 : ℝ) ^ (3^v) * refMass (Ω 0) K := by
+  intro m h firstHigh hp accepted hBudget hTrap
+  let mass (q : NativePacketPauliHistory m step h) := refMass (Ω h)
+    (nativePreparedPacketDirectHistoryOperator m step select next initial W K h q)
+  have hNonneg (q : NativePacketPauliHistory m step h) : 0 ≤ mass q :=
+    (RCLike.nonneg_iff.mp (hp.mul_mul_conjTranspose_same
+      (nativePreparedPacketDirectHistoryOperator m step select next initial W K h q)).trace_nonneg).1
+  have hFirst := nativePacketFirstHigh_mass_le firstHigh accepted mass hNonneg hBudget hTrap
+  change _ ≤ (2 / 3 : ℝ) ^ (3^v) * ∑ q : NativePacketPauliHistory m step h,
+    refMass (Ω h) (nativePreparedPacketDirectHistoryOperator m step select next initial W K h q) at hFirst
+  rwa [nativePreparedPacketDirectHistory_reference m step select next initial W K Ω hReference h] at hFirst
 
 end QSampVerif

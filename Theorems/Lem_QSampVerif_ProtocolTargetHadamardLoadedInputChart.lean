@@ -52,6 +52,29 @@ def targetHadamardLoadedPlace {v depth ambient lam : ℕ} {C : TargetCircuit}
         exact Prod.ext (congrArg Sum.inr (congrArg Prod.fst e)) hPos
   exact ((E.symm.toEmbedding.prodMap (Function.Embedding.refl _)).trans ⟨cell,hCell⟩).trans global
 
+theorem targetHadamardLoadedPlace_fresh {v depth ambient lam : ℕ} {C : TargetCircuit}
+    (i : Fin (compiledTargetWord lam C).length) (q : Fin (Width lam C)) (hGate : (compiledTargetWord lam C)[i] = .h q)
+    (chart : LivePreparedRoster v depth (Width lam C) (targetInstructionRosterBase lam C i.val) (protocolPreparationJobs lam C))
+    (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin ambient)
+    (r : Fin 2) (j : Fin (3*7^v)) :
+    targetHadamardLoadedPlace i q hGate chart global (finSumFinEquiv (.inl r),j) =
+      global (targetHadamardResourceAddress v depth lam C i q hGate (r,j)) := by
+  unfold targetHadamardLoadedPlace
+  simp only [Function.Embedding.trans_apply,Function.Embedding.coe_prodMap,Prod.map,
+    Equiv.toEmbedding_apply,Function.Embedding.refl_apply,Equiv.symm_apply_apply]
+  rfl
+
+theorem targetHadamardLoadedPlace_live {v depth ambient lam : ℕ} {C : TargetCircuit}
+    (i : Fin (compiledTargetWord lam C).length) (q : Fin (Width lam C)) (hGate : (compiledTargetWord lam C)[i] = .h q)
+    (chart : LivePreparedRoster v depth (Width lam C) (targetInstructionRosterBase lam C i.val) (protocolPreparationJobs lam C))
+    (global : PreparedRosterAddress v depth (protocolPreparationJobs lam C) ↪ Fin ambient)
+    (r : Fin (Width lam C)) (j : Fin (3*7^v)) :
+    targetHadamardLoadedPlace i q hGate chart global (finSumFinEquiv (.inr r),j) = global (chart.place (r,j)) := by
+  unfold targetHadamardLoadedPlace
+  simp only [Function.Embedding.trans_apply,Function.Embedding.coe_prodMap,Prod.map,
+    Equiv.toEmbedding_apply,Function.Embedding.refl_apply,Equiv.symm_apply_apply]
+  rfl
+
 private def targetHadamardTwoPackets (v : ℕ) : (Fin 2 → Report v) ≃ BellRecord v where
   toFun f := (f 0,f 1)
   invFun p := ![p.1,p.2]
@@ -86,23 +109,15 @@ theorem targetHadamardLoadedInputEquiv_at {v depth ambient lam : ℕ} {C : Targe
   have hFresh (r : Fin 2) (p : Positions v) :
       (ambientPacketBasis place x).1 (F (.inl r)) p = fresh r p := by
     rw [ambientPacketBasis_used]
-    have hAt : place (F (.inl r),finProdFinEquiv p) = global (targetHadamardResourceAddress v depth lam C i q hGate (r,finProdFinEquiv p)) := by
-      unfold place targetHadamardLoadedPlace
-      simp only [Function.Embedding.trans_apply,Function.Embedding.coe_prodMap,Prod.map,
-        Equiv.toEmbedding_apply,Function.Embedding.refl_apply]
-      rw [show finSumFinEquiv.symm (F (.inl r)) = Sum.inl r from F.symm_apply_apply _]
-      rfl
+    have hAt := targetHadamardLoadedPlace_fresh i q hGate chart global r (finProdFinEquiv p)
+    change place (F (.inl r),finProdFinEquiv p) = _ at hAt
     rw [hAt]
     rfl
   have hLive (a : Fin (Width lam C)) (p : Positions v) :
       (ambientPacketBasis place x).1 (F (.inr a)) p = (ambientPacketBasis (chart.place.trans global) x).1 a p := by
     rw [ambientPacketBasis_used,ambientPacketBasis_used]
-    have hAt : place (F (.inr a),finProdFinEquiv p) = global (chart.place (a,finProdFinEquiv p)) := by
-      unfold place targetHadamardLoadedPlace
-      simp only [Function.Embedding.trans_apply,Function.Embedding.coe_prodMap,Prod.map,
-        Equiv.toEmbedding_apply,Function.Embedding.refl_apply]
-      rw [show finSumFinEquiv.symm (F (.inr a)) = Sum.inr a from F.symm_apply_apply _]
-      rfl
+    have hAt := targetHadamardLoadedPlace_live i q hGate chart global a (finProdFinEquiv p)
+    change place (F (.inr a),finProdFinEquiv p) = _ at hAt
     rw [hAt]
     rfl
   exact ⟨Prod.ext (funext (hFresh 0)) (funext (hFresh 1)),funext fun a => funext (hLive a)⟩
