@@ -163,6 +163,95 @@ theorem circuit_event_eq_paths (ss : List (NativeSourceRecordedStage n tape)) (a
       ∑ p : Path ss, let out := outputs ss p a ψ; if accept out.1 then bornWeight out.2 else 0 :=
   circuit_event_eq_statePaths ss a ψ (Replays.onState ss a ψ hReplay) hProtected hDistinct accept
 
+private theorem norm_sum_of_distinct_fibers {I X Key : Type*} [Fintype I]
+    (read : X → Key) (key : I → Key) (φ : I → X → ℂ) (hKey : Function.Injective key)
+    (hSupport : ∀ i x, read x ≠ key i → φ i x = 0) (x : X) :
+    ‖∑ i, φ i x‖^2 = ∑ i, ‖φ i x‖^2 := by
+  by_cases h : ∃ i, read x = key i
+  · obtain ⟨i,hi⟩ := h
+    have hZero (j : I) (hj : j ≠ i) : φ j x = 0 := hSupport j x fun he => hj (hKey (he.symm.trans hi))
+    rw [Finset.sum_eq_single i (fun j _ hj => hZero j hj) (fun h => (h (Finset.mem_univ i)).elim),
+      Finset.sum_eq_single i (fun j _ hj => by simp only [hZero j hj,norm_zero,zero_pow (by decide : 2 ≠ 0)])
+        (fun h => (h (Finset.mem_univ i)).elim)]
+  · push Not at h
+    simp only [hSupport _ x (h _),norm_zero,zero_pow (by decide : 2 ≠ 0),Finset.sum_const_zero]
+
+/-- A terminal quantum continuation can use every earlier source
+record as control. Preserving their keys and the source phase guards
+makes the measured acceptance the sum of terminal path acceptances. -/
+theorem circuit_event_with_terminal (ss : List (NativeSourceRecordedStage n tape)) (a : Qubits tape) (ψ : QState n)
+    (hReplay : ReplaysState ss a ψ)
+    (hProtected : ss.Pairwise fun u v => ∀ l ∈ v.circuit, ∀ g ∈ l, ∀ j, historyMixingWire g = some j →
+      ∀ x b, u.guard (Function.update x j b) = u.guard x)
+    {Key : Type*} (key : Qubits tape → Key)
+    (hDistinct : Function.Injective (fun p => key (outputs ss p a ψ).1))
+    (W : Layered (n+tape)) (accept : Qubits (n+tape) → Bool)
+    (hGuard : ∀ s ∈ ss, ∀ l ∈ W, ∀ g ∈ l, ∀ j, historyMixingWire g = some j →
+      ∀ x b, s.guard (Function.update x j b) = s.guard x)
+    (hKey : ∀ l ∈ W, ∀ g ∈ l, ∀ j, historyMixingWire g = some j →
+      ∀ x b, key (Function.update x j b ∘ packetWire n tape) = key (x ∘ packetWire n tape)) :
+    (∑ x : Qubits (n+tape), if ss.all (fun s => s.guard x) && accept x then
+      ‖runLayered (ss.flatMap NativeSourceRecordedStage.circuit ++ W) (withPacket ψ a) x‖^2 else 0) =
+      ∑ p : Path ss, let out := outputs ss p a ψ
+        ∑ x, if accept x then ‖runLayered W (withPacket out.2 out.1) x‖^2 else 0 := by
+  let H := stages ss
+  let guard (x : Qubits (n+tape)) := ss.all (fun s => s.guard x)
+  let read (x : Qubits (n+tape)) := key (x ∘ packetWire n tape)
+  let out (p : Path ss) := outputs ss p a ψ
+  let φ (p : Path ss) := withPacket (out p).2 (out p).1
+  let θ (p : Path ss) := runLayered W (φ p)
+  have hGuards : H.Pairwise fun u v => ∀ l ∈ v.1, ∀ g ∈ l, ∀ j, historyMixingWire g = some j →
+      ∀ x b, u.2 (Function.update x j b) = u.2 x := by
+    unfold H stages
+    rw [List.pairwise_map]
+    exact hProtected
+  have hSource := sourceGuardedStages_deferred H hGuards (withPacket ψ a)
+  rw [← guardedRun_fold,guardedRun_eq_statePaths ss a ψ hReplay] at hSource
+  have hSource' : markedHistoryFiber guard true
+      (runLayered (ss.flatMap NativeSourceRecordedStage.circuit) (withPacket ψ a)) = ∑ p, φ p := by
+    simpa only [H,stages,List.all_map,List.flatMap_map,Function.comp_def] using hSource
+  have hGuardAll (l : List (Instr (n+tape))) (hl : l ∈ W) (g : Instr (n+tape)) (hg : g ∈ l)
+      (j : Fin (n+tape)) (hj : historyMixingWire g = some j) (x : Qubits (n+tape)) (b : Bool) :
+      guard (Function.update x j b) = guard x := by
+    unfold guard
+    rw [Bool.eq_iff_iff,List.all_eq_true,List.all_eq_true]
+    exact forall_congr' fun s => forall_congr' fun hs => by rw [hGuard s hs l hl g hg j hj x b]
+  have hRun : markedHistoryFiber guard true
+      (runLayered (ss.flatMap NativeSourceRecordedStage.circuit ++ W) (withPacket ψ a)) = ∑ p, θ p := by
+    rw [show runLayered (ss.flatMap NativeSourceRecordedStage.circuit ++ W) (withPacket ψ a) =
+      runLayered W (runLayered (ss.flatMap NativeSourceRecordedStage.circuit) (withPacket ψ a)) from List.foldl_append ..,
+      runLayered_historyFiber guard true W hGuardAll,hSource',← nativeCircuitLinear_apply,map_sum]
+    simp only [nativeCircuitLinear_apply,θ]
+  have hSupport (p : Path ss) (x : Qubits (n+tape)) (hx : read x ≠ key (out p).1) : θ p x = 0 := by
+    let good (u : Qubits (n+tape)) := decide (read u = key (out p).1)
+    have hInitial : markedHistoryFiber good true (φ p) = φ p := by
+      funext u
+      by_cases h : u ∘ packetWire n tape = (out p).1
+      · simp [markedHistoryFiber,good,read,h]
+      · simp [markedHistoryFiber,φ,withPacket,h]
+    have hPreserve (l : List (Instr (n+tape))) (hl : l ∈ W) (g : Instr (n+tape)) (hg : g ∈ l)
+        (j : Fin (n+tape)) (hj : historyMixingWire g = some j) (u : Qubits (n+tape)) (b : Bool) :
+        good (Function.update u j b) = good u := by
+      exact congrArg (fun v => decide (v = key (out p).1)) (hKey l hl g hg j hj u b)
+    have hg := congrFun (runLayered_historyFiber good true W hPreserve (φ p)) x
+    rw [hInitial] at hg
+    simpa only [markedHistoryFiber,good,decide_eq_false hx,Bool.false_eq_true,if_false,θ] using hg.symm
+  calc
+    _ = ∑ x : Qubits (n+tape), if accept x then
+        ‖markedHistoryFiber guard true (runLayered (ss.flatMap NativeSourceRecordedStage.circuit ++ W)
+          (withPacket ψ a)) x‖^2 else 0 := by
+      apply Finset.sum_congr rfl
+      intro x _
+      change (if guard x && accept x then _ else 0) = _
+      cases hg : guard x <;> cases accept x <;> simp [markedHistoryFiber,hg]
+    _ = _ := by
+      rw [hRun,Finset.sum_comm]
+      apply Finset.sum_congr rfl
+      intro x _
+      simp only [Finset.sum_apply]
+      rw [norm_sum_of_distinct_fibers read (fun p => key (out p).1) θ hDistinct hSupport x]
+      cases accept x <;> simp [θ,φ,out]
+
 end NativeSourceRecordedStage
 
 end QSampVerif.HNTest.NativeLabel

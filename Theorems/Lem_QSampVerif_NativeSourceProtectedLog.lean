@@ -20,7 +20,7 @@ def sourceRequestPrepares (request : ℕ → RSPAttemptRequest) (i : ℕ) : Bool
   | .test _ => false
   | .prepare _ => true
 
-private def protectedTestIndices (request : ℕ → RSPAttemptRequest) (N : ℕ) : List ℕ :=
+def protectedTestIndices (request : ℕ → RSPAttemptRequest) (N : ℕ) : List ℕ :=
   (List.range N).filter (fun i => !(sourceRequestPrepares request i))
 
 /-- Read only the protected outcomes of tests and retained preparations.
