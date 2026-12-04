@@ -15,7 +15,7 @@ attribute [local irreducible] protocolScale
 /-- After successful preparation, the original authenticated evaluation
 uses the retained axes and labels, later private coins, and measured
 replies from Bell continuation and later stages. -/
-def ProtocolPreparedLabelSuffixCallbacksWith (S : QFHEScheme) (b : ℕ) (front V : ClassicalVerifier)
+def ProtocolPreparedSuffixCallbacksUsing {A : Type} (labels : RSPAttemptLog → A) (S : QFHEScheme) (b : ℕ) (front V : ClassicalVerifier)
     (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) (omitOutgoing : Bool) : Prop :=
   ∀ (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right : Transcript),
     let x := commonInput lam C
@@ -33,7 +33,7 @@ def ProtocolPreparedLabelSuffixCallbacksWith (S : QFHEScheme) (b : ℕ) (front V
     (front.output (front.view x leftTape (left.take (front.rounds x)))).isSome = true →
     (front.output (front.view x rightTape (right.take (front.rounds x)))).isSome = true →
     leftTape.drop sourceBits = rightTape.drop sourceBits →
-    (log leftTape left).retainedLabels = (log rightTape right).retainedLabels →
+    labels (log leftTape left) = labels (log rightTape right) →
     (∀ j ≥ start, (left.getD j ([],[])).2.take (V.msgBound x) = (right.getD j ([],[])).2.take (V.msgBound x)) →
     (∀ tail : Transcript, tail.length = after →
       V.output (V.view x leftTape (left++tail)) = V.output (V.view x rightTape (right++replayTail omitOutgoing tail))) ∧
@@ -41,12 +41,22 @@ def ProtocolPreparedLabelSuffixCallbacksWith (S : QFHEScheme) (b : ℕ) (front V
       (∃ extra : Transcript, (tail++extra).length = after ∧ (V.output (V.view x leftTape (left++tail++extra))).isSome = true) →
       V.next (V.view x leftTape (left++tail)) = V.next (V.view x rightTape (right++replayTail omitOutgoing tail)))
 
+/-- Paired preparation histories with the same complete private labels. -/
+abbrev ProtocolPreparedLabelSuffixCallbacksWith (S : QFHEScheme) (b : ℕ) (front V : ClassicalVerifier)
+    (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) (omitOutgoing : Bool) : Prop :=
+  ProtocolPreparedSuffixCallbacksUsing RSPAttemptLog.retainedLabels S b front V suffix offset family omitOutgoing
+
+/-- Paired preparation histories with the same computation labels. -/
+abbrev ProtocolPreparedComputationSuffixCallbacksWith (S : QFHEScheme) (b : ℕ) (front V : ClassicalVerifier)
+    (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) (omitOutgoing : Bool) : Prop :=
+  ProtocolPreparedSuffixCallbacksUsing RSPAttemptLog.computationLabels S b front V suffix offset family omitOutgoing
+
 /-- Paired preparation suffixes carry the full later transcript. -/
 def ProtocolPreparedLabelSuffixCallbacks (S : QFHEScheme) (b : ℕ) (front V : ClassicalVerifier)
     (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) : Prop :=
   ProtocolPreparedLabelSuffixCallbacksWith S b front V suffix offset family false
 
-theorem protocolPreparedLabelSuffixCallbacksWith_of_pair
+theorem protocolPreparedComputationSuffixCallbacksWith_of_pair
     {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}
     {Pprep : ℕ → TargetCircuit → Prover}
     {suffix setup offset config encodeSource geometry physicalBase bank retained : Str → Str}
@@ -68,7 +78,7 @@ theorem protocolPreparedLabelSuffixCallbacksWith_of_pair
       (V.output (V.view x tape tr)).isSome = true →
       (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true)
     (omitOutgoing : Bool) :
-    ProtocolPreparedLabelSuffixCallbacksWith S b front V suffix offset family omitOutgoing := by
+    ProtocolPreparedComputationSuffixCallbacksWith S b front V suffix offset family omitOutgoing := by
   intro lam C leftTape rightTape left right x cut boundary plans p N sourceBits start log after
     hLeft hRight hPassL hPassR hTape hLog hPrefixRaw
   let prep := front.rounds x
@@ -131,13 +141,13 @@ theorem protocolPreparedLabelSuffixCallbacksWith_of_pair
     have hLenR : prep ≤ (right++replayTail omitOutgoing tail).length := (hEqualLen tail) ▸ hLen
     obtain ⟨_,hCode⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C leftTape (left++tail) base ambient
       hGeo hBase (hFit leftTape) hLen (hPrepL tail)
-    have hKeysEq := protocolCCZBank_eq_of_retainedLabels hFront hAuth hCap lam C leftTape rightTape
+    have hKeysEq := protocolCCZBank_eq_of_computationLabels hFront hAuth hCap lam C leftTape rightTape
       (left++tail) (right++replayTail omitOutgoing tail) base ambient hGeo hBase (hFit leftTape) hLen hLenR (hPrepL tail) (hPrepR tail)
       hBoundary hTape (by
         change (rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
-          (sourceFirstDecoder p.evalCode) leftTape (((left++tail).take start).map fun row => row.2.take (W.msgBound x))).retainedLabels =
+          (sourceFirstDecoder p.evalCode) leftTape (((left++tail).take start).map fun row => row.2.take (W.msgBound x))).computationLabels =
           (rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
-          (sourceFirstDecoder p.evalCode) rightTape (((right++replayTail omitOutgoing tail).take start).map fun row => row.2.take (W.msgBound x))).retainedLabels
+          (sourceFirstDecoder p.evalCode) rightTape (((right++replayTail omitOutgoing tail).take start).map fun row => row.2.take (W.msgBound x))).computationLabels
         rw [hHead left tail hLeft,hHead right (replayTail omitOutgoing tail) hRight,hEq]
         exact hLog) (fun j hj => congrArg (fun w : Str => w.getD 0 false) (hRaw W hEq tail j hj))
     refine ⟨_,_,?_,hCode,hKeysEq.symm.trans hCode⟩
@@ -205,6 +215,35 @@ theorem protocolPreparedLabelSuffixCallbacksWith_of_pair
       change (prior.output (prior.view x leftTape (((left++tail)++extra).take target))).isSome = true at hp
       rw [hTake] at hp
       exact (hTargetAt tail hLen).2 hp hFin
+
+theorem protocolPreparedLabelSuffixCallbacksWith_of_pair
+    {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}
+    {Pprep : ℕ → TargetCircuit → Prover}
+    {suffix setup offset config encodeSource geometry physicalBase bank retained : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
+    (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
+    (hRun : ProtocolCCZContinuationSpec front beforeCCZ prior Pprep bank retained split tracks)
+    (hFour : ProtocolFourGadgetSuffixQuotient front beforeCCZ offset bank)
+    (hCCZ : ProtocolCCZSuffixQuotient front beforeCCZ prior offset bank retained)
+    (hTarget : ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained)
+    (hMsg : V.msgBound = prior.msgBound) (hFrontMsg : V.msgBound = front.msgBound)
+    (hClocks : ∀ lam C, let x := commonInput lam C
+      prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C ∧
+      V.rounds x = front.rounds x+1+protocolThroughTargetRounds lam C)
+    (hNextPrior : ∀ lam C tape tr, let x := commonInput lam C
+      tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr))
+    (hAcceptPrior : ∀ lam C tape tr, let x := commonInput lam C
+      (V.output (V.view x tape tr)).isSome = true →
+      (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true)
+    (omitOutgoing : Bool) :
+    ProtocolPreparedLabelSuffixCallbacksWith S b front V suffix offset family omitOutgoing := by
+  intro lam C leftTape rightTape left right x cut boundary plans p N sourceBits start log after
+    hLeft hRight hPassL hPassR hTape hLog hPrefixRaw
+  exact protocolPreparedComputationSuffixCallbacksWith_of_pair hFront hAuth hLayout hRun hFour hCCZ hTarget hMsg hFrontMsg
+    hClocks hNextPrior hAcceptPrior omitOutgoing lam C leftTape rightTape left right hLeft hRight hPassL hPassR hTape
+    (rspComputationLabels_eq_of_retainedLabels (log leftTape left) (log rightTape right) hLog) hPrefixRaw
 
 theorem protocolPreparedLabelSuffixCallbacks_of_pair
     {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}

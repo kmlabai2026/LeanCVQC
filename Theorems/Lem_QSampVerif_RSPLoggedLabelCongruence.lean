@@ -13,6 +13,10 @@ attempt addresses and the discarded source transcript. -/
 def RSPAttemptLog.retainedLabels (log : RSPAttemptLog) : List ((Fin 9 → Axis) × Qubits 9) :=
   log.retained.reverse.map fun row => (row.axes,row.label)
 
+/-- Chronological labels of the original computation qubits. -/
+abbrev RSPAttemptLog.computationLabels (log : RSPAttemptLog) : List RSPComputationLabel :=
+  log.retained.reverse.map rspComputationLabel
+
 theorem rspComputationLabels_eq_of_retainedLabels (left right : RSPAttemptLog)
     (h : left.retainedLabels = right.retainedLabels) :
     left.retained.reverse.map rspComputationLabel = right.retained.reverse.map rspComputationLabel := by
@@ -36,6 +40,13 @@ theorem rspMBQCKeyList_eq_of_retainedLabels (left right : RSPAttemptLog) (m : �
     rspMBQCKeyList left m tape = rspMBQCKeyList right m tape := by
   unfold rspMBQCKeyList
   rw [rspComputationLabels_eq_of_retainedLabels left right h]
+
+theorem rspMBQCKeyList_eq_of_computationLabels (left right : RSPAttemptLog) (m : ℕ) (tape : Str)
+    (h : left.computationLabels = right.computationLabels) :
+    rspMBQCKeyList left m tape = rspMBQCKeyList right m tape := by
+  unfold rspMBQCKeyList
+  change left.retained.reverse.map rspComputationLabel = right.retained.reverse.map rspComputationLabel at h
+  rw [h]
 
 /-- The private Bell parity table depends only on the retained tagged
 axes and labels. -/

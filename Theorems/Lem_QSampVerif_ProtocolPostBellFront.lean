@@ -38,7 +38,7 @@ private def FrontReplayAt (S : QFHEScheme) (setup : Str → Str) (front : Classi
 verdict depend on the retained axes and outcomes, subsequent replies, and
 the later private tape. This permits an independent source transcript to
 supply the same labels while preserving the actual tag decision. -/
-theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b : ℕ}
+theorem ProtocolPreparationFrontSpec.paired_postBell_replay_computationLabels {S : QFHEScheme} {b : ℕ}
     {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
     {front : ClassicalVerifier}
     (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
@@ -56,7 +56,7 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
       (sourceFirstDecoder p.evalCode) tape (raw tr)
     left.length = start → right.length = start → sourceBits ≤ boundary →
     leftTape.drop sourceBits = rightTape.drop sourceBits →
-    (log leftTape left).retainedLabels = (log rightTape right).retainedLabels →
+    (log leftTape left).computationLabels = (log rightTape right).computationLabels →
     (∀ (_ : NeZero p.side),
       rspVerifierAccepted S p.security p.depth p.bits p.calibration p.defect p.side p.modes
         (sourceFirstDecoder p.evalCode) leftTape (raw left) = true ∧
@@ -139,13 +139,13 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
       exact hReplayR R |>.2.1
     have hPast : start ≤ L.length := by simp only [L,List.length_append,hLeft]; omega
     have hLength : L.length = R.length := hLengths
-    apply RSPMBQCFrontNextSpec.message_eq_of_retainedLabels hNextL hNextR hValid (hLeftSetup _) (hRightSetup _)
+    apply RSPMBQCFrontNextSpec.message_eq_of_computationLabels hNextL hNextR hValid (hLeftSetup _) (hRightSetup _)
       hModes hPlans hLength hPast (by rw [← hClock]; exact hBefore) hRawAt
     · change p.modes.length ≤ (log leftTape (L.take start)).retained.length
       exact (congrArg (fun t => p.modes.length ≤ (log leftTape t).retained.length) (hRead left tail hLeft)).mpr hKeep
-    · change (log leftTape (L.take start)).retainedLabels = (log rightTape (R.take start)).retainedLabels
-      exact (congrArg (fun t => (log leftTape t).retainedLabels) (hRead left tail hLeft)).trans
-        (hLog.trans (congrArg (fun t => (log rightTape t).retainedLabels) (hRead right (replayTail omitOutgoing tail) hRight)).symm)
+    · change (log leftTape (L.take start)).computationLabels = (log rightTape (R.take start)).computationLabels
+      exact (congrArg (fun t => (log leftTape t).computationLabels) (hRead left tail hLeft)).trans
+        (hLog.trans (congrArg (fun t => (log rightTape t).computationLabels) (hRead right (replayTail omitOutgoing tail) hRight)).symm)
   · intro hFull
     let cut := front.rounds x
     let cutL := L.take cut
@@ -204,7 +204,7 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
       unfold accept
       exact (congrArg (fun tr => rspVerifierAccepted S p.security p.depth p.bits p.calibration p.defect p.side p.modes
         (sourceFirstDecoder p.evalCode) rightTape (raw tr)) hSrcR).trans (hAccept side).2
-    have hKeyList := rspMBQCKeyList_eq_of_retainedLabels (log leftTape left) (log rightTape right) m keyTape hLog
+    have hKeyList := rspMBQCKeyList_eq_of_computationLabels (log leftTape left) (log rightTape right) m keyTape hLog
     have hEqualChecks : checks cutL keys maskTape = checks cutR keys maskTape := hChecks
     constructor
     · change front.output (front.view x leftTape cutL) = front.output (front.view x rightTape cutR)
@@ -213,5 +213,42 @@ theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b 
       have hAccepted := rspVerifierAccepted_fullRetained S p.security p.depth p.bits p.calibration p.defect p.side
         p.modes (sourceFirstDecoder p.evalCode) leftTape (raw left) (hAccept side).1
       exact hAccepted.ge
+
+/-- Original post-Bell replay for equal complete retained private labels. -/
+theorem ProtocolPreparationFrontSpec.paired_postBell_replay {S : QFHEScheme} {b : ℕ}
+    {suffix setup offset config encodeSource : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    {front : ClassicalVerifier}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right tail : Transcript)
+    (omitOutgoing : Bool := false) :
+    let x := commonInput lam C
+    let boundary := (offset x).length
+    let plans := protocolRosterPlansFromTape lam C boundary leftTape
+    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let sourceBits := N*rspAttemptCoinWidth S p.security p.depth p.bits
+    let start := 2*N+1
+    let raw (tr : Transcript) := tr.map fun row => row.2.take (front.msgBound x)
+    let log (tape : Str) (tr : Transcript) := rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+      (sourceFirstDecoder p.evalCode) tape (raw tr)
+    left.length = start → right.length = start → sourceBits ≤ boundary →
+    leftTape.drop sourceBits = rightTape.drop sourceBits →
+    (log leftTape left).retainedLabels = (log rightTape right).retainedLabels →
+    (∀ (_ : NeZero p.side),
+      rspVerifierAccepted S p.security p.depth p.bits p.calibration p.defect p.side p.modes
+        (sourceFirstDecoder p.evalCode) leftTape (raw left) = true ∧
+      rspVerifierAccepted S p.security p.depth p.bits p.calibration p.defect p.side p.modes
+        (sourceFirstDecoder p.evalCode) rightTape (raw right) = true) →
+    (p.modes.length ≤ (log leftTape left).retained.length → (left++tail).length < front.rounds x →
+      front.next (front.view x leftTape (left++tail)) = front.next (front.view x rightTape (right++replayTail omitOutgoing tail))) ∧
+    (front.rounds x ≤ (left++tail).length →
+      (front.output (front.view x leftTape ((left++tail).take (front.rounds x))) =
+      front.output (front.view x rightTape ((right++replayTail omitOutgoing tail).take (front.rounds x)))) ∧
+      ((front.output (front.view x leftTape ((left++tail).take (front.rounds x)))).isSome = true →
+        p.modes.length ≤ (log leftTape left).retained.length)) := by
+  intro x boundary plans p N sourceBits start raw log hLeft hRight hBoundary hTape hLog hAccept
+  exact hFront.paired_postBell_replay_computationLabels lam C leftTape rightTape left right tail omitOutgoing
+    hLeft hRight hBoundary hTape
+    (rspComputationLabels_eq_of_retainedLabels (log leftTape left) (log rightTape right) hLog) hAccept
 
 end QSampVerif.HNTest.NativeMeasurement

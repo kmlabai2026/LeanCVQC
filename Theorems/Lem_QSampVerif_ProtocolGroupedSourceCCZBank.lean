@@ -50,6 +50,63 @@ theorem protocolPreparationPrivateData_eq_of_drop (lam : ℕ) (C : TargetCircuit
 
 /-- Two accepted preparation histories with the same retained axes, labels,
 and later clipped reports produce the same original retained bank. -/
+theorem protocolCCZBank_eq_of_computationLabels {S : QFHEScheme} {b : ℕ}
+    {suffix setup offset config encodeSource geometry physicalBase bank : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {front V : ClassicalVerifier}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
+    (hCap : V.msgBound = front.msgBound)
+    (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right : List (Str × Str)) (base ambient : ℕ) :
+    let x := commonInput lam C
+    let boundary := (offset x).length
+    let plans := protocolRosterPlansFromTape lam C boundary leftTape
+    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let sourceBits := N*rspAttemptCoinWidth S p.security p.depth p.bits
+    let sourceRounds := 2*N+1
+    let log (tape : Str) (tr : List (Str × Str)) :=
+      rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+        (sourceFirstDecoder p.evalCode) tape ((tr.take sourceRounds).map fun row => row.2.take (V.msgBound x))
+    geometry x = tup ((protocolPreparationGeometry lam C).map MBQCDimensions.code) →
+    physicalBase x = unary base → base+mbqcPlanVertices plans ≤ ambient →
+    front.rounds x ≤ left.length → front.rounds x ≤ right.length →
+    (front.output (front.view x leftTape (left.take (front.rounds x)))).isSome = true →
+    (front.output (front.view x rightTape (right.take (front.rounds x)))).isSome = true →
+    sourceBits ≤ boundary → leftTape.drop sourceBits = rightTape.drop sourceBits →
+    (log leftTape left).computationLabels = (log rightTape right).computationLabels →
+    (∀ j, sourceRounds ≤ j → ((left.getD j ([],[])).2.take (V.msgBound x)).getD 0 false =
+      ((right.getD j ([],[])).2.take (V.msgBound x)).getD 0 false) →
+    bank (V.view x leftTape left) = bank (V.view x rightTape right) := by
+  intro x boundary plans p N sourceBits sourceRounds log hGeo hBase hFit hLeft hRight hAcceptL hAcceptR
+    hBoundary hTape hLog hRaw
+  have hPlans : protocolRosterPlansFromTape lam C boundary rightTape = plans :=
+    (protocolRosterPlansFromTape_eq_of_drop lam C sourceBits boundary leftTape rightTape hBoundary hTape).symm
+  have hFitR : base+mbqcPlanVertices (protocolRosterPlansFromTape lam C boundary rightTape) ≤ ambient := by
+    rwa [hPlans]
+  obtain ⟨_,hL⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C leftTape left base ambient
+    hGeo hBase hFit hLeft hAcceptL
+  obtain ⟨_,hR⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C rightTape right base ambient
+    hGeo hBase hFitR hRight hAcceptR
+  have hRecord := protocolCCZRecordedKeys_eq_of_computationLabels S V lam C boundary leftTape rightTape left right p
+    hBoundary hTape hLog hRaw
+  obtain ⟨hPerm,hReveal,_,_⟩ := protocolPreparationPrivateData_eq_of_drop lam C sourceBits boundary leftTape rightTape hBoundary hTape
+  let bankCode (tape : Str) (plan : List MBQCCopyPlan) (row : RSPPublicSetup) (tr : List (Str × Str)) :=
+    tup [wireList (List.ofFn (protocolPrivatePermutation lam C boundary tape)),
+      tup (preparationSelectedRosterBank (Nat.clog 3 ((protocolScale lam C.encode.length)^3)) base
+        (protocolPreparationJobs lam C) (protocolPreparationRevealRows lam C boundary tape)
+        (mbqcVerifierCopies 0 0 (2*rspAttemptCount row.calibration row.modes.length row.defect+1) plan)
+        (protocolCCZRecordedKeys S V lam C boundary tape tr row))]
+  have hLeftCode : bank (V.view x leftTape left) = bankCode leftTape plans p left := hL
+  have hRightCode : bank (V.view x rightTape right) = bankCode rightTape plans p right := by
+    let plan := protocolRosterPlansFromTape lam C boundary rightTape
+    let q := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plan
+    have hQ : q = p := congrArg (protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length) hPlans
+    have hEq : bank (V.view x rightTape right) = bankCode rightTape plan q right := hR
+    exact hEq.trans (congrArg₂ (fun a b => bankCode rightTape a b right) hPlans hQ)
+  rw [hLeftCode,hRightCode]
+  simp only [bankCode,← hPerm,← hReveal,hRecord]
+
+/-- Equality of all original retained labels implies the same authenticated bank. -/
 theorem protocolCCZBank_eq_of_retainedLabels {S : QFHEScheme} {b : ℕ}
     {suffix setup offset config encodeSource geometry physicalBase bank : Str → Str}
     {family : ℕ → TargetCircuit → PublicSource} {front V : ClassicalVerifier}
@@ -77,34 +134,10 @@ theorem protocolCCZBank_eq_of_retainedLabels {S : QFHEScheme} {b : ℕ}
     (∀ j, sourceRounds ≤ j → ((left.getD j ([],[])).2.take (V.msgBound x)).getD 0 false =
       ((right.getD j ([],[])).2.take (V.msgBound x)).getD 0 false) →
     bank (V.view x leftTape left) = bank (V.view x rightTape right) := by
-  intro x boundary plans p N sourceBits sourceRounds log hGeo hBase hFit hLeft hRight hAcceptL hAcceptR
-    hBoundary hTape hLog hRaw
-  have hPlans : protocolRosterPlansFromTape lam C boundary rightTape = plans :=
-    (protocolRosterPlansFromTape_eq_of_drop lam C sourceBits boundary leftTape rightTape hBoundary hTape).symm
-  have hFitR : base+mbqcPlanVertices (protocolRosterPlansFromTape lam C boundary rightTape) ≤ ambient := by
-    rwa [hPlans]
-  obtain ⟨_,hL⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C leftTape left base ambient
-    hGeo hBase hFit hLeft hAcceptL
-  obtain ⟨_,hR⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C rightTape right base ambient
-    hGeo hBase hFitR hRight hAcceptR
-  have hRecord := protocolCCZRecordedKeys_eq_of_retainedLabels S V lam C boundary leftTape rightTape left right p
-    hBoundary hTape hLog hRaw
-  obtain ⟨hPerm,hReveal,_,_⟩ := protocolPreparationPrivateData_eq_of_drop lam C sourceBits boundary leftTape rightTape hBoundary hTape
-  let bankCode (tape : Str) (plan : List MBQCCopyPlan) (row : RSPPublicSetup) (tr : List (Str × Str)) :=
-    tup [wireList (List.ofFn (protocolPrivatePermutation lam C boundary tape)),
-      tup (preparationSelectedRosterBank (Nat.clog 3 ((protocolScale lam C.encode.length)^3)) base
-        (protocolPreparationJobs lam C) (protocolPreparationRevealRows lam C boundary tape)
-        (mbqcVerifierCopies 0 0 (2*rspAttemptCount row.calibration row.modes.length row.defect+1) plan)
-        (protocolCCZRecordedKeys S V lam C boundary tape tr row))]
-  have hLeftCode : bank (V.view x leftTape left) = bankCode leftTape plans p left := hL
-  have hRightCode : bank (V.view x rightTape right) = bankCode rightTape plans p right := by
-    let plan := protocolRosterPlansFromTape lam C boundary rightTape
-    let q := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plan
-    have hQ : q = p := congrArg (protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length) hPlans
-    have hEq : bank (V.view x rightTape right) = bankCode rightTape plan q right := hR
-    exact hEq.trans (congrArg₂ (fun a b => bankCode rightTape a b right) hPlans hQ)
-  rw [hLeftCode,hRightCode]
-  simp only [bankCode,← hPerm,← hReveal,hRecord]
+  intro x boundary plans p N sourceBits sourceRounds log hGeo hBase hFit hLeft hRight hAcceptL hAcceptR hBoundary hTape hLog hRaw
+  exact protocolCCZBank_eq_of_computationLabels hFront hAuth hCap lam C leftTape rightTape left right base ambient
+    hGeo hBase hFit hLeft hRight hAcceptL hAcceptR hBoundary hTape
+    (rspComputationLabels_eq_of_retainedLabels (log leftTape left) (log rightTape right) hLog) hRaw
 
 /-- Two accepted preparation histories with the same completed source
 log and later clipped reports produce the same original retained bank. -/
