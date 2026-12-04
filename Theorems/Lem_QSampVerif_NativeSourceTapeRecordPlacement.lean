@@ -93,6 +93,33 @@ def nativeSourceTapeDiagnosisPorts {tape : ℕ} (active : Fin tape) (payload : F
 
 /-- The old live state stays untouched by diagnosis, and the actual
 program outputs select the prescribed phase arm in its new chart. -/
+noncomputable def nativeSourceTapeDiagnosisLayout {tape width cap t : ℕ} {f : Str → Str}
+    (n : ℕ) (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]
+    (L : ProgramLayout tape width (Padded.width M.toTM2ComputableAux cap t))
+    (hFit : 36 ≤ cap) (active : Fin tape) (scratch : Fin 42 ↪ Fin tape)
+    (hActive : active ∉ Set.range L.work) (hScratch : ∀ j, scratch j ∉ Set.range L.work)
+    (hApart : ∀ j, active ≠ scratch j) : DefectRecordLayout n (regularTagWidth n+tape) :=
+  let payload := markedProgramRecordPorts M L hFit
+  let hPayload (i : Fin 36) : payload i ∈ Set.range L.work := ⟨_,rfl⟩
+  let record := nativeSourceTapeDiagnosisPorts active payload (fun i he => hActive (he.symm ▸ hPayload i))
+  nativeSourceTapeDefectLayout n tape record scratch (fun i j => by
+    cases i with
+    | inl _ => exact hApart j
+    | inr i => exact fun he => hScratch j (he ▸ hPayload (markedDefectPayloadIndex i)))
+
+/-- Decode the recorded original first response and then run the
+selected physical phase on its enlarged live chart. -/
+noncomputable def nativeSourceTapeDiagnosisCircuit {n tape width cap t : ℕ} {f : Str → Str}
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]
+    (L : ProgramLayout tape width (Padded.width M.toTM2ComputableAux cap t)) (w : Template width)
+    (D : DefectRecordLayout n (regularTagWidth n+tape)) (next : RoundStep n) (anchor : Fin 9)
+    (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n)) : Layered (regularTagWidth n+tape+2) :=
+  Steane.embedCircuit (coreWire (regularTagWidth n+tape) 2)
+    (Steane.embedCircuit (packetWire (regularTagWidth n) tape) (programCircuit M cap t L w)) ++
+    D.extractPhaseCircuit next anchor pair z tail
+
+/-- The decoded tape record is fixed before applying the phase to an
+arbitrary incoming prover ket. -/
 theorem nativeSourceTapeDiagnosisPhase_fixedSeed {n tape width cap t : ℕ} {f : Str → Str}
     (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]
     (L : ProgramLayout tape width (Padded.width M.toTM2ComputableAux cap t))
@@ -101,27 +128,21 @@ theorem nativeSourceTapeDiagnosisPhase_fixedSeed {n tape width cap t : ℕ} {f :
     (hApart : ∀ j, active ≠ scratch j)
     {S : QFHEScheme} {κ level bits : ℕ} (first next : RoundStep n) (anchor : Fin 9)
     (axes : SourceAxisRequest) (decode : RSPFirstDecoder) (coins : RSPAttemptCoins S κ level bits)
-    (raw : Qubits first.outW.length) (input : QState n) (pair : Fin 3) (z : Fin 4)
+    (raw : Qubits first.outW.length) (pair : Fin 3) (z : Fin 4)
     (tail : Layered (regularTagWidth n)) (a : Qubits tape)
     (hInit : ∀ j, a (L.work j) = false) (hReadActive : a active = true) (hBlank : ∀ j, a (scratch j) = false) :
     let payload := markedProgramRecordPorts M L hFit
-    let hPayload (i : Fin 36) : payload i ∈ Set.range L.work := ⟨_,rfl⟩
-    let record := nativeSourceTapeDiagnosisPorts active payload (fun i he => hActive (he.symm ▸ hPayload i))
-    let D := nativeSourceTapeDefectLayout n tape record scratch (fun i j => by
-      cases i with
-      | inl _ => exact hApart j
-      | inr i => exact fun he => hScratch j (he ▸ hPayload (markedDefectPayloadIndex i)))
+    let D := nativeSourceTapeDiagnosisLayout n M L hFit active scratch hActive hScratch hApart
     let r : SourceRecord S κ level first := (coins.keygen,coins.encrypt,raw)
     let row : DefectSetting := (axes,preparationBits (oldSourceLabel S κ level first axes decode r))
     let packet := rspAttemptFirstPacket (.prepare axes) coins
     let c : ℂ := Real.sqrt (((2 : ℝ)^S.genCoins κ level)⁻¹ * ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹)
-    let ψ := Steane.onRegister (regularTagInputWire n) (response (some first) packet input raw)
-    let prog := Steane.embedCircuit (packetWire (regularTagWidth n) tape) (programCircuit M cap t L w)
-    let circuit := Steane.embedCircuit (coreWire (regularTagWidth n+tape) 2) prog ++
-      D.extractPhaseCircuit next anchor pair z tail
+    let circuit := nativeSourceTapeDiagnosisCircuit M L w D next anchor pair z tail
     f (instantiate (a ∘ L.source) w) = markedDefectPayload row →
     M.time.eval w.length ≤ t → w.length+t*pushMax M.tm.m ≤ cap →
-    ∃ b : Qubits tape, (∀ j, j ∉ Set.range L.work → b j = a j) ∧
+    ∃ b : Qubits tape, (∀ j, j ∉ Set.range L.work → b j = a j) ∧ b ∘ payload = markedDefectPayloadBits row ∧
+      ∀ input : QState n,
+      let ψ := Steane.onRegister (regularTagInputWire n) (response (some first) packet input raw)
       (∀ x : Qubits (regularTagWidth n+tape+1+1),
         ((x ∘ coreWire (regularTagWidth n+tape) 2) ∘ packetWire (regularTagWidth n) tape) ≠ b →
         runLayered circuit (withPacket (n := regularTagWidth n+tape) (packet := 2) (withPacket ψ a) (fun _ => false)) x = 0) ∧
@@ -132,12 +153,15 @@ theorem nativeSourceTapeDiagnosisPhase_fixedSeed {n tape width cap t : ℕ} {f :
         c * runLayered circuit (withPacket (n := regularTagWidth n+tape) (packet := 2) (withPacket ψ a) (fun _ => false)) x =
           runLayered tail (nativeSourcePhaseBranchKet S κ level first next anchor axes decode pair z r input ∘ retainedLayoutBasis n)
             ((x ∘ coreWire (regularTagWidth n+tape) 2) ∘ D.data) := by
-  intro payload hPayload record D r row packet c ψ prog circuit hRead hTime hCap
+  intro payload D r row packet c circuit hRead hTime hCap
+  let prog := Steane.embedCircuit (packetWire (regularTagWidth n) tape) (programCircuit M cap t L w)
   let word := instantiate (a ∘ L.source) w
   obtain ⟨work,hWork⟩ := markedProgramRecord_basis_family M L hFit w word (markedDefectPayloadBits row)
     (List.length_map _) hTime hCap (hRead.trans (markedDefectPayload_eq_ofFn row))
   let b := Steane.replaceBits L.work a work
   obtain ⟨hProg,hDecoded,hKeep⟩ := hWork a hInit rfl
+  refine ⟨b,hKeep,hDecoded,?_⟩
+  intro input ψ
   let m := regularTagWidth n+tape
   have hProgRun : runLayered prog (withPacket ψ a) = withPacket ψ b :=
     withPacket_compute _ a b hProg ψ
@@ -162,7 +186,7 @@ theorem nativeSourceTapeDiagnosisPhase_fixedSeed {n tape width cap t : ℕ} {f :
     have he := congrArg Fin.val hk
     change k.val = regularTagWidth n+j.val at he
     omega
-  refine ⟨b,hKeep,?_,?_⟩
+  constructor
   · intro x hx
     rw [hCompose]
     have hZero (q : Qubits (regularTagWidth n)) :
