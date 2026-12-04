@@ -13,6 +13,45 @@ open scoped Classical Matrix
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 attribute [local irreducible] nativeMarkedExtraction inverseNativeCircuit nativeSourcePhaseBranchKet
 
+noncomputable def nativeSourceReconstructedPhaseKet {n κ level bits : ℕ} {S : QFHEScheme}
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
+    (coins : RSPAttemptCoins S κ level bits) (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n))
+    (ψ : QState n) (u : Qubits first.outW.length) (v : Qubits 9) (raw : Qubits next.outW.length) : QState (regularTagWidth n) :=
+  let θ := runLayered tail
+    (nativeSourcePhaseBranchKet S κ level first next anchor axes decode pair z (coins.keygen,coins.encrypt,u) ψ ∘
+      retainedLayoutBasis n)
+  nativeMarkedSecondLinear next anchor [] raw (retainedRecordedKet v θ ∘ retainedLayoutBasis n)
+
+noncomputable def nativeSourceReconstructedPhaseLog {n tape : ℕ} (next : RoundStep n) (anchor : Fin 9)
+    (answer : Fin 9 ↪ Fin tape) (secondRaw : Fin (reentryResponseStep next anchor []).outW.length ↪ Fin tape)
+    (record : Qubits tape) (v : Qubits 9) (raw : Qubits next.outW.length) : Qubits tape :=
+  Steane.replaceBits secondRaw (Steane.replaceBits answer record v) (reentryResponseReport next anchor [] raw)
+
+/-- The measured first reply, the reconstructed label, and the reserved
+reply can all be recovered after inserting the diagnosis fields. -/
+theorem nativeSourceReconstructedPhaseLog_injective {n tape r : ℕ} (next : RoundStep n) (anchor : Fin 9)
+    (firstRaw : Fin r ↪ Fin tape) (answer : Fin 9 ↪ Fin tape)
+    (secondRaw : Fin (reentryResponseStep next anchor []).outW.length ↪ Fin tape) (base : Qubits r → Qubits tape)
+    (hFirst : ∀ u, base u ∘ firstRaw = u) (hFA : ∀ j, firstRaw j ∉ Set.range answer)
+    (hFB : ∀ j, firstRaw j ∉ Set.range secondRaw) (hAB : ∀ j, answer j ∉ Set.range secondRaw) :
+    Function.Injective (fun p : Qubits r × Qubits 9 × Qubits next.outW.length =>
+      nativeSourceReconstructedPhaseLog next anchor answer secondRaw (base p.1) p.2.1 p.2.2) := by
+  intro p q h
+  let log (a : Qubits r × Qubits 9 × Qubits next.outW.length) :=
+    nativeSourceReconstructedPhaseLog next anchor answer secondRaw (base a.1) a.2.1 a.2.2
+  have hReadF (a : Qubits r × Qubits 9 × Qubits next.outW.length) : log a ∘ firstRaw = a.1 := by
+    funext j
+    exact (Steane.replaceBits_outside secondRaw _ _ _ (hFB j)).trans
+      ((Steane.replaceBits_outside answer _ _ _ (hFA j)).trans (congrFun (hFirst a.1) j))
+  have hReadA (a : Qubits r × Qubits 9 × Qubits next.outW.length) : log a ∘ answer = a.2.1 := by
+    funext j
+    exact (Steane.replaceBits_outside secondRaw _ _ _ (hAB j)).trans (Steane.replaceBits_inside answer _ _ j)
+  have hReadB (a : Qubits r × Qubits 9 × Qubits next.outW.length) : log a ∘ secondRaw =
+      reentryResponseReport next anchor [] a.2.2 := funext (Steane.replaceBits_inside secondRaw _ _)
+  exact Prod.ext ((hReadF p).symm.trans ((congrArg (fun b => b ∘ firstRaw) h).trans (hReadF q)))
+    (Prod.ext ((hReadA p).symm.trans ((congrArg (fun b => b ∘ answer) h).trans (hReadA q)))
+      ((reentryResponseReport next anchor []).injective ((hReadB p).symm.trans ((congrArg (fun b => b ∘ secondRaw) h).trans (hReadB q)))))
+
 /-- One common native retained phase circuit includes the true first
 response, its diagnosis, the physical guard, the chosen label route,
 and the original reserved second response. -/

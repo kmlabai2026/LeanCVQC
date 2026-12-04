@@ -15,6 +15,11 @@ def nativeSourceAttemptRank (windows : RSPKeepWindows) (i : ℕ) : ℕ :=
 
 theorem nativeSourceAttemptRank_zero (windows : RSPKeepWindows) : nativeSourceAttemptRank windows 0 = 0 := rfl
 
+theorem nativeSourceAttemptRank_mono (windows : RSPKeepWindows) : Monotone (nativeSourceAttemptRank windows) := by
+  intro i j hij
+  unfold nativeSourceAttemptRank
+  exact ((List.take_isPrefix_take.mpr (Or.inl hij)).filter Prod.snd).length_le
+
 theorem nativeSourceAttemptRank_succ (windows : RSPKeepWindows) (i : Fin windows.tagged.length) :
     nativeSourceAttemptRank windows (i.val+1) = nativeSourceAttemptRank windows i.val + (windows.tagged.get i).2.toNat := by
   rw [nativeSourceAttemptRank,List.take_succ_eq_append_getElem i.isLt,List.filter_append,List.length_append]
@@ -74,6 +79,39 @@ theorem nativeSourceAttemptChart_val (n : ℕ) (windows : RSPKeepWindows) (i : �
     (j : Fin (nativeSourceWidth n (nativeSourceAttemptRank windows i))) :
     (nativeSourceAttemptChart n windows i j).val = j.val+(windows.before.length-nativeSourceAttemptRank windows i)*(headTagTail 9+2) :=
   nativeSourceFuturePlacement_val n _ _ j
+
+/-- Relative placement from any earlier original attempt to the
+selected cutoff. The exact later retained count determines its shift. -/
+def nativeSourceAttemptChartTo (n : ℕ) (windows : RSPKeepWindows) (i j : ℕ) (h : i ≤ j) :
+    Fin (nativeSourceWidth n (nativeSourceAttemptRank windows i)) ↪
+      Fin (nativeSourceWidth n (nativeSourceAttemptRank windows j)) :=
+  let a := nativeSourceAttemptRank windows i
+  let b := nativeSourceAttemptRank windows j
+  (nativeSourceFuturePlacement n a (b-a)).trans (finCongr
+    (congrArg (nativeSourceWidth n) (Nat.add_sub_of_le (nativeSourceAttemptRank_mono windows h)))).toEmbedding
+
+theorem nativeSourceAttemptChartTo_val (n : ℕ) (windows : RSPKeepWindows) (i j : ℕ) (h : i ≤ j)
+    (q : Fin (nativeSourceWidth n (nativeSourceAttemptRank windows i))) :
+    (nativeSourceAttemptChartTo n windows i j h q).val =
+      q.val+(nativeSourceAttemptRank windows j-nativeSourceAttemptRank windows i)*(headTagTail 9+2) :=
+  nativeSourceFuturePlacement_val n _ _ q
+
+theorem nativeSourceAttemptChartTo_trans_final (n : ℕ) (windows : RSPKeepWindows) (i j : ℕ) (h : i ≤ j) :
+    (nativeSourceAttemptChartTo n windows i j h).trans (nativeSourceAttemptChart n windows j) = nativeSourceAttemptChart n windows i := by
+  apply Function.Embedding.ext
+  intro q
+  apply Fin.ext
+  change (nativeSourceAttemptChart n windows j (nativeSourceAttemptChartTo n windows i j h q)).val = _
+  rw [nativeSourceAttemptChart_val,nativeSourceAttemptChartTo_val,nativeSourceAttemptChart_val]
+  let a := nativeSourceAttemptRank windows i
+  let b := nativeSourceAttemptRank windows j
+  let c := windows.before.length
+  let d := headTagTail 9+2
+  change (q.val+(b-a)*d)+(c-b)*d = q.val+(c-a)*d
+  have hab : a ≤ b := nativeSourceAttemptRank_mono windows h
+  have hbc : b ≤ c := nativeSourceAttemptRank_le windows j
+  have h := show (b-a)+(c-b) = c-a by omega
+  rw [Nat.add_assoc,← Nat.add_mul,h]
 
 theorem nativeSourceAttemptChart_stationary (n : ℕ) (windows : RSPKeepWindows) (i : Fin windows.tagged.length)
     (h : (windows.tagged.get i).2 = false) :

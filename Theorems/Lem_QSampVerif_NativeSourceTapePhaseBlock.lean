@@ -116,4 +116,31 @@ noncomputable def nativeSourceGuardedPhaseCall {before after tape : ℕ} (input 
       simp only [guard,nativeSourcePhaseBlock_guard,decide_eq_true_eq]
     exact hGuard.trans hLocal
 
+theorem nativeSourceGuardedPhaseCall_circuit {before after tape : ℕ} (input : Fin before ↪ Fin after)
+    (C : Layered (after+tape+2)) (a : Qubits tape) (c : ℂ) (hc : c ≠ 0)
+    {R V S : Type} [Fintype R] [Fintype V] [Fintype S] (record : R × V × S → Qubits tape)
+    (ket : R × V × S → QState before → QState after) (hRecord : Function.Injective record)
+    (hReplay : ∀ ψ : QState before,
+      c • markedHistoryFiber (fun x => x ∘ packetWire (after+tape) 2) nativeSourceAcceptedPhaseBits
+        (runLayered C (withPacket (n := after+tape) (packet := 2)
+          (withPacket (Steane.onRegister input ψ) a) (fun _ => false))) =
+        ∑ r : R, ∑ v : V, ∑ s : S, withPacket (n := after+tape) (packet := 2)
+          (withPacket (ket (r,v,s) ψ) (record (r,v,s))) nativeSourceAcceptedPhaseBits) :
+    (nativeSourceGuardedPhaseCall input C a c hc record ket hRecord hReplay).circuit = C := rfl
+
+theorem nativeSourceGuardedPhaseCall_report {before after tape : ℕ} (input : Fin before ↪ Fin after)
+    (C : Layered (after+tape+2)) (a : Qubits tape) (c : ℂ) (hc : c ≠ 0)
+    {R V S : Type} [Fintype R] [Fintype V] [Fintype S] (record : R × V × S → Qubits tape)
+    (ket : R × V × S → QState before → QState after) (hRecord : Function.Injective record)
+    (hReplay : ∀ ψ : QState before,
+      c • markedHistoryFiber (fun x => x ∘ packetWire (after+tape) 2) nativeSourceAcceptedPhaseBits
+        (runLayered C (withPacket (n := after+tape) (packet := 2)
+          (withPacket (Steane.onRegister input ψ) a) (fun _ => false))) =
+        ∑ r : R, ∑ v : V, ∑ s : S, withPacket (n := after+tape) (packet := 2)
+          (withPacket (ket (r,v,s) ψ) (record (r,v,s))) nativeSourceAcceptedPhaseBits)
+    (u : R × V × S) (ψ : QState before) :
+    let T := nativeSourceGuardedPhaseCall input C a c hc record ket hRecord hReplay
+    T.ket (show T.Report from u) ψ = c⁻¹ • ket u ψ ∧
+      T.record (show T.Report from u) = nativeSourcePhaseBlock (record u) nativeSourceAcceptedPhaseBits := ⟨rfl,rfl⟩
+
 end QSampVerif.HNTest.NativeLabel

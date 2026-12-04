@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeSourceTapeOrderedPlacement
 import Theorems.Lem_QSampVerif_NativeSourceTapeFixedRetainedWord
+import Theorems.Lem_QSampVerif_NativeSourceTapeAttemptLayout
 
 set_option autoImplicit false
 set_option maxHeartbeats 1200000
@@ -54,5 +55,51 @@ noncomputable def nativeSourceFixedRetainedCall {n tape : ℕ} (first next : Rou
   have hRun := nativeSourceTapeFixedRetainedWord_run first next msg anchor word firstRaw label secondRaw
     a ψ hFirst hLabel hSecond hLF hSF hSL
   simpa only [C,ket,write,Prod.fst,Prod.snd] using hRun
+
+/-- The selected and ideal retained words use the same canonical source
+block. Its first raw reply, reconstructed label and reserved second
+reply occupy separate initially blank cells. -/
+noncomputable def nativeSourceCanonicalRetainedCall {n : ℕ} (first next : RoundStep n)
+    (msg : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (work : ℕ) :
+    let r := first.outW.length
+    let s := (reentryResponseStep next anchor []).outW.length
+    NativeSourceLocalCall n (regularTagWidth n) (nativeSourceAttemptTapeWidth r s work) := by
+  intro r s
+  let widths := nativeSourceAttemptSlices r s work
+  let F := nativeSourceAttemptFirstRaw r s work
+  let A := nativeSourceAttemptAnswer r s work
+  let B := nativeSourceAttemptSecondRaw r s work
+  let a := nativeSourceAttemptSeed r s work
+  exact nativeSourceFixedRetainedCall first next msg anchor word F A B a
+    (nativeSourceAttemptSeed_blank r s work 0 (by decide))
+    (nativeSourceAttemptSeed_blank r s work 2 (by decide))
+    (nativeSourceAttemptSeed_blank r s work 1 (by decide))
+    (nativeSourceTapeSlice_off widths (by decide : (2 : Fin 6) ≠ 0))
+    (nativeSourceTapeSlice_off widths (by decide : (1 : Fin 6) ≠ 0))
+    (nativeSourceTapeSlice_off widths (by decide : (1 : Fin 6) ≠ 2))
+    (nativeSourceTapeSlice_off widths (by decide : (0 : Fin 6) ≠ 1))
+    (nativeSourceTapeSlice_off widths (by decide : (0 : Fin 6) ≠ 2))
+    (nativeSourceTapeSlice_off widths (by decide : (2 : Fin 6) ≠ 1))
+
+theorem nativeSourceCanonicalRetainedCall_circuit {n : ℕ} (first next : RoundStep n)
+    (msg : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (work : ℕ) :
+    let r := first.outW.length
+    let s := (reentryResponseStep next anchor []).outW.length
+    (nativeSourceCanonicalRetainedCall first next msg anchor word work).circuit = nativeSourceTapeFixedRetainedWord
+      first next msg anchor word (nativeSourceAttemptFirstRaw r s work) (nativeSourceAttemptAnswer r s work)
+      (nativeSourceAttemptSecondRaw r s work) := rfl
+
+theorem nativeSourceCanonicalRetainedCall_report {n : ℕ} (first next : RoundStep n)
+    (msg : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (work : ℕ)
+    (u : Qubits first.outW.length) (v : Qubits 9) (raw : Qubits next.outW.length) (ψ : QState n) :
+    let T := nativeSourceCanonicalRetainedCall first next msg anchor word work
+    let r := first.outW.length
+    let s := (reentryResponseStep next anchor []).outW.length
+    let F := nativeSourceAttemptFirstRaw r s work
+    let A := nativeSourceAttemptAnswer r s work
+    let B := nativeSourceAttemptSecondRaw r s work
+    let a := nativeSourceAttemptSeed r s work
+    T.ket (show T.Report from (u,v,raw)) ψ = nativeSourceRetainedWordKet first next msg anchor word ψ u v raw ∧
+      T.record (show T.Report from (u,v,raw)) = nativeSourceRetainedWordLog first next anchor F A B a u v raw := ⟨rfl,rfl⟩
 
 end QSampVerif.HNTest.NativeLabel
