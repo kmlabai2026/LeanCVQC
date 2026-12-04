@@ -108,16 +108,55 @@ theorem nativeSourceSelectedReply_event {n m : ℕ} (core : Fin n ↪ Fin m) (ou
       simp [Ne.symm hr]
     · simp
 
+/-- If no prefix instruction mixes a reserved report coordinate,
+then the actual prechallenge state still has that coordinate blank.
+This includes the case where its tape was allocated at the start. -/
+theorem nativeSourceFreshReply_of_mixOff {n m raw : ℕ} (first : RoundStep n) (prep : Layered n)
+    (core : Fin n ↪ Fin m) (dst : Fin raw ↪ Fin m)
+    (hOff : ∀ msg, ∀ l ∈ Steane.embedCircuit core (prep++first.nativeResponse msg),
+      ∀ g ∈ l, ∀ j, historyMixingWire g = some j → ∀ i, dst i ≠ j)
+    (msg : Str) (x : Qubits m)
+    (hx : Steane.onRegister core (runLayered (first.nativeResponse msg) (runLayered prep (zeroState n))) x ≠ 0)
+    (i : Fin raw) : x (dst i) = false := by
+  let C := Steane.embedCircuit core (prep++first.nativeResponse msg)
+  let read (y : Qubits m) := y (dst i)
+  have hRead (l : List (Instr m)) (hl : l ∈ C) (g : Instr m) (hg : g ∈ l)
+      (j : Fin m) (hj : historyMixingWire g = some j) (y : Qubits m) (b : Bool) :
+      read (Function.update y j b) = read y := Function.update_of_ne (hOff msg l hl g hg j hj i) b y
+  have hInitial : markedHistoryFiber read false (zeroState m) = zeroState m := by
+    funext y
+    by_cases hy : y = fun _ => false
+    · subst y
+      rfl
+    · simp only [markedHistoryFiber,zeroState,hy,if_false,ite_self]
+  have hRun : runLayered C (zeroState m) =
+      Steane.onRegister core (runLayered (first.nativeResponse msg) (runLayered prep (zeroState n))) := by
+    unfold C
+    rw [← Steane.onRegister_zero core,Steane.run_onRegister]
+    exact congrArg (Steane.onRegister core) (List.foldl_append ..)
+  have h := congrFun (runLayered_historyFiber read false C hRead (zeroState m)) x
+  rw [hInitial] at h
+  change (if read x = false then runLayered C (zeroState m) x else 0) = _ at h
+  rw [hRun] at h
+  by_contra hFalse
+  have hFalse' : ¬ read x = false := hFalse
+  rw [if_neg hFalse'] at h
+  exact hx h.symm
+
 /-- Run the entire comparator with its internal protected challenge
 reply. Only the original QFHE key and encryption coins remain outside
 the guarded native Born probability. -/
-theorem nativeSourceGuardedWordValue_recorded {n m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+theorem nativeSourceGuardedWordValue_recorded_on {n m live : ℕ} (S : QFHEScheme) (κ L : ℕ)
     (first : RoundStep n) (prep : Layered n) (core : Fin n ↪ Fin m)
-    (dst : Fin first.outW.length ↪ Fin m) (hOff : ∀ i j, core i ≠ dst j)
+    (source : Fin live ↪ Fin m) (out : List (Fin live)) (hOut : first.outW.map core = out.map source)
+    (dst : Fin out.length ↪ Fin m) (hOff : ∀ i j, source i ≠ dst j)
+    (hFresh : ∀ (msg : Str) (x : Qubits m),
+      Steane.onRegister core (runLayered (first.nativeResponse msg) (runLayered prep (zeroState n))) x ≠ 0 →
+      ∀ j, x (dst j) = false)
     (W : PublicSourceResidualWord → Layered m) (tests : List (Fin m × Bool))
     (hKeep : ∀ word, ∀ l ∈ W word, ∀ g ∈ l, ∀ j, historyMixingWire g = some j → ∀ i, dst i ≠ j)
     (word : PublicSourceResidualWord) (q : Question 9) :
-    let copy := NativeWireGather.circuit (nativeSourceSelectedReplyLayout core first.outW dst hOff)
+    let copy := NativeWireGather.circuit (nativeSourceSelectedReplyLayout source out dst hOff)
     nativeSourceGuardedWordValue S κ L first prep core (fun w => copy ++ W w) tests word q =
       ((2 : ℝ)^S.genCoins κ L)⁻¹ * ∑ g : Qubits (S.genCoins κ L),
         let keys := S.gen κ L (List.ofFn g)
@@ -132,24 +171,47 @@ theorem nativeSourceGuardedWordValue_recorded {n m : ℕ} (S : QFHEScheme) (κ L
   let keys := S.gen κ L (List.ofFn g)
   let msg := tup [keys.2, S.enc κ keys.1 (q.fixedCode (Question.frameWidth 9)) (List.ofFn c)]
   let φ := Steane.onRegister core (runLayered first.circ (loadX first.inW (padEnc msg) (runLayered prep (zeroState n))))
-  have hZero (x : Qubits m) (hx : φ x ≠ 0) (j : Fin first.outW.length) : x (dst j) = false := by
-    have hOutside : Steane.outsideZero core x := by
-      by_contra h
-      exact hx (if_neg h)
-    exact hOutside (dst j) (fun ⟨i,hi⟩ => hOff i j hi)
+  have hFirst : Steane.onRegister core (runLayered (first.nativeResponse msg) (runLayered prep (zeroState n))) = φ := by
+    rw [first.nativeResponse_run,first.responseMatrix_mulVec]
+  have hZero (x : Qubits m) (hx : φ x ≠ 0) (j : Fin out.length) : x (dst j) = false :=
+    hFresh msg x (hFirst ▸ hx) j
   let accept (x : Qubits m) := tests.all (fun p => x p.1 == p.2)
   have hResponse : runLayered (Steane.embedCircuit core (prep++first.nativeResponse msg)) (zeroState m) = φ := by
     rw [← Steane.onRegister_zero core,Steane.run_onRegister,
       show runLayered (prep++first.nativeResponse msg) (zeroState n) =
         runLayered (first.nativeResponse msg) (runLayered prep (zeroState n)) from List.foldl_append ..,
-      first.nativeResponse_run,first.responseMatrix_mulVec]
+      hFirst]
   change (∑ raw : Qubits (first.outW.map core).length, ∑ x : Qubits m, if accept x then
       ‖runLayered (copy++W word) (project (first.outW.map core) raw φ) x‖^2 else 0) =
     ∑ x : Qubits m, if accept x then
       ‖runLayered (Steane.embedCircuit core (prep++first.nativeResponse msg) ++ copy ++ W word) (zeroState m) x‖^2 else 0
-  rw [nativeSourceSelectedReply_event core first.outW dst hOff φ hZero (W word) (hKeep word) accept]
+  rw [hOut,nativeSourceSelectedReply_event source out dst hOff φ hZero (W word) (hKeep word) accept]
   rw [List.append_assoc,show runLayered (_++(copy++W word)) (zeroState m) =
     runLayered (copy++W word) (runLayered (Steane.embedCircuit core (prep++first.nativeResponse msg)) (zeroState m)) from List.foldl_append ..,
     hResponse]
+
+/-- An attempt row outside the entire prechallenge arena begins blank. -/
+theorem nativeSourceGuardedWordValue_recorded {n m : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first : RoundStep n) (prep : Layered n) (core : Fin n ↪ Fin m)
+    (dst : Fin first.outW.length ↪ Fin m) (hOff : ∀ i j, core i ≠ dst j)
+    (W : PublicSourceResidualWord → Layered m) (tests : List (Fin m × Bool))
+    (hKeep : ∀ word, ∀ l ∈ W word, ∀ g ∈ l, ∀ j, historyMixingWire g = some j → ∀ i, dst i ≠ j)
+    (word : PublicSourceResidualWord) (q : Question 9) :
+    let copy := NativeWireGather.circuit (nativeSourceSelectedReplyLayout core first.outW dst hOff)
+    nativeSourceGuardedWordValue S κ L first prep core (fun w => copy ++ W w) tests word q =
+      ((2 : ℝ)^S.genCoins κ L)⁻¹ * ∑ g : Qubits (S.genCoins κ L),
+        let keys := S.gen κ L (List.ofFn g)
+        ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹ * ∑ c : Qubits (S.encCoins κ (Question.frameWidth 9)),
+          let msg := tup [keys.2, S.enc κ keys.1 (q.fixedCode (Question.frameWidth 9)) (List.ofFn c)]
+          let full := Steane.embedCircuit core (prep ++ first.nativeResponse msg) ++ copy ++ W word
+          ∑ x : Qubits m, if tests.all (fun p => x p.1 == p.2) then ‖runLayered full (zeroState m) x‖^2 else 0 := by
+  have hFresh (msg : Str) (x : Qubits m)
+      (hx : Steane.onRegister core (runLayered (first.nativeResponse msg) (runLayered prep (zeroState n))) x ≠ 0)
+      (j : Fin first.outW.length) : x (dst j) = false := by
+    have hOutside : Steane.outsideZero core x := by
+      by_contra h
+      exact hx (if_neg h)
+    exact hOutside (dst j) (fun ⟨i,hi⟩ => hOff i j hi)
+  exact nativeSourceGuardedWordValue_recorded_on S κ L first prep core core first.outW rfl dst hOff hFresh W tests hKeep word q
 
 end QSampVerif.HNTest.NativeLabel
