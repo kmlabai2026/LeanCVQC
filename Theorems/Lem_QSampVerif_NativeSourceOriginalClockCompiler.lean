@@ -59,11 +59,7 @@ theorem nativeSourceOriginalClockStages_compile {S : QFHEScheme} (hS : S.Efficie
           let k := rank i.val
           let hOut : k+1 = rank (i.val+1) := by dsimp only [k,rank]; rw [nativeSourceAttemptRank_succ,hFlag]; rfl
           let b := mode ⟨k,nativeSourceAttemptRank_lt_of_kept W i hFlag⟩
-          let first := nativeOriginalSourceStep P k i.val false
-          let next := nativeOriginalSourceStep P k i.val true
-          let choose := nativeWindowChoice reference (sourceFirstDecoder code) atAnchor (fun j _ => atAxes j) k
-          let R := (nativeSourceSecondKetStep k next (atAnchor k)).comp
-            (nativeSourcePhysicalModeKet k S κ L first next choose b)
+          let R := nativeSourceClockModeHistory P S κ L k i.val atAnchor atAxes reference (sourceFirstDecoder code) b
           let ρ := Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))
           cast (congrArg (NativeSourceLabelState P.n) hOut)
             (nativeSourceLabelKetDensity P.n (k+1) (R (Finsupp.single (history,ψ) 1))) =
@@ -140,7 +136,7 @@ theorem nativeSourceOriginalClockStages_compile {S : QFHEScheme} (hS : S.Efficie
     apply congrArg (nativeSourceLabelKetDensity P.n k)
     apply congrArg (fun L : NativeSourceKetHistory P.n k →ₗ[ℝ] NativeSourceKetHistory P.n k => L initial)
     exact rfl
-  · intro i hFlag history ψ k hOut b first next choose R ρ
+  · intro i hFlag history ψ k hOut b R ρ
     have hAverage := NativeSourceClockStageFamily.byOriginalKeep_growing_average S κ L W mode i bound (stationary i) (growing i) hFlag
     have hReplay := (Classical.choose_spec (hGrowing i hFlag)).2 history ψ
     have hApplied : (∑ a : A i, nativeSourceAttemptAdviceWeight S κ L (nativeSourceAttemptMode W mode i) • ((T i).run a).labelStep) ρ =
@@ -150,16 +146,23 @@ theorem nativeSourceOriginalClockStages_compile {S : QFHEScheme} (hS : S.Efficie
         ∑ a, nativeSourceRetainedAdviceWeight S κ L b • ((growing i hFlag).run a).labelStep ρ := by
       simpa only [LinearMap.sum_apply,LinearMap.smul_apply] using hApplied
     let c : NativeSourceChoice := ⟨false,atAnchor k,atAxes k,reference,sourceFirstDecoder code⟩
+    let first := nativeOriginalSourceStep P k i.val false
+    let next := nativeOriginalSourceStep P k i.val true
+    let choose := nativeWindowChoice reference (sourceFirstDecoder code) atAnchor (fun j _ => atAxes j) k
     let reserve := nativeSourceSecondKetStep k next (atAnchor k)
     let initial : NativeSourceKetHistory P.n k := Finsupp.single (history,ψ) 1
     have hChoose : choose = (fun _ => c) := by
       funext history
+      rfl
+    have hMap : R = reserve.comp (nativeSourcePhysicalModeKet k S κ L first next choose b) := by
+      unfold R nativeSourceClockModeHistory
       rfl
     refine (Eq.trans ?_ hReplay).trans hSum.symm
     change cast (congrArg (NativeSourceLabelState P.n) hOut) (nativeSourceLabelKetDensity P.n (k+1) (R initial)) = _
     apply congrArg (cast (congrArg (NativeSourceLabelState P.n) hOut))
     apply congrArg (nativeSourceLabelKetDensity P.n (k+1))
     apply congrArg (fun L : NativeSourceKetHistory P.n k →ₗ[ℝ] NativeSourceKetHistory P.n (k+1) => L initial)
+    refine hMap.trans ?_
     apply congrArg reserve.comp
     exact congrArg (fun pick => nativeSourcePhysicalModeKet k S κ L first next pick b) hChoose
 

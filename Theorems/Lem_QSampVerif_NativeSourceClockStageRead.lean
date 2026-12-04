@@ -57,6 +57,16 @@ theorem byOriginalKeep_growing_average {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
 
 end NativeSourceClockStageFamily
 
+/-- The original two-round retained update at a fixed clock position,
+including the reserved response after the prescribed physical mode. -/
+noncomputable def nativeSourceClockModeHistory (P : Prover) (S : QFHEScheme) (κ L k i : ℕ)
+    (anchor : ℕ → Fin 9) (axes : ℕ → SourceAxisRequest) (reference : Question 9) (decode : RSPFirstDecoder)
+    (mode : SourcePhysicalPhaseMode) : NativeSourceKetHistory P.n k →ₗ[ℝ] NativeSourceKetHistory P.n (k+1) :=
+  let first := nativeOriginalSourceStep P k i false
+  let next := nativeOriginalSourceStep P k i true
+  let choose := nativeWindowChoice reference decode anchor (fun j _ => axes j)
+  (nativeSourceSecondKetStep k next (anchor k)).comp (nativeSourcePhysicalModeKet k S κ L first next (choose k) mode)
+
 /-- Fixing a selected ciphertext location preserves every other compiled
 stage's average when its call is indexed by the combined tape. -/
 theorem nativeSourceFixedClockOther_average {n bound : ℕ} (S : QFHEScheme) (κ L : ℕ) (W : RSPKeepWindows)
@@ -83,6 +93,52 @@ theorem nativeSourceFixedClockOther_average {n bound : ℕ} (S : QFHEScheme) (κ
     (fun j a => (other j a).labelStep) i).trans (Finset.sum_congr rfl fun a _ => ?_)
   exact congrArg (nativeSourceAttemptAdviceWeight S κ L (mode i.val) • ·)
     (((stage i).run a).withTapeWidth_labelStep (hWidth i))
+
+/-- An equal presentation of the same unchallenged raw-history update
+intertwines with the fixed circuit clock on every live history. -/
+theorem nativeSourceFixedClockOther_intertwine_of_eq {n bound out : ℕ} (S : QFHEScheme) (κ L : ℕ) (W : RSPKeepWindows)
+    (cut : Fin W.tagged.length) (mode : Fin W.tagged.length → Option SourcePhysicalPhaseMode)
+    (stage : ∀ i : {i : Fin W.tagged.length // i ≠ cut},
+      NativeSourceClockStageFamily n W i.val (NativeSourceAttemptAdvice S κ L (mode i.val)) bound)
+    (width : Fin W.tagged.length → ℕ)
+    (hWidth : ∀ i : {i : Fin W.tagged.length // i ≠ cut}, (stage i).width = width i.val)
+    (chosen : RSPAttemptCipherCoins S κ L → NativeSourceLoggedCall
+      (nativeSourceWidth n (nativeSourceAttemptRank W cut.val))
+      (nativeSourceWidth n (nativeSourceAttemptRank W (cut.val+1))) (width cut))
+    (i : {i : Fin W.tagged.length // i ≠ cut}) (hOut : out = nativeSourceAttemptRank W (i.val.val+1))
+    (K actual : NativeSourceKetHistory n (nativeSourceAttemptRank W i.val.val) →ₗ[ℝ] NativeSourceKetHistory n out)
+    (hActual : actual = K) :
+    let rank := nativeSourceAttemptRank W
+    let other (j : {i : Fin W.tagged.length // i ≠ cut}) (a : NativeSourceAttemptAdvice S κ L (mode j.val)) :=
+      ((stage j).run a).withTapeWidth (hWidth j)
+    let V (j : Fin W.tagged.length) := NativeSourceLabelState n (rank j.val) →ₗ[ℝ] NativeSourceLabelState n (rank (j.val+1))
+    let call := nativeSourceChallengeAdviceCall (A := V) S κ L cut mode
+      (fun a => (chosen a).labelStep) (fun j a => (other j a).labelStep)
+    let clock (j : Fin W.tagged.length) := ∑ a, nativeSourceChallengeAdviceWeight S κ L cut mode j a • call j a
+    (∀ (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n (rank i.val.val))),
+      let ρ := Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))
+      cast (congrArg (NativeSourceLabelState n) hOut)
+        (nativeSourceLabelKetDensity n out (K (Finsupp.single (history,ψ) 1))) =
+        ∑ a : NativeSourceAttemptAdvice S κ L (mode i.val), nativeSourceAttemptAdviceWeight S κ L (mode i.val) •
+          ((stage i).run a).labelStep ρ) →
+    (nativeSourceLabelKetDensity n out).comp actual =
+      (nativeSourceClockChannel (V := NativeSourceLabelState n) W clock i.val.val (rank i.val.val) out).comp
+        (nativeSourceLabelKetDensity n (rank i.val.val)) := by
+  intro rank other V call clock hPure
+  have hReplay := nativeSourceClockChannel_intertwine_onPure W i.val hOut actual clock (by
+    intro history ψ
+    let ρ := Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))
+    have hAverage : clock i.val =
+        ∑ a : NativeSourceAttemptAdvice S κ L (mode i.val), nativeSourceAttemptAdviceWeight S κ L (mode i.val) •
+          ((stage i).run a).labelStep := nativeSourceFixedClockOther_average S κ L W cut mode stage width hWidth chosen i
+    change _ = clock i.val ρ
+    rw [hAverage,LinearMap.sum_apply]
+    let y : NativeSourceKetHistory n (rank i.val.val) := Finsupp.single (history,ψ) 1
+    let results (L : NativeSourceKetHistory n (rank i.val.val) →ₗ[ℝ] NativeSourceKetHistory n out) :=
+      cast (congrArg (NativeSourceLabelState n) hOut) (nativeSourceLabelKetDensity n out (L y))
+    have hTransfer := congrArg results hActual
+    exact hTransfer.trans (by simpa only [LinearMap.smul_apply] using hPure history ψ))
+  exact LinearMap.ext hReplay
 
 /-- At an unchallenged position the original raw-history update and
 the fixed circuit clock induce the same channel on every live history. -/
@@ -113,15 +169,7 @@ theorem nativeSourceFixedClockOther_intertwine {n bound out : ℕ} (S : QFHESche
     ∀ x, nativeSourceLabelKetDensity n out (K x) =
       nativeSourceClockChannel (V := NativeSourceLabelState n) W clock i.val.val (rank i.val.val) out
         (nativeSourceLabelKetDensity n (rank i.val.val) x) := by
-  intro rank other V call clock hPure
-  apply nativeSourceClockChannel_intertwine_onPure W i.val hOut K clock
-  intro history ψ
-  let ρ := Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))
-  have hAverage : clock i.val =
-      ∑ a : NativeSourceAttemptAdvice S κ L (mode i.val), nativeSourceAttemptAdviceWeight S κ L (mode i.val) •
-        ((stage i).run a).labelStep := nativeSourceFixedClockOther_average S κ L W cut mode stage width hWidth chosen i
-  change _ = clock i.val ρ
-  rw [hAverage,LinearMap.sum_apply]
-  simpa only [LinearMap.smul_apply] using hPure history ψ
+  intro rank other V call clock hPure x
+  exact DFunLike.congr_fun (nativeSourceFixedClockOther_intertwine_of_eq S κ L W cut mode stage width hWidth chosen i hOut K K rfl hPure) x
 
 end QSampVerif.HNTest.NativeLabel
