@@ -143,6 +143,97 @@ def markedSourceFairArray {bits K n size : ℕ} (bank : Fin K × Fin (MarkFamily
           exact (hOff j (h ▸ hTicket i)).elim
         · exact congrArg Sum.inr ((markedTicketFairArray bank).injective h) }
 
+theorem markedSourceFairArray_seed {bits K n size : ℕ} (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n)
+    (seed : Fin size ↪ Fin n) (hOff : ∀ j, seed j ∉ Set.range bank) (j : Fin size) :
+    markedSourceFairArray bank seed hOff (finSumFinEquiv (.inl j)) = seed j := by
+  change Sum.elim seed (markedTicketFairArray bank) (finSumFinEquiv.symm (finSumFinEquiv (.inl j))) = _
+  rw [Equiv.symm_apply_apply]
+  rfl
+
+theorem markedSourceFairArray_ticket {bits K n size : ℕ} (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n)
+    (seed : Fin size ↪ Fin n) (hOff : ∀ j, seed j ∉ Set.range bank) (j : Fin (K*(bits+bits))) :
+    markedSourceFairArray bank seed hOff (finSumFinEquiv (.inr j)) = markedTicketFairArray bank j := by
+  change Sum.elim seed (markedTicketFairArray bank) (finSumFinEquiv.symm (finSumFinEquiv (.inr j))) = _
+  rw [Equiv.symm_apply_apply]
+  rfl
+
+/-- The fair source coins leave every ticket comparator workspace in
+its required initial blank state. -/
+theorem markedSourceFairArray_ready {bits K n size : ℕ}
+    (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n) (seed : Fin size ↪ Fin n)
+    (hOff : ∀ j, seed j ∉ Set.range bank) (a : Qubits (size+K*(bits+bits))) (i : Fin K) :
+    let e := markedSourceFairArray bank seed hOff
+    let x := Steane.replaceBits e (fun _ => false) a
+    (markedTicketSlot bank i).ready x := by
+  intro e x
+  let fair := markedTicketFairArray bank
+  let v := Steane.replaceBits fair (fun _ => false) (x ∘ fair)
+  apply ((placedSlot_input_congr (markedTicketSlotPlace bank i) x v ?_).1).mpr (markedTicketFairArray_ready bank (x ∘ fair) i)
+  intro j hj
+  by_cases ht : j ∈ Set.range fair
+  · obtain ⟨q,rfl⟩ := ht
+    exact (Steane.replaceBits_inside fair (fun _ => false) (x ∘ fair) q).symm
+  · have he : j ∉ Set.range e := by
+      rintro ⟨q,hq⟩
+      change markedSourceFairArray bank seed hOff q = j at hq
+      rcases h : finSumFinEquiv.symm q with l | r
+      · have hq' : q = finSumFinEquiv (.inl l) := by rw [← h,Equiv.apply_symm_apply]
+        rw [hq',markedSourceFairArray_seed] at hq
+        obtain ⟨a,ha⟩ := hj
+        exact hOff l ⟨(i,a),ha.trans hq.symm⟩
+      · have hq' : q = finSumFinEquiv (.inr r) := by rw [← h,Equiv.apply_symm_apply]
+        rw [hq',markedSourceFairArray_ticket] at hq
+        exact ht ⟨r,hq⟩
+    exact (Steane.replaceBits_outside e (fun _ => false) a j he).trans
+      (Steane.replaceBits_outside fair (fun _ => false) (x ∘ fair) j ht).symm
+
+/-- Occupied outputs of the coherent prepass carry the physical mark
+and one-hot family records at every retained rank. -/
+theorem markedSourceFairArray_occupied {bits K n size : ℕ}
+    (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n) (seed : Fin size ↪ Fin n)
+    (hOff : ∀ j, seed j ∉ Set.range bank) (d : ℕ) (hd : d ≤ K) (y : Qubits n)
+    (hy : runLayered (markedTicketTapeCircuit bank d)
+      (runLayered (fairTapeCircuit (markedSourceFairArray bank seed hOff)) (zeroState n)) y ≠ 0) :
+    let A := markedTicketTapeLayout bank seed
+    let tape := A.read y
+    (∀ i, y (A.mark i) = tape.marks i) ∧
+      (∀ i j, y (A.family i j) = decide (sourceDefectFamilyIndex (tape.families i) = j)) ∧
+      ∀ j, j ∉ Set.range bank → j ∉ Set.range seed → y j = false := by
+  intro A tape
+  rw [fairTapeCircuit_basis_sum,← nativeCircuitLinear_apply,map_sum,Finset.sum_apply] at hy
+  obtain ⟨a,_,ha⟩ := Finset.exists_ne_zero_of_sum_ne_zero hy
+  let e := markedSourceFairArray bank seed hOff
+  let x := Steane.replaceBits e (fun _ => false) a
+  have ha' : runLayered (markedTicketTapeCircuit bank d) (basisAmplitudes x) y ≠ 0 := by
+    simp only [map_smul,nativeCircuitLinear_apply,Pi.smul_apply,smul_eq_mul,mul_ne_zero_iff] at ha
+    exact ha.2
+  obtain ⟨z,hz,hMark,hFamily,_,hOutside⟩ := markedTicketTapeCircuit_basis bank d hd x
+    (markedSourceFairArray_ready bank seed hOff a)
+  have hY : y = z := by
+    by_contra hz'
+    exact ha' (by rw [hz]; simp [basisAmplitudes,hz'])
+  subst y
+  let draw := fun i : Fin K => nativeSourceTicketDraw K d (2^bits) ((markedTicketSlot bank i).tickets x)
+  have hRead : A.read z = ⟨fun i => (draw i).1,fun i => (draw i).2⟩ := A.read_eq z _ hMark hFamily
+  change (∀ i, z (A.mark i) = (A.read z).marks i) ∧
+    (∀ i j, z (A.family i j) = decide (sourceDefectFamilyIndex ((A.read z).families i) = j)) ∧ _
+  rw [hRead]
+  refine ⟨hMark,hFamily,?_⟩
+  intro j hjBank hjSeed
+  rw [hOutside j hjBank]
+  apply Steane.replaceBits_outside
+  rintro ⟨u,hu⟩
+  change markedSourceFairArray bank seed hOff u = j at hu
+  rcases h : finSumFinEquiv.symm u with l | r
+  · have hU : u = finSumFinEquiv (.inl l) := by rw [← h,Equiv.apply_symm_apply]
+    rw [hU,markedSourceFairArray_seed] at hu
+    exact hjSeed ⟨l,hu⟩
+  · have hU : u = finSumFinEquiv (.inr r) := by rw [← h,Equiv.apply_symm_apply]
+    rw [hU,markedSourceFairArray_ticket] at hu
+    let q := markedTicketFairIndex bits K r
+    obtain ⟨s,hs⟩ := markedTicket_fair_in_slot bank q.1 q.2
+    exact hjBank ⟨(q.1,s),hs.trans hu⟩
+
 /-- Every joint original seed and completed ticket tape has exactly
 its uniform seed mass times the independent rounded ticket mass. -/
 theorem markedSourceFairArray_mass {bits K n size : ℕ}
@@ -165,45 +256,19 @@ theorem markedSourceFairArray_mass {bits K n size : ℕ}
     ((Equiv.arrowCongr (finSumFinEquiv.symm : Fin (size+len) ≃ Fin size ⊕ Fin len) (Equiv.refl Bool)).trans
       (Equiv.sumArrowEquivProdArrow _ _ _))
   let x (a : Qubits (size+len)) := Steane.replaceBits e (fun _ => false) a
-  let v (a : Qubits (size+len)) := Steane.replaceBits ticket (fun _ => false) (u a).2
   let word := markedTicketTapeCircuit bank d
   let draws (t : Qubits len) (i : Fin K) := nativeSourceTicketDraw K d (2^bits) (markedTicketFairEquiv bits K t i)
-  have hLeft (j : Fin size) : e (finSumFinEquiv (.inl j)) = seed j := by
-    change Sum.elim seed ticket (finSumFinEquiv.symm (finSumFinEquiv (.inl j))) = _
-    rw [Equiv.symm_apply_apply]
-    rfl
-  have hRight (j : Fin len) : e (finSumFinEquiv (.inr j)) = ticket j := by
-    change Sum.elim seed ticket (finSumFinEquiv.symm (finSumFinEquiv (.inr j))) = _
-    rw [Equiv.symm_apply_apply]
-    rfl
+  have hLeft (j : Fin size) : e (finSumFinEquiv (.inl j)) = seed j := markedSourceFairArray_seed bank seed hOff j
+  have hRight (j : Fin len) : e (finSumFinEquiv (.inr j)) = ticket j := markedSourceFairArray_ticket bank seed hOff j
   have hSplit (y : Qubits n) : u (y ∘ e) = (y ∘ seed,y ∘ ticket) := by
     exact congrArg₂ Prod.mk (funext fun j => congrArg y (hLeft j)) (funext fun j => congrArg y (hRight j))
   have hInputs (a : Qubits (size+len)) : u a = (x a ∘ seed,x a ∘ ticket) := by
     have ha : x a ∘ e = a := funext (Steane.replaceBits_inside e (fun _ => false) a)
     exact (congrArg u ha).symm.trans (hSplit (x a))
-  have hReady (a : Qubits (size+len)) (i : Fin K) : (markedTicketSlot bank i).ready (x a) := by
-    apply ((placedSlot_input_congr (markedTicketSlotPlace bank i) (x a) (v a) ?_).1).mpr
-      (markedTicketFairArray_ready bank (u a).2 i)
-    intro j hj
-    by_cases ht : j ∈ Set.range ticket
-    · obtain ⟨q,rfl⟩ := ht
-      exact (congrFun (congrArg Prod.snd (hInputs a)) q).symm.trans
-        (Steane.replaceBits_inside ticket _ _ q).symm
-    · have hd : j ∉ Set.range e := by
-        rintro ⟨q,hq⟩
-        rcases h : finSumFinEquiv.symm q with l | r
-        · have he : q = finSumFinEquiv (.inl l) := by rw [← h,Equiv.apply_symm_apply]
-          rw [he,hLeft] at hq
-          obtain ⟨b,hb⟩ := hj
-          exact hOff l ⟨(i,b),hb.trans hq.symm⟩
-        · have he : q = finSumFinEquiv (.inr r) := by rw [← h,Equiv.apply_symm_apply]
-          rw [he,hRight] at hq
-          exact ht ⟨r,hq⟩
-      exact (Steane.replaceBits_outside e (fun _ => false) a j hd).trans
-        (Steane.replaceBits_outside ticket (fun _ => false) (u a).2 j ht).symm
   have hBasis (a : Qubits (size+len)) : ∃ y, runLayered word (basisAmplitudes (x a)) = basisAmplitudes y ∧
       y ∘ e = a ∧ event y = decide ((u a).1 = seedValue ∧ ∀ i, draws (u a).2 i = target i) := by
-    obtain ⟨y,hy,hSeed,hRead,_,hTickets⟩ := markedTicketTapeCircuit_reads bank seed hOff d hd (x a) (hReady a)
+    obtain ⟨y,hy,hSeed,hRead,_,hTickets⟩ := markedTicketTapeCircuit_reads bank seed hOff d hd (x a)
+      (markedSourceFairArray_ready bank seed hOff a)
     have hT := markedTicketFair_eq_of_tickets bank hTickets
     refine ⟨y,hy,u.injective ((hSplit y).trans ((congrArg₂ Prod.mk hSeed hT).trans (hInputs a).symm)),?_⟩
     have hDraw (i : Fin K) :
