@@ -66,6 +66,19 @@ theorem nativePlacedSourceBranchValue_eq_guarded {n m : ℕ} (first : RoundStep 
   rw [hRun]
   exact nativeSourceAcceptanceFlag_event tests (runLayered G (project out raw φ))
 
+/-- The guarded physical ciphertext probability, with the original
+first-response projections and a common continuation for both plaintexts. -/
+noncomputable def nativeSourceGuardedWordValue {n m : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n) (prep : Layered n)
+    (core : Fin n ↪ Fin m) (G : PublicSourceResidualWord → Layered m) (tests : List (Fin m × Bool))
+    (word : PublicSourceResidualWord) (q : Question 9) : ℝ :=
+  ((2 : ℝ)^S.genCoins κ L)⁻¹ * ∑ g : Qubits (S.genCoins κ L),
+    let keys := S.gen κ L (List.ofFn g)
+    ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹ * ∑ c : Qubits (S.encCoins κ (Question.frameWidth 9)),
+      let msg := padEnc (tup [keys.2, S.enc κ keys.1 (q.fixedCode (Question.frameWidth 9)) (List.ofFn c)])
+      let φ := Steane.onRegister core (runLayered first.circ (loadX first.inW msg (runLayered prep (zeroState n))))
+      ∑ raw : Qubits (first.outW.map core).length, ∑ x : Qubits m,
+        if tests.all (fun p => x p.1 == p.2) then ‖runLayered (G word) (project (first.outW.map core) raw φ) x‖^2 else 0
+
 /-- IND-CPA applies directly to the actual guarded physical Born sum.
 The same ciphertext continuation contains all earlier raw histories,
 all deferred phase predicates, and the original terminal readout. -/
@@ -81,14 +94,7 @@ theorem nativePlacedSourceGuardedResidual_abs_le {n m : ℕ} (S : QFHEScheme) (�
     let E := coreWire m (3+(tests.length+2))
     let sink := (nativeSourceAcceptanceLayout tests).target
     let base := nativePublicSourceBase first prep (core.trans E) sink
-    let value (word : PublicSourceResidualWord) (q : Question 9) : ℝ :=
-      ((2 : ℝ)^S.genCoins κ L)⁻¹ * ∑ g : Qubits (S.genCoins κ L),
-        let keys := S.gen κ L (List.ofFn g)
-        ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹ * ∑ c : Qubits (S.encCoins κ (Question.frameWidth 9)),
-          let msg := padEnc (tup [keys.2, S.enc κ keys.1 (q.fixedCode (Question.frameWidth 9)) (List.ofFn c)])
-          let φ := Steane.onRegister core (runLayered first.circ (loadX first.inW msg (runLayered prep (zeroState n))))
-          ∑ raw : Qubits (first.outW.map core).length, ∑ x : Qubits m,
-            if tests.all (fun p => x p.1 == p.2) then ‖runLayered (G word) (project (first.outW.map core) raw φ) x‖^2 else 0
+    let value := nativeSourceGuardedWordValue S κ L first prep core G tests
     (∀ word, ((2*base.dataSize K C+2*(K+C)+3*(1+2*Question.frameWidth 9)+numInstr prep+
       numInstr (G word)+(2+35*(126*(tests.length+1)+92))+first.outW.length+numInstr (responseAny base.first K C)+1 : ℕ) : ℝ) ≤ σ) →
     |publicSourceResidualScore value axes reference| ≤ 20*η := by
@@ -98,7 +104,7 @@ theorem nativePlacedSourceGuardedResidual_abs_le {n m : ℕ} (S : QFHEScheme) (�
   let actual := nativePlacedSourceWordValue S κ L K C first prep (core.trans E) sink (fun w => Steane.embedCircuit e (W w)) (e sink)
   have hExact : actual = value := by
     funext w q
-    unfold actual nativePlacedSourceWordValue value
+    unfold actual nativePlacedSourceWordValue value nativeSourceGuardedWordValue
     congr 1
     apply Finset.sum_congr rfl
     intro g _

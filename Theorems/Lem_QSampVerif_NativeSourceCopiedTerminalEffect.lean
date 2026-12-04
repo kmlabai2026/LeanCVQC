@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativeSourceTapeTerminalPlacement
+import Theorems.Lem_QSampVerif_NativeQPIPFiniteReadout
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -6,7 +7,7 @@ set_option maxRecDepth 6600
 
 namespace QSampVerif.HNTest.NativeLabel
 
-open QAlgorithms QAlgorithms.Complexity NativePacket NativeMeasurement IndependentEnsembleHybrid
+open QAlgorithms QAlgorithms.Complexity NativePacket NativeMeasurement IndependentEnsembleHybrid NativeFixedTranscript
 open scoped Classical Matrix
 
 /-- The physical terminal copy preserves the original grouped effect
@@ -132,5 +133,41 @@ theorem nativeSourceCopiedTerminal_event_eq_effect {r m p tape : ℕ}
     · simp
   simp only [hSum]
   rw [← Complex.re_sum,referenceMarginal_quad_trace]
+
+/-- Apply the copied physical continuation to the original accepted
+string test after the Bell reply, with its exact ordered live marginal. -/
+theorem nativeSourceCopiedTerminal_originalAcceptedSuffix {m p tape : ℕ}
+    (V : ClassicalVerifier) (P : Prover) (D : QDistinguisher) (x actualTape : Str) (width start rounds : ℕ)
+    (history : Transcript) (src : Fin P.n ↪ Fin m) (place : Fin (P.n+tape) ↪ Fin p) (old : Fin tape ↪ Fin m)
+    (W : Layered p) (answer : Fin p) (a : Qubits tape) (ψ : QState m)
+    (hBasis : ∀ z, ψ z ≠ 0 → z ∘ old = a)
+    (hWidth : ∀ tail : Transcript, tail.length = rounds → ∀ s,
+      V.output (V.view x actualTape (history++tail)) = some s → s.length = width)
+    (hTerminal : ∀ φ : QState P.n, (∑ y : Qubits p, if y answer then
+      ‖runLayered W (Steane.onRegister place (withPacket φ a)) y‖^2 else 0) =
+      acceptedExpectation D (fun z => (verifierAcceptedSuffix V P x actualTape start rounds history
+        (Matrix.vecMulVec φ (star φ)) z).re)) :
+    let dst := (coreWire P.n tape).trans place
+    let new := (packetWire P.n tape).trans place
+    let e := nativeSourceTerminalPlacement src dst
+    let ρ := referenceMarginal src (Matrix.vecMulVec ψ (star ψ))
+    (∑ y : Qubits (m+p), if y (e answer) then
+      ‖runLayered (nativeSourceCopiedTerminal src dst old new W) (withPacket ψ (fun _ => false)) y‖^2 else 0) =
+      acceptedExpectation D (fun z => (verifierAcceptedSuffix V P x actualTape start rounds history ρ z).re) := by
+  intro dst new e ρ
+  let send (tr : Transcript) := (V.next (V.view x actualTape tr)).take (V.msgBound x)
+  let output (tr : Transcript) := nativeOutputWord width (V.output (V.view x actualTape tr))
+  let weight (o : Qubits width) := D.accept (some (nativeOutputBits width o))
+  let E := nativeAcceptedWeightedEffect P send output start rounds history weight
+  have hEffect (φ : QState P.n) : (∑ y : Qubits p, if y answer then
+      ‖runLayered W (Steane.onRegister place (withPacket φ a)) y‖^2 else 0) = (quad E φ).re := by
+    rw [hTerminal φ,acceptedExpectation_verifierAcceptedSuffix D V P x actualTape start rounds width history _ hWidth]
+    apply congrArg Complex.re
+    change (∑ i : Qubits P.n, ∑ j : Qubits P.n, E i j * (φ j * star (φ i))) =
+      ∑ i : Qubits P.n, star (φ i) * ∑ j : Qubits P.n, E i j * φ j
+    simp_rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl (fun i _ => Finset.sum_congr rfl (fun j _ => by ring))
+  exact (nativeSourceCopiedTerminal_event_eq_effect src place old W (fun z => z answer) a ψ hBasis E hEffect).trans
+    (acceptedExpectation_verifierAcceptedSuffix D V P x actualTape start rounds width history ρ hWidth).symm
 
 end QSampVerif.HNTest.NativeLabel
