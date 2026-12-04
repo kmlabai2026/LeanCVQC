@@ -187,6 +187,32 @@ theorem markedSourceFairArray_ready {bits K n size : ℕ}
     exact (Steane.replaceBits_outside e (fun _ => false) a j he).trans
       (Steane.replaceBits_outside fair (fun _ => false) (x ∘ fair) j ht).symm
 
+/-- Each basis input of the coherent source tape is extended
+deterministically and retains its full original fair assignment. -/
+theorem markedSourceFairArray_basis {bits K n size : ℕ}
+    (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n) (seed : Fin size ↪ Fin n)
+    (hOff : ∀ j, seed j ∉ Set.range bank) (d : ℕ) (hd : d ≤ K) (a : Qubits (size+K*(bits+bits))) :
+    let e := markedSourceFairArray bank seed hOff
+    let x := Steane.replaceBits e (fun _ => false) a
+    ∃ y, runLayered (markedTicketTapeCircuit bank d) (basisAmplitudes x) = basisAmplitudes y ∧ y ∘ e = a := by
+  intro e x
+  obtain ⟨y,hy,_,_,hTickets,hOut⟩ := markedTicketTapeCircuit_basis bank d hd x
+    (markedSourceFairArray_ready bank seed hOff a)
+  have hf := markedTicketFair_eq_of_tickets bank hTickets
+  refine ⟨y,hy,?_⟩
+  funext j
+  change y (e j) = a j
+  have hRead : x (e j) = a j := Steane.replaceBits_inside e (fun _ => false) a j
+  rw [← hRead]
+  change y (markedSourceFairArray bank seed hOff j) = x (markedSourceFairArray bank seed hOff j)
+  rcases h : finSumFinEquiv.symm j with l | r
+  · have hj : j = finSumFinEquiv (.inl l) := by rw [← h,Equiv.apply_symm_apply]
+    rw [hj,markedSourceFairArray_seed]
+    exact hOut _ (hOff l)
+  · have hj : j = finSumFinEquiv (.inr r) := by rw [← h,Equiv.apply_symm_apply]
+    rw [hj,markedSourceFairArray_ticket]
+    exact congrFun hf r
+
 /-- Occupied outputs of the coherent prepass carry the physical mark
 and one-hot family records at every retained rank. -/
 theorem markedSourceFairArray_occupied {bits K n size : ℕ}

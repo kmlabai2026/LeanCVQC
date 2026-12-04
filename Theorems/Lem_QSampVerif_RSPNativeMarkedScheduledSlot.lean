@@ -132,4 +132,37 @@ theorem scheduledPrefix_slotBase_support {rounds cap time privateWidth : ℕ} {f
     rw [hStep]
     exact historySupport_of_commutes _ inspect valid _ hTogether (ih ht'.le)
 
+/-- The protected source tape can be fixed before or after executing
+the literal prefix, including an arbitrary entangled input amplitude. -/
+theorem scheduledPrefix_baseFiber {rounds cap time privateWidth : ℕ} {f : Str → Str}
+    {U H : Type*} [DecidableEq H] (P : Prover) (base : ℕ)
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ r, Fintype (M.tm.Γ r)]
+    (hWidth : P.size ≤ 2*cap) (work : Fin rounds → Fin privateWidth ↪ Fin base) (seed : U → Fin base)
+    (hOff : ∀ i j, seed j ∉ Set.range (work i)) (read : (U → Bool) → H) (h : H) (t : ℕ) :
+    let W := Padded.width M.toTM2ComputableAux cap time
+    let reserved := (2*rounds)*(W+P.size+4)
+    let area := arenaWidth P.n rounds (base+reserved)
+    let baseWire := markedFormatterBaseWire P.n rounds base reserved
+    ∀ (formats : ∀ i : Fin rounds, PlacedMarkedFormat i ((work i).trans baseWire))
+      (anchors : Fin rounds → Fin 9) (ψ : QState area),
+    let A := fun i => scheduledMarkedAttempt (time := time) P base M hWidth i (formats i).circuit (anchors i)
+    let inspect (x : Qubits area) := read (x ∘ baseWire ∘ seed)
+    let word := MarkedRuntimeAttempt.prefixCircuit A [] t
+    markedHistoryFiber inspect h (runLayered word ψ) = runLayered word (markedHistoryFiber inspect h ψ) := by
+  intro W reserved area baseWire formats anchors ψ A inspect word
+  let run (φ : QState area) (i : Fin rounds) := runLayered ((A i).circuit i) φ
+  have hStep (i : Fin rounds) (φ : QState area) :
+      markedHistoryFiber inspect h (run φ i) = run (markedHistoryFiber inspect h φ) i :=
+    scheduledMarkedAttempt_baseFiber (time := time) P base M hWidth i (work i) seed (hOff i) read h
+      (formats i) (anchors i) φ
+  have hFold (indices : List (Fin rounds)) (φ : QState area) :
+      markedHistoryFiber inspect h (indices.foldl run φ) = indices.foldl run (markedHistoryFiber inspect h φ) := by
+    induction indices generalizing φ with
+    | nil => rfl
+    | cons i tail ih => rw [List.foldl_cons,List.foldl_cons,ih,hStep]
+  change markedHistoryFiber inspect h (runLayered (MarkedRuntimeAttempt.prefixCircuit A [] t) ψ) =
+    runLayered (MarkedRuntimeAttempt.prefixCircuit A [] t) (markedHistoryFiber inspect h ψ)
+  rw [MarkedRuntimeAttempt.prefixCircuit_run_from,MarkedRuntimeAttempt.prefixCircuit_run_from]
+  exact hFold _ ψ
+
 end QSampVerif.HNTest.NativeLabel.MarkedReplyPorts

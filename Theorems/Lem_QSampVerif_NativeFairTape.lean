@@ -59,6 +59,19 @@ scratch and spectator wires outside the tape start and remain zero. -/
 def fairTapeCircuit {m tape : ℕ} (e : Fin tape ↪ Fin m) : Layered m :=
   fairWord ((List.finRange tape).map e)
 
+theorem fairTapeCircuit_embed {m n tape : ℕ} (e : Fin tape ↪ Fin m) (f : Fin m ↪ Fin n) :
+    Steane.embedCircuit f (fairTapeCircuit e) = fairTapeCircuit (e.trans f) := by
+  have h (w : List (Fin m)) : Steane.embedCircuit f (fairWord w) = fairWord (w.map f) := by
+    induction w with
+    | nil => rfl
+    | cons i w ih =>
+      change Steane.embedCircuit f (fairWord w ++ [[.h i]]) = fairWord (w.map f) ++ [[.h (f i)]]
+      rw [show Steane.embedCircuit f (fairWord w ++ [[.h i]]) =
+        Steane.embedCircuit f (fairWord w) ++ Steane.embedCircuit f [[.h i]] from List.map_append ..,ih]
+      rfl
+  simp only [fairTapeCircuit,h,List.map_map,Function.comp_def]
+  rfl
+
 theorem fairTapeCircuit_amplitude {m tape : ℕ} (e : Fin tape ↪ Fin m) (x : Qubits m) :
     runLayered (fairTapeCircuit e) (zeroState m) x =
       if Steane.outsideZero e x then uniformFactor ^ tape else 0 := by

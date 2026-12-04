@@ -82,17 +82,23 @@ def prefixCircuit {n N extra : ℕ} (A : Fin N → MarkedRuntimeAttempt n N extr
     (prepass : Layered (arenaWidth n N extra)) (i : ℕ) : Layered (arenaWidth n N extra) :=
   singletonLayers (prepass ++ ((List.finRange N).take i).flatMap fun j => (A j).circuit j)
 
-theorem prefixCircuit_run {n N extra : ℕ} (A : Fin N → MarkedRuntimeAttempt n N extra)
-    (prepass : Layered (arenaWidth n N extra)) (i : ℕ) :
-    runLayered (prefixCircuit A prepass i) (zeroState (arenaWidth n N extra)) = prefixState A prepass i := by
-  rw [prefixCircuit, singletonLayers_run, prefixState, show ∀ (a b : Layered (arenaWidth n N extra)) ψ,
+theorem prefixCircuit_run_from {n N extra : ℕ} (A : Fin N → MarkedRuntimeAttempt n N extra)
+    (prepass : Layered (arenaWidth n N extra)) (i : ℕ) (input : QState (arenaWidth n N extra)) :
+    runLayered (prefixCircuit A prepass i) input =
+      ((List.finRange N).take i).foldl (fun ψ j => runLayered ((A j).circuit j) ψ) (runLayered prepass input) := by
+  rw [prefixCircuit, singletonLayers_run, show ∀ (a b : Layered (arenaWidth n N extra)) ψ,
     runLayered (a ++ b) ψ = runLayered b (runLayered a ψ) from fun _ _ _ => List.foldl_append ..]
-  generalize runLayered prepass (zeroState (arenaWidth n N extra)) = ψ
+  generalize runLayered prepass input = ψ
   induction ((List.finRange N).take i) generalizing ψ with
   | nil => rfl
   | cons j tail ih =>
     simp only [List.flatMap_cons, List.foldl_cons, runLayered, List.foldl_append]
     exact ih _
+
+theorem prefixCircuit_run {n N extra : ℕ} (A : Fin N → MarkedRuntimeAttempt n N extra)
+    (prepass : Layered (arenaWidth n N extra)) (i : ℕ) :
+    runLayered (prefixCircuit A prepass i) (zeroState (arenaWidth n N extra)) = prefixState A prepass i :=
+  prefixCircuit_run_from A prepass i _
 
 /-- The literal first and second raw reply address lists supplied to the
 classical counter program, in the physical schedule's chronological order. -/
