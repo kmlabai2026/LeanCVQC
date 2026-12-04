@@ -23,7 +23,9 @@ noncomputable def mbqcOriginalRosterClearProduct {plans : List MBQCCopyPlan} {k 
     (u : ∀ i, MBQCOriginalRosterCopyWords plans k i → ℂ) (η : S → ℂ) (p : MBQCOriginalRosterBasis plans S k) : ℂ :=
   (∏ i, u i (p.1 i)) * η p.2
 
-private theorem product_focus {J S A : Type*} [Fintype J] [DecidableEq J] {U : J → Type*} {i : J}
+/-- Focus a product on its addressed original copy and retain the
+unchanged product of idle copies and the original spectator. -/
+theorem mbqcRosterProduct_focusEquiv {J S A : Type*} [Fintype J] [DecidableEq J] {U : J → Type*} {i : J}
     {V : {j : J // j ≠ i} → Type*} (e : U i ≃ A) (f : ∀ j : {j : J // j ≠ i}, U j.val ≃ V j)
     (u : ∀ j, U j → ℂ) (η : S → ℂ) :
     let X : ((∀ j, U j) × S) ≃ A × ((∀ j, V j) × S) :=
@@ -79,13 +81,13 @@ theorem mbqcOriginalRosterCutAt_clear_product {n k : ℕ} {S : Type*} [Fintype S
   change mbqcOriginalCopyPlainAdvance plans[i].shape.rows plans[i].shape.columns R (mode i) r
     (mbqcOriginalRosterClearProduct u η ∘ E.symm) q₀ d₀ ∘ F = _
   have hInput : mbqcOriginalRosterClearProduct u η ∘ E.symm = fun p => u i (input.symm p.1) * ref p.2 := by
-    exact product_focus (U := MBQCOriginalRosterCopyWords plans k) (i := i) input (fun _ => Equiv.refl _) u η
+    exact mbqcRosterProduct_focusEquiv (U := MBQCOriginalRosterCopyWords plans k) (i := i) input (fun _ => Equiv.refl _) u η
   have hLocal := mbqcOriginalCopyPlainAdvance_product (S := R) (rows := plans[i].shape.rows)
     (cols := plans[i].shape.columns) (k := r) (mbqcOriginalEdgeCopy_at plans hk) (mode i) (fun w => u i (input.symm w)) ref q₀ d₀
   rw [hInput,hLocal]
   have hOutput : mbqcOriginalRosterClearProduct next η ∘ F.symm =
       fun p => next i (output.symm p.1) * ((∏ j : {j : Fin plans.length // j ≠ i}, next j.val ((idle j).symm (p.2.1 j))) * η p.2.2) :=
-    product_focus (U := MBQCOriginalRosterCopyWords plans (k+1)) (i := i) output idle next η
+    mbqcRosterProduct_focusEquiv (U := MBQCOriginalRosterCopyWords plans (k+1)) (i := i) output idle next η
   funext p
   have hOut := congrFun hOutput (F p)
   simp only [Function.comp_apply,Equiv.symm_apply_apply,Equiv.apply_symm_apply,hAt,hAway] at hOut

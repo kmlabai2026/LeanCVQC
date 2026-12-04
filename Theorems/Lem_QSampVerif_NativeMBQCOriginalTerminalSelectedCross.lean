@@ -41,7 +41,7 @@ private theorem discardedResourceResidual_cross {A R O : Type*}
 both sides of an arbitrary original coherent term. Its fresh hidden
 binary pad is averaged while the original selected pad remains fixed. -/
 theorem mbqcOriginalTerminalSelectedPad_crossAverage {A I S O : Type*}
-    [Fintype A] [Fintype I] [Fintype S] [DecidableEq S] (e : A ↪ I)
+    [Fintype A] [Fintype I] [DecidableEq I] [Fintype S] [DecidableEq S] (e : A ↪ I)
     (p : RowKey A) (aux : Matrix S S ℂ) (G H : Matrix O (Basis I S) ℂ)
     (ρ : Matrix (Basis I S) (Basis I S) ℂ) :
     let F := mbqcOriginalTerminalSelectionBasis e S
