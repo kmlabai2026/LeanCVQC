@@ -127,6 +127,37 @@ theorem originalNodeUseTerminalBasis_lower
   rw [Equiv.symm_apply_apply,P.fullNodeBankBasis_at,ambientPacketBasis_used,P.useBankPlace_packet]
   rfl
 
+/-- The unopened original member remains the same physical packet
+after all fourteen native invocations. -/
+theorem originalNodeUseTerminalBasis_inactive
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (x : Qubits ambient) (i : Fin 14) (g : Fin 3) (r : GadgetMemberEndpoint 2) :
+    let E := P.originalNodeUseTerminalBasis node member split tr
+    ((E x).1).2.1 i g r =
+      (P.fullNodeBankBasis node member x).1 (.inl (i,terminalInactiveSlot (member node i) (g,r))) := by
+  intro E
+  let U := nativeUseLayerTerminalEquiv v split tr (P.OriginalNodeLoadedReference node member)
+  change (U (E x).1).2.1 i g r = _
+  change (U (U.symm _)).2.1 i g r = _
+  rw [Equiv.apply_symm_apply]
+  let F := P.fullNodeBankBasis node member x
+  let a (j : Fin (Fintype.card UseBankPacket)) := F.1 (.inl (i,useBankPacketIndex.symm j))
+  change (localTerminalUseBasis v split tr (member node i) i a).2.2 g r = _
+  rw [localTerminalUseBasis_apply]
+  change F.1 (.inl (i,useBankPacketIndex.symm (useBankPacketIndex (terminalInactiveSlot (member node i) (g,r))))) = _
+  rw [Equiv.symm_apply_apply]
+
+theorem originalNodeUseTerminalBasis_outside
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (x : Qubits ambient) :
+    let E := P.originalNodeUseTerminalBasis node member split tr
+    ((E x).1).2.2.2 = (ambientPacketBasis (P.fullBankPlace node member) x).2 := by
+  intro E
+  let U := nativeUseLayerTerminalEquiv v split tr (P.OriginalNodeLoadedReference node member)
+  change (U (E x).1).2.2.2 = _
+  change (U (U.symm _)).2.2.2 = _
+  rw [Equiv.apply_symm_apply]
+  rfl
+
 /-- Insert the actual retired raw table as basis labels at the end of
 the use layer. An arbitrary adversarial operator on the loaded
 terminal register is carried by the corresponding rectangular native
