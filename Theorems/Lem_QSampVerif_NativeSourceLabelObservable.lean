@@ -49,6 +49,15 @@ noncomputable def nativeSourceLabelObservable (n k : ℕ)
   Finsupp.lsum ℝ fun labels =>
     (nativeSourceHistoryObservable n k (fun _ => effect labels)).comp (Finsupp.lsingle (R := ℝ) [])
 
+theorem nativeSourceLabelObservable_single (n k : ℕ)
+    (effect : List (Qubits 9) → Matrix (Qubits n) (Qubits n) ℂ)
+    (labels : List (Qubits 9)) (ρ : Matrix (Qubits (nativeSourceWidth n k)) (Qubits (nativeSourceWidth n k)) ℂ) :
+    nativeSourceLabelObservable n k effect (Finsupp.single labels ρ) =
+      (effect labels * referenceMarginal (nativeSourceLiveCore n k) ρ).trace.re := by
+  rw [nativeSourceLabelObservable,Finsupp.lsum_single,LinearMap.comp_apply,Finsupp.lsingle_apply,
+    nativeSourceHistoryObservable,Finsupp.lsum_single]
+  rfl
+
 theorem nativeSourceLabelObservable_transport (n k : ℕ)
     (effect : List (Qubits 9) → Matrix (Qubits n) (Qubits n) ℂ) (ρ : NativeSourcePublicState n k) :
     nativeSourceHistoryObservable n k (effect ∘ nativeSourceLabels) ρ =

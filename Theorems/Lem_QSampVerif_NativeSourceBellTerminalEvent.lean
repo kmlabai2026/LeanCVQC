@@ -6,8 +6,26 @@ set_option maxHeartbeats 1200000
 
 namespace QSampVerif.HNTest.NativeLabel
 
-open QAlgorithms QAlgorithms.Complexity NativePacket
+open QAlgorithms QAlgorithms.Complexity NativePacket HonestSourceEval
+open Turing NativeTapeTemplate BoundedStackExecution E261Clock NativeFixedTranscript
 open scoped Classical
+attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
+
+/-- The bounded terminal compiler reads the original clipped Bell
+reply in its actual measurement order. -/
+def nativeSourceBellRawTemplate {width r : ℕ} (ports : Fin r ↪ Fin width) (bound : ℕ) : Template width :=
+  (List.ofFn fun j => Sum.inr (ports j)).take bound
+
+theorem nativeSourceBellRawTemplate_value {width tape r : ℕ}
+    (source : Fin width ↪ Fin tape) (ports : Fin r ↪ Fin width) (bound : ℕ)
+    (a : Qubits tape) (raw : Qubits r) :
+    instantiate (Steane.replaceBits (ports.trans source) a raw ∘ source) (nativeSourceBellRawTemplate ports bound) =
+      (List.ofFn raw).take bound := by
+  unfold nativeSourceBellRawTemplate instantiate
+  rw [List.map_take,List.map_ofFn]
+  congr 2
+  funext j
+  exact Steane.replaceBits_inside (ports.trans source) a raw j
 
 /-- A protected classical test keeps the same value throughout the
 quantum continuation on each raw branch of the Bell response. -/
@@ -108,5 +126,45 @@ theorem nativeSourceBellTerminalEvent {n tape r : ℕ}
   have hBranch := nativeSourceTerminal_fiber W accept ok (write raw) (ket raw) hTape
   rw [hAccept raw] at hBranch
   exact hBranch
+
+/-- Install the original Bell score program in the full terminal
+circuit. The Born sum through the suffix equals the original guarded
+Bell instrument on every raw reply and arbitrary incoming state. -/
+theorem nativeSourceTapeBellFinish_event {n tape width cap t : ℕ} {f : Str → Str}
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]
+    (L : ProgramLayout tape width (Padded.width M.toTM2ComputableAux cap t))
+    (C₀ d K side N bound : ℕ) [NeZero side] (request : ℕ → RSPAttemptRequest)
+    (label : ℕ → Fin 9 → Fin width) (s : RoundStep n) (msg : Str)
+    (dst : Fin s.outW.length ↪ Fin tape) (rawTemplate : Template width) (a : Qubits tape)
+    (hPositive : 0 < cap) (hRaw : ∀ j, a (dst j) = false) (hWork : ∀ j, a (L.work j) = false)
+    (hDst : ∀ j, dst j ∉ Set.range L.work) (hFresh : ∀ j, L.work j ∉ Set.range dst)
+    (hLabel : ∀ i j, L.source (label i j) ∉ Set.range dst) :
+    let w := nativeSourceLoggedBellGuardTemplate C₀ d K side N request label rawTemplate
+    let log := nativeSourceProtectedLog K N request (fun i j => a (L.source (label i j)))
+    let ok := AdaptiveTapeSchedule.terminalAnswer M cap t L hPositive
+    let passed (raw : Qubits s.outW.length) := rspAttemptChecks C₀ d K log && rspTagReplyAccepted side log ((List.ofFn raw).take bound)
+    let C := nativeSourceFixedReply s msg dst ++ Steane.embedCircuit (packetWire n tape) (programCircuit M cap t L w)
+    M.time.eval w.length ≤ t → w.length+t*pushMax M.tm.m ≤ cap →
+    (∀ raw : Qubits s.outW.length, instantiate (Steane.replaceBits dst a raw ∘ L.source) rawTemplate = (List.ofFn raw).take bound) →
+    (∀ v : Qubits width,
+      f (instantiate v w) = unary (rspAttemptChecks C₀ d K (nativeSourceProtectedLog K N request (fun i j => v (label i j))) &&
+        rspTagReplyAccepted side (nativeSourceProtectedLog K N request (fun i j => v (label i j))) (instantiate v rawTemplate)).toNat) →
+    ∃ record : Qubits s.outW.length → Qubits tape,
+      (∀ raw, record raw ∘ dst = raw ∧ record raw ok = passed raw) ∧
+      (∀ raw j, j ∉ Set.range L.work → j ∉ Set.range dst → record raw j = a j) ∧
+      ∀ (W : Layered (n+tape)) (accept : Qubits (n+tape) → Bool) (ψ : QState n),
+        (∀ l ∈ W, ∀ g ∈ l, ∀ j, historyMixingWire g ≠ some (packetWire n tape j)) →
+        (∑ x, if x (packetWire n tape ok) && accept x then ‖runLayered (C++W) (withPacket ψ a) x‖^2 else 0) =
+          ∑ raw, if passed raw then ∑ x, if accept x then
+            ‖runLayered W (withPacket (response (some s) msg ψ raw) (record raw)) x‖^2 else 0 else 0 := by
+  intro w log ok passed C hTime hCap hTemplate hFormat
+  obtain ⟨record,hRecorded,hKeeps,hCircuit⟩ := nativeSourceTapeBellFinish_run M L C₀ d K side N bound request
+    label s msg dst rawTemplate a hPositive hRaw hWork hDst hFresh hLabel hTime hCap hTemplate hFormat
+  have hDistinct : Function.Injective record := by
+    intro u v h
+    exact ((hRecorded u).1).symm.trans ((congrArg (fun x => x ∘ dst) h).trans (hRecorded v).1)
+  refine ⟨record,hRecorded,hKeeps,fun W accept ψ hTape => ?_⟩
+  exact nativeSourceBellTerminalEvent C W accept ok a ψ record hDistinct (fun r => response (some s) msg ψ r)
+    passed (hCircuit ψ) (fun r => (hRecorded r).2) hTape
 
 end QSampVerif.HNTest.NativeLabel

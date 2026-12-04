@@ -92,6 +92,30 @@ theorem tests_placed (live : ℕ → ℕ) (width : Fin N → ℕ)
     rw [← (T i).placedTests_all (chart (i.val+1)) (slot i) x,List.all_eq_true] at hi
     exact hi p hm
 
+/-- The terminal circuit uses one protected layout and one list of
+literal checks across all selected ciphertext inputs. -/
+theorem update_preserves_terminal {N m tape : ℕ} (live : ℕ → ℕ) (width : Fin N → ℕ)
+    (T : ∀ i : Fin N, NativeSourceLoggedCall (live i.val) (live (i.val+1)) (width i))
+    (selected : Fin N) (U : NativeSourceLoggedCall (live selected.val) (live (selected.val+1)) (width selected))
+    (slot : ∀ i, Fin (width i) ↪ Fin tape)
+    (hPorts : U.ports = (T selected).ports) (hTests : U.tests = (T selected).tests) :
+    let V := Function.update T selected U
+    (∀ i, (V i).ports = (T i).ports) ∧
+    (List.ofFn (fun i => (V i).placedTests m (slot i))).flatten =
+      (List.ofFn (fun i => (T i).placedTests m (slot i))).flatten := by
+  intro V
+  have hLabel (i : Fin N) : (V i).ports = (T i).ports := by
+    by_cases h : i = selected
+    · subst i
+      simpa only [V,Function.update_self] using hPorts
+    · simp only [V,Function.update_of_ne h]
+  have hCheck (i : Fin N) : (V i).placedTests m (slot i) = (T i).placedTests m (slot i) := by
+    by_cases h : i = selected
+    · subst i
+      simp only [V,Function.update_self,placedTests,hTests]
+    · simp only [V,Function.update_of_ne h]
+  exact ⟨hLabel,congrArg (fun f : Fin N → List (Fin (m+tape) × Bool) => (List.ofFn f).flatten) (funext hCheck)⟩
+
 end NativeSourceLoggedCall
 
 end QSampVerif.HNTest.NativeLabel

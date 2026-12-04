@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_NativeSourceRetainedCutExperiment
 import Theorems.Lem_QSampVerif_NativeSourceTapeInitialize
 import Theorems.Lem_QSampVerif_NativeSourceTapeOrderedCut
+import Theorems.Lem_QSampVerif_NativeSourceFixedCipherAverage
 
 set_option autoImplicit false
 set_option maxHeartbeats 1350000
@@ -81,6 +82,24 @@ theorem nativeSourceFixedCutValue_ordered_event (S : QFHEScheme) (κ L : ℕ) (q
   refine congrArg (fun r : ℝ => ((2 : ℝ)^S.genCoins κ L)⁻¹*r) (Finset.sum_congr rfl fun g _ => ?_)
   refine congrArg (fun r : ℝ => ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹*r) (Finset.sum_congr rfl fun c _ => ?_)
   exact hTerm _
+
+/-- The selected draw remains one original uniform key and encryption
+sample in the complete guarded experiment. An exact terminal value
+for each ciphertext extends to exactly the weighted full experiment. -/
+theorem nativeSourceFixedCutValue_average {m : ℕ} (S : QFHEScheme) (κ L : ℕ) (q : Question 9)
+    (C : Str → Layered m) (tests : List (Fin m × Bool)) (value : Str → ℝ)
+    (hValue : ∀ msg, (∑ x : Qubits m, if tests.all (fun t => x t.1 == t.2) then
+      ‖runLayered (C msg) (zeroState m) x‖^2 else 0) = value msg) :
+    nativeSourceFixedCutValue S κ L q C tests =
+      ∑ a : RSPAttemptCipherCoins S κ L, nativeSourceCipherWeight S κ L *
+        value (let keys := S.gen κ L (List.ofFn a.1)
+          tup [keys.2,S.enc κ keys.1 (q.fixedCode (Question.frameWidth 9)) (List.ofFn a.2)]) := by
+  unfold nativeSourceFixedCutValue
+  simp only [hValue]
+  rw [Fintype.sum_prod_type,Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro g _
+  simp only [Finset.mul_sum,nativeSourceCipherWeight,mul_assoc]
 
 /-- Splice the selected fixed ciphertext into the actual chronological
 tape program. Its prefix has already prepared the original prover,

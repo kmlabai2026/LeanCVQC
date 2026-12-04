@@ -1,6 +1,8 @@
 import Theorems.Lem_QSampVerif_NativeSourceLoggedCall
 import Theorems.Lem_QSampVerif_NativeSourceTapeLocalRetained
 import Theorems.Lem_QSampVerif_NativeSourceTapeLocalAttempt
+import Theorems.Lem_QSampVerif_NativeSourceRetainedSlice
+import Theorems.Lem_QSampVerif_NativeSourceLocalCallDensity
 
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
@@ -9,7 +11,7 @@ namespace QSampVerif.HNTest.NativeLabel
 
 open QAlgorithms QAlgorithms.Complexity NativePacket NativeFixedTranscript
 open Turing NativeTapeTemplate BoundedStackExecution E261Clock HonestSourceEval
-open scoped Classical
+open scoped Classical Matrix
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
 /-- The original unretained test records one vote and leaves its other
@@ -79,6 +81,39 @@ noncomputable def nativeSourceRetainedWordLoggedCall {n : ℕ} (first next : Rou
   NativeSourceLoggedCall.unguarded (nativeSourceCanonicalRetainedCall first next message anchor word work)
     (nativeSourceAttemptAnswer _ _ _) (fun _ => rfl)
 
+/-- The selected ciphertext changes the original first response
+gates. The physical addresses, initial tape, and final checks are
+fixed across both challenge messages. -/
+theorem nativeSourceRetainedWordLoggedCall_static {n : ℕ} (first next : RoundStep n)
+    (left right : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (work : ℕ) :
+    let L := nativeSourceRetainedWordLoggedCall first next left anchor word work
+    let R := nativeSourceRetainedWordLoggedCall first next right anchor word work
+    L.call.seed = R.call.seed ∧ L.call.input = R.call.input ∧ L.ports = R.ports ∧ L.tests = R.tests :=
+  ⟨rfl,rfl,rfl,rfl⟩
+
+/-- The selected challenge stage in the actual ordered schedule is
+the literal physical comparator circuit at the same allocated slice. -/
+theorem nativeSourceRetainedWordLoggedCall_placed {n m tape : ℕ} (first next : RoundStep n)
+    (message : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (work : ℕ)
+    (chart : Fin (regularTagWidth n) ↪ Fin m) :
+    let r := first.outW.length
+    let s := (reentryResponseStep next anchor []).outW.length
+    ∀ slot : Fin (nativeSourceAttemptTapeWidth r s work) ↪ Fin tape,
+      ((nativeSourceRetainedWordLoggedCall first next message anchor word work).call.placed chart slot).circuit =
+        Steane.embedCircuit (sourceTapeChartPlacement chart tape) (nativeSourceTapeFixedRetainedWord first next message anchor word
+          ((nativeSourceAttemptFirstRaw r s work).trans slot) ((nativeSourceAttemptAnswer r s work).trans slot)
+          ((nativeSourceAttemptSecondRaw r s work).trans slot)) := by
+  intro r s slot
+  let size := nativeSourceAttemptTapeWidth r s work
+  let T := nativeSourceCanonicalRetainedCall first next message anchor word work
+  let F := nativeSourceAttemptFirstRaw r s work
+  let A := nativeSourceAttemptAnswer r s work
+  let B := nativeSourceAttemptSecondRaw r s work
+  change Steane.embedCircuit (nativeSourceTapeSlicePlacement m slot)
+    (Steane.embedCircuit (sourceTapeChartPlacement chart size) T.circuit) = _
+  rw [nativeSourceCanonicalRetainedCall_circuit,native_embedCircuit_trans,← nativeSourceTapeSlicePlacement_comp_chart,
+    ← native_embedCircuit_trans,nativeSourceTapeFixedRetainedWord_embedSlice]
+
 theorem nativeSourceRetainedWordLoggedCall_label {n : ℕ} (first next : RoundStep n)
     (message : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (work : ℕ)
     (u : Qubits first.outW.length) (v : Qubits 9) (b : Qubits next.outW.length) :
@@ -99,5 +134,30 @@ theorem nativeSourceRetainedWordLoggedCall_label {n : ℕ} (first next : RoundSt
   funext j
   have hAB : A j ∉ Set.range B := nativeSourceTapeSlice_off (nativeSourceAttemptSlices r s work) (by decide : (2 : Fin 6) ≠ 1) j
   exact (Steane.replaceBits_outside B _ _ _ hAB).trans (Steane.replaceBits_inside A _ _ j)
+
+/-- The complete native retained word evaluates directly on the
+literal triple of raw first reply, written label, and reserved reply. -/
+theorem nativeSourceRetainedWordLoggedCall_density {n : ℕ} (first next : RoundStep n)
+    (message : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (work : ℕ)
+    (labels : List (Qubits 9)) (ψ : QState n) :
+    let T := nativeSourceRetainedWordLoggedCall first next message anchor word work
+    T.call.publicDensityStep (fun prev raw => prev++[T.label (T.call.record raw)])
+      (Finsupp.single labels (Matrix.vecMulVec ψ (star ψ))) =
+      ∑ p : Qubits first.outW.length × Qubits 9 × Qubits next.outW.length,
+        let φ := nativeSourceRetainedWordKet first next message anchor word ψ p.1 p.2.1 p.2.2
+        Finsupp.single (labels++[p.2.1]) (Matrix.vecMulVec φ (star φ)) := by
+  intro T
+  let R := Qubits first.outW.length × Qubits 9 × Qubits next.outW.length
+  let e : R ≃ T.call.Report := Equiv.refl _
+  rw [T.call.publicDensityStep_single e]
+  apply Finset.sum_congr rfl
+  intro p _
+  let C := nativeSourceCanonicalRetainedCall first next message anchor word work
+  have hLabel := nativeSourceRetainedWordLoggedCall_label first next message anchor word work p.1 p.2.1 p.2.2
+  have hKet := (nativeSourceCanonicalRetainedCall_report first next message anchor word work p.1 p.2.1 p.2.2 ψ).1
+  change Finsupp.single (labels++[T.label (C.record (p.1,p.2.1,p.2.2))])
+    (Matrix.vecMulVec (C.ket (p.1,p.2.1,p.2.2) ψ) (star (C.ket (p.1,p.2.1,p.2.2) ψ))) = _
+  rw [hKet]
+  exact congrArg (fun v => Finsupp.single (labels++[v]) _) hLabel
 
 end QSampVerif.HNTest.NativeLabel

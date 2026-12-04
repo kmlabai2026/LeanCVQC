@@ -147,6 +147,26 @@ theorem nativeSourceAttemptChart_growing (n : ℕ) (windows : RSPKeepWindows) (i
   rw [hExtra,Nat.add_mul,one_mul]
   omega
 
+/-- The selected retained cutoff uses the actual grown chart.
+Every earlier native stage goes to its same final coordinates after
+placing the original prefix in this cutoff chart. -/
+theorem nativeSourceAttemptCut_prefix_chart (n : ℕ) (windows : RSPKeepWindows) (i : Fin windows.tagged.length)
+    (h : (windows.tagged.get i).2 = true) (j : ℕ) (hj : j ≤ i.val) :
+    let rank := nativeSourceAttemptRank windows
+    let hRank : rank i.val+1 = rank (i.val+1) := by
+      change nativeSourceAttemptRank windows i.val+1 = nativeSourceAttemptRank windows (i.val+1)
+      rw [nativeSourceAttemptRank_succ,h]
+      rfl
+    let chart := (finCongr (congrArg (nativeSourceWidth n) hRank)).toEmbedding.trans
+      (nativeSourceAttemptChart n windows (i.val+1))
+    (nativeSourceAttemptChartTo n windows j i.val hj).trans
+        ((regularTagInputWire (nativeSourceWidth n (rank i.val))).trans chart) =
+      nativeSourceAttemptChart n windows j := by
+  intro rank hRank chart
+  have hCut : (regularTagInputWire (nativeSourceWidth n (rank i.val))).trans chart = nativeSourceAttemptChart n windows i.val := by
+    exact nativeSourceAttemptChart_growing n windows i h
+  rw [hCut,nativeSourceAttemptChartTo_trans_final]
+
 /-- Read the physical attempt index and retained rank from its place
 in the original tagged list. -/
 theorem nativeSourceAttemptRank_ofSplit (choose : ℕ → Bool) (K N i : ℕ) (kept : Bool)

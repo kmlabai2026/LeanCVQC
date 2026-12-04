@@ -14,7 +14,7 @@ private theorem historyMixingWire_embed {n m : ℕ} (e : Fin n ↪ Fin m) (g : I
     historyMixingWire (Steane.embedInstr e g) = (historyMixingWire g).map e := by
   cases g <;> rfl
 
-private theorem nativeSourceProtectedAddress_embed {n m : ℕ} (e : Fin n ↪ Fin m) (C : Layered n)
+theorem nativeSourceProtectedAddress_embed {n m : ℕ} (e : Fin n ↪ Fin m) (C : Layered n)
     (p : Fin n) (hOff : ∀ l ∈ C, ∀ g ∈ l, historyMixingWire g ≠ some p)
     (l : List (Instr m)) (hl : l ∈ Steane.embedCircuit e C) (g : Instr m) (hg : g ∈ l) :
     historyMixingWire g ≠ some (e p) := by
