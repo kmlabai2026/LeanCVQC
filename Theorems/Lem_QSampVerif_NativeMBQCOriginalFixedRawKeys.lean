@@ -82,6 +82,23 @@ theorem mbqcOriginalHorizontalFixedRawKeyCut_native {n rows cols k r c cap : ℕ
     ((mbqcOriginalHorizontalFixedRawKeyCut h mode (nativeMBQCClippedFirst cap raw)).symm (next,δ,p)).1 =
       ((mbqcOriginalHorizontalKeyCut h mode).symm (next,δ,p,nativeMBQCDirectClippedWord cap raw+p.1)).1 := rfl
 
+/-- A fixed real raw reply changes only the surviving horizontal
+endpoint's key. All other live keys keep their original vertex. -/
+theorem mbqcOriginalHorizontalFixedRawKeyCut_away {rows cols k r c : ℕ}
+    (h : (brickworkEdges rows cols)[k]? = some (.horizontal r c)) (mode : MBQCHorizontalMode)
+    (raw : Bool) (old : Keys rows cols k) (mask : Bool)
+    (i : {v : MBQCOriginalLiveVertex rows cols ((brickworkEdges rows cols).take (k+1)) //
+      v ≠ mbqcOriginalHorizontalRight h}) :
+    (mbqcOriginalHorizontalFixedRawKeyCut h mode raw (old,mask)).1 i.val =
+      mbqcOriginalHorizontalSurvivorKeys h old i.val := by
+  let e := mbqcOriginalHorizontalKeyCut h mode
+  let t := e (old,mask,raw)
+  have hKeep := (mbqcOriginalHorizontalKeyCut_inverse h mode t.1 t.2.1 t.2.2.1 t.2.2.2).2.2.2 i
+  change mbqcOriginalHorizontalSurvivorKeys h (e.symm t).1 i.val = t.1 i.val at hKeep
+  have hOld : e.symm t = (old,mask,raw) := e.symm_apply_apply _
+  rw [hOld] at hKeep
+  exact hKeep.symm
+
 /-- The fresh mask and all pads in the fixed-raw fiber produce the
 actual public command and the true private update on that reply. -/
 theorem mbqcOriginalHorizontalFixedRawKeyCut_replay {n rows cols k r c cap : ℕ}

@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalVerticalKeyCut
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalHorizontalPads
 
 set_option autoImplicit false
 set_option maxHeartbeats 3800000
@@ -21,6 +22,17 @@ noncomputable def mbqcOriginalVerticalRetain {rows cols k r c : ℕ}
     rw [List.take_succ_eq_append_getElem hk,hAt]
   (Equiv.cast (congrArg (MBQCOriginalLiveVertex rows cols) he)).trans
     (mbqcOriginalLive_vertical rows cols ((brickworkEdges rows cols).take k) r c)
+
+/-- A vertical native command leaves every retained vertex on its
+original physical row and column. -/
+theorem mbqcOriginalVerticalRetain_address {rows cols k r c : ℕ}
+    (h : (brickworkEdges rows cols)[k]? = some (.vertical r c)) (v : At rows cols (k+1)) :
+    ((mbqcOriginalVerticalRetain h) v).val = v.val := by
+  have he : (brickworkEdges rows cols).take (k+1) = (brickworkEdges rows cols).take k++[.vertical r c] := by
+    obtain ⟨hk,hAt⟩ := List.getElem?_eq_some_iff.mp h
+    rw [List.take_succ_eq_append_getElem hk,hAt]
+  change ((Equiv.cast (congrArg (MBQCOriginalLiveVertex rows cols) he)) v).val = v.val
+  exact mbqcOriginalLiveCast_address he v
 
 private theorem padBank_reindex {V V' S : Type*} [Fintype V] [Fintype V'] (f : V' ≃ V)
     (key : V → MBQCPadWord.Key) (aux : Matrix S S ℂ) :

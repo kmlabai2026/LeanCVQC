@@ -39,6 +39,18 @@ noncomputable def mbqcOriginalHorizontalSurvivors {rows cols k r c : ℕ}
   (Equiv.cast (congrArg (Live rows cols) (horizontal_after_prefix h))).trans
     (mbqcOriginalLive_remove rows cols ((brickworkEdges rows cols).take k) (mbqcOriginalHorizontalLeft h).val)
 
+theorem mbqcOriginalLiveCast_address {rows cols : ℕ} {a b : List BrickworkEdge} (h : a = b) (v : Live rows cols a) :
+    ((Equiv.cast (congrArg (Live rows cols) h)) v).val = v.val := by
+  subst b
+  rfl
+
+/-- The surviving original graph vertex retains its original physical
+row and column through the horizontal deletion. -/
+theorem mbqcOriginalHorizontalSurvivors_address {rows cols k r c : ℕ}
+    (h : (brickworkEdges rows cols)[k]? = some (.horizontal r c)) (v : After rows cols k) :
+    ((mbqcOriginalHorizontalSurvivors h v).val).val = v.val :=
+  mbqcOriginalLiveCast_address (horizontal_after_prefix h) v
+
 private theorem horizontalSplit_transport {rows cols : ℕ} {before after : List BrickworkEdge}
     (left : Live rows cols before) (S : Type*)
     (h : after = before ++ [.horizontal left.val.1.val left.val.2.val])

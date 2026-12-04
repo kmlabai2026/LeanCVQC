@@ -97,6 +97,33 @@ private theorem fixedRawKeyStep_vertical {n rows cols k r c : ℕ} (hk : k < (br
     obtain ⟨rfl,rfl⟩ := he
     rfl
 
+/-- At a real original horizontal clock, the full fixed-raw key
+fiber uses exactly its original new table and published phase. -/
+theorem mbqcOriginalCopyFixedRawKeyStep_horizontal_values {n rows cols k r c : ℕ}
+    (hk : k < (brickworkEdges rows cols).length) (h : (brickworkEdges rows cols)[k]? = some (.horizontal r c))
+    (cap : ℕ) (mode : ℕ → ℕ → MBQCHorizontalMode) (s : RoundStep n) (raw : Qubits s.outW.length)
+    (old : Keys rows cols k) (mask : mbqcOriginalCopyFreshMask rows cols k) :
+    let v := mbqcOriginalCopyFixedRawKeyStep hk cap mode s raw (old,mask)
+    let e : mbqcOriginalCopyFreshMask rows cols k ≃ Bool := Equiv.cast (by simp only [mbqcOriginalCopyFreshMask,h])
+    let a : Angle rows cols k ≃ ZMod 8 := Equiv.cast (by simp only [Angle,mbqcOriginalCopyPublicAngle,h])
+    let t := mbqcOriginalHorizontalFixedRawKeyCut h (mode r c) (nativeMBQCClippedFirst cap raw) (old,e mask)
+    (v.1,a v.2.1) = (t.1,t.2.1) := by
+  intro v e a t
+  unfold v
+  rw [fixedRawKeyStep_horizontal hk h]
+  change (t.1,a (a.symm t.2.1)) = _
+  rw [Equiv.apply_symm_apply]
+
+/-- The zero-mask vertical fiber is the original CZ rekey on the
+retained chart, with no hidden measurement outcome. -/
+theorem mbqcOriginalCopyFixedRawKeyStep_vertical_key {n rows cols k r c : ℕ}
+    (hk : k < (brickworkEdges rows cols).length) (h : (brickworkEdges rows cols)[k]? = some (.vertical r c))
+    (cap : ℕ) (mode : ℕ → ℕ → MBQCHorizontalMode) (s : RoundStep n) (raw : Qubits s.outW.length)
+    (old : Keys rows cols k) (mask : mbqcOriginalCopyFreshMask rows cols k) :
+    (mbqcOriginalCopyFixedRawKeyStep hk cap mode s raw (old,mask)).1 = mbqcOriginalVerticalKeyCut h old := by
+  rw [fixedRawKeyStep_vertical hk h]
+  rfl
+
 /-- The fixed-raw reindexing and the backwards graph evaluator recover
 exactly the same original live key table at each cut. -/
 theorem mbqcOriginalCopyFixedRawKeyStep_inverse {n rows cols k : ℕ} (hk : k < (brickworkEdges rows cols).length)

@@ -19,7 +19,7 @@ private theorem pairedCZ_involutive : Function.Involutive (fun p : Key × Key =>
   intro p
   exact pairedCZEquiv.symm_apply_apply p
 
-private theorem verticalUpdates_left_right {rows cols k r c : ℕ}
+theorem mbqcOriginalVerticalUpdatedKeys_pair {rows cols k r c : ℕ}
     (h : (brickworkEdges rows cols)[k]? = some (.vertical r c)) (old : At rows cols k → Key) :
     let top := mbqcOriginalVerticalEndpoints h 0
     let bottom := mbqcOriginalVerticalEndpoints h 1
@@ -45,8 +45,8 @@ private theorem verticalUpdatedKeys_involutive {rows cols k r c : ℕ}
   let bottom := mbqcOriginalVerticalEndpoints h 1
   let next := mbqcOriginalVerticalUpdatedKeys h key
   let done := mbqcOriginalVerticalUpdatedKeys h next
-  have hOne : (next top,next bottom) = mbqcCZKeys (key top) (key bottom) := verticalUpdates_left_right h key
-  have hTwo : (done top,done bottom) = mbqcCZKeys (next top) (next bottom) := verticalUpdates_left_right h next
+  have hOne : (next top,next bottom) = mbqcCZKeys (key top) (key bottom) := mbqcOriginalVerticalUpdatedKeys_pair h key
+  have hTwo : (done top,done bottom) = mbqcCZKeys (next top) (next bottom) := mbqcOriginalVerticalUpdatedKeys_pair h next
   have hP : (done top,done bottom) = (key top,key bottom) :=
     hTwo.trans ((congrArg (fun p : Key × Key => mbqcCZKeys p.1 p.2) hOne).trans
       (pairedCZ_involutive (key top,key bottom)))
