@@ -112,6 +112,24 @@ theorem targetHadamardDecodedPlainInput_trapZero {R : Type*} [Fintype R] [Decida
   unfold targetHadamardDecodedPlainInput
   rw [nativePacket_row_tensor,hRow,Matrix.mulVec_zero]
 
+theorem targetHadamardDecodedRow_mass_eq {R : Type*} [Fintype R] [DecidableEq R]
+    (v n : ℕ) (i : Fin n) (b : BellLabel)
+    (u : HadamardWord v × (RegisterBasis v n × R) → ℂ) (w : HadamardWord v) :
+    let frame := Function.update (fun _ : Fin n => (false,false)) i b
+    let F := packetBankPadMatrix (Equiv.refl (Positions v))
+      (fun j => ⟨dataMask (frame j).1,dataMask (frame j).2⟩) ⊗ₖ (1 : Matrix R R ℂ)
+    nativePlainMass (fun c =>
+      (((1 : Matrix (HadamardWord v) (HadamardWord v) ℂ) ⊗ₖ Fᴴ) *ᵥ u) (w,c)) =
+      nativePlainMass (fun c => u (w,c)) := by
+  intro frame F
+  have hF : (Fᴴ)ᴴ * Fᴴ = 1 := by
+    rw [Matrix.conjTranspose_conjTranspose]
+    unfold F
+    rw [Matrix.conjTranspose_kronecker,Matrix.conjTranspose_one,← Matrix.mul_kronecker_mul,
+      packetBankPadMatrix_mul_conjTranspose,Matrix.one_mul,Matrix.one_kronecker_one]
+  rw [nativePacket_row_tensor]
+  exact nativePlainMass_isometry Fᴴ hF _
+
 /-- Summing every strict original H Bell refinement consumes at most
 the incoming clear mass, even for an arbitrary physical input row.
 The decoded frame preserves each individual row mass. -/
@@ -133,19 +151,8 @@ theorem targetHadamardDecodedRow_refinementMass_le {R : Type*} [Fintype R] [Deci
     let d : UseDecodedRecord := (fun _ => b,default)
     exact nativeUseGroupAcceptSet_mem_iff_decode v π d (.hadamard 0) y
   have hRow (b : BellLabel) (y : HadamardWord v) :
-      nativePlainMass (fun c => read b (y+q,c)) = effect y := by
-    let frame := Function.update (fun _ : Fin n => (false,false)) i b
-    let p (j : Fin n) : Pad (Positions v) := ⟨dataMask (frame j).1,dataMask (frame j).2⟩
-    let P := packetBankPadMatrix (Equiv.refl _) p
-    let F := P ⊗ₖ (1 : Matrix R R ℂ)
-    have hF : (Fᴴ)ᴴ * Fᴴ = 1 := by
-      rw [Matrix.conjTranspose_conjTranspose]
-      unfold F
-      rw [Matrix.conjTranspose_kronecker,Matrix.conjTranspose_one,← Matrix.mul_kronecker_mul,
-        packetBankPadMatrix_mul_conjTranspose,Matrix.one_mul,Matrix.one_kronecker_one]
-    change nativePlainMass (fun c => (((1 : Matrix (HadamardWord v) (HadamardWord v) ℂ) ⊗ₖ Fᴴ) *ᵥ u) (y+q,c)) = _
-    rw [nativePacket_row_tensor]
-    exact nativePlainMass_isometry Fᴴ hF _
+      nativePlainMass (fun c => read b (y+q,c)) = effect y :=
+    targetHadamardDecodedRow_mass_eq v n i b u (y+q)
   simp only [hRow]
   change (∑ b : BellLabel, ∑ y ∈ strictBellWords v 1 π (fun _ => b), effect y) ≤ _
   have hSum (b : BellLabel) : (∑ y ∈ strictBellWords v 1 π (fun _ => b), effect y) =
