@@ -70,6 +70,17 @@ noncomputable def nativeUseLayerRawTableEquiv (v : ℕ) :
         (Equiv.piCongrRight fun k =>
           (Equiv.cast (congrArg (G v) (address_group k))).trans (nativeUseLayerWordEquiv v k).symm)))
 
+/-- Read the addressed native group's raw word from the chronological
+layer table in that group's original local coordinates. -/
+theorem nativeUseLayerRawTableEquiv_local (v : ℕ) (raw : Fin 14 → UseRawRecord v) (k : Fin (14*10)) :
+    nativeUseLayerWordEquiv v k (nativeUseLayerRawTableEquiv v raw k) =
+      nativeUseRawGroupEquiv v (raw (nativeUseLayerAddress k).1) (nativeUseLayerGroup (nativeUseLayerAddress k).2) := by
+  let E := nativeUseLayerWordEquiv v k
+  let i := (nativeUseLayerAddress k).1
+  change E (E.symm (cast (congrArg (G v) (address_group k))
+    (nativeUseRawGroupEquiv v (raw i) (localAddress.symm.symm k).2))) = _
+  rw [E.apply_symm_apply,rawGroup_cast v (raw i) (address_group k)]
+
 private theorem loadedNativeUseRound_raw_group {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
     (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (raw : UseRawRecord v) (b : UseDecodedRecord) (g : NativeUseGroup) :
