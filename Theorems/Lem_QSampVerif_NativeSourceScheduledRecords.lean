@@ -49,12 +49,7 @@ theorem scheduledFirstFormat_occupied {S : QFHEScheme} {original rounds cap time
     D.time.eval word₀.length ≤ t₀ → C.time.eval word₁.length ≤ t₁ → B.time.eval word₂.length ≤ t₂ →
     word₀.length + t₀ * pushMax D.tm.m ≤ cap₀ → word₁.length + t₁ * pushMax C.tm.m ≤ cap₁ →
     word₂.length + t₂ * pushMax B.tm.m ≤ cap₂ →
-    (∀ z : Qubits (MarkedSourcePrepass.width original rounds K bits + rawWidth),
-      let x := z ∘ coreWire (MarkedSourcePrepass.width original rounds K bits) rawWidth
-      validTape (original := original) (rounds := rounds) (K := K) (bits := bits) x →
-      f₀ (instantiate z word₀) = markedDefectPayload (measured x (z ∘ packetWire (MarkedSourcePrepass.width original rounds K bits) rawWidth)) ∧
-      f₁ (instantiate x word₁) = List.ofFn (selected x).record ∧
-      f₂ (instantiate x word₂) = List.ofFn (markedPolicyRecord right (policy x))) →
+    FormatWordSpec (original := original) (rawWidth := rawWidth) S reference right f₀ f₁ f₂ bits C₀ d κ L modes i code clip →
     ∀ (formats : ∀ j : Fin rounds, PlacedMarkedFormat j ((work j).trans baseWire)) (anchor : Fin rounds → Fin 9),
     let A := fun j => scheduledMarkedAttempt (time := time) P base M hWidth j (formats j).circuit (anchor j)
     let prepass := scheduledCircuit (time := time) P original rounds bits w₀ w₁ w₂ C₀ d κ L modes M hWidth
@@ -67,7 +62,8 @@ theorem scheduledFirstFormat_occupied {S : QFHEScheme} {original rounds cap time
       y ∘ e ∘ (continuation P.n).record = (selected (y ∘ place)).record ∧
       y ∘ markedPolicyTarget P.n rounds extra i = markedPolicyRecord right (policy (y ∘ place)) ∧
       ∃ x, ψ x ≠ 0 ∧ y ∘ place = x ∘ place ∧ y ∘ raw = x ∘ raw ∧
-        y (priorAbortPort P.n rounds extra i) = priorAbortRead i x := by
+        y (priorAbortPort P.n rounds extra i) = priorAbortRead i x ∧
+        ∀ j, j ∉ Set.range ((work i).trans baseWire) → j ∉ Set.range e → y j = x j := by
   intro K w₀ w₁ w₂ base reserved extra area baseWire work place e ports raw rawWidth word₀ word₁ word₂ measured selected policy
     words hMsgTime hMsgCap hTime₀ hTime₁ hTime₂ hCap₀ hCap₁ hCap₂ hWord formats anchor A prepass ψ format y hy
   let size := MarkedSourcePrepass.width original rounds K bits
@@ -111,12 +107,12 @@ theorem scheduledFirstFormat_occupied {S : QFHEScheme} {original rounds cap time
     change (validTape (z ∘ coreWire size rawWidth) → _) at h
     rw [hSeed,hLetter] at h
     exact h (hValid x hx)
-  obtain ⟨x,hx,hSeed,hReply,hDefect,hCont,hPolicy,hAbort⟩ :=
+  obtain ⟨x,hx,hSeed,hReply,hDefect,hCont,hPolicy,hAbort,hOutside⟩ :=
     placedFormat_occupied (n := P.n) (original := original) (reserved := reserved) D C B cap₀ t₀ cap₁ t₁ cap₂ t₂
       hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes i code clip raw hRaw hRawChart measured selected policy right ψ
       hTime₀ hTime₁ hTime₂ hCap₀ hCap₁ hCap₂ hReady (fun x hx => (hValues x hx).1)
       (fun x hx => (hValues x hx).2.1) (fun x hx => (hValues x hx).2.2) y hy
   exact ⟨fun q => by rw [hSeed,hReply]; exact hDefect q,by rw [hSeed]; exact hCont,
-    by rw [hSeed]; exact hPolicy,⟨x,hx,hSeed,hReply,hAbort⟩⟩
+    by rw [hSeed]; exact hPolicy,⟨x,hx,hSeed,hReply,hAbort,hOutside⟩⟩
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass

@@ -71,6 +71,17 @@ noncomputable def markedPolicyProgramCircuit {n rounds extra tape cap time : ℕ
     (w : Template tape) : Layered (arenaWidth n rounds extra) :=
   programCircuit M cap time P w ++ NativeWireGather.circuit (markedPolicyGather i port)
 
+theorem markedPolicyProgramCircuit_target_record {n rounds extra tape cap time : ℕ} {f : Str → Str}
+    (i : Fin rounds) (port : Fin 3 ↪ Fin extra) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (P : ProgramLayout (arenaWidth n rounds extra) tape (Padded.width M.toTM2ComputableAux cap time))
+    (w : Template tape) {l : List (Instr (arenaWidth n rounds extra))}
+    (hl : l ∈ markedPolicyProgramCircuit i port M P w) {g : Instr (arenaWidth n rounds extra)} (hg : g ∈ l)
+    {u : Fin (arenaWidth n rounds extra)} (hu : historyMixingWire g = some u) :
+    u ∈ Set.range P.work ∨ u ∈ Set.range (markedPolicyTarget n rounds extra i) := by
+  rcases List.mem_append.mp hl with hl | hl
+  · exact Or.inl (programCircuit_target_mem M _ _ P w hl hg hu)
+  · exact Or.inr (gather_target_mem (markedPolicyGather i port) hl hg hu)
+
 theorem markedPolicyProgramCircuit_target_mem {n rounds extra tape cap time : ℕ} {f : Str → Str}
     (i : Fin rounds) (port : Fin 3 ↪ Fin extra) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
     [∀ r, Fintype (M.tm.Γ r)] (P : ProgramLayout (arenaWidth n rounds extra) tape (Padded.width M.toTM2ComputableAux cap time))
@@ -78,10 +89,9 @@ theorem markedPolicyProgramCircuit_target_mem {n rounds extra tape cap time : �
     (hl : l ∈ markedPolicyProgramCircuit i port M P w) {g : Instr (arenaWidth n rounds extra)} (hg : g ∈ l)
     {u : Fin (arenaWidth n rounds extra)} (hu : historyMixingWire g = some u) :
     u ∈ Set.range P.work ∨ u ∈ Set.range (attemptPlacement n rounds extra i) := by
-  rcases List.mem_append.mp hl with hl | hl
-  · exact Or.inl (programCircuit_target_mem M _ _ P w hl hg hu)
-  · obtain ⟨j,hj⟩ := gather_target_mem (markedPolicyGather i port) hl hg hu
-    exact Or.inr ⟨outcome n (markedPolicyWire j),hj⟩
+  rcases markedPolicyProgramCircuit_target_record i port M P w hl hg hu with h | ⟨j,hj⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨outcome n (markedPolicyWire j),hj⟩
 
 /-- Active, missing and expected-side controls lie outside the local
 extraction chart. The policy computation never modifies that chart. -/

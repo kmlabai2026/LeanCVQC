@@ -175,6 +175,95 @@ def reentry (n : ℕ) : MarkedReentryLayout n (width n) where
   answer := answerHistory (regularTagWidth n)
   answerOff i := fun ⟨j, h⟩ => slot_ne_core _ 200 9 (by decide) i j h.symm
 
+/-- The exact classes of local destinations used by source formatting. -/
+def formatRecordWires (n : ℕ) : Set (Fin (width n)) :=
+  Set.range (defect n).record ∪ Set.range (continuation n).record ∪
+    {outcome n .expectedBad, outcome n .missing, outcome n .priorAbort}
+
+private theorem formatRecordWires_indices {n : ℕ} {u : Fin (width n)} (h : u ∈ formatRecordWires n) :
+    u.val < regularTagWidth n + 37 ∨
+      regularTagWidth n + 79 ≤ u.val ∧ u.val < regularTagWidth n + 82 ∨
+      regularTagWidth n + 87 ≤ u.val ∧ u.val < regularTagWidth n + 141 := by
+  rcases h with (⟨j,rfl⟩ | ⟨j,rfl⟩) | (rfl | rfl | rfl)
+  · left
+    change regularTagWidth n + (defectRecordIndex.symm j).val < _
+    exact Nat.add_lt_add_left (defectRecordIndex.symm j).isLt _
+  · right; right
+    change regularTagWidth n + 87 ≤ regularTagWidth n + 87 + j.val ∧
+      regularTagWidth n + 87 + j.val < regularTagWidth n + 141
+    omega
+  · right; left
+    change regularTagWidth n + 79 ≤ regularTagWidth n + 79 ∧ regularTagWidth n + 79 < regularTagWidth n + 82
+    omega
+  · right; left
+    change regularTagWidth n + 79 ≤ regularTagWidth n + 80 ∧ regularTagWidth n + 80 < regularTagWidth n + 82
+    omega
+  · right; left
+    change regularTagWidth n + 79 ≤ regularTagWidth n + 81 ∧ regularTagWidth n + 81 < regularTagWidth n + 82
+    omega
+
+theorem defectScratch_off_formatRecord (n : ℕ) (j : Fin 42) : (defect n).scratch j ∉ formatRecordWires n := by
+  intro h
+  have hi := formatRecordWires_indices h
+  change regularTagWidth n + 37 + j.val < _ ∨
+    _ ≤ regularTagWidth n + 37 + j.val ∧ regularTagWidth n + 37 + j.val < _ ∨
+    _ ≤ regularTagWidth n + 37 + j.val ∧ regularTagWidth n + 37 + j.val < _ at hi
+  omega
+
+theorem continuationScratch_off_formatRecord (n : ℕ) (j : Fin 59) :
+    (continuation n).scratch j ∉ formatRecordWires n := by
+  intro h
+  have hi := formatRecordWires_indices h
+  change regularTagWidth n + 141 + j.val < _ ∨
+    _ ≤ regularTagWidth n + 141 + j.val ∧ regularTagWidth n + 141 + j.val < _ ∨
+    _ ≤ regularTagWidth n + 141 + j.val ∧ regularTagWidth n + 141 + j.val < _ at hi
+  omega
+
+theorem answer_off_formatRecord (n : ℕ) (j : Fin 9) : (reentry n).answer j ∉ formatRecordWires n := by
+  intro h
+  have hi := formatRecordWires_indices h
+  change regularTagWidth n + 200 + j.val < _ ∨
+    _ ≤ regularTagWidth n + 200 + j.val ∧ regularTagWidth n + 200 + j.val < _ ∨
+    _ ≤ regularTagWidth n + 200 + j.val ∧ regularTagWidth n + 200 + j.val < _ at hi
+  omega
+
+theorem history_off_formatRecord (n : ℕ) : (kept n).history ∉ formatRecordWires n := by
+  intro h
+  have hi := formatRecordWires_indices h
+  change regularTagWidth n + 86 < _ ∨ _ ≤ regularTagWidth n + 86 ∧ regularTagWidth n + 86 < _ ∨
+    _ ≤ regularTagWidth n + 86 ∧ regularTagWidth n + 86 < _ at hi
+  omega
+
+theorem modifiedOutcome_off_formatRecord (n : ℕ) (w : NativeMarkedOutcome.Wire)
+    (hw : w = .failure ∨ w = .wrong ∨ w = .abortNow ∨ w = .abortNext) : outcome n w ∉ formatRecordWires n := by
+  intro h
+  have hi := formatRecordWires_indices h
+  have hlo := modified_outcome_val_ge n w hw
+  have hhi : (outcome n w).val < regularTagWidth n + 86 := by
+    rcases hw with rfl | rfl | rfl | rfl <;> change regularTagWidth n + _ < regularTagWidth n + 86 <;> omega
+  omega
+
+theorem continuationScratch_ne_history (n : ℕ) (j : Fin 59) : (continuation n).scratch j ≠ (kept n).history :=
+  (slot_ne_slot _ 86 1 141 59 (by decide) (by decide) (by decide) 0 j).symm
+
+theorem answer_ne_history (n : ℕ) (j : Fin 9) : (reentry n).answer j ≠ (kept n).history :=
+  (slot_ne_slot _ 86 1 200 9 (by decide) (by decide) (by decide) 0 j).symm
+
+theorem continuationScratch_ne_outcome (n : ℕ) (j : Fin 59) (w : NativeMarkedOutcome.Wire) :
+    (continuation n).scratch j ≠ outcome n w := by
+  intro h
+  have hv : regularTagWidth n + 141 + j.val = outcomePosition (regularTagWidth n) (retainedDefectWire n) w :=
+    congrArg Fin.val h
+  have hg := (retainedDefectWire n).isLt
+  cases w <;> simp only [outcomePosition] at hv <;> omega
+
+theorem answer_ne_outcome (n : ℕ) (j : Fin 9) (w : NativeMarkedOutcome.Wire) : (reentry n).answer j ≠ outcome n w := by
+  intro h
+  have hv : regularTagWidth n + 200 + j.val = outcomePosition (regularTagWidth n) (retainedDefectWire n) w :=
+    congrArg Fin.val h
+  have hg := (retainedDefectWire n).isLt
+  cases w <;> simp only [outcomePosition] at hv <;> omega
+
 def circuit {n : ℕ} (next : RoundStep n) (anchor : Fin 9) : Layered (width n) :=
   nativeMarkedKeepCompiler (kept n) (continuation n) (reentry n) next anchor
 

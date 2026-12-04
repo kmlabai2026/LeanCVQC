@@ -534,6 +534,15 @@ theorem DefectRecordLayout.circuit_valid {n m : ℕ} (L : DefectRecordLayout n m
     (settings : List DefectSetting) : ∀ l ∈ L.circuit settings, LayerOk l :=
   defectDispatchCircuit_valid _ _
 
+theorem DefectRecordLayout.circuit_occupied {n m : ℕ} (D : DefectRecordLayout n m)
+    (settings : List DefectSetting) (ψ : QState m) (hClean : ∀ x, D.dirtySpace x → ψ x = 0)
+    (y : Qubits m) (hy : runLayered (D.circuit settings) ψ y ≠ 0) :
+    ∃ z : Qubits (regularTagWidth n), ψ (Steane.replaceBits D.data y z) ≠ 0 := by
+  by_contra h
+  push Not at h
+  exact hy (NativeWordDispatch.circuit_support D.dispatchLayout settings (defectDispatchWord n) D.dirtySpace
+    (fun s _ x => D.dirtySpace_case s x) ψ hClean y (Or.inr h))
+
 /-- The literal private record controls the actual G/B instrument. On a
 live, active branch the question axes and answer are decoded before this
 circuit. Its measurement flag contains the complete binary outcome. -/

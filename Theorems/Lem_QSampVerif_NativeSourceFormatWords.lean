@@ -38,15 +38,9 @@ noncomputable def readPolicy {original rounds : ℕ} (S : QFHEScheme) (bits C₀
   let coins := fun j => rspAttemptCoinsAt S κ L bits j (List.ofFn (x ∘ originalCoins original rounds K bits))
   rspIndexedMarkedPolicy C₀ d modes coins ((tapeLayout original rounds K bits).read x) i.val
 
-/-- The actual diagnosis, continuation and policy loaders have one
-uniform choice of machines for all original source attempts. -/
-theorem scheduledFormat_wordMachines {S : QFHEScheme} (hS : S.Efficient) (reference : Question 9) (right : Bool) :
-    ∃ f₀ f₁ f₂ : Str → Str,
-      ∃ (_ : TM2ComputableInPolyTime (id : Str → Str) id f₀)
-        (_ : TM2ComputableInPolyTime (id : Str → Str) id f₁) (_ : TM2ComputableInPolyTime (id : Str → Str) id f₂),
-    ∀ (original rounds rawWidth bits C₀ d κ L : ℕ) (modes : List RSPComputationMode) (i : Fin rounds)
-      (code : Str) (clip : ℕ),
-    1 ≤ C₀ → 0 < d → d ≤ modes.length →
+def FormatWordSpec {original rounds rawWidth : ℕ} (S : QFHEScheme) (reference : Question 9) (right : Bool)
+    (f₀ f₁ f₂ : Str → Str) (bits C₀ d κ L : ℕ) (modes : List RSPComputationMode) (i : Fin rounds)
+    (code : Str) (clip : ℕ) : Prop :=
     let K := modes.length
     let size := width original rounds K bits
     ∀ z : Qubits (size+rawWidth), let x := z ∘ coreWire size rawWidth
@@ -57,12 +51,25 @@ theorem scheduledFormat_wordMachines {S : QFHEScheme} (hS : S.Efficient) (refere
     f₁ (instantiate x (continuationWord (original := original) bits C₀ d κ L modes i)) =
       List.ofFn (readContinuation (original := original) S bits C₀ d κ L modes i x).record ∧
     f₂ (instantiate x (policyWord (original := original) bits C₀ d κ L modes i)) =
-      List.ofFn (markedPolicyRecord right (readPolicy (original := original) S bits C₀ d κ L modes i x)) := by
+      List.ofFn (markedPolicyRecord right (readPolicy (original := original) S bits C₀ d κ L modes i x))
+
+/-- The actual diagnosis, continuation and policy loaders have one
+uniform choice of machines for all original source attempts. -/
+theorem scheduledFormat_wordMachines {S : QFHEScheme} (hS : S.Efficient) (reference : Question 9) (right : Bool) :
+    ∃ f₀ f₁ f₂ : Str → Str,
+      ∃ (_ : TM2ComputableInPolyTime (id : Str → Str) id f₀)
+        (_ : TM2ComputableInPolyTime (id : Str → Str) id f₁) (_ : TM2ComputableInPolyTime (id : Str → Str) id f₂),
+    ∀ (original rounds rawWidth bits C₀ d κ L : ℕ) (modes : List RSPComputationMode) (i : Fin rounds)
+      (code : Str) (clip : ℕ),
+    1 ≤ C₀ → 0 < d → d ≤ modes.length →
+    FormatWordSpec (original := original) (rawWidth := rawWidth) S reference right f₀ f₁ f₂ bits C₀ d κ L modes i code clip := by
   obtain ⟨f₀,D,hD⟩ := diagnosisWord_machine hS reference
   obtain ⟨f₁,C,hC⟩ := independentMarkedStaticContinuation_machine hS
   obtain ⟨f₂,P,hP⟩ := rspIndexedMarkedPolicyRecord_machine hS right
   refine ⟨f₀,f₁,f₂,D,C,P,?_⟩
-  intro original rounds rawWidth bits C₀ d κ L modes i code clip hOne hd hK K size z x hValid
+  intro original rounds rawWidth bits C₀ d κ L modes i code clip hOne hd hK
+  unfold FormatWordSpec
+  intro K size z x hValid
   let A := tapeLayout original rounds K bits
   let aux := A.read x
   obtain ⟨hMark,hFamily⟩ := hValid

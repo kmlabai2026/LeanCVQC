@@ -151,6 +151,56 @@ theorem placedFormat_chartTarget_free {n original rounds rawWidth reserved : ℕ
     rintro ⟨k,hk⟩
     exact hTail _ hk.symm
 
+/-- The whole formatter only mixes its designated machine work and its
+explicit local record destinations. All counter outputs remain blank. -/
+theorem placedFormat_targets {n original rounds rawWidth reserved : ℕ} {f₀ f₁ f₂ : Str → Str}
+    (D : TM2ComputableInPolyTime (id : Str → Str) id f₀) [∀ j, Fintype (D.tm.Γ j)]
+    (C : TM2ComputableInPolyTime (id : Str → Str) id f₁) [∀ j, Fintype (C.tm.Γ j)]
+    (P : TM2ComputableInPolyTime (id : Str → Str) id f₂) [∀ j, Fintype (P.tm.Γ j)]
+    (cap₀ t₀ cap₁ t₁ cap₂ t₂ : ℕ) (hFit₀ : 36 ≤ cap₀) (hFit₁ : 54 ≤ cap₁) (hFit₂ : 3 ≤ cap₂)
+    (bits C₀ d κ L : ℕ) (modes : List RSPComputationMode) (i : Fin rounds) (code : Str) (clip : ℕ) :
+    let K := modes.length
+    let w₀ := Padded.width D.toTM2ComputableAux cap₀ t₀
+    let w₁ := Padded.width C.toTM2ComputableAux cap₁ t₁
+    let w₂ := Padded.width P.toTM2ComputableAux cap₂ t₂
+    let base := baseWidth original rounds K bits w₀ w₁ w₂
+    let extra := base+reserved
+    let bank := formatPlace n original rounds K bits w₀ w₁ w₂ reserved i
+    ∀ (raw : Fin rawWidth ↪ Fin (arenaWidth n rounds extra))
+      (hRaw : ∀ j, raw j ∉ Set.range (markedFormatterBaseWire n rounds base reserved)),
+    let circuit := (placedFormat (original := original) D C P cap₀ t₀ cap₁ t₁ cap₂ t₂
+      hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes i code clip raw hRaw).circuit
+    ∀ l ∈ circuit, ∀ g ∈ l, ∀ u, historyMixingWire g = some u →
+      u ∈ Set.range bank ∨ ∃ w ∈ formatRecordWires n, attemptPlacement n rounds extra i w = u := by
+  intro K w₀ w₁ w₂ base extra bank raw hRaw formatter l hl g hg u hu
+  let work := (formatInBase original rounds K bits w₀ w₁ w₂ i).trans (coreWire base reserved)
+  let a := diagnosisWork w₀ w₁ w₂
+  let b := continuationWork w₀ w₁ w₂
+  let S : MarkedFormatterPorts extra := {
+    defect := outputPort D (a.trans work) hFit₀
+    continuation := outputPort C (b.trans work) hFit₁
+    disjoint := fun _ _ h => diagnosisWork_ne_continuationWork w₀ w₁ w₂ _ _ (work.injective h) }
+  simp only [formatter,placedFormat,PlacedMarkedFormat.append,PlacedMarkedFormat.abort,PlacedMarkedFormat.diagnosis,
+    PlacedMarkedFormat.controls,List.mem_append] at hl
+  rcases hl with hAbort | hPrograms | hPolicy
+  · exact Or.inr ⟨outcome n .priorAbort,Or.inr (Or.inr (Or.inr rfl)),priorAbortLoad_target_eq i hAbort hg hu⟩
+  · rcases S.programCircuit_target_record i D C cap₀ t₀ cap₁ t₁ _ _ _ _ hPrograms hg hu with
+      ⟨j,hj⟩ | ⟨j,hj⟩ | ⟨j,hj⟩
+    · exact Or.inl ⟨diagnosisWork w₀ w₁ w₂ j,hj⟩
+    · exact Or.inl ⟨continuationWork w₀ w₁ w₂ j,hj⟩
+    · obtain ⟨a,ha⟩ | ⟨a,ha⟩ := S.output_cases i j
+      · exact Or.inr ⟨(defect n).record (.inr a),Or.inl (Or.inl ⟨.inr a,rfl⟩),ha.symm.trans hj⟩
+      · exact Or.inr ⟨(continuation n).record a,Or.inl (Or.inr ⟨a,rfl⟩),ha.symm.trans hj⟩
+  · rcases markedPolicyProgramCircuit_target_record i _ P _ _ hPolicy hg hu with ⟨j,hj⟩ | ⟨j,hj⟩
+    · exact Or.inl ⟨policyWork w₀ w₁ w₂ j,hj⟩
+    · obtain ⟨w,hw,he⟩ := markedPolicyTarget_cases (n := n) (extra := extra) i j
+      apply Or.inr
+      refine ⟨outcome n w,?_,he.symm.trans hj⟩
+      rcases hw with rfl | rfl | rfl
+      · exact Or.inl (Or.inl ⟨.inl 0,(outcome_active n).symm⟩)
+      · exact Or.inr (Or.inr (Or.inl rfl))
+      · exact Or.inr (Or.inl rfl)
+
 /-- On each occupied input branch the formatter installs all three
 machine records and the previous abort bit on that branch's own wires. -/
 theorem placedFormat_occupied {n original rounds rawWidth reserved : ℕ} {f₀ f₁ f₂ : Str → Str}
@@ -196,7 +246,8 @@ theorem placedFormat_occupied {n original rounds rawWidth reserved : ℕ} {f₀ 
         defectRecordBit (measured (x ∘ place) (x ∘ raw)) (.inr q)) ∧
       y ∘ e ∘ (continuation n).record = (selected (x ∘ place)).record ∧
       y ∘ markedPolicyTarget n rounds extra i = markedPolicyRecord right (policy (x ∘ place)) ∧
-      y (priorAbortPort n rounds extra i) = priorAbortRead i x := by
+      y (priorAbortPort n rounds extra i) = priorAbortRead i x ∧
+      ∀ j, j ∉ Set.range bank → j ∉ Set.range e → y j = x j := by
   intro K w₀ w₁ w₂ base extra area e bank place word₀ word₁ word₂ raw hRaw hRawChart measured selected policy right ψ
     source₀ hTime₀ hTime₁ hTime₂ hCap₀ hCap₁ hCap₂ hReady hValue₀ hValue₁ hValue₂ y hy
   let a := diagnosisWork w₀ w₁ w₂
@@ -377,7 +428,7 @@ theorem placedFormat_occupied {n original rounds rawWidth reserved : ℕ} {f₀ 
   have hLastLocal (v : _) (hv : e v ∉ Set.range (markedPolicyTarget n rounds extra i)) : y (e v) = z (e v) :=
     hLast _ (fun ⟨k,hk⟩ => hBankTail _ (c k) hk) hv
   refine ⟨x,hx,funext fun j => hOutside _ (hPlaceBank j) (hPlaceChart j),
-    funext fun j => hOutside _ (hRawBank j) (hRawChart j),?_,?_,?_,?_⟩
+    funext fun j => hOutside _ (hRawBank j) (hRawChart j),?_,?_,?_,?_,hOutside⟩
   · intro q
     rw [hLastLocal _ (fun ⟨j,hj⟩ => by
       obtain ⟨w,_,hw⟩ := hControl j
@@ -394,6 +445,26 @@ theorem placedFormat_occupied {n original rounds rawWidth reserved : ℕ} {f₀ 
 
 /-- The current diagnosis reads the original first reply, on the
 unmodified report embedding allocated by the scheduled source prepass. -/
+noncomputable def scheduledReplyFormat {original rounds cap time : ℕ} {f f₀ f₁ f₂ : Str → Str}
+    (P : Prover) (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]
+    (hWidth : P.size ≤ 2*cap)
+    (D : TM2ComputableInPolyTime (id : Str → Str) id f₀) [∀ j, Fintype (D.tm.Γ j)]
+    (C : TM2ComputableInPolyTime (id : Str → Str) id f₁) [∀ j, Fintype (C.tm.Γ j)]
+    (B : TM2ComputableInPolyTime (id : Str → Str) id f₂) [∀ j, Fintype (B.tm.Γ j)]
+    (cap₀ t₀ cap₁ t₁ cap₂ t₂ : ℕ) (hFit₀ : 36 ≤ cap₀) (hFit₁ : 54 ≤ cap₁) (hFit₂ : 3 ≤ cap₂)
+    (bits C₀ d κ L : ℕ) (modes : List RSPComputationMode) (i : Fin rounds) (code : Str) (clip : ℕ) :
+    let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
+    PlacedMarkedFormat i (formatPlace P.n original rounds modes.length bits (Padded.width D.toTM2ComputableAux cap₀ t₀)
+      (Padded.width C.toTM2ComputableAux cap₁ t₁) (Padded.width B.toTM2ComputableAux cap₂ t₂) reserved i) :=
+  let base := baseWidth original rounds modes.length bits (Padded.width D.toTM2ComputableAux cap₀ t₀)
+    (Padded.width C.toTM2ComputableAux cap₁ t₁) (Padded.width B.toTM2ComputableAux cap₂ t₂)
+  let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
+  let ports := MarkedReplyPorts.scheduledPorts (time := time) P base M hWidth i false
+  let raw := ports.report.trans (arenaTail P.n rounds (base+reserved))
+  placedFormat (n := P.n) (original := original) (reserved := reserved) D C B cap₀ t₀ cap₁ t₁ cap₂ t₂
+    hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes i code clip raw
+    (MarkedReplyPorts.scheduledReport_off_formatterBase (time := time) P base M hWidth i false)
+
 noncomputable def scheduledFormattedAttempt {original rounds cap time : ℕ} {f f₀ f₁ f₂ : Str → Str}
     (P : Prover) (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]
     (hWidth : P.size ≤ 2*cap)
@@ -408,12 +479,8 @@ noncomputable def scheduledFormattedAttempt {original rounds cap time : ℕ} {f 
     MarkedRuntimeAttempt P.n rounds (base+reserved) :=
   let base := baseWidth original rounds modes.length bits (Padded.width D.toTM2ComputableAux cap₀ t₀)
     (Padded.width C.toTM2ComputableAux cap₁ t₁) (Padded.width B.toTM2ComputableAux cap₂ t₂)
-  let reserved := (2*rounds)*(Padded.width M.toTM2ComputableAux cap time+P.size+4)
-  let ports := MarkedReplyPorts.scheduledPorts (time := time) P base M hWidth i false
-  let raw := ports.report.trans (arenaTail P.n rounds (base+reserved))
-  let format := placedFormat (n := P.n) (original := original) (reserved := reserved) D C B cap₀ t₀ cap₁ t₁ cap₂ t₂
-    hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes i code clip raw
-    (MarkedReplyPorts.scheduledReport_off_formatterBase (time := time) P base M hWidth i false)
+  let format := scheduledReplyFormat (original := original) (time := time) P M hWidth D C B cap₀ t₀ cap₁ t₁ cap₂ t₂
+    hFit₀ hFit₁ hFit₂ bits C₀ d κ L modes i code clip
   MarkedReplyPorts.scheduledMarkedAttempt (time := time) P base M hWidth i format.circuit anchor
 
 /-- Run the actual marked source arena, with the independent native

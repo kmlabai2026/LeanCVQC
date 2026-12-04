@@ -42,6 +42,15 @@ def priorAbortLoad (n N extra : ℕ) (i : Fin N) : Layered (arenaWidth n N extra
 def priorAbortRead {n N extra : ℕ} (i : Fin N) (x : Qubits (arenaWidth n N extra)) : Bool :=
   if hi : 0 < i.val then x (abortPort n N extra (previousAttempt i hi)) else false
 
+theorem priorAbortRead_agree {n N extra : ℕ} (i : Fin N) (x y : Qubits (arenaWidth n N extra))
+    (h : ∀ j : Fin N, j < i → x (attemptPlacement n N extra j (outcome n .abortNext)) =
+      y (attemptPlacement n N extra j (outcome n .abortNext))) :
+    priorAbortRead i x = priorAbortRead i y := by
+  by_cases hi : 0 < i.val
+  · simp only [priorAbortRead,dif_pos hi]
+    exact h (previousAttempt i hi) (Nat.sub_lt hi (by decide))
+  · simp only [priorAbortRead,dif_neg hi]
+
 theorem priorAbortLoad_numInstr (n N extra : ℕ) (i : Fin N) : numInstr (priorAbortLoad n N extra i) ≤ 1 := by
   unfold priorAbortLoad
   split <;> simp [numInstr]

@@ -36,6 +36,18 @@ private def clearLayout {n m : ℕ} (L : MarkedReentryLayout n m) : NativeWireGa
 def moveLabel {n m : ℕ} (L : MarkedReentryLayout n m) : Layered m :=
   NativeWireGather.circuit L.copyLayout ++ NativeWireGather.circuit L.clearLayout
 
+theorem moveLabel_occupied {n m : ℕ} (L : MarkedReentryLayout n m) (ψ : QState m)
+    (y : Qubits m) (hy : runLayered L.moveLabel ψ y ≠ 0) :
+    ∃ x, ψ x ≠ 0 ∧ ∀ j, j ∉ Set.range L.data → j ∉ Set.range L.answer → y j = x j := by
+  let z := NativeWireGather.gatherBasis L.clearLayout y
+  let x := NativeWireGather.gatherBasis L.copyLayout z
+  rw [moveLabel,show ∀ u v : Layered m, runLayered (u++v) ψ = runLayered v (runLayered u ψ) from
+    fun _ _ => List.foldl_append ..,NativeWireGather.run_circuit,NativeWireGather.run_circuit] at hy
+  refine ⟨x,hy,fun j hData hAnswer => ?_⟩
+  have hOff : j ∉ Set.range L.clearLayout.output := fun ⟨k,hk⟩ => hData ⟨(retainedLabelLayout n).report k,hk⟩
+  exact ((NativeWireGather.gatherBasis_outside L.copyLayout z j hAnswer).trans
+    (NativeWireGather.gatherBasis_outside L.clearLayout y j hOff)).symm
+
 /-- The protected label moves out before the inverse runs. Its old wires
 must be zero because they were extractor workspace. -/
 def circuit {n m : ℕ} (L : MarkedReentryLayout n m) (B : RoundStep n) (anchor : Fin 9) : Layered m :=

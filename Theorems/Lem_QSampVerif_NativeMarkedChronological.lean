@@ -30,6 +30,9 @@ namespace MarkedKeepLayout
 private def marker {n m : ℕ} (L : MarkedKeepLayout n m) : Fin m :=
   L.defect.data (retainedDefectWire n)
 
+theorem marker_eq {n m : ℕ} (L : MarkedKeepLayout n m) :
+    L.marker = L.defect.data (retainedDefectWire n) := rfl
+
 private theorem marker_ne_history {n m : ℕ} (L : MarkedKeepLayout n m) : L.marker ≠ L.history :=
   fun h => L.historyOffData ⟨_, h⟩
 
@@ -105,6 +108,54 @@ private theorem resultBasis_history {n m : ℕ} (L : MarkedKeepLayout n m) (x : 
     resultBasis L.outcome x L.history = x L.history :=
   resultBasis_off_record _ _ _ (L.historyOffOutcome _) (L.historyOffOutcome _)
     (L.historyOffOutcome _) (L.historyOffOutcome _)
+
+/-- Each occupied reported basis state comes from one pre-counter
+amplitude, so the copied sign, failure and absorbing abort agree. -/
+theorem releasedOutcome_occupied {n m : ℕ} (L : MarkedKeepLayout n m) (ψ : QState m)
+    (hBlank : ∀ x, ψ x ≠ 0 → x L.history = false ∧ x (L.outcome .failure) = false ∧
+      x (L.outcome .wrong) = false ∧ x (L.outcome .abortNow) = false ∧ x (L.outcome .abortNext) = false)
+    (y : Qubits m)
+    (hy : runLayered (NativeMarkedOutcome.circuit L.outcome ++ releaseMarkedOutcome L.marker L.history L.marker_ne_history) ψ y ≠ 0) :
+    ∃ x, ψ x ≠ 0 ∧ y L.history = x (L.outcome .good) ∧
+      y (L.outcome .failure) = (x (L.outcome .active) && !(x (L.outcome .good))) ∧
+      y (L.outcome .abortNext) = (x (L.outcome .priorAbort) ||
+        ((x (L.outcome .active) && (x (L.outcome .good) == x (L.outcome .expectedBad))) || x (L.outcome .missing))) ∧
+      ∀ j, j ≠ L.marker → j ≠ L.history → j ≠ L.outcome .failure → j ≠ L.outcome .wrong →
+        j ≠ L.outcome .abortNow → j ≠ L.outcome .abortNext → y j = x j := by
+  let z := Function.update (Function.update y L.marker (xor (y L.marker) (y L.history))) L.history (y L.marker)
+  obtain ⟨x,hBack⟩ := resultBasis_surjective L.outcome z
+  have hx : ψ x ≠ 0 := by
+    rw [show runLayered (NativeMarkedOutcome.circuit L.outcome ++
+        releaseMarkedOutcome L.marker L.history L.marker_ne_history) ψ =
+      runLayered (releaseMarkedOutcome L.marker L.history L.marker_ne_history)
+        (runLayered (NativeMarkedOutcome.circuit L.outcome) ψ) from List.foldl_append ..,
+      run_release] at hy
+    change runLayered (NativeMarkedOutcome.circuit L.outcome) ψ z ≠ 0 at hy
+    rwa [← hBack,NativeMarkedOutcome.circuit_apply] at hy
+  obtain ⟨hHistory,hFailure,hWrong,hNow,hNext⟩ := hBlank x hx
+  have hMarker : y L.marker = false := by
+    calc
+      y L.marker = z L.history := by simp only [z,Function.update_self]
+      _ = x L.history := (congrFun hBack L.history).symm.trans (L.resultBasis_history x)
+      _ = false := hHistory
+  have hSign : y L.history = x (L.outcome .good) := by
+    calc
+      y L.history = z L.marker := by simp only [z,Function.update_of_ne L.marker_ne_history,Function.update_self,hMarker,Bool.false_xor]
+      _ = x L.marker := (congrFun hBack L.marker).symm.trans (L.resultBasis_marker x)
+      _ = x (L.outcome .good) := congrArg x L.outcomeGood.symm
+  have hOutside (j : Fin m) (hMark : j ≠ L.marker) (hHist : j ≠ L.history) : z j = y j := by
+    simp only [z,Function.update_of_ne hMark,Function.update_of_ne hHist]
+  have hReport := resultBasis_read L.outcome x hFailure hWrong hNow hNext
+  have hOff (w : NativeMarkedOutcome.Wire) (hw : w ≠ .good) : L.outcome w ≠ L.marker := by
+    change L.outcome w ≠ L.defect.data (retainedDefectWire n)
+    rw [← L.outcomeGood]
+    exact L.outcome.injective.ne hw
+  have hRead (w : NativeMarkedOutcome.Wire) (hw : w ≠ .good) : y (L.outcome w) = resultBasis L.outcome x (L.outcome w) :=
+    (hOutside _ (hOff w hw) (L.historyOffOutcome w).symm).symm.trans (congrFun hBack _).symm
+  refine ⟨x,hx,hSign,(hRead .failure (by decide)).trans hReport.1,(hRead .abortNext (by decide)).trans hReport.2,?_⟩
+  intro j hM hH hF hW hN hA
+  exact (hOutside j hM hH).symm.trans ((congrFun hBack j).symm.trans
+    (resultBasis_off_record L.outcome x j hF hW hN hA))
 
 private theorem beforeRelease {n m : ℕ} (L : MarkedKeepLayout n m) (x : Qubits m) (b : Bool)
     (z : Qubits (regularTagWidth n)) (hz : z (retainedDefectWire n) = false) :

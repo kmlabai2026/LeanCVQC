@@ -12,17 +12,24 @@ open Turing BoundedStackExecution E261Clock
 
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
-theorem priorAbortLoad_target_mem {n rounds extra : ℕ} (i : Fin rounds)
+theorem priorAbortLoad_target_eq {n rounds extra : ℕ} (i : Fin rounds)
     {l : List (Instr (arenaWidth n rounds extra))} (hl : l ∈ priorAbortLoad n rounds extra i)
     {g : Instr (arenaWidth n rounds extra)} (hg : g ∈ l)
     {u : Fin (arenaWidth n rounds extra)} (hu : historyMixingWire g = some u) :
-    u ∈ Set.range (attemptPlacement n rounds extra i) := by
+    priorAbortPort n rounds extra i = u := by
   unfold priorAbortLoad at hl
   split at hl
   · obtain rfl := List.mem_singleton.mp hl
     obtain rfl := List.mem_singleton.mp hg
-    exact ⟨outcome n .priorAbort,Option.some.inj hu⟩
+    exact Option.some.inj hu
   · cases hl
+
+theorem priorAbortLoad_target_mem {n rounds extra : ℕ} (i : Fin rounds)
+    {l : List (Instr (arenaWidth n rounds extra))} (hl : l ∈ priorAbortLoad n rounds extra i)
+    {g : Instr (arenaWidth n rounds extra)} (hg : g ∈ l)
+    {u : Fin (arenaWidth n rounds extra)} (hu : historyMixingWire g = some u) :
+    u ∈ Set.range (attemptPlacement n rounds extra i) :=
+  ⟨outcome n .priorAbort,priorAbortLoad_target_eq i hl hg hu⟩
 
 /-- Loading the old abort carrier never writes the current extractor. -/
 theorem priorAbortLoad_chartTarget_free {n rounds extra : ℕ} (i : Fin rounds) (j : Fin (regularTagWidth n)) :

@@ -15,6 +15,25 @@ attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 
 namespace MarkedFormatterPorts
 
+/-- A formatter gate writes one machine workspace or an installed record. -/
+theorem programCircuit_target_record {n rounds extra tape₀ tape₁ : ℕ} {f₀ f₁ : Str → Str}
+    (S : MarkedFormatterPorts extra) (i : Fin rounds)
+    (D : TM2ComputableInPolyTime (id : Str → Str) id f₀) [∀ j, Fintype (D.tm.Γ j)]
+    (C : TM2ComputableInPolyTime (id : Str → Str) id f₁) [∀ j, Fintype (C.tm.Γ j)]
+    (cap₀ time₀ cap₁ time₁ : ℕ)
+    (P₀ : ProgramLayout (arenaWidth n rounds extra) tape₀ (Padded.width D.toTM2ComputableAux cap₀ time₀))
+    (P₁ : ProgramLayout (arenaWidth n rounds extra) tape₁ (Padded.width C.toTM2ComputableAux cap₁ time₁))
+    (w₀ : Template tape₀) (w₁ : Template tape₁) {l : List (Instr (arenaWidth n rounds extra))}
+    (hl : l ∈ S.programCircuit i D C cap₀ time₀ cap₁ time₁ P₀ P₁ w₀ w₁) {g : Instr (arenaWidth n rounds extra)}
+    (hg : g ∈ l) {u : Fin (arenaWidth n rounds extra)} (hu : historyMixingWire g = some u) :
+    u ∈ Set.range P₀.work ∨ u ∈ Set.range P₁.work ∨ u ∈ Set.range (S.layout i).output := by
+  unfold programCircuit at hl
+  rcases List.mem_append.mp hl with hl | hl
+  · rcases List.mem_append.mp hl with hl | hl
+    · exact Or.inl (NativeTapeTemplate.programCircuit_target_mem D _ _ P₀ w₀ hl hg hu)
+    · exact Or.inr (Or.inl (NativeTapeTemplate.programCircuit_target_mem C _ _ P₁ w₁ hl hg hu))
+  · exact Or.inr (Or.inr (gather_target_mem (S.layout (n := n) i) hl hg hu))
+
 /-- The physical formatter may depend on earlier raw reports, while all its
 targets lie in the two machine workspaces or the current attempt's slot. -/
 theorem programCircuit_target_mem {n rounds extra tape₀ tape₁ : ℕ} {f₀ f₁ : Str → Str}
@@ -28,13 +47,10 @@ theorem programCircuit_target_mem {n rounds extra tape₀ tape₁ : ℕ} {f₀ f
     (hl : l ∈ S.programCircuit i D C cap₀ time₀ cap₁ time₁ P₀ P₁ w₀ w₁) {g : Instr (arenaWidth n rounds extra)}
     (hg : g ∈ l) {u : Fin (arenaWidth n rounds extra)} (hu : historyMixingWire g = some u) :
     u ∈ Set.range P₀.work ∨ u ∈ Set.range P₁.work ∨ u ∈ Set.range (attemptPlacement n rounds extra i) := by
-  unfold programCircuit at hl
-  rcases List.mem_append.mp hl with hl | hl
-  · rcases List.mem_append.mp hl with hl | hl
-    · exact Or.inl (NativeTapeTemplate.programCircuit_target_mem D _ _ P₀ w₀ hl hg hu)
-    · exact Or.inr (Or.inl (NativeTapeTemplate.programCircuit_target_mem C _ _ P₁ w₁ hl hg hu))
-  · obtain ⟨j, hj⟩ := gather_target_mem (S.layout (n := n) i) hl hg hu
-    exact Or.inr (Or.inr ⟨_, hj⟩)
+  rcases S.programCircuit_target_record i D C cap₀ time₀ cap₁ time₁ P₀ P₁ w₀ w₁ hl hg hu with h | h | ⟨j,hj⟩
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr ⟨_,hj⟩)
 
 end MarkedFormatterPorts
 

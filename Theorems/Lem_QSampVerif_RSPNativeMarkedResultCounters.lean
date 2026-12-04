@@ -10,23 +10,18 @@ open QAlgorithms QAlgorithms.Complexity NativeMarkedOutcome
 
 variable {S : QFHEScheme} {κ L bits : ℕ}
 
-/-- The installed policy bits implement the original stopped counter
-update, including tests and surplus keeps after the prescribed roster. -/
-theorem markedResultBasis_indexedCounters {m : ℕ} (R : Layout m) (x : Qubits m)
+/-- The stopped policy computes the original failure and abort
+transition, including tests and surplus keeps after the roster. -/
+theorem markedPolicyValues_indexedCounters
     (decode : RSPFirstDecoder) (C₀ d : ℕ) (modes : List RSPComputationMode)
     (coins : ℕ → RSPAttemptCoins S κ L bits) (reply : ℕ → Str × Str)
-    (tape : RSPMarkedTape modes.length) (bad expectedBad : ℕ → Bool) (i : ℕ) (right : Bool)
-    (hGood : x (R .good) = !bad i) (hBad : x (R .expectedBad) = expectedBad i)
-    (hFailure : x (R .failure) = false) (hWrong : x (R .wrong) = false)
-    (hNow : x (R .abortNow) = false) (hNext : x (R .abortNext) = false) :
+    (tape : RSPMarkedTape modes.length) (bad expectedBad : ℕ → Bool) (i : ℕ) (right : Bool) :
     let counts := rspIndexedMarkedCounters decode C₀ d modes coins reply tape bad expectedBad
     let report := rspIndexedMarkedCounterReport decode C₀ d modes coins reply tape bad expectedBad i (counts i).keeps.val
     let policy := markedPolicyRecord right (rspIndexedMarkedPolicy C₀ d modes coins tape i)
-    x (R .active) = policy 0 → x (R .missing) = policy 1 →
-    x (R .priorAbort) = (counts i).aborted →
-    (resultBasis R x) (R .failure) = report.countedFailure (counts i) ∧
-      (resultBasis R x) (R .abortNext) = (counts (i+1)).aborted := by
-  intro counts report policy hActive hMissing hAbort
+    (policy 0 && !!bad i) = report.countedFailure (counts i) ∧
+      ((counts i).aborted || ((policy 0 && ((!bad i) == expectedBad i)) || policy 1)) = (counts (i+1)).aborted := by
+  intro counts report policy
   have hAdvance : counts (i + 1) = report.advance (counts i) := rfl
   rw [hAdvance]
   by_cases hKeep : rspIndexedChoice C₀ modes.length d coins i = true
@@ -53,8 +48,7 @@ theorem markedResultBasis_indexedCounters {m : ℕ} (R : Layout m) (x : Qubits m
         have hf : marked = false := by simp [marked,SourceCounters.nextTapeMark,h]
         by_cases hBelow : old.marks.val < d <;> simp [sub,hf,sourceSubstitution,hBelow,markedPolicyRecord]
     dsimp only [sub] at hSub
-    obtain ⟨hF,hAb⟩ := resultBasis_read R x hFailure hWrong hNow hNext
-    rw [hReport,hF,hAb,hGood,hBad,hAbort,hActive,hMissing,hSub]
+    rw [hReport,hSub]
     have hWrongSide : ((!bad i) == expectedBad i) = (bad i != expectedBad i) := by
       cases bad i <;> cases expectedBad i <;> rfl
     change (markedPolicyRecord right (sourceSubstitution old.marks.val d marked family) 0 && !!bad i) =
@@ -71,11 +65,29 @@ theorem markedResultBasis_indexedCounters {m : ℕ} (R : Layout m) (x : Qubits m
     have hPolicy : policy = markedPolicyRecord right .real := by
       change markedPolicyRecord right (if rspIndexedChoice C₀ modes.length d coins i then _ else _) = _
       rw [if_neg hKeep]
-    have hA : x (R .active) = false := hActive.trans (congrFun hPolicy 0)
-    have hM : x (R .missing) = false := hMissing.trans (congrFun hPolicy 1)
-    obtain ⟨hF,hAb⟩ := resultBasis_read R x hFailure hWrong hNow hNext
-    rw [hReport,hF,hAb,hA,hM,hAbort]
-    simp [SourceMarkedReport.countedFailure,SourceMarkedReport.advance,SourceMarkedReport.newAbort]
+    rw [hReport,hPolicy]
+    simp [markedPolicyRecord,SourceMarkedReport.countedFailure,SourceMarkedReport.advance,SourceMarkedReport.newAbort]
+
+/-- The installed policy bits implement the original stopped counter
+update on the physical basis record. -/
+theorem markedResultBasis_indexedCounters {m : ℕ} (R : Layout m) (x : Qubits m)
+    (decode : RSPFirstDecoder) (C₀ d : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (reply : ℕ → Str × Str)
+    (tape : RSPMarkedTape modes.length) (bad expectedBad : ℕ → Bool) (i : ℕ) (right : Bool)
+    (hGood : x (R .good) = !bad i) (hBad : x (R .expectedBad) = expectedBad i)
+    (hFailure : x (R .failure) = false) (hWrong : x (R .wrong) = false)
+    (hNow : x (R .abortNow) = false) (hNext : x (R .abortNext) = false) :
+    let counts := rspIndexedMarkedCounters decode C₀ d modes coins reply tape bad expectedBad
+    let report := rspIndexedMarkedCounterReport decode C₀ d modes coins reply tape bad expectedBad i (counts i).keeps.val
+    let policy := markedPolicyRecord right (rspIndexedMarkedPolicy C₀ d modes coins tape i)
+    x (R .active) = policy 0 → x (R .missing) = policy 1 →
+    x (R .priorAbort) = (counts i).aborted →
+    (resultBasis R x) (R .failure) = report.countedFailure (counts i) ∧
+      (resultBasis R x) (R .abortNext) = (counts (i+1)).aborted := by
+  intro counts report policy hA hM hAb
+  obtain ⟨hF,hAbNext⟩ := resultBasis_read R x hFailure hWrong hNow hNext
+  rw [hF,hAbNext,hGood,hBad,hA,hM,hAb]
+  exact markedPolicyValues_indexedCounters decode C₀ d modes coins reply tape bad expectedBad i right
 
 /-- The same failure and abort update is readable after the G/B flag is
 copied out and arbitrary continuation overwrites the local chart. -/

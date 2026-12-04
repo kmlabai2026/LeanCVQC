@@ -49,7 +49,7 @@ private theorem laterAux_off_tail {n N extra : ℕ} (future : Fin N) (w : Fin (w
   rintro ⟨j, h⟩
   exact arenaTail_off_attempt n N extra future j ⟨w, h.symm⟩
 
-private theorem laterAux_off_reply {n N extra : ℕ} {s : RoundStep n} (B : MarkedReplyPorts s extra)
+theorem MarkedReplyPorts.placement_off_aux {n N extra : ℕ} {s : RoundStep n} (B : MarkedReplyPorts s extra)
     (future : Fin N) (w : Fin (width n)) (hw : w ∉ Set.range (proverCore n)) :
     attemptPlacement n N extra future w ∉ Set.range (B.placement N) := by
   rintro ⟨j, h⟩
@@ -57,7 +57,7 @@ private theorem laterAux_off_reply {n N extra : ℕ} {s : RoundStep n} (B : Mark
   rw [h] at hPlace
   exact hPlace.elim (laterAux_off_core future w hw) (laterAux_off_tail future w)
 
-private theorem laterAux_off_earlier {n N extra : ℕ} {i future : Fin N} (h : i ≠ future)
+theorem attemptPlacement_aux_off_other {n N extra : ℕ} {i future : Fin N} (h : i ≠ future)
     (w : Fin (width n)) (hw : w ∉ Set.range (proverCore n)) :
     attemptPlacement n N extra future w ∉ Set.range (attemptPlacement n N extra i) := by
   rintro ⟨v, hv⟩
@@ -94,15 +94,15 @@ theorem MarkedRuntimeAttempt.prefixState_blank_aux {n N extra : ℕ} (A : Fin N 
       (runLayered format (runLayered first (prefixState A prepass i)))) x = 0
     have hFirst : ∀ x, x Q = true → runLayered first (prefixState A prepass i) x = 0 := by
       unfold first MarkedReplyPorts.circuit
-      exact blank_embed ((A j).firstPorts.placement N) _ Q (laterAux_off_reply (A j).firstPorts future w hw) _ hOld
+      exact blank_embed ((A j).firstPorts.placement N) _ Q ((A j).firstPorts.placement_off_aux future w hw) _ hOld
     have hFormat' := runLayered_blank_targets format Q (hFormat j hi') _ hFirst
     have hMarkedOff : Q ∉ Set.range (attemptPlacement n N extra j) :=
-      laterAux_off_earlier (fun h => hi'.ne (congrArg Fin.val h)) w hw
+      attemptPlacement_aux_off_other (fun h => hi'.ne (congrArg Fin.val h)) w hw
     have hMarked : ∀ x, x Q = true → runLayered marked (runLayered format (runLayered first (prefixState A prepass i))) x = 0 := by
       unfold marked placedCircuit
       exact blank_embed (attemptPlacement n N extra j) _ Q hMarkedOff _ hFormat'
     unfold second MarkedReplyPorts.circuit
-    exact blank_embed ((A j).secondPorts.placement N) _ Q (laterAux_off_reply (A j).secondPorts future w hw) _ hMarked
+    exact blank_embed ((A j).secondPorts.placement N) _ Q ((A j).secondPorts.placement_off_aux future w hw) _ hMarked
 
 /-- Any formatter confined to its private tail and current chart
 preserves all unused coordinates of every later chart. -/
@@ -120,7 +120,7 @@ theorem MarkedRuntimeAttempt.prefixState_blank_aux_of_formatPlacement {n N extra
   intro j hj l hl g hg hMix
   rcases hFormat j l hl g hg _ hMix with hTail | hCurrent
   · exact laterAux_off_tail future w hTail
-  · exact laterAux_off_earlier (fun h => hj.ne (congrArg Fin.val h)) w hw hCurrent
+  · exact attemptPlacement_aux_off_other (fun h => hj.ne (congrArg Fin.val h)) w hw hCurrent
 
 /-- The first literal prover reply leaves every local formatter and
 extraction coordinate clean whenever it was clean at entry. -/
@@ -130,6 +130,6 @@ theorem MarkedRuntimeAttempt.firstReply_blank_aux {n N extra : ℕ}
     (hBlank : ∀ x, x (attemptPlacement n N extra i w) = true → ψ x = 0) :
     ∀ x, x (attemptPlacement n N extra i w) = true → runLayered (A.firstPorts.circuit N) ψ x = 0 := by
   unfold MarkedReplyPorts.circuit
-  exact blank_embed (A.firstPorts.placement N) _ _ (laterAux_off_reply A.firstPorts i w hw) _ hBlank
+  exact blank_embed (A.firstPorts.placement N) _ _ (A.firstPorts.placement_off_aux i w hw) _ hBlank
 
 end QSampVerif.HNTest.NativeLabel
