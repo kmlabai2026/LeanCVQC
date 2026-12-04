@@ -1,5 +1,5 @@
 import Theorems.Lem_QSampVerif_RSPMarkedContinuationRecord
-import Theorems.Lem_QSampVerif_NativeTapeProgram
+import Theorems.Lem_QSampVerif_NativeTapeProgramFiber
 
 set_option autoImplicit false
 set_option maxRecDepth 6000
@@ -47,6 +47,34 @@ theorem markedProgramRecord_basis_family {size m tape cap t : ℕ} {f : Str → 
     simpa only [List.length_ofFn] using j.isLt
   rw [hRead, paddedBank_payload, hOutput, List.getD_eq_getElem _ _ hIndex]
   simp only [i, List.getElem_ofFn, Fin.eta, Fin.val_castLE]
+
+/-- An occupied formatter output reads the record of its own original
+raw-history branch, even if other branches use different program words. -/
+theorem markedProgramRecord_occupied {size m tape cap t : ℕ} {f : Str → Str}
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ k, Fintype (M.tm.Γ k)]
+    (L : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t))
+    (hFit : size ≤ cap) (w : Template tape) (record : Qubits m → Qubits size)
+    (hTime : M.time.eval w.length ≤ t) (hCap : w.length + t * pushMax M.tm.m ≤ cap)
+    (ψ : QState m) (hBlank : ∀ a, ψ a ≠ 0 → ∀ j, a (L.work j) = false)
+    (hOutput : ∀ a, ψ a ≠ 0 → f (instantiate (a ∘ L.source) w) = List.ofFn (record a))
+    (y : Qubits m) (hy : runLayered (programCircuit M cap t L w) ψ y ≠ 0) :
+    let a := Steane.replaceBits L.work y (fun _ => false)
+    ψ a ≠ 0 ∧ (∀ j, j ∉ Set.range L.work → y j = a j) ∧
+      y ∘ markedProgramRecordPorts M L hFit = record a := by
+  intro a
+  obtain ⟨ha,hSame,hBank⟩ := programCircuit_occupied M L w hTime hCap ψ hBlank y hy
+  refine ⟨ha,hSame,?_⟩
+  funext j
+  let k : Fin cap := Fin.castLE hFit j
+  have hRead := congrFun hBank (payloadWire cap k)
+  change y (markedProgramRecordPorts M L hFit j) =
+    paddedBank cap (f (instantiate (a ∘ L.source) w)) (payloadWire cap k) at hRead
+  change y (markedProgramRecordPorts M L hFit j) = record a j
+  have hk : k.val < (List.ofFn (record a)).length := by
+    change j.val < (List.ofFn (record a)).length
+    simpa only [List.length_ofFn] using j.isLt
+  rw [hRead,paddedBank_payload,hOutput a ha,List.getD_eq_getElem _ _ hk]
+  simp only [k,List.getElem_ofFn,Fin.eta,Fin.val_castLE]
 
 /-- On an arbitrary coherent input supported on a fixed private formatting
 fiber, an occupied output has the exact selected record and a preimage

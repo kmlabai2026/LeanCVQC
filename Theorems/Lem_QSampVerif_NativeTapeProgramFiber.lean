@@ -28,6 +28,50 @@ private theorem reinstall {m w : ℕ} (bank : Fin w ↪ Fin m) (x : Qubits m) (s
     exact (Steane.replaceBits_inside _ _ _ _).trans (congrFun hRead j).symm
   · simp only [Steane.replaceBits_outside _ _ _ _ h]
 
+/-- In a coherent run the current raw reply may determine the program
+word. An occupied output still has one exact occupied predecessor, with
+its protected coordinates unchanged and its actual encoded output. -/
+theorem programCircuit_occupied {f : Str → Str} {m tape cap t : ℕ}
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]
+    (P : ProgramLayout m tape (Padded.width M.toTM2ComputableAux cap t)) (w : Template tape)
+    (hTime : M.time.eval w.length ≤ t) (hCap : w.length + t * pushMax M.tm.m ≤ cap)
+    (ψ : QState m) (hBlank : ∀ x, ψ x ≠ 0 → ∀ j, x (P.work j) = false)
+    (y : Qubits m) (hy : runLayered (programCircuit M cap t P w) ψ y ≠ 0) :
+    let x := Steane.replaceBits P.work y (fun _ => false)
+    ψ x ≠ 0 ∧ (∀ j, j ∉ Set.range P.work → y j = x j) ∧
+      y ∘ P.work ∘ Padded.outputWire M.toTM2ComputableAux cap t =
+        paddedBank cap (f (instantiate (x ∘ P.source) w)) := by
+  classical
+  intro x
+  let body := programCircuit M cap t P w
+  have hExpand : ψ = ∑ a : Qubits m, ψ a • basisAmplitudes a := by
+    funext z
+    simp only [Finset.sum_apply,Pi.smul_apply,smul_eq_mul,basisAmplitudes,mul_ite,mul_one,mul_zero]
+    rw [Finset.sum_eq_single z]
+    · simp only [if_true]
+    · exact fun a _ ha => if_neg ha.symm
+    · simp
+  have hRun : runLayered body ψ = ∑ a : Qubits m, ψ a • runLayered body (basisAmplitudes a) := by
+    conv_lhs => rw [hExpand]
+    rw [← nativeCircuitLinear_apply,map_sum]
+    simp only [map_smul,nativeCircuitLinear_apply]
+  change runLayered body ψ y ≠ 0 at hy
+  rw [hRun,Finset.sum_apply] at hy
+  obtain ⟨a,_,ha⟩ := Finset.exists_ne_zero_of_sum_ne_zero hy
+  simp only [Pi.smul_apply,smul_eq_mul,mul_ne_zero_iff] at ha
+  obtain ⟨s,hs,hOut⟩ := programCircuit_basis M cap t P w a (hBlank a ha.1) hTime hCap
+  have hY : y = Steane.replaceBits P.work a s := by
+    by_contra hne
+    exact ha.2 (by rw [hs]; simp [basisAmplitudes,hne])
+  have hx : x = a := by
+    change Steane.replaceBits P.work y (fun _ => false) = a
+    rw [hY]
+    exact blank_replace_inj P.work a s (hBlank a ha.1)
+  refine ⟨hx ▸ ha.1,fun j hj => (Steane.replaceBits_outside P.work y (fun _ => false) j hj).symm,?_⟩
+  have hRead : y ∘ P.work = s := funext (fun j => (congrFun hY (P.work j)).trans (Steane.replaceBits_inside _ _ _ _))
+  rw [← Function.comp_assoc,hRead,hx]
+  exact hOut
+
 /-- On an arbitrary coherent input with a fixed private machine word and
 blank program work, the bounded-stack circuit only installs the computed
 classical workspace. The entire input amplitude is preserved. -/
