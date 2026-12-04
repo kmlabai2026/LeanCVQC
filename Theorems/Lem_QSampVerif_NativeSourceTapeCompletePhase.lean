@@ -223,6 +223,7 @@ theorem nativeSourceTapeCompleteSavedPhase_run {n tape width cap t : ℕ} {f : S
       f (instantiate (b u ∘ L.source) w) = markedDefectPayload (row u)) →
     ∃ record : Qubits first.outW.length → Qubits tape,
       (∀ u j, j ∉ Set.range L.work → record u j = b u j) ∧
+      (∀ u, record u ∘ markedProgramRecordPorts M L hFit = markedDefectPayloadBits (row u)) ∧
       ∀ ψ : QState n,
       let c : ℂ := Real.sqrt (((2 : ℝ)^S.genCoins κ level)⁻¹ * ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹)
       c • markedHistoryFiber (fun x => x ∘ packetWire m 2) nativeSourceAcceptedPhaseBits
@@ -242,7 +243,8 @@ theorem nativeSourceTapeCompleteSavedPhase_run {n tape width cap t : ℕ} {f : S
       first next anchor axes decode coins u pair z tail (b u)
       (hReady u).1 (hReady u).2.1 (hReady u).2.2.1 (hReady u).2.2.2.2 hTime hCap
   let record (u : Qubits first.outW.length) := (hFirstPhase u).choose
-  refine ⟨record,fun u j hj => (hFirstPhase u).choose_spec.1 j hj,?_⟩
+  refine ⟨record,fun u j hj => (hFirstPhase u).choose_spec.1 j hj,
+    fun u => (hFirstPhase u).choose_spec.2.1,?_⟩
   intro ψ c
   let φ (u : Qubits first.outW.length) : QState (m+2) :=
     runLayered A (withPacket (n := m) (packet := 2)
