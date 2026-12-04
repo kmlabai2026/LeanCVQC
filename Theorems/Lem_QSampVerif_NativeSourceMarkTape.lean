@@ -42,7 +42,7 @@ def markTicketWires {n : ℕ} (bits : ℕ) (w : Fin (3 * (bits + 1) + 3) ↪ Fin
     apply Fin.ext
     exact congrArg (fun j : Fin (3 * (bits + 1) + 3) => j.val) (w.injective h)
 
-private theorem markTicket_aux_off {n : ℕ} (bits : ℕ) (w : Fin (3 * (bits + 1) + 3) ↪ Fin n)
+theorem markTicket_aux_off {n : ℕ} (bits : ℕ) (w : Fin (3 * (bits + 1) + 3) ↪ Fin n)
     (j : Fin (3 * (bits + 1) + 3)) (h : bits ≤ j.val) :
     w j ∉ Set.range (markTicketWires bits w) := by
   rintro ⟨i, hi⟩

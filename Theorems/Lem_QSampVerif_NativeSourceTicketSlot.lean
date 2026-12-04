@@ -21,6 +21,7 @@ structure MarkFamilySlot (bits n : ℕ) where
   family : FamilyBank bits n
   familyOffMark : ∀ f j k, family.comp f j ≠ mark k
   familyZeroOffMark : ∀ k, mark k ≠ family.zero
+  markZeroOffFamily : ∀ i j, family.comp i j ≠ zero
 
 private def placedFamilyBank {bits k n : ℕ} (e : Fin k ↪ Fin n) (B : FamilyBank bits k) : FamilyBank bits n where
   comp i := (B.comp i).trans e
@@ -46,7 +47,7 @@ def MarkFamilySlot.placed (bits : ℕ) {n : ℕ} (e : Fin (MarkFamilySlot.width 
   let mark : Fin (3*(bits+1)+3) ↪ Fin n := (Fin.castLEEmb (show 3*(bits+1)+3 ≤ m by omega)).trans left
   let zero : Fin m := ⟨3*(bits+1)+3,by dsimp only [m]; omega⟩
   let spare : Fin m := ⟨3*(bits+1)+4,by dsimp only [m]; omega⟩
-  refine ⟨mark,left zero,left spare,?_,?_,?_,placedFamilyBank right (FamilyBank.canonical bits),?_,?_⟩
+  refine ⟨mark,left zero,left spare,?_,?_,?_,placedFamilyBank right (FamilyBank.canonical bits),?_,?_,?_⟩
   · intro j h
     have hv := congrArg Fin.val (left.injective h)
     change j.val = 3*(bits+1)+3 at hv
@@ -70,6 +71,11 @@ def MarkFamilySlot.placed (bits : ℕ) {n : ℕ} (e : Fin (MarkFamilySlot.width 
     let l := (Fin.castLEEmb (show 3*(bits+1)+3 ≤ m by omega)) j
     have he : whole (.inl l) = whole (.inr B.zero) := h
     exact Sum.inl_ne_inr (whole.injective he)
+  · intro i j h
+    let B := FamilyBank.canonical bits
+    let r : Fin f := B.comp i j
+    have he : whole (.inr r) = whole (.inl zero) := h
+    exact Sum.inr_ne_inl (whole.injective he)
 
 def MarkFamilySlot.circuit {bits n : ℕ} (L : MarkFamilySlot bits n) (K d : ℕ) : Layered n :=
   markCircuit bits K d L.mark L.zero L.spare ++ L.family.circuit
@@ -142,5 +148,21 @@ theorem MarkFamilySlot.circuit_basis {bits n : ℕ} (L : MarkFamilySlot bits n) 
   · funext i
     change y (L.family.comp 0 ⟨i.val,by omega⟩) = x (L.family.comp 0 ⟨i.val,by omega⟩)
     exact (hFamilyKeep 0 _ i.isLt.le).trans (hMarkOff _ (fun k => (L.familyOffMark 0 _ k).symm))
+
+theorem MarkFamilySlot.placed_mark_mem {bits n : ℕ} (e : Fin (MarkFamilySlot.width bits) ↪ Fin n)
+    (k : Fin (3*(bits+1)+3)) : (MarkFamilySlot.placed bits e).mark k ∈ Set.range e :=
+  ⟨finSumFinEquiv (.inl (Fin.castLE (by omega) k)),rfl⟩
+
+theorem MarkFamilySlot.placed_family_mem {bits n : ℕ} (e : Fin (MarkFamilySlot.width bits) ↪ Fin n)
+    (i : Fin 121) (k : Fin (3*(bits+1)+3)) : (MarkFamilySlot.placed bits e).family.comp i k ∈ Set.range e :=
+  ⟨finSumFinEquiv (.inr ((FamilyBank.canonical bits).comp i k)),rfl⟩
+
+theorem MarkFamilySlot.placed_zero_mem {bits n : ℕ} (e : Fin (MarkFamilySlot.width bits) ↪ Fin n) :
+    (MarkFamilySlot.placed bits e).zero ∈ Set.range e :=
+  ⟨finSumFinEquiv (.inl ⟨3*(bits+1)+3,by omega⟩),rfl⟩
+
+theorem MarkFamilySlot.placed_familyZero_mem {bits n : ℕ} (e : Fin (MarkFamilySlot.width bits) ↪ Fin n) :
+    (MarkFamilySlot.placed bits e).family.zero ∈ Set.range e :=
+  ⟨finSumFinEquiv (.inr (FamilyBank.canonical bits).zero),rfl⟩
 
 end QSampVerif.SourceMarkNativeTicket

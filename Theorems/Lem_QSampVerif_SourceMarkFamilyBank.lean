@@ -237,7 +237,7 @@ def FamilyBank.ticketWires {bits n : ℕ} (L : FamilyBank bits n) : Fin bits ↪
     have he := (L.comp 0).injective h
     exact congrArg (fun z : Fin (3 * (bits + 1) + 3) => z.val) he
 
-private theorem FamilyBank.ticketWires_off_comparatorScratch {bits n : ℕ} (L : FamilyBank bits n)
+theorem FamilyBank.ticketWires_off_comparatorScratch {bits n : ℕ} (L : FamilyBank bits n)
     (i : Fin 121) (j : Fin (3 * (bits + 1) + 3)) (hj : bits ≤ j.val) :
     L.comp i j ∉ Set.range L.ticketWires := by
   rintro ⟨k, hk⟩

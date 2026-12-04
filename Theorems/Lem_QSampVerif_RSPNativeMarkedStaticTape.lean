@@ -18,6 +18,42 @@ structure NativeMarkedTapeLayout (size K width : ℕ) where
   mark : Fin K → Fin width
   family : Fin K → Fin 121 → Fin width
 
+/-- Read the physical native mark and one-hot family bank. The decoder
+also has a value on unused basis configurations. -/
+def NativeMarkedTapeLayout.read {size K width : ℕ} (A : NativeMarkedTapeLayout size K width)
+    (x : Qubits width) : RSPMarkedTape K where
+  marks i := x (A.mark i)
+  families i := match (List.ofFn (id : Fin 121 → Fin 121)).find? (fun j => x (A.family i j)) with
+    | none => none
+    | some j => sourceDefectFamilyIndex.symm j
+
+theorem NativeMarkedTapeLayout.read_eq {size K width : ℕ} (A : NativeMarkedTapeLayout size K width)
+    (x : Qubits width) (aux : RSPMarkedTape K)
+    (hMark : ∀ i, x (A.mark i) = aux.marks i)
+    (hFamily : ∀ i j, x (A.family i j) = decide (sourceDefectFamilyIndex (aux.families i) = j)) :
+    A.read x = aux := by
+  have hDraw (i : Fin K) :
+      (List.ofFn (id : Fin 121 → Fin 121)).find? (fun j => x (A.family i j)) =
+        some (sourceDefectFamilyIndex (aux.families i)) := by
+    apply (List.find?_ofFn_eq_some_of_injective (f := id) (p := fun j => x (A.family i j))
+      (i := sourceDefectFamilyIndex (aux.families i)) Function.injective_id).mpr
+    refine ⟨?_,?_⟩
+    · simp only [id,hFamily,decide_true]
+    · intro j hj
+      have hNe : sourceDefectFamilyIndex (aux.families i) ≠ j := fun h => lt_irrefl _ (h ▸ hj)
+      simp [hFamily,hNe]
+  have hF (i : Fin K) : (A.read x).families i = aux.families i := by
+    simp only [NativeMarkedTapeLayout.read,hDraw,Equiv.symm_apply_apply]
+  cases aux
+  exact congrArg₂ RSPMarkedTape.mk (funext hMark) (funext hF)
+
+theorem NativeMarkedTapeLayout.read_congr {size K width : ℕ} (A : NativeMarkedTapeLayout size K width)
+    (x y : Qubits width) (hMark : ∀ i, x (A.mark i) = y (A.mark i))
+    (hFamily : ∀ i j, x (A.family i j) = y (A.family i j)) : A.read x = A.read y := by
+  refine congrArg₂ RSPMarkedTape.mk (funext hMark) (funext fun i => ?_)
+  have hRow : (fun j => x (A.family i j)) = fun j => y (A.family i j) := funext (hFamily i)
+  simp only [hRow]
+
 def rspMarkedStaticTemplate {size width : ℕ} (C₀ d κ L bits round : ℕ)
     (modes : List RSPComputationMode) (A : NativeMarkedTapeLayout size modes.length width) : Template width :=
   let original := (rspIndexedRequestTemplate size C₀ d κ L bits (round / 2) modes).map (Sum.map id A.original)
