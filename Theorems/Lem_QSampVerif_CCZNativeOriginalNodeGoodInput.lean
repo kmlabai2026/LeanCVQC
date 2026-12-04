@@ -29,7 +29,7 @@ noncomputable def originalLoadedAncillaryAmplitude
   (∏ j : Fin 3, ∏ c : Fin 9, A.1 j c (r.2.1 (.inr (.inl (j,c)))) ()) *
     ∏ j : Fin 3, ∏ c : Fin 3, A.2 j c (r.2.1 (.inl (j,c))) ()
 
-private theorem originalNodeUseTerminalBasis_checkX
+theorem originalNodeUseTerminalBasis_checkX
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (x : Qubits ambient) (j c : Fin 3) :
     let E := P.originalNodeUseTerminalBasis node member split tr
@@ -51,7 +51,7 @@ private theorem originalNodeUseTerminalBasis_checkX
     | .inr (.inr (r,c)) => CCZNodeAuxPacket.checkZ r c)
   rw [show syndromeSites.symm (syndromeXSite j c) = .inr (.inl (j,c)) from syndromeSites.symm_apply_apply _]
 
-private theorem originalNodeUseTerminalBasis_checkZ
+theorem originalNodeUseTerminalBasis_checkZ
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (x : Qubits ambient) (j : Fin 3) (c : Fin 9) :
     let E := P.originalNodeUseTerminalBasis node member split tr

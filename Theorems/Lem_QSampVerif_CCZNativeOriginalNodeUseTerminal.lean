@@ -127,6 +127,22 @@ theorem originalNodeUseTerminalBasis_lower
   rw [Equiv.symm_apply_apply,P.fullNodeBankBasis_at,ambientPacketBasis_used,P.useBankPlace_packet]
   rfl
 
+/-- The fixed raw record has the original physical packet coordinates. -/
+theorem originalNodeUseTerminalBasis_raw
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (x : Qubits ambient) (i : Fin 14) (s : Fin 10) (r : Fin (cczUseReadWord s).length) :
+    let E := P.originalNodeUseTerminalBasis node member split tr
+    (E x).2 i s r = (P.fullNodeBankBasis node member x).1
+      (.inl (i,nativeLocalUseRole split tr (member node i) i s ((cczUseReadWord s).get r))) := by
+  intro E
+  let F := P.fullNodeBankBasis node member x
+  let a (j : Fin (Fintype.card UseBankPacket)) := F.1 (.inl (i,useBankPacketIndex.symm j))
+  change (localTerminalUseBasis v split tr (member node i) i a).1.1 s r = _
+  rw [localTerminalUseBasis_apply,localUseRecordBasis_raw]
+  change F.1 (.inl (i,useBankPacketIndex.symm (useBankPacketIndex
+    (nativeLocalUseRole split tr (member node i) i s ((cczUseReadWord s).get r))))) = _
+  rw [Equiv.symm_apply_apply]
+
 /-- The unopened original member remains the same physical packet
 after all fourteen native invocations. -/
 theorem originalNodeUseTerminalBasis_inactive
