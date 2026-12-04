@@ -185,4 +185,38 @@ theorem originalDecoderLiteralClearDensity_lowWeight {v ambient : ℕ} {Ref Out 
     exact (originalDecoderBellAccepted_conjugation π raw decoded G H).symm
   · simp only [h,if_false,map_zero]
 
+/-- An effective decoder history at arbitrary weight contributes
+zero to the exact original accepted sum when it flips a checked trap. -/
+theorem originalDecoderLiteralClearDensity_trapZero {v ambient : ℕ} {Ref Out : Type*}
+    [Fintype Ref] [DecidableEq Ref] (π : Equiv.Perm (Positions v))
+    (cap : ℕ) (F : NativePacketPathFields ambient) (decoded : Fin 11 → BellLabel)
+    (q : ℕ → Word v × Word v) (ψ : (Fin 11 → BellLabel) → Ref → ℂ) (G : Matrix Out Ref ℂ)
+    (hWidth : ∀ j : Fin 11, 2*(3*7^v) ≤ ((List.ofFn (F.raw j)).take cap).length)
+    (j : Fin 11)
+    (hTrap : ¬ (MeasurementBasis.x.flipSupport (originalDecoderHistoryPads q j).1).map π.symm.toEmbedding ⊆
+        MeasurementBasis.x.unchecked ∨
+      ¬ (MeasurementBasis.z.flipSupport (originalDecoderHistoryPads q j).2).map π.symm.toEmbedding ⊆
+        MeasurementBasis.z.unchecked) :
+    let φ := encodeBellPairs v 11 (Equiv.refl _) (fun _ => ⟨0,0⟩) (fun _ => ⟨0,0⟩) ψ
+    originalDecoderLiteralClearDensity π cap F decoded q φ G = 0 := by
+  intro φ
+  let t : ℂ := Fintype.card (Fin 11 → Word v)
+  have ht : t ≠ 0 := by
+    have : Nonempty (Fin 11 → Word v) := ⟨fun _ => 0⟩
+    exact Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  apply smul_right_injective _ ht
+  change t • _ = t • 0
+  have h := originalDecoderLiteralClearDensity_eq π cap F decoded q ψ G hWidth
+  dsimp only at h
+  rw [h,smul_zero]
+  apply Finset.sum_eq_zero
+  intro p _
+  unfold fixedBellDensity
+  dsimp only
+  split_ifs with hp
+  · rw [attackedBellPairs_accepted_trap_zero v 11 π _ _ _ _ ψ _ decoded hp j hTrap,Matrix.mulVec_zero]
+    ext a b
+    simp [amplitudeDensity,Matrix.vecMulVec_apply]
+  · rfl
+
 end QSampVerif.TriorthogonalCCZ

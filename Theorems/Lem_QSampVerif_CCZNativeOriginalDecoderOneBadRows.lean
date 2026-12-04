@@ -13,7 +13,7 @@ open scoped Classical Matrix
 private abbrev Width (v : ℕ) := 1*(3*7^v+3*7^v)
 private abbrev Word (v : ℕ) := NativeMeasuredWord (Width v)
 
-private def clearDecoderDataFault {v : ℕ} (π : Equiv.Perm (Positions v)) (d : Fin 11 → Pad (Positions v)) :=
+def clearDecoderDataFault {v : ℕ} (π : Equiv.Perm (Positions v)) (d : Fin 11 → Pad (Positions v)) :=
   fun j => (⟨(d j).x ∘ π,(d j).z ∘ π⟩ : Pad (Positions v))
 
 /-- The exact effective measured Pauli time series after an incoming
@@ -162,5 +162,37 @@ theorem originalDecoderLiteralClearDensity_oneBad_lowWeight {v ambient : ℕ} {R
   dsimp only at h
   simp only [hEff] at h
   exact h
+
+/-- The stopped one-bad history carries exactly the effective native
+decoder trap test for either endpoint of any of its eleven Bell cuts. -/
+theorem originalDecoderLiteralClearDensity_oneBad_trapZero {v ambient : ℕ} {Ref Out : Type*}
+    [Fintype Ref] [DecidableEq Ref] (π : Equiv.Perm (Positions v))
+    (cap : ℕ) (F : NativePacketPathFields ambient) (decoded : Fin 11 → BellLabel)
+    (q : ℕ → Word v × Word v) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (bad : Fin 14)
+    (useTape : ∀ k : Fin (14*10), (Fin ((nativeUseLayerGroup k).width v) → ZMod 2) ×
+      (Fin ((nativeUseLayerGroup k).width v) → ZMod 2))
+    (syn : SyndromeRegisters (Pad (Positions v)))
+    (ψ : (Fin 11 → BellLabel) → Ref → ℂ) (G : Matrix Out Ref ℂ)
+    (hWidth : ∀ j : Fin 11, 2*(3*7^v) ≤ ((List.ofFn (F.raw j)).take cap).length)
+    (j : Fin 11 × Fin 2)
+    (hTrap : ¬ (oneBadReadSupport v split bad useTape syn (originalDecoderHistoryPads q) (.inr j)).map π.symm.toEmbedding ⊆
+      (oneBadReadBasis (split := split) (bad := bad) (.inr j)).unchecked) :
+    let φ := encodeBellPairs v 11 (Equiv.refl _) (fun _ => ⟨0,0⟩) (fun _ => ⟨0,0⟩) ψ
+    originalDecoderLiteralClearDensity π cap F decoded q
+        (bellPairBankDataFault v 11 (clearDecoderDataFault π (decoderMeasuredControlPads bad syn)) φ) G = 0 := by
+  intro φ
+  rw [originalDecoderLiteralClearDensity_dataFault]
+  let Q := originalDecoderEffectiveHistory q (decoderMeasuredControlPads bad syn)
+  have hEff : originalDecoderHistoryPads Q j.1 =
+      decoderEffectiveFaults (reconstructedDecoderInput bad syn) (originalDecoderHistoryPads q) j.1 := by
+    rw [originalDecoderEffectiveHistory_at,decoderMeasuredControlPads_formula]
+    rfl
+  apply originalDecoderLiteralClearDensity_trapZero π cap F decoded Q ψ G hWidth j.1
+  rw [hEff]
+  by_cases hx : j.2 = 0
+  · left
+    simpa only [oneBadReadSupport,oneBadReadBasis,hx,if_true] using hTrap
+  · right
+    simpa only [oneBadReadSupport,oneBadReadBasis,hx,if_false] using hTrap
 
 end QSampVerif.TriorthogonalCCZ
