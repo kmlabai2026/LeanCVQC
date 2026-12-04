@@ -178,6 +178,14 @@ def nativeDephasingReadoutWord {n : ℕ} (B : RoundStep n) (anchor : Fin 9) (i :
     (c : Layered (regularTagWidth n)) : Layered (regularTagWidth n) :=
   insertMeasuredDephasingAxis B i b ++ dephasingReadoutCore B anchor i ++ c
 
+theorem nativeDephasingReadoutWord_tag {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
+    (c : Layered (regularTagWidth n)) :
+    nativeDephasingReadoutWord B anchor 2 false c =
+      Steane.embedCircuit (bodyWire (n + 1) (headTagTail 9 + 2)) [[.x (packetWire n 1 0)]] ++
+        headedPauliDilation B anchor ++ centralFlagBasis n 9 ++ c := by
+  simp [nativeDephasingReadoutWord,insertMeasuredDephasingAxis,dephasingReadoutCore,
+    initializeTagAnchor,placedRegularX,placedCentralFlagZ]
+
 
 private theorem threeWay {A : Type*} (a b c : A) (i : Fin 3) :
     (![a, b, c] : Fin 3 → A) i = if i = 1 then b else if i = 2 then c else a := by

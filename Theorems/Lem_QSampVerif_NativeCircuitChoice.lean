@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_NativeControlledWord
 import Theorems.Lem_QSampVerif_NativeControlReflection
 import Theorems.Lem_QSampVerif_NativePacketResponse
+import Theorems.Lem_QSampVerif_NativeCircuitAdjoint
 
 set_option autoImplicit false
 
@@ -111,6 +112,58 @@ private theorem run_append {n : ℕ} (u v : Layered n) (ψ : QState n) :
 and a single reusable scratch qubit. -/
 def nativeCircuitChoice {n : ℕ} (whenFalse whenTrue : Layered n) : Layered (n + 1 + 1) :=
   controlFlip ++ selectTrue whenFalse ++ controlFlip ++ selectTrue whenTrue
+
+/-- Extend a placement of the data to a choice's leading control and trailing scratch. -/
+def nativeChoicePlacement {n m : ℕ} (e : Fin n ↪ Fin m) : Fin (n + 1 + 1) ↪ Fin (m + 1 + 1) :=
+  finSumFinEquiv.symm.toEmbedding.trans
+    ((((finSuccEquiv n).toEmbedding.trans (e.optionMap.trans (finSuccEquiv m).symm.toEmbedding)).sumMap
+      (Function.Embedding.refl (Fin 1))).trans finSumFinEquiv.toEmbedding)
+
+theorem nativeChoicePlacement_core {n m : ℕ} (e : Fin n ↪ Fin m) (i : Fin n) :
+    nativeChoicePlacement e (coreWire (n + 1) 1 i.succ) = coreWire (m + 1) 1 (e i).succ := by
+  simp only [nativeChoicePlacement,Function.Embedding.trans_apply,Equiv.toEmbedding_apply,coreWire,
+    Fin.castAddEmb_apply,finSumFinEquiv_symm_apply_castAdd]
+  change Fin.castAdd 1 ((finSuccEquiv m).symm (e.optionMap ((finSuccEquiv n) i.succ))) =
+    Fin.castAdd 1 (e i).succ
+  rw [finSuccEquiv_succ]
+  rfl
+
+theorem nativeChoicePlacement_control {n m : ℕ} (e : Fin n ↪ Fin m) :
+    nativeChoicePlacement e (coreWire (n + 1) 1 0) = coreWire (m + 1) 1 0 := by
+  simp only [nativeChoicePlacement,Function.Embedding.trans_apply,Equiv.toEmbedding_apply,coreWire,
+    Fin.castAddEmb_apply,finSumFinEquiv_symm_apply_castAdd]
+  change Fin.castAdd 1 ((finSuccEquiv m).symm (e.optionMap ((finSuccEquiv n) 0))) = Fin.castAdd 1 0
+  rw [finSuccEquiv_zero]
+  rfl
+
+theorem nativeChoicePlacement_scratch {n m : ℕ} (e : Fin n ↪ Fin m) :
+    nativeChoicePlacement e (packetWire (n + 1) 1 0) = packetWire (m + 1) 1 0 := by
+  simp only [nativeChoicePlacement,Function.Embedding.trans_apply,Equiv.toEmbedding_apply,packetWire,
+    Fin.natAddEmb_apply,finSumFinEquiv_symm_apply_natAdd]
+  rfl
+
+theorem nativeCircuitChoice_place {n m : ℕ} (e : Fin n ↪ Fin m) (a b : Layered n) :
+    nativeCircuitChoice (Steane.embedCircuit e a) (Steane.embedCircuit e b) =
+      Steane.embedCircuit (nativeChoicePlacement e) (nativeCircuitChoice a b) := by
+  have hFlat (c : Layered n) : (Steane.embedCircuit e c).flatten = c.flatten.map (Steane.embedInstr e) := by
+    induction c with
+    | nil => rfl
+    | cons l ls ih =>
+      change l.map (Steane.embedInstr e) ++ (Steane.embedCircuit e ls).flatten =
+        (l ++ ls.flatten).map (Steane.embedInstr e)
+      rw [ih,List.map_append]
+  have hSelect (c : Layered n) : selectTrue (Steane.embedCircuit e c) =
+      Steane.embedCircuit (nativeChoicePlacement e) (selectTrue c) := by
+    simp only [selectTrue,hFlat]
+    exact (choiceLayout n).circuit_place (choiceLayout m) e (nativeChoicePlacement e)
+      (fun i => (nativeChoicePlacement_core e i).symm) (nativeChoicePlacement_control e).symm
+      (nativeChoicePlacement_scratch e).symm _
+  have hFlip : (controlFlip : Layered (m + 1 + 1)) =
+      Steane.embedCircuit (nativeChoicePlacement e) (controlFlip : Layered (n + 1 + 1)) := by
+    change [[Instr.x (coreWire (m + 1) 1 0)]] =
+      [[Instr.x (nativeChoicePlacement e (coreWire (n + 1) 1 0))]]
+    rw [nativeChoicePlacement_control]
+  simp only [nativeCircuitChoice,native_embedCircuit_append,← hSelect,← hFlip]
 
 theorem nativeCircuitChoice_numInstr_le {n : ℕ} (a b : Layered n) :
     numInstr (nativeCircuitChoice a b) ≤ 75 * (numInstr a + numInstr b) + 2 := by

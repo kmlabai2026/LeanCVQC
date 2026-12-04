@@ -179,6 +179,48 @@ theorem prepareUniform_run {n : ℕ} (k : ℕ) (ψ : QState n) :
 def uniformDilation {n : ℕ} (k : ℕ) (c : Qubits k → Layered n) : Layered (width n k) :=
   prepareUniform n k ++ circuit k c
 
+/-- Place the data in a wider finite selection, preserving every selector and scratch. -/
+def placement {n m : ℕ} (e : Fin n ↪ Fin m) : (k : ℕ) → Fin (width n k) ↪ Fin (width m k)
+  | 0 => e
+  | k + 1 => nativeChoicePlacement (placement e k)
+
+theorem circuit_place {n m : ℕ} (e : Fin n ↪ Fin m) (k : ℕ) (c : Qubits k → Layered n) :
+    circuit k (fun x => Steane.embedCircuit e (c x)) = Steane.embedCircuit (placement e k) (circuit k c) := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    change nativeCircuitChoice (circuit k (fun x => Steane.embedCircuit e (c (controlCons false x))))
+      (circuit k (fun x => Steane.embedCircuit e (c (controlCons true x)))) = _
+    rw [ih (fun x => c (controlCons false x)),ih (fun x => c (controlCons true x)),nativeCircuitChoice_place]
+    rfl
+
+theorem prepareUniform_place {n m : ℕ} (e : Fin n ↪ Fin m) (k : ℕ) :
+    prepareUniform m k = Steane.embedCircuit (placement e k) (prepareUniform n k) := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    let a := width n k
+    let b := width m k
+    let f := placement e k
+    have hData : ((afterControl a).trans (coreWire (a + 1) 1)).trans (nativeChoicePlacement f) =
+        (f.trans (afterControl b)).trans (coreWire (b + 1) 1) :=
+      Function.Embedding.ext fun i => nativeChoicePlacement_core f i
+    have hH : Steane.embedCircuit (nativeChoicePlacement f) (Steane.embedCircuit (coreWire (a + 1) 1) [[.h 0]]) =
+        Steane.embedCircuit (coreWire (b + 1) 1) [[.h 0]] := by
+      change [[Instr.h (nativeChoicePlacement f (coreWire (a + 1) 1 0))]] = [[Instr.h (coreWire (b + 1) 1 0)]]
+      rw [nativeChoicePlacement_control]
+    change Steane.embedCircuit (coreWire (b + 1) 1)
+      (Steane.embedCircuit (afterControl b) (prepareUniform m k) ++ [[.h 0]]) =
+      Steane.embedCircuit (nativeChoicePlacement f) (Steane.embedCircuit (coreWire (a + 1) 1)
+        (Steane.embedCircuit (afterControl a) (prepareUniform n k) ++ [[.h 0]]))
+    simp only [ih,native_embedCircuit_append,hH,native_embedCircuit_trans,hData]
+    rfl
+
+theorem uniformDilation_place {n m : ℕ} (e : Fin n ↪ Fin m) (k : ℕ) (c : Qubits k → Layered n) :
+    uniformDilation k (fun x => Steane.embedCircuit e (c x)) =
+      Steane.embedCircuit (placement e k) (uniformDilation k c) := by
+  simp only [uniformDilation,native_embedCircuit_append,prepareUniform_place e,circuit_place]
+
 theorem uniformDilation_numInstr_le {n : ℕ} (k : ℕ) (c : Qubits k → Layered n) (size : ℕ)
     (hSize : ∀ y, numInstr (c y) ≤ size) : numInstr (uniformDilation k c) ≤ k + 152 ^ k * (size + 1) := by
   have h : numInstr (uniformDilation k c) = numInstr (prepareUniform n k) + numInstr (circuit k c) := by

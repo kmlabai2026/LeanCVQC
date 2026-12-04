@@ -65,6 +65,25 @@ def RoundStep.nativeParityReflection {n : ℕ} (s : RoundStep n) (msg : Str) (ma
     Layered n := s.nativeResponse msg ++ singletonLayers [parityWord (mask.map s.outW.get)] ++
     inverseNativeCircuit (s.nativeResponse msg)
 
+/-- Placing the original native response also places its complete
+parity reflection when the ordered original report wires are placed. -/
+theorem RoundStep.nativeParityReflection_embed_of_response {n m : ℕ} (e : Fin n ↪ Fin m)
+    (s : RoundStep n) (t : RoundStep m) (msg : Str) (mask : List (Fin s.outW.length))
+    (other : List (Fin t.outW.length))
+    (hResponse : t.nativeResponse msg = Steane.embedCircuit e (s.nativeResponse msg))
+    (hReport : other.map t.outW.get = (mask.map s.outW.get).map e) :
+    t.nativeParityReflection msg other = Steane.embedCircuit e (s.nativeParityReflection msg mask) := by
+  have hWord (ws : List (Fin n)) : parityWord (ws.map e) = (parityWord ws).map (Steane.embedInstr e) := by
+    induction ws with
+    | nil => rfl
+    | cons i ws ih =>
+      simp only [parityWord,List.map_cons,List.flatMap_cons,List.map_append,List.map_nil,Steane.embedInstr]
+      exact congrArg (fun rest => [.s (e i),.s (e i)] ++ rest) ih
+  unfold RoundStep.nativeParityReflection
+  rw [native_embedCircuit_append,native_embedCircuit_append,hResponse,inverseNativeCircuit_embed,hReport,
+    native_embedCircuit_singletonLayers,hWord]
+  rfl
+
 theorem RoundStep.nativeParityReflection_numInstr_le {n : ℕ} (s : RoundStep n) (msg : Str) (mask : List (Fin s.outW.length)) :
     numInstr (s.nativeParityReflection msg mask) ≤ 8 * (n + numInstr s.circ) + 2 * mask.length := by
   have hApp (a b : Layered n) : numInstr (a ++ b) = numInstr a + numInstr b := by simp [numInstr]

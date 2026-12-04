@@ -176,6 +176,24 @@ def compiledPauliWord {n k : ℕ} (B : RoundStep n) (j : Fin k) (g : ExtendedPau
     (pauliNormalWord B g.word ++ (if g.phase.val.testBit 0 then pauliPhaseWord B j else [])) ++
     scalarPhase (if g.phase.val.testBit 1 then 2 else 0)
 
+theorem compiledPauliWord_place {n m k : ℕ} (B : RoundStep n) (C : RoundStep m) (j : Fin k)
+    (g : ExtendedPauli k) (e : Fin n ↪ Fin m) (f : Fin (n + 1) ↪ Fin (m + 1))
+    (hBody : ∀ i, f (coreWire n 1 i) = coreWire m 1 (e i))
+    (hAnchor : f (packetWire n 1 0) = packetWire m 1 0)
+    (hNormal : pauliNormalWord C g.word = Steane.embedCircuit e (pauliNormalWord B g.word))
+    (hPhase : pauliPhaseWord C j = Steane.embedCircuit e (pauliPhaseWord B j)) :
+    compiledPauliWord C j g = Steane.embedCircuit f (compiledPauliWord B j g) := by
+  have h : (coreWire n 1).trans f = e.trans (coreWire m 1) := Function.Embedding.ext hBody
+  have hScalar (p : ℕ) : (scalarPhase p : Layered (m+1)) =
+      Steane.embedCircuit f (scalarPhase p) := by
+    simp only [scalarPhase,Steane.embedCircuit,List.map_replicate,List.map_cons,List.map_nil,
+      Steane.embedInstr,hAnchor]
+  cases hOdd : g.phase.val.testBit 0 with
+  | false => simp only [compiledPauliWord,hOdd,Bool.false_eq_true,if_false,hNormal,List.append_nil,
+      native_embedCircuit_append,native_embedCircuit_trans,h,← hScalar]
+  | true => simp only [compiledPauliWord,hOdd,if_true,hNormal,hPhase,native_embedCircuit_append,
+      native_embedCircuit_trans,h,← hScalar]
+
 theorem compiledPauliWord_run {n k : ℕ} (B : RoundStep n) (j : Fin k) (g : ExtendedPauli k) (ψ : QState n) :
     runLayered (compiledPauliWord B j g) (phaseAnchorInput ψ) =
       phaseAnchorInput (compiledPauliMatrix B j g *ᵥ ψ) := by

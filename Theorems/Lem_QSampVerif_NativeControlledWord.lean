@@ -35,6 +35,43 @@ wire is shared by every controlled instruction. -/
 def ControlledWordLayout.circuit (L : ControlledWordLayout n m) (word : List (Instr n)) : Layered m :=
   singletonLayers [guardedWord (L.guards word)]
 
+/-- Relocating a controlled word preserves its gates, control and scratch wire. -/
+theorem ControlledWordLayout.circuit_place {p q : ℕ} (L : ControlledWordLayout n m)
+    (R : ControlledWordLayout p q) (e : Fin n ↪ Fin p) (f : Fin m ↪ Fin q)
+    (hData : ∀ i, R.data (e i) = f (L.data i)) (hControl : R.control = f L.control)
+    (hScratch : R.scratch = f L.scratch) (word : List (Instr n)) :
+    R.circuit (word.map (Steane.embedInstr e)) = Steane.embedCircuit f (L.circuit word) := by
+  have hGate (g : Instr n) : Steane.embedInstr R.data (Steane.embedInstr e g) =
+      Steane.embedInstr f (Steane.embedInstr L.data g) := by
+    cases g <;> simp only [Steane.embedInstr,hData]
+  have hRelocate (a : GuardedInstruction m L.scratch) (flag scratch : Fin q) (g : Instr q)
+      (hf : flag ∉ g.support) (ha : scratch ∉ g.support) (hfa : flag ≠ scratch)
+      (hf' : flag = f a.flag) (ha' : scratch = f L.scratch) (hg' : g = Steane.embedInstr f a.gate) :
+      controlledInstr flag scratch g hf ha hfa =
+        (controlledInstr a.flag L.scratch a.gate a.flagFree a.ancillaFree a.distinct).map
+          (Steane.embedInstr f) := by
+    subst flag scratch g
+    apply controlledInstr_embed
+  have hEntry (g : Instr n) :
+      let a := L.entry g
+      let b := R.entry (Steane.embedInstr e g)
+      controlledInstr b.flag R.scratch b.gate b.flagFree b.ancillaFree b.distinct =
+        (controlledInstr a.flag L.scratch a.gate a.flagFree a.ancillaFree a.distinct).map
+          (Steane.embedInstr f) := by
+    exact hRelocate (L.entry g) _ _ _ _ _ _ hControl hScratch (hGate g)
+  have hWord : guardedWord (R.guards (word.map (Steane.embedInstr e))) =
+      (guardedWord (L.guards word)).map (Steane.embedInstr f) := by
+    induction word with
+    | nil => rfl
+    | cons g gs ih =>
+      simp only [ControlledWordLayout.guards, guardedWord, List.map_cons, List.flatMap_cons,
+        List.map_append] at ih ⊢
+      rw [hEntry g, ih]
+  rw [ControlledWordLayout.circuit, hWord]
+  simp only [ControlledWordLayout.circuit, singletonLayers, List.flatten_cons, List.flatten_nil,
+    List.append_nil, Steane.embedCircuit, List.map_map]
+  rfl
+
 theorem ControlledWordLayout.circuit_valid (L : ControlledWordLayout n m) (word : List (Instr n)) :
     ∀ l ∈ L.circuit word, LayerOk l := singletonLayers_layerOk _
 

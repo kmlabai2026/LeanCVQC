@@ -16,6 +16,36 @@ def placeSourceRound {k d : ℕ} (e : Fin k ↪ Fin d) (B : RoundStep k) : Round
 @[simp] theorem placeSourceRound_report_length {k d : ℕ} (e : Fin k ↪ Fin d) (B : RoundStep k) :
     (placeSourceRound e B).outW.length = B.outW.length := List.length_map _
 
+/-- The live source core is placed in its original wire order. Its
+native loader and response therefore lift instruction for instruction. -/
+theorem placeSourceRound_nativeResponse {k d : ℕ} (e : Fin k ↪ Fin d) (he : StrictMono e)
+    (B : RoundStep k) (msg : Str) :
+    (placeSourceRound e B).nativeResponse msg = Steane.embedCircuit e (B.nativeResponse msg) := by
+  let small := (List.finRange k).filter (xmask B.inW (padEnc msg))
+  let large := (List.finRange d).filter (xmask (B.inW.map e) (padEnc msg))
+  have hList : large = small.map e := by
+    apply List.Pairwise.eq_of_mem_iff (List.pairwise_lt_finRange d |>.filter _)
+    · exact (List.Pairwise.map e (fun i j h => he h)
+        (show small.Pairwise (· < ·) from (List.pairwise_lt_finRange k).filter _))
+    · intro j
+      change j ∈ (List.finRange d).filter _ ↔ j ∈ ((List.finRange k).filter _).map e
+      simp only [List.mem_filter,List.mem_finRange,true_and,List.mem_map]
+      constructor
+      · intro h
+        by_contra hOff
+        have hn : ¬∃ i, e i = j := by
+          rintro ⟨i,rfl⟩
+          exact hOff ⟨i,(NativeRoundSerializer.xmask_embedded e B.inW (padEnc msg) i).symm.trans h,rfl⟩
+        exact Bool.false_ne_true ((NativeRoundSerializer.xmask_outside e B.inW (padEnc msg) j hn).symm.trans h)
+      · rintro ⟨i,hi,rfl⟩
+        exact (NativeRoundSerializer.xmask_embedded e B.inW (padEnc msg) i).trans hi
+  change singletonLayers ([large.map Instr.x] ++ Steane.embedCircuit e B.circ) =
+    Steane.embedCircuit e (singletonLayers ([small.map Instr.x] ++ B.circ))
+  rw [native_embedCircuit_singletonLayers,native_embedCircuit_append,hList]
+  congr 2
+  simp only [Steane.embedCircuit,List.map_cons,List.map_nil,List.map_map]
+  rfl
+
 private theorem embedOp_blockDiagonal {k d : ℕ} (e : Fin k ↪ Fin d)
     (M : Matrix (Qubits k) (Qubits k) ℂ) :
     embedOp M e = (Matrix.blockDiagonal (fun _ : PayloadSpectators e => M)).submatrix

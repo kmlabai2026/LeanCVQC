@@ -36,17 +36,17 @@ private theorem nativeAuxSplit_clean (body tags : ℕ) (j : Fin tags) :
   apply Fin.ext
   rfl
 
-private def nativeAnchoredBodyPlacement {k d : ℕ} (e : Fin k ↪ Fin d) : Fin (k+1) ↪ Fin (d+1) :=
+def nativeAnchoredBodyPlacement {k d : ℕ} (e : Fin k ↪ Fin d) : Fin (k+1) ↪ Fin (d+1) :=
   finSumFinEquiv.symm.toEmbedding.trans
     ((e.sumMap (Function.Embedding.refl (Fin 1))).trans finSumFinEquiv.toEmbedding)
 
-private theorem nativeAnchoredBodyPlacement_data {k d : ℕ} (e : Fin k ↪ Fin d) (j : Fin k) :
+theorem nativeAnchoredBodyPlacement_data {k d : ℕ} (e : Fin k ↪ Fin d) (j : Fin k) :
     nativeAnchoredBodyPlacement e (coreWire k 1 j) = coreWire d 1 (e j) := by
   simp only [nativeAnchoredBodyPlacement,Function.Embedding.trans_apply,Equiv.toEmbedding_apply,coreWire,
     Fin.castAddEmb_apply,finSumFinEquiv_symm_apply_castAdd]
   rfl
 
-private theorem nativeAnchoredBodyPlacement_tag {k d : ℕ} (e : Fin k ↪ Fin d) :
+theorem nativeAnchoredBodyPlacement_tag {k d : ℕ} (e : Fin k ↪ Fin d) :
     nativeAnchoredBodyPlacement e (packetWire k 1 0) = packetWire d 1 0 := by
   simp only [nativeAnchoredBodyPlacement,Function.Embedding.trans_apply,Equiv.toEmbedding_apply,packetWire,
     Fin.natAddEmb_apply,finSumFinEquiv_symm_apply_natAdd]
@@ -77,7 +77,7 @@ theorem retainedChartPlacement_clean {k d : ℕ} (e : Fin k ↪ Fin d) (j : Fin 
   rw [Equiv.apply_symm_apply,nativeAuxSplit_clean]
   rfl
 
-private theorem retainedChartPlacement_body {k d : ℕ} (e : Fin k ↪ Fin d) (j : Fin (k+1)) :
+theorem retainedChartPlacement_body {k d : ℕ} (e : Fin k ↪ Fin d) (j : Fin (k+1)) :
     retainedChartPlacement e (bodyWire (k+1) regularTagCount j) =
       bodyWire (d+1) regularTagCount (nativeAnchoredBodyPlacement e j) := by
   unfold retainedChartPlacement

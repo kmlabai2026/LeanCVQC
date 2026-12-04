@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProverNormalization
 import Theorems.Lem_QSampVerif_PadDowngrade
+import Definitions.QSampVerif_SteaneEncoder
 
 set_option autoImplicit false
 
@@ -102,6 +103,47 @@ theorem inverseInstruction_run {n : ℕ} (g : Instr n) (ψ : QState n) :
 layers, even if the original instructions were packaged in overlapping layers. -/
 def inverseNativeCircuit {n : ℕ} (c : Layered n) : Layered n :=
   singletonLayers [(c.flatten.reverse.flatMap inverseInstruction)]
+
+theorem native_embedCircuit_append {n m : ℕ} (e : Fin n ↪ Fin m) (c d : Layered n) :
+    Steane.embedCircuit e (c++d) = Steane.embedCircuit e c ++ Steane.embedCircuit e d :=
+  List.map_append ..
+
+theorem native_embedCircuit_trans {n m k : ℕ} (e : Fin n ↪ Fin m) (f : Fin m ↪ Fin k) (c : Layered n) :
+    Steane.embedCircuit f (Steane.embedCircuit e c) = Steane.embedCircuit (e.trans f) c := by
+  have h : (Steane.embedInstr f ∘ Steane.embedInstr e) = Steane.embedInstr (e.trans f) := by
+    funext g
+    cases g <;> rfl
+  simp only [Steane.embedCircuit,List.map_map]
+  apply congrArg (fun g => c.map g)
+  funext l
+  change (l.map (Steane.embedInstr e)).map (Steane.embedInstr f) = _
+  rw [List.map_map,h]
+
+theorem native_embedCircuit_singletonLayers {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n) :
+    Steane.embedCircuit e (singletonLayers c) = singletonLayers (Steane.embedCircuit e c) := by
+  have h : (Steane.embedCircuit e c).flatten = c.flatten.map (Steane.embedInstr e) := by
+    simp only [Steane.embedCircuit,← List.map_flatten]
+  simp only [singletonLayers,Steane.embedCircuit,List.map_map,
+    show (c.map (List.map (Steane.embedInstr e))).flatten = _ from h]
+  rfl
+
+/-- Reversing a native circuit preserves the placement of every
+original instruction, including its inverse phase powers. -/
+theorem inverseNativeCircuit_embed {n m : ℕ} (e : Fin n ↪ Fin m) (c : Layered n) :
+    inverseNativeCircuit (Steane.embedCircuit e c) = Steane.embedCircuit e (inverseNativeCircuit c) := by
+  have hInstr (g : Instr n) :
+      inverseInstruction (Steane.embedInstr e g) = (inverseInstruction g).map (Steane.embedInstr e) := by
+    cases g <;> simp [inverseInstruction,Steane.embedInstr]
+  have hWord (w : List (Instr n)) :
+      (w.map (Steane.embedInstr e)).flatMap inverseInstruction = (w.flatMap inverseInstruction).map (Steane.embedInstr e) := by
+    induction w with
+    | nil => rfl
+    | cons g w ih => simp only [List.map_cons,List.flatMap_cons,List.map_append,hInstr,ih]
+  rw [inverseNativeCircuit,inverseNativeCircuit,native_embedCircuit_singletonLayers]
+  congr 2
+  change ((c.map (List.map (Steane.embedInstr e))).flatten.reverse.flatMap inverseInstruction) =
+    (c.flatten.reverse.flatMap inverseInstruction).map (Steane.embedInstr e)
+  rw [← List.map_flatten,← List.map_reverse,hWord]
 
 private theorem inverseWord_run {n : ℕ} (w : List (Instr n)) (ψ : QState n) :
     runLayer (w.reverse.flatMap inverseInstruction) (runLayer w ψ) = ψ := by

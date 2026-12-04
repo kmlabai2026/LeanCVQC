@@ -59,6 +59,59 @@ theorem selector_body_clean_cover (n k : ℕ) (i : Fin (width n k)) :
       change k + n + (i.val - (k + n)) = i.val
       omega
 
+theorem placement_selectorWire {n m : ℕ} (e : Fin n ↪ Fin m) (k : ℕ) (j : Fin k) :
+    placement e k (selectorWire n k j) = selectorWire m k j := by
+  induction k with
+  | zero => exact j.elim0
+  | succ k ih =>
+    refine Fin.cases ?_ (fun i => ?_) j
+    · change nativeChoicePlacement (placement e k) (coreWire (width n k + 1) 1 0) =
+        coreWire (width m k + 1) 1 0
+      exact nativeChoicePlacement_control _
+    · change nativeChoicePlacement (placement e k)
+        (coreWire (width n k + 1) 1 (selectorWire n k i).succ) =
+        coreWire (width m k + 1) 1 (selectorWire m k i).succ
+      rw [nativeChoicePlacement_core,ih]
+
+theorem placement_bodyWire {n m : ℕ} (e : Fin n ↪ Fin m) (k : ℕ) (j : Fin n) :
+    placement e k (bodyWire n k j) = bodyWire m k (e j) := by
+  induction k with
+  | zero =>
+    have hBody (d : ℕ) (i : Fin d) : bodyWire d 0 i = i := Fin.ext (Nat.zero_add i.val)
+    change e (bodyWire n 0 j) = bodyWire m 0 (e j)
+    rw [hBody,hBody]
+  | succ k ih =>
+    have hBody (d : ℕ) (i : Fin d) : bodyWire d (k + 1) i =
+        coreWire (width d k + 1) 1 (bodyWire d k i).succ := by
+      apply Fin.ext
+      change k + 1 + i.val = k + i.val + 1
+      omega
+    rw [hBody,hBody]
+    change nativeChoicePlacement (placement e k) (coreWire (width n k + 1) 1 (bodyWire n k j).succ) = _
+    rw [nativeChoicePlacement_core,ih]
+
+theorem placement_cleanWire {n m : ℕ} (e : Fin n ↪ Fin m) (k : ℕ) (j : Fin k) :
+    placement e k (cleanWire n k j) = cleanWire m k j := by
+  induction k with
+  | zero => exact j.elim0
+  | succ k ih =>
+    refine Fin.lastCases ?_ (fun i => ?_) j
+    · have hLast (d : ℕ) : cleanWire d (k + 1) (Fin.last k) = packetWire (width d k + 1) 1 0 := by
+        apply Fin.ext
+        change k + 1 + d + k = width d k + 1 + 0
+        rw [width_count]
+        omega
+      rw [hLast,hLast]
+      exact nativeChoicePlacement_scratch (placement e k)
+    · have hClean (d : ℕ) : cleanWire d (k + 1) i.castSucc =
+          coreWire (width d k + 1) 1 (cleanWire d k i).succ := by
+        apply Fin.ext
+        change k + 1 + d + i.val = k + d + i.val + 1
+        omega
+      rw [hClean,hClean]
+      change nativeChoicePlacement (placement e k) (coreWire (width n k + 1) 1 (cleanWire n k i).succ) = _
+      rw [nativeChoicePlacement_core,ih]
+
 /-- The existing coherent selector state, expressed in the ordered physical
 coordinates used to receive the verifier's literal message. -/
 theorem state_apply {n : ℕ} (k : ℕ) (v : Qubits k → QState n) (x : Qubits (width n k)) :
