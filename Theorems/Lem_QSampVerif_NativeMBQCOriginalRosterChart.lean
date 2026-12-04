@@ -60,7 +60,9 @@ noncomputable def mbqcOriginalRosterEdgeAfter (plans : List MBQCCopyPlan) (S : T
   exact (mbqcOriginalRosterFocus plans S (k+1) i).trans
     ((Equiv.cast (congrArg (CopyWords plans[i]) hi)).prodCongr (er.prodCongr (Equiv.refl S)))
 
-private def rosterLayoutPullback {A B C D : Type*} (e : A ≃ C) (f : B ≃ D) :
+/-- Express a native step on the exact preceding and succeeding roster
+charts, preserving its original raw or measured label. -/
+def rosterLayoutPullback {A B C D : Type*} (e : A ≃ C) (f : B ≃ D) :
     NativeMBQCReferenceLayout C D → NativeMBQCReferenceLayout A B
   | .raw g => .raw ((f.trans g).trans e.symm)
   | .measured g => .measured ((((Equiv.refl _).prodCongr f).trans g).trans e.symm)

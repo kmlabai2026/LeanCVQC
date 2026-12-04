@@ -52,4 +52,65 @@ theorem mbqcOriginalRosterPadBank_focus {plans : List MBQCCopyPlan} {k : ℕ} {S
         padXT (key j.val z).1 (key j.val z).2 (x j.val z) (y j.val z)) * aux s t)
   rw [Fintype.prod_eq_mul_prod_subtype_ne _ i,mul_assoc]
 
+private theorem focusedPad_progress {J S : Type*} [Fintype J]
+    (V : ℕ → Type) [∀ t, Fintype (V t)] (R : J → ℕ → Type) [∀ j t, Fintype (R j t)]
+    {a b : ℕ} {p q : J → ℕ} (ha : a = b) (hp : ∀ j, p j = q j)
+    (key : V a → Key) (rest : ∀ j, R j (p j) → Key) (aux : Matrix S S ℂ) :
+    let E := (Equiv.cast (congrArg (fun t => V t → Bool) ha)).prodCongr
+      ((Equiv.piCongrRight (fun j => Equiv.cast (congrArg (fun t => R j t → Bool) (hp j)))).prodCongr (Equiv.refl S))
+    let nextKey := fun i => key ((Equiv.cast (congrArg V ha)).symm i)
+    let nextRest := fun j i => rest j ((Equiv.cast (congrArg (R j) (hp j))).symm i)
+    mbqcOriginalPadBank key (rosterPad (fun j => R j (p j)) rest aux) =
+      (mbqcOriginalPadBank nextKey (rosterPad (fun j => R j (q j)) nextRest aux)).submatrix E E := by
+  subst b
+  have h := funext hp
+  subst q
+  rfl
+
+private abbrev CopyVertex (plans : List MBQCCopyPlan) (i : Fin plans.length) (s : ℕ) :=
+  MBQCOriginalLiveVertex plans[i].shape.rows plans[i].shape.columns
+    ((brickworkEdges plans[i].shape.rows plans[i].shape.columns).take s)
+
+/-- Focus any actual active-copy chart while identifying idle physical
+vertices with their already fixed reference clock. -/
+noncomputable def mbqcOriginalRosterFocusAtProgress (plans : List MBQCCopyPlan) (S : Type*)
+    {k ref offset : ℕ} (i : Fin plans.length) (h : mbqcOriginalCopyProgress plans k i = offset)
+    (hRest : ∀ j : {j : Fin plans.length // j ≠ i}, mbqcOriginalCopyProgress plans k j.val = mbqcOriginalCopyProgress plans ref j.val) :
+    MBQCOriginalRosterBasis plans S k ≃
+      MBQCOriginalCopyBasis plans[i].shape.rows plans[i].shape.columns (MBQCOriginalRosterRest plans S ref i) offset :=
+  (mbqcOriginalRosterFocus plans S k i).trans
+    ((Equiv.cast (congrArg (fun t => CopyVertex plans i t → Bool) h)).prodCongr
+      ((Equiv.piCongrRight (fun j => Equiv.cast (congrArg (fun t => CopyVertex plans j.val t → Bool) (hRest j)))).prodCongr
+        (Equiv.refl S)))
+
+/-- The same physical active-copy focus transports its verifier key
+coordinates and the unchanged idle roster keys. -/
+noncomputable def mbqcOriginalRosterFocusKeys (plans : List MBQCCopyPlan) {k ref offset : ℕ}
+    (i : Fin plans.length) (h : mbqcOriginalCopyProgress plans k i = offset)
+    (hRest : ∀ j : {j : Fin plans.length // j ≠ i}, mbqcOriginalCopyProgress plans k j.val = mbqcOriginalCopyProgress plans ref j.val) :
+    MBQCOriginalRosterKeys plans k ≃ (CopyVertex plans i offset → Key) ×
+      (∀ j : {j : Fin plans.length // j ≠ i}, MBQCOriginalRosterVertex plans ref j.val → Key) :=
+  (Equiv.piSplitAt i _).trans
+    ((Equiv.arrowCongr (Equiv.cast (congrArg (CopyVertex plans i) h)) (Equiv.refl Key)).prodCongr
+      (Equiv.piCongrRight (fun j => Equiv.arrowCongr
+        (Equiv.cast (congrArg (CopyVertex plans j.val) (hRest j))) (Equiv.refl Key))))
+
+/-- The physical pads transported through the active-copy chart are
+exactly its active pads tensor the original idle-copy and reference pads. -/
+theorem mbqcOriginalRosterPadBank_focus_progress {plans : List MBQCCopyPlan} {S : Type*} {k ref offset : ℕ}
+    (i : Fin plans.length) (h : mbqcOriginalCopyProgress plans k i = offset)
+    (hRest : ∀ j : {j : Fin plans.length // j ≠ i}, mbqcOriginalCopyProgress plans k j.val = mbqcOriginalCopyProgress plans ref j.val)
+    (key : MBQCOriginalRosterKeys plans k) (aux : Matrix S S ℂ) :
+    let E := mbqcOriginalRosterFocusAtProgress plans S i h hRest
+    let focused := mbqcOriginalRosterFocusKeys plans i h hRest key
+    mbqcOriginalRosterPadBank key aux =
+      (mbqcOriginalPadBank focused.1 (mbqcOriginalRosterRestPad i focused.2 aux)).submatrix E E := by
+  intro E focused
+  rw [mbqcOriginalRosterPadBank_focus i key aux]
+  have hp := focusedPad_progress (CopyVertex plans i) (fun j : {j : Fin plans.length // j ≠ i} => CopyVertex plans j.val)
+    h hRest (key i) (fun j => key j.val) aux
+  change mbqcOriginalPadBank (key i) (mbqcOriginalRosterRestPad i (fun j => key j.val) aux) = _ at hp
+  rw [hp,Matrix.submatrix_submatrix]
+  rfl
+
 end QSampVerif

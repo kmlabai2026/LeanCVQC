@@ -12,7 +12,7 @@ open scoped Matrix Kronecker Classical
 
 private abbrev W := Fin 1 → ZMod 2
 
-private theorem nativePacketResponsePauli_reindex_column {n width : ℕ} {A B : Type*}
+theorem nativePacketResponsePauli_reindex_column {n width : ℕ} {A B : Type*}
     (s : RoundStep n) (select : Qubits s.outW.length → NativeMeasuredWord width) (msg : Str)
     (G : Matrix (Qubits n) (NativeMeasuredWord width × B) ℂ)
     (a : Qubits s.outW.length) (q : NativeMeasuredWord width × NativeMeasuredWord width) (e : A → B) :

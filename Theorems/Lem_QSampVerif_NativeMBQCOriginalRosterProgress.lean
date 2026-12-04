@@ -19,7 +19,7 @@ private theorem mbqcOriginalEdgeSizes_length (plans : List MBQCCopyPlan) :
     (mbqcOriginalEdgeSizes plans).length = plans.length := by
   simp [mbqcOriginalEdgeSizes]
 
-private theorem mbqcOriginalEdgeSizes_at (plans : List MBQCCopyPlan) (j : Fin plans.length) :
+theorem mbqcOriginalEdgeSizes_at (plans : List MBQCCopyPlan) (j : Fin plans.length) :
     (mbqcOriginalEdgeSizes plans)[j.val]'(by rw [mbqcOriginalEdgeSizes_length]; exact j.isLt) =
       (brickworkEdges plans[j].shape.rows plans[j].shape.columns).length := by
   simp only [mbqcOriginalEdgeSizes,List.getElem_map]
@@ -51,7 +51,7 @@ private theorem sumTake_next (xs : List ℕ) {a : ℕ} (ha : a < xs.length) :
     ((xs.take (a+1)).sum) = (xs.take a).sum + xs[a] := by
   rw [List.take_succ_eq_append_getElem ha,List.sum_append,List.sum_singleton]
 
-private theorem originalEdgeCopy_at (plans : List MBQCCopyPlan) {k : ℕ} (hk : k < mbqcPlanEdgeRounds plans) :
+theorem mbqcOriginalEdgeCopy_at (plans : List MBQCCopyPlan) {k : ℕ} (hk : k < mbqcPlanEdgeRounds plans) :
     let j := mbqcOriginalEdgeCopy plans hk
     let s := (mbqcCopyAtRound (mbqcOriginalEdgeSizes plans) k).2
     s < (brickworkEdges plans[j].shape.rows plans[j].shape.columns).length := by
@@ -76,7 +76,7 @@ theorem mbqcOriginalCopyProgress_current (plans : List MBQCCopyPlan) {k : ℕ} (
   let sizes := mbqcOriginalEdgeSizes plans
   have hr : s = k-(sizes.take j.val).sum := mbqcCopyAtRound_offset sizes k
   have hStart : (sizes.take j.val).sum ≤ k := mbqcCopyAtRound_prefix_le sizes k
-  have hEnd := originalEdgeCopy_at plans hk
+  have hEnd := mbqcOriginalEdgeCopy_at plans hk
   unfold mbqcOriginalCopyProgress
   have hNext : k+1-(sizes.take j.val).sum = s+1 := by omega
   rw [← hr,hNext,Nat.min_eq_right hEnd.le,Nat.min_eq_right (Nat.succ_le_of_lt hEnd)]
@@ -92,7 +92,7 @@ theorem mbqcOriginalCopyProgress_away (plans : List MBQCCopyPlan) {k : ℕ} (hk 
   let s := (mbqcCopyAtRound sizes k).2
   have hStart : (sizes.take i.val).sum ≤ k := mbqcCopyAtRound_prefix_le sizes k
   have hOff : s = k-(sizes.take i.val).sum := mbqcCopyAtRound_offset sizes k
-  have hEnd : s < (brickworkEdges plans[i].shape.rows plans[i].shape.columns).length := originalEdgeCopy_at plans hk
+  have hEnd : s < (brickworkEdges plans[i].shape.rows plans[i].shape.columns).length := mbqcOriginalEdgeCopy_at plans hk
   have μ : j.val ≠ i.val := fun e => hj (Fin.ext e)
   unfold mbqcOriginalCopyProgress
   rcases lt_or_gt_of_ne μ with hl | hg
