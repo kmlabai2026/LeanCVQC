@@ -58,7 +58,8 @@ theorem packetPatch_liveTreePad_away {writes : ℕ} (write : Fin writes ↪ CCZT
   apply hAway r
   exact congrArg Prod.fst (P.place.injective (Fin.ext h))
 
-private theorem cczDecoderHKeyPacket_zero (node : CCZTreeNode depth)
+/-- The source of the decoder Bell read is its currently addressed data packet. -/
+theorem cczDecoderHKeyPacket_zero (node : CCZTreeNode depth)
     (member : CCZPublicMembers depth) (g : Fin 11) :
     cczDecoderHKeyPacket node member g 0 =
       node.decoderWorkingPackets member (g.castAdd 1) (decoderHData g) := by
@@ -66,7 +67,8 @@ private theorem cczDecoderHKeyPacket_zero (node : CCZTreeNode depth)
   rw [node.decoderWorkingPackets_Bell_data member g]
   rfl
 
-private theorem cczDecoderHKeyPacket_first (node : CCZTreeNode depth)
+/-- The other input of the decoder Bell read is its original prepared H packet. -/
+theorem cczDecoderHKeyPacket_first (node : CCZTreeNode depth)
     (member : CCZPublicMembers depth) (g : Fin 11) :
     cczDecoderHKeyPacket node member g 1 = .inr (node,CCZNodeAuxPacket.decoderH g 0) := by
   change Sum.inr (node,(cczDecoderBellPacketChoice g 1).selected (member node)) = _

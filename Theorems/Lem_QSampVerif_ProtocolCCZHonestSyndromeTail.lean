@@ -14,7 +14,8 @@ noncomputable section
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
     (P : CCZGlobalPreparationLayout v depth ambient before after)
 
-private theorem decoderInput_ne_fresh (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+/-- No original decoder input address is one of its newly prepared H packets. -/
+theorem decoderInput_ne_fresh (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
     (j : Fin 42) (g : Fin 11) (b : Fin 2) :
     node.decoderInputPacket member j ≠ .inr (node,CCZNodeAuxPacket.decoderH g b) := by
   rw [← node.decoderWorkingPackets_zero member]
