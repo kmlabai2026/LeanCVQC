@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_HNNativeRecordedSourceMoment
 import Theorems.Lem_QSampVerif_SourceDefectTicketCompiler
+import Theorems.Lem_QSampVerif_FiniteMarkedCounterMoment
 
 set_option autoImplicit false
 set_option maxRecDepth 6000
@@ -97,14 +98,14 @@ def ApproximateMarkedSourceMomentAtPower (S : QFHEScheme) (b : ℕ) (η : ℕ �
         (win fail : (i : ℕ) → SourceCounters i K d → ℝ)
         (q r tiltCost s v δ comparison : ℝ),
         q ∈ Set.Icc 0 1 → r ∈ Set.Icc 0 1 →
-        (∀ i x a y, 0 ≤ joint i x a y) →
-        (∀ i x a y, joint i x a y ≠ 0 → x.Lawful a y) →
-        (∀ x, 0 ≤ mass 0 x) → (∑ x, mass 0 x = 1) →
+        (∀ i < N, ∀ x a y, 0 ≤ joint i x a y) →
+        (∀ i < N, ∀ x a y, joint i x a y ≠ 0 → x.Lawful a y) →
+        (∀ i ≤ N, ∀ x, 0 ≤ mass i x) → (∑ x, mass 0 x = 1) →
         (∀ x, mass 0 x ≠ 0 → x.failures.val = 0) →
-        (∀ i y, mass (i + 1) y = ∑ x, eraseCounterAttempt (joint i x) y) →
-        (∀ i x, win i x ∈ Set.Icc 0 1) → (∀ i x, fail i x ∈ Set.Icc 0 1) →
-        (∀ i x a, (∑ y, joint i x a y) = mass i x * counterAttemptRate q (win i x) (fail i x) a) →
-        (∀ i x, mass i x = 0 → win i x = 0 ∧ fail i x = 0) →
+        (∀ i < N, ∀ y, mass (i + 1) y = ∑ x, eraseCounterAttempt (joint i x) y) →
+        (∀ i < N, ∀ x, win i x ∈ Set.Icc 0 1) → (∀ i < N, ∀ x, fail i x ∈ Set.Icc 0 1) →
+        (∀ i < N, ∀ x a, (∑ y, joint i x a y) = mass i x * counterAttemptRate q (win i x) (fail i x) a) →
+        (∀ i < N, ∀ x, mass i x = 0 → win i x = 0 ∧ fail i x = 0) →
         ((κ + L : ℕ) : ℝ) ≤ Real.exp (simulation * (μ : ℝ)^2) →
         0 ≤ comparison → 0 ≤ s → 0 ≤ v → v ≤ Real.log 2 →
         r * canonicalPreparationConstant * (Real.exp s - 1) ≤ tiltCost →
@@ -144,7 +145,7 @@ theorem nativeRecordedSourceMoment_of_approximate_prefix_mixture_powerSecurity {
   have hC : 0 ≤ canonicalPreparationConstant := by unfold canonicalPreparationConstant; positivity
   have hη₀ : 0 ≤ η μ := (hη μ).le
   have hε : 0 ≤ ε := by unfold ε physicalDriftSlack physicalScoreSlack ζ; dsimp only; positivity
-  apply recordedSourceWeightedAcceptedMoment N hK hd mass joint hJoint hLegal hMass hNorm hInit hNext
+  apply recordedSourceWeightedAcceptedMoment_finite N hK hd mass joint hMass hNorm hInit hJoint hLegal hNext
     win fail q ω r canonicalPreparationConstant ε γ tiltCost s v δ hq sourceOptimalScore_mem_Icc hr hC hε
     (Real.exp_pos _).le hWin hFail hRate hZero _ hs hv hvLog hCost hTilt
   intro i hi x hCommon
@@ -268,8 +269,16 @@ theorem nativeRecordedSourceMoment_of_approximate_prefix {S : QFHEScheme} (hS : 
     hq hr hJoint hLegal hMass hNorm hInit hNext hWin hFail hRate hZero hκ hComparison hs hv hvLog hCost hTilt
   dsimp only
   intro hCertificates
+  have hMass' (i : ℕ) (_ : i ≤ N) (x : SourceCounters i K d) : 0 ≤ mass i x := by
+    cases i with
+    | zero => exact hMass x
+    | succ j =>
+      rw [hNext j x]
+      exact Finset.sum_nonneg (fun y _ => add_nonneg (add_nonneg (add_nonneg (hJoint j y .keep x)
+        (hJoint j y .keepFailure x)) (hJoint j y .testLoss x)) (hJoint j y .testWin x))
   apply hMoment N L bits hK hd mass joint win fail q r tiltCost s v δ comparison
-    hq hr hJoint hLegal hMass hNorm hInit hNext hWin hFail hRate hZero hκ hComparison hs hv hvLog hCost hTilt
+    hq hr (fun i _ => hJoint i) (fun i _ => hLegal i) hMass' hNorm hInit (fun i _ => hNext i)
+    (fun i _ => hWin i) (fun i _ => hFail i) (fun i _ => hRate i) (fun i _ => hZero i) hκ hComparison hs hv hvLog hCost hTilt
   intro i hi x hCommon
   obtain ⟨p', w', f', C, hp, hw, hf, hBudget⟩ := hCertificates i hi x hCommon
   exact ⟨p', w', f', C.asMixture, hp, hw, hf, hBudget⟩
