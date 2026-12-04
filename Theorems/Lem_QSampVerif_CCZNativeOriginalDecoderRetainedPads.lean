@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderKeyTape
 import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderRetainedChart
 import Theorems.Lem_QSampVerif_TriorthogonalSyndromePacketPads
+import Theorems.Lem_QSampVerif_TriorthogonalDecoderIncomingPauli
 
 set_option autoImplicit false
 set_option maxHeartbeats 1800000
@@ -158,5 +159,79 @@ theorem originalDecoderPackedInput_applyPads {v : ℕ} {Ref : Type*} [Fintype Re
   let z := (T *ᵥ φ input (fun j => (rawZIndex π (p j).1 (b j).1,rawZIndex π (p j).2 (b j).2))) x.2.2.2
   change (A*D)*(B*E*z) = (A*B)*(D*E*z)
   ring
+
+/-- A physical Pauli on only the old data packets still present
+after the original decoder. Fresh receivers and the outside reference
+are fixed, including their entanglement with the old data. -/
+noncomputable def originalDecoderRetainedPauli {v : ℕ} {Ref : Type*} [DecidableEq Ref]
+    (d : OriginalDecoderOutsideData → Pad (Positions v)) :
+    Matrix (OriginalDecoderPadReference v Ref) (OriginalDecoderPadReference v Ref) ℂ :=
+  originalDecoderRetainedPad (Equiv.refl _) (d,fun _ => ⟨0,0⟩) (1 : Matrix Ref Ref ℂ)
+
+theorem originalDecoderRetainedPauli_apply {v : ℕ} {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+    (d : OriginalDecoderOutsideData → Pad (Positions v)) (ξ : OriginalDecoderPadReference v Ref → ℂ)
+    (x : OriginalDecoderPadReference v Ref) :
+    (originalDecoderRetainedPauli d *ᵥ ξ) x =
+      registerPadPhase d x.1 * ξ (registerPadPull (Equiv.refl _) d x.1,x.2) := by
+  unfold originalDecoderRetainedPauli
+  rw [originalDecoderRetainedPad_apply,Matrix.one_mulVec]
+  have h : registerPadPull (Equiv.refl _) (fun _ : Fin 11 => ⟨0,0⟩) x.2.1 = x.2.1 := by
+    funext i
+    simp only [registerPadPull,rawZIndex,add_zero,Equiv.coe_refl,Function.comp_id]
+  rw [h]
+  simp only [registerPadPhase,zero_dotProduct,sign_zero,Finset.prod_const_one,mul_one,add_zero]
+
+/-- Move the retained clear fault across the original retained pad.
+The output fault depends on the original physical Pauli table alone.
+The only key dependence is a scalar phase that cancels in the density. -/
+theorem originalDecoderRetainedPad_commutePauli {v : ℕ} {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+    (π : Equiv.Perm (Positions v)) (o : OriginalDecoderOutsidePads v) (T : Matrix Ref Ref ℂ)
+    (d : OriginalDecoderOutsideData → Pad (Positions v)) :
+    let clear i : Pad (Positions v) := ⟨(d i).x ∘ π,(d i).z ∘ π⟩
+    let Q := originalDecoderRetainedPad π o T
+    let s := ∏ i, sign ((d i).z ⬝ᵥ (o.1 i).x+(o.1 i).z ⬝ᵥ (d i).x)
+    Q * originalDecoderRetainedPauli clear = s • (originalDecoderRetainedPauli d * Q) := by
+  intro clear Q s
+  apply Matrix.mulVec_injective
+  funext ξ x
+  rw [Matrix.smul_mulVec,Pi.smul_apply,smul_eq_mul,← Matrix.mulVec_mulVec,← Matrix.mulVec_mulVec]
+  unfold Q
+  rw [originalDecoderRetainedPad_apply,originalDecoderRetainedPauli_apply,originalDecoderRetainedPad_apply]
+  let A := registerPadPull π o.1 x.1
+  let B := registerPadPull π o.2 x.2.1
+  let D := registerPadPull (Equiv.refl _) d x.1
+  have hIndex : registerPadPull (Equiv.refl _) clear A = registerPadPull π o.1 D := by
+    funext i j
+    simp only [registerPadPull,A,D,rawZIndex,Equiv.coe_refl,Function.comp_id,Function.comp_apply,Pi.add_apply,clear,id_eq]
+    abel
+  have hC (i : OriginalDecoderOutsideData) : unpermutePhysicalPad π (clear i) = d i := by
+    unfold unpermutePhysicalPad clear
+    simp only [Function.comp_assoc,Equiv.self_comp_symm,Function.comp_id]
+  have hPhase : registerPadPhase o.1 x.1 * registerPadPhase clear A =
+      s * (registerPadPhase d x.1 * registerPadPhase o.1 D) := by
+    unfold registerPadPhase s
+    rw [← Finset.prod_mul_distrib,← Finset.prod_mul_distrib,← Finset.prod_mul_distrib]
+    apply Finset.prod_congr rfl
+    intro i _
+    have h := each_pad_commute π (o.1 i) (clear i) (x.1 i)
+    dsimp only at h
+    rw [hC i] at h
+    exact h
+  have hOuter : (fun z => (originalDecoderRetainedPauli clear *ᵥ ξ) (A,B,z)) =
+      registerPadPhase clear A • (fun z => ξ (registerPadPull π o.1 D,B,z)) := by
+    funext z
+    rw [originalDecoderRetainedPauli_apply]
+    change registerPadPhase clear A * ξ (registerPadPull (Equiv.refl _) clear A,B,z) = _
+    rw [hIndex]
+    rfl
+  change (registerPadPhase o.1 x.1*registerPadPhase o.2 x.2.1)*
+      (T *ᵥ (fun z => (originalDecoderRetainedPauli clear *ᵥ ξ) (A,B,z))) x.2.2 =
+    s * (registerPadPhase d x.1 * ((registerPadPhase o.1 D*registerPadPhase o.2 x.2.1)*
+      (T *ᵥ fun z => ξ (registerPadPull π o.1 D,B,z)) x.2.2))
+  rw [hOuter,Matrix.mulVec_smul,Pi.smul_apply,smul_eq_mul]
+  let Y := (T *ᵥ fun z => ξ (registerPadPull π o.1 D,B,z)) x.2.2
+  calc
+    _ = (registerPadPhase o.1 x.1 * registerPadPhase clear A) * (registerPadPhase o.2 x.2.1 * Y) := by ring
+    _ = _ := by rw [hPhase]; ring
 
 end QSampVerif.TriorthogonalCCZ

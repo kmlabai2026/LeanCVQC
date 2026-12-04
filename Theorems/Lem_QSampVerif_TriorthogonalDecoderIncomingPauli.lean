@@ -73,7 +73,7 @@ private theorem dot_reindex {ι : Type*} [Fintype ι] (π : Equiv.Perm ι) (a b 
   refine (Equiv.sum_comp π.symm f).symm.trans ?_
   simp only [f,Equiv.apply_symm_apply]
 
-private theorem each_pad_commute {ι : Type*} [Fintype ι] (π : Equiv.Perm ι) (k p : Pad ι) (a : BinaryWord ι) :
+theorem each_pad_commute {ι : Type*} [Fintype ι] (π : Equiv.Perm ι) (k p : Pad ι) (a : BinaryWord ι) :
     let q := unpermutePhysicalPad π p
     sign (k.z ⬝ᵥ (a+k.x)) * sign (p.z ⬝ᵥ (rawZIndex π k a+p.x)) =
       sign (q.z ⬝ᵥ k.x + k.z ⬝ᵥ q.x) * (sign (q.z ⬝ᵥ (a+q.x)) * sign (k.z ⬝ᵥ (a+q.x+k.x))) := by

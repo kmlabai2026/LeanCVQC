@@ -96,7 +96,7 @@ theorem nativeDirect_clearPadMatrix_transport {A C : Type*}
   funext y
   exact (preparePhysicalDirectRead_apply v basis π P φ (w+z.1) y).symm
 
-private theorem measureRawPairs_mulVec_spectator {A : Type*} [Fintype A]
+theorem measureRawPairs_mulVec_spectator {A : Type*} [Fintype A]
     (v n : ℕ) (S : Matrix A A ℂ) (φ : (Fin n → BellRecord v) → A → ℂ)
     (raw : Fin n → BellRecord v) (a : A) :
     measureRawPairs v n (fun x => S *ᵥ φ x) raw a =
