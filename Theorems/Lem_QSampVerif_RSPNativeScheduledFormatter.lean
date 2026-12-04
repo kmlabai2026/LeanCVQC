@@ -46,6 +46,34 @@ def markedFormatterBaseWire (n rounds base reserved : ℕ) :
 
 namespace MarkedReplyPorts
 
+/-- Every wire in the original reply and its physical loader lies outside
+the formatter prefix. This covers the full padded tape and report bank. -/
+theorem scheduledPorts_off_formatterBase {rounds cap time : ℕ} {f : Str → Str}
+    (P : Prover) (base : ℕ) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
+    [∀ r, Fintype (M.tm.Γ r)] (hWidth : P.size ≤ 2*cap) (i : Fin rounds) (b : Bool) (j : Fin base) :
+    let W := Padded.width M.toTM2ComputableAux cap time
+    let reserved := (2*rounds)*(W+P.size+4)
+    let ports := scheduledPorts (time := time) P base M hWidth i b
+    markedFormatterBaseWire P.n rounds base reserved j ∉ Set.range (ports.placement rounds) := by
+  intro W reserved ports
+  let extra := base + reserved
+  let tail := arenaTail P.n rounds extra
+  let slot := scheduledProgramSlot P base W i b
+  have hSlot (k : Fin (programSlotWidth (markedOriginalStep P (2*i.val+b.toNat)) W)) :
+      tail (slot k) ≠ markedFormatterBaseWire P.n rounds base reserved j := by
+    intro h
+    have he := congrArg Fin.val (tail.injective h)
+    change (slot k).val = j.val at he
+    have hAfter : base ≤ (slot k).val := scheduledProgramSlot_afterPrefix P base W i b k
+    exact (Nat.not_lt_of_ge hAfter) (he.symm ▸ j.isLt)
+  rintro ⟨k,hk⟩
+  rcases ports.placement_mem_core_or_bank rounds k with ⟨a,ha⟩ | ⟨a,ha⟩ | ⟨a,ha⟩
+  · have he := congrArg Fin.val (ha.trans hk)
+    change a.val = P.n + 326*rounds + j.val at he
+    omega
+  · exact hSlot (coreWire _ _ a) (ha.trans hk)
+  · exact hSlot (packetWire _ _ a) (ha.trans hk)
+
 theorem scheduledReport_off_formatterBase {rounds cap time : ℕ} {f : Str → Str}
     (P : Prover) (base : ℕ) (M : TM2ComputableInPolyTime (id : Str → Str) id f)
     [∀ r, Fintype (M.tm.Γ r)] (hWidth : P.size ≤ 2*cap) (old : Fin rounds) (b : Bool)

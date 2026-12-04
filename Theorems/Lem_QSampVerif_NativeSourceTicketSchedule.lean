@@ -150,6 +150,26 @@ theorem markedTicketTapeCircuit_basis {bits K n : ℕ} (bank : Fin K × Fin (Mar
 
 /-- Expose the sampled mark and family outputs to the exact original
 message, diagnosis, continuation and counter programs. -/
+def markedTicketMarkBank {bits K n : ℕ} (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n) :
+    Fin K ↪ Fin n where
+  toFun i := (markedTicketSlot bank i).markRead
+  inj' := by
+    intro i j h
+    obtain ⟨a,ha⟩ := MarkFamilySlot.placed_mark_mem (markedTicketSlotPlace bank i) _
+    obtain ⟨b,hb⟩ := MarkFamilySlot.placed_mark_mem (markedTicketSlotPlace bank j) _
+    exact congrArg Prod.fst (bank.injective (ha.trans (h.trans hb.symm)))
+
+def markedTicketFamilyBank {bits K n : ℕ} (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n) :
+    Fin K × Fin 121 ↪ Fin n where
+  toFun p := (markedTicketSlot bank p.1).familyRead p.2
+  inj' := by
+    rintro ⟨i,a⟩ ⟨j,b⟩ h
+    obtain ⟨r,hr⟩ := MarkFamilySlot.placed_family_mem (markedTicketSlotPlace bank i) a _
+    obtain ⟨s,hs⟩ := MarkFamilySlot.placed_family_mem (markedTicketSlotPlace bank j) b _
+    have hi : i = j := congrArg Prod.fst (bank.injective (hr.trans (h.trans hs.symm)))
+    subst j
+    exact congrArg (Prod.mk i) ((markedTicketSlot bank i).familyRead.injective h)
+
 def markedTicketTapeLayout {bits K n size : ℕ} (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n)
     (original : Fin size ↪ Fin n) : NativeMarkedTapeLayout size K n where
   original := original
