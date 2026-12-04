@@ -34,6 +34,29 @@ def targetTerminalReadPacketEquiv (v lam : ℕ) (C : TargetCircuit) (i : Fin C.o
     NativeMeasuredWord (targetReadPadWidth v lam C (TerminalStart lam C+i.val)) ≃ Report v :=
   terminalReadPacketEquiv v _ (targetTerminalReadDescriptor lam C i)
 
+theorem targetTerminalReadPacketEquiv_symm_dot (v lam : ℕ) (C : TargetCircuit)
+    (i : Fin C.outW.length) (x y : Report v) :
+    (targetTerminalReadPacketEquiv v lam C i).symm x ⬝ᵥ
+      (targetTerminalReadPacketEquiv v lam C i).symm y = x ⬝ᵥ y := by
+  have h (d : Option TargetReadRound) (e : d = some (.terminalZ i.val)) :
+      (terminalReadPacketEquiv v d e).symm x ⬝ᵥ (terminalReadPacketEquiv v d e).symm y = x ⬝ᵥ y := by
+    subst d
+    exact Equiv.sum_comp finProdFinEquiv.symm (fun p => x p * y p)
+  exact h _ (targetTerminalReadDescriptor lam C i)
+
+theorem targetTerminalReadPacketEquiv_symm_table (v lam : ℕ) (C : TargetCircuit)
+    (i : Fin C.outW.length) (x : Report v) :
+    let e : TerminalWidth v = targetReadPadWidth v lam C (TerminalStart lam C+i.val) :=
+      congrArg (targetRoundPadWidth v) (targetTerminalReadDescriptor lam C i).symm
+    (targetTerminalReadPacketEquiv v lam C i).symm x =
+      (Equiv.cast (congrArg NativeMeasuredWord e)) (useReportWord v x) := by
+  have h (d : Option TargetReadRound) (e : d = some (.terminalZ i.val)) :
+      (terminalReadPacketEquiv v d e).symm x =
+        (Equiv.cast (congrArg NativeMeasuredWord (congrArg (targetRoundPadWidth v) e.symm))) (useReportWord v x) := by
+    subst d
+    rfl
+  exact h _ (targetTerminalReadDescriptor lam C i)
+
 private theorem targetTerminalReadPacketEquiv_add (v lam : ℕ) (C : TargetCircuit) (i : Fin C.outW.length)
     (x y : NativeMeasuredWord (targetReadPadWidth v lam C (TerminalStart lam C+i.val))) :
     targetTerminalReadPacketEquiv v lam C i (x+y) =

@@ -484,6 +484,19 @@ noncomputable def targetTerminalPadReadEquiv (v lam : ℕ) (C : TargetCircuit) (
   exact (targetTerminalPadSplit v lam C hOut).trans
     ((pack.trans (targetReadPadReindex (fun _ => 3*7^v) hWidth)).prodCongr (Equiv.refl _))
 
+theorem targetTerminalPadReadEquiv_table {v : ℕ} (lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup)
+    (p : Fin (ambientWidth C.n (targetTicketBits lam C)) → Report v × Report v) :
+    let k := targetReadGateStart lam C (compiledTargetWord lam C).length
+    let m := targetReadPadWidth v lam C
+    let before (i : Fin C.outW.length) := p (targetOutputSelection lam C hOut i)
+    let width (i : Fin C.outW.length) : 3*7^v = m (k+i.val) :=
+      congrArg (targetRoundPadWidth v)
+        (targetReadRound_terminal lam C (Fin.cast (targetTerminalWires_length lam C).symm i)).symm
+    let q (i : Fin C.outW.length) : RoundWordPad m (k+i.val) :=
+      (Equiv.cast (congrArg (fun t => NativeMeasuredWord t × NativeMeasuredWord t) (width i)))
+        ((useReportWord v).prodCongr (useReportWord v) (before i))
+    (targetTerminalPadReadEquiv v lam C hOut p).1 = futureUseMasksEquiv m k C.outW.length q := rfl
+
 /-- The translated terminal mask tape uses the final live keys at
 the output wire ordinals, with the original width at each clock. -/
 theorem targetTerminalPadReadEquiv_passes {v n : ℕ} (lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup)
