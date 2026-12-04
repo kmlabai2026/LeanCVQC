@@ -6,7 +6,7 @@ set_option maxRecDepth 7600
 
 namespace QSampVerif.HNTest.NativeMeasurement.FourRosterReplay
 
-open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeFixedTranscript TrapCode Distillation
+open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeFixedTranscript TrapCode Distillation PauliBinary
 open scoped Classical
 
 variable {v depth bits base ambient sourceRounds gates reports : ℕ}
@@ -24,6 +24,29 @@ private theorem distillationRawReport_take_decode {n : ℕ} (raw : Str) (h : 3*n
   · intro i hi hj
     have hFull := (show i < 3*n from by simpa only [List.length_ofFn] using hi).trans_le h
     rw [List.getElem_ofFn,List.getElem_take,List.getD_eq_getElem _ _ hFull]
+
+/-- The decoded model word is the original clipped string viewed
+as a binary word and shifted by the actual consumed physical pad. -/
+theorem distillationRaw_decodeWord {n : ℕ} (raw : Qubits (3*n))
+    (q : (Fin (3*n) → ZMod 2) × (Fin (3*n) → ZMod 2)) :
+    decodeGadgetReport q ((distillationRawEquiv n).symm raw) = trapBlock ((bitsEquiv (3*n)).symm raw+q.1) := by
+  let w := (bitsEquiv (3*n)).symm raw
+  have hRaw : (distillationRawEquiv n).symm raw = trapBlock w := by
+    apply (distillationRawEquiv n).injective
+    rw [Equiv.apply_symm_apply]
+    funext i
+    rw [distillationRawEquiv_apply]
+    let j := (finProdFinEquiv : Fin 3 × Fin n ≃ Fin (3*n)).symm i
+    have h := congrFun ((bitsEquiv (3*n)).apply_symm_apply raw) i
+    change raw i = bitsEquiv n (trapBlock w j.1) j.2
+    change bitsEquiv (3*n) w i = raw i at h
+    rw [← h]
+    have hIndex : finProdFinEquiv (j.1,j.2) = i :=
+      (congrArg (finProdFinEquiv : Fin 3 × Fin n ≃ Fin (3*n)) (Prod.eta j)).trans
+        ((finProdFinEquiv : Fin 3 × Fin n ≃ Fin (3*n)).apply_symm_apply i)
+    exact congrArg (fun a : ZMod 2 => decide (a = 1)) (congrArg w hIndex.symm)
+  rw [hRaw]
+  rfl
 
 /-- On an arbitrary original prover reply, the Four verifier rejects
 short clipped reports and decodes exactly its original measured prefix.

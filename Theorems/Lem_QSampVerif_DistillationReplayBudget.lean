@@ -80,8 +80,24 @@ private theorem residualWithRootPauli_mul {n : ℕ} {S B : Type*} [Fintype S] [D
     · simp [hShift]
   · simp
 
-/-- Absorbing the fixed Pauli correction does not change the outer weight under
-the paper's maximally mixed live reference. -/
+/-- Absorbing the fixed survivor Pauli does not change the outer
+weight under the paper's maximally mixed live reference. -/
+theorem residualWithRootPauli_refMass {n : ℕ} {S B : Type*} [Fintype S] [Fintype B] [DecidableEq S]
+    (Ω : Matrix S S ℂ) (A : Matrix B (Word n × S) ℂ) (p : Key n) :
+    refMass (liveReference (Word n) Ω) (residualWithRootPauli A p) =
+      refMass (liveReference (Word n) Ω) A := by
+  let P := wordPadMatrix p ⊗ₖ (1 : Matrix S S ℂ)
+  rw [residualWithRootPauli_mul]
+  change refMass (liveReference (Word n) Ω) (A * P) = _
+  have h := liveReference_unitary (wordPadMatrix p) (wordPadMatrix_unitary p) Ω
+  unfold refMass
+  rw [Matrix.conjTranspose_mul]
+  have ht : A * P * liveReference (Word n) Ω * (Pᴴ * Aᴴ) =
+      A * (P * liveReference (Word n) Ω * Pᴴ) * Aᴴ := by simp only [Matrix.mul_assoc]
+  rw [ht, show P * liveReference (Word n) Ω * Pᴴ = liveReference (Word n) Ω from h]
+
+/-- Absorbing the fixed Pauli correction does not change the outer weight
+of a decoded distillation branch. -/
 theorem framedNodeResidual_refMass {n : ℕ} {R S B : Type*} [Fintype S] [Fintype B] [DecidableEq S]
     (Ω : Matrix S S ℂ) (bad : Fin 4 → Bool)
     (M : Matrix (Word (3 * n) × (R × B)) (Word (3 * n) × (Word n × S)) ℂ)
@@ -92,20 +108,7 @@ theorem framedNodeResidual_refMass {n : ℕ} {R S B : Type*} [Fintype S] [Fintyp
   dsimp only
   split
   · rfl
-  · let P := measuredPaulisOfReport q
-    let Q := replacementLabels (selectedBadChild bad) P.x P.z
-    let A := retainedPauliResidual M q report
-    let Pfull := wordPadMatrix Q ⊗ₖ (1 : Matrix S S ℂ)
-    change refMass (liveReference (Word n) Ω) (residualWithRootPauli A Q) = _
-    rw [residualWithRootPauli_mul]
-    change refMass (liveReference (Word n) Ω) (A * Pfull) = _
-    have h := liveReference_unitary (wordPadMatrix Q) (wordPadMatrix_unitary Q) Ω
-    unfold refMass
-    rw [Matrix.conjTranspose_mul]
-    have ht : A * Pfull * liveReference (Word n) Ω * (Pfullᴴ * Aᴴ) =
-        A * (Pfull * liveReference (Word n) Ω * Pfullᴴ) * Aᴴ := by simp only [Matrix.mul_assoc]
-    rw [ht, show Pfull * liveReference (Word n) Ω * Pfullᴴ = liveReference (Word n) Ω from h]
-    rfl
+  · exact residualWithRootPauli_refMass Ω _ _
 
 private def appendHistory {I : Type*} (k : ℕ) : ((Fin k → I) × I) ≃ (Fin (k + 1) → I) where
   toFun r := Fin.snoc r.1 r.2
