@@ -12,7 +12,7 @@ open scoped Matrix Kronecker Classical
 
 private abbrev W := Fin 1 → ZMod 2
 
-private theorem kronecker_identity_fiber {A R : Type*} [Fintype A] [Fintype R] [DecidableEq R]
+theorem mbqcKroneckerIdentityFiber {A R : Type*} [Fintype A] [Fintype R] [DecidableEq R]
     (M : Matrix A A ℂ) (ψ : A × R → ℂ) (a : A) (r : R) :
     ((M ⊗ₖ (1 : Matrix R R ℂ)) *ᵥ ψ) (a,r) = (M *ᵥ fun z => ψ (z,r)) a := by
   simp only [Matrix.mulVec,dotProduct,Fintype.sum_prod_type,Matrix.kronecker_apply,Matrix.one_apply]
@@ -47,7 +47,7 @@ theorem nativeMBQCOriginalHorizontalClearRow_product {R S : Type*}
     let t := nativeMBQCMeasuredPair (a,p)
     change ((U ⊗ₖ (1 : Matrix (R × S) (R × S) ℂ)) *ᵥ (φ ∘ Es.symm)) (t,r,s) =
       ((U ⊗ₖ (1 : Matrix R R ℂ)) *ᵥ (ψ ∘ Er.symm)) (t,r) * η s
-    rw [kronecker_identity_fiber,kronecker_identity_fiber]
+    rw [mbqcKroneckerIdentityFiber,mbqcKroneckerIdentityFiber]
     simp only [Matrix.mulVec,dotProduct,Finset.sum_mul]
     apply Finset.sum_congr rfl
     intro j _
@@ -100,7 +100,7 @@ theorem nativeMBQCOriginalHorizontalClearRow_realRecord {R : Type*} [Fintype R] 
     unfold A
     rw [Matrix.submatrix_mulVec_equiv]
     change ((U ⊗ₖ (1 : Matrix R R ℂ)) *ᵥ (φ ∘ E.symm)) ((nativeMBQCMeasuredBit z,c),r) = _
-    rw [kronecker_identity_fiber,hInput]
+    rw [mbqcKroneckerIdentityFiber,hInput]
   change PauliBinary.sign (q.2 ⬝ᵥ (d+q.1)) * (A *ᵥ φ) (d+q.1,xor b (nativeMBQCMeasuredBit d),r) = _
   rw [hEval,measuredBit_sign,measuredBit_add]
   unfold realTeleportPauliRecord
@@ -124,7 +124,7 @@ theorem nativeMBQCOriginalHorizontalClearRow_trapRecord {R : Type*} [Fintype R] 
     unfold A
     rw [Matrix.submatrix_mulVec_equiv]
     change ((U ⊗ₖ (1 : Matrix R R ℂ)) *ᵥ (ψ ∘ E.symm)) ((nativeMBQCMeasuredBit z,b),r) = _
-    rw [kronecker_identity_fiber]
+    rw [mbqcKroneckerIdentityFiber]
     rfl
   change PauliBinary.sign (q.2 ⬝ᵥ (d+q.1)) * (A *ᵥ ψ) (d+q.1,b,r) = _
   rw [hEval,measuredBit_sign,measuredBit_add]

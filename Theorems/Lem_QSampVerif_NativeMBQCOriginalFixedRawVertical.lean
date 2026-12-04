@@ -58,6 +58,17 @@ private theorem verticalEquiv_transport {rows cols row col : ℕ} {before after 
   subst after
   rfl
 
+/-- The physical vertical change of chart leaves its entire additional
+reference unchanged. -/
+theorem mbqcOriginalCopyVerticalEquiv_transport {rows cols k r c : ℕ}
+    (h : (brickworkEdges rows cols)[k]? = some (.vertical r c)) (S : Type*) :
+    mbqcOriginalCopyVerticalEquiv S h =
+      (Equiv.arrowCongr (mbqcOriginalVerticalRetain h) (Equiv.refl Bool)).prodCongr (Equiv.refl S) := by
+  have ht : (brickworkEdges rows cols).take (k+1) = (brickworkEdges rows cols).take k++[.vertical r c] := by
+    obtain ⟨hk,he⟩ := List.getElem?_eq_some_iff.mp h
+    rw [List.take_succ_eq_append_getElem hk,he]
+  exact verticalEquiv_transport (rows := rows) (cols := cols) S ht
+
 /-- The actual vertical key cut followed by the original coordinate
 change transports exactly the physical updated pad bank. -/
 theorem mbqcOriginalVerticalPadBank_next {rows cols k r c : ℕ} {S : Type*}
@@ -69,10 +80,7 @@ theorem mbqcOriginalVerticalPadBank_next {rows cols k r c : ℕ} {S : Type*}
   intro E
   let f := mbqcOriginalVerticalRetain h
   have hE : E = (Equiv.arrowCongr f (Equiv.refl Bool)).prodCongr (Equiv.refl S) := by
-    have ht : (brickworkEdges rows cols).take (k+1) = (brickworkEdges rows cols).take k++[.vertical r c] := by
-      obtain ⟨hk,he⟩ := List.getElem?_eq_some_iff.mp h
-      rw [List.take_succ_eq_append_getElem hk,he]
-    exact verticalEquiv_transport (rows := rows) (cols := cols) S ht
+    exact mbqcOriginalCopyVerticalEquiv_transport h S
   have hKey : mbqcOriginalVerticalKeyCut h key = mbqcOriginalVerticalUpdatedKeys h key ∘ f := rfl
   rw [hE,hKey]
   exact padBank_reindex f _ aux
