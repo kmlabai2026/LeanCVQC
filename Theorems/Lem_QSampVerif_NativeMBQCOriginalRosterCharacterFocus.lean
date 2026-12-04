@@ -46,6 +46,18 @@ def mbqcOriginalRosterFocusCharacters (plans : List MBQCCopyPlan) {k ref offset 
       (∀ j : {j : Fin plans.length // j ≠ i}, MBQCOriginalRosterVertex plans ref j.val → Ch) :=
   focusTables (V plans) i h hRest
 
+/-- Both components of the focus are the same original character
+coordinates transported along their physical vertex equivalences. -/
+theorem mbqcOriginalRosterFocusCharacters_apply {plans : List MBQCCopyPlan} {k ref offset : ℕ}
+    (i : Fin plans.length) (h : mbqcOriginalCopyProgress plans k i = offset)
+    (hRest : ∀ j : {j : Fin plans.length // j ≠ i}, mbqcOriginalCopyProgress plans k j.val = mbqcOriginalCopyProgress plans ref j.val)
+    (f : MBQCOriginalRosterCharacters plans k) :
+    let out := mbqcOriginalRosterFocusCharacters plans i h hRest f
+    out.1 = f i ∘ (Equiv.cast (congrArg (V plans i) h)).symm ∧
+      ∀ j : {j : Fin plans.length // j ≠ i},
+        out.2 j = f j.val ∘ (Equiv.cast (congrArg (V plans j.val) (hRest j))).symm := by
+  exact ⟨rfl,fun _ => rfl⟩
+
 private theorem liveCharacters_cast (L : ℕ → Type) [∀ t, Fintype (L t)] {a b : ℕ} (h : a = b)
     (f : L a → Ch) (key : L a → Key) :
     let e := Equiv.cast (congrArg L h)

@@ -113,6 +113,30 @@ theorem mbqcOriginalCopyCoherentAdvance_charge_zero {n rows cols k : ℕ} {S : T
     rfl
   · rfl
 
+/-- The exact copy clear state with all source charges zero agrees
+with the original native copy step in its sole surviving branch. -/
+theorem mbqcOriginalCopyCoherentAdvance_clear_uncharged {n rows cols k : ℕ} {S : Type*} [Fintype S] [DecidableEq S]
+    (hk : k < (brickworkEdges rows cols).length)
+    (u : MBQCOriginalCopyCoherentSide n rows cols S k) (h : u.charge = fun _ => (0,0))
+    (cap : ℕ) (s : RoundStep n) (raw : Qubits s.outW.length)
+    (mode : ℕ → ℕ → MBQCHorizontalMode) (angles : ∀ j, mbqcOriginalCopyPublicAngle rows cols j)
+    (q : NativeMeasuredWord (mbqcOriginalCopyMeasuredWidth rows cols k) × NativeMeasuredWord (mbqcOriginalCopyMeasuredWidth rows cols k))
+    (d : NativeMeasuredWord (mbqcOriginalCopyMeasuredWidth rows cols k)) (b : Bool) :
+    (mbqcOriginalCopyCoherentAdvance u cap s raw mode angles q d b).clear =
+      if b then 0 else mbqcOriginalCopyPlainAdvance rows cols S mode k u.clear q d := by
+  have he := List.getElem?_eq_getElem hk
+  cases ht : (brickworkEdges rows cols)[k] with
+  | horizontal r c =>
+    have hEdge := he.trans (congrArg some ht)
+    rw [mbqcOriginalCopyCoherentAdvance_horizontal hEdge,mbqcOriginalCopyPlainAdvance_horizontal hEdge]
+    cases b <;>
+      simp only [MBQCOriginalCopyCoherentSide.horizontal,h,mbqcOriginalHorizontalCharacterClear_zero,
+        Bool.false_eq_true,if_false,if_true,Pi.zero_comp]
+  | vertical r c =>
+    have hEdge := he.trans (congrArg some ht)
+    rw [mbqcOriginalCopyCoherentAdvance_vertical hEdge,mbqcOriginalCopyPlainAdvance_vertical hEdge]
+    rfl
+
 end
 
 end QSampVerif
