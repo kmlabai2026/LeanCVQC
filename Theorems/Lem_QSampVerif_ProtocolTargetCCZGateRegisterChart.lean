@@ -64,6 +64,13 @@ theorem targetCCZSelectedRegisterInput_at {n : ℕ} (v : ℕ) (operand : Fin 3 �
     rw [Equiv.symm_apply_apply]
     rfl
 
+theorem targetCCZSelectedRegisterInput_resources {n : ℕ} (v : ℕ) (operand : Fin 3 ↪ Fin n)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (selected : Fin 3 → Bool) {R : Type*}
+    (x : RegisterBasis v n × TargetCCZGateFreshBasis v × R) :
+    let p := targetCCZSelectedRegisterInput v operand split tracks selected R x
+    (p.2.1,p.2.2.2.1) = targetCCZLoadedAuxEquiv v split tracks selected x.2.1.2 :=
+  rfl
+
 /-- Put the three original CCZ survivors back into their named operands.
 The new reference contains exactly the retired lower rows, the unopened
 members, and the previous reference. -/

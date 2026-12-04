@@ -100,6 +100,24 @@ theorem targetGateFreshPad_hadamard {v lam : ℕ} {C : TargetCircuit}
   exact congrArg (fun key : PadPair v × PadPair v => packetPairPadMatrix v π
     (padComponents _ key.1) (padComponents _ key.2)) hp
 
+theorem targetGateFreshPad_ccz {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (i : Fin (compiledTargetWord lam C).length)
+    (op : Fin 3 → Fin (Width lam C)) (h : (compiledTargetWord lam C)[i] = .ccz (op 0) (op 1) (op 2))
+    (p : (targetCompiledGatePadCut π split tracks b i).Fresh) :
+    let E := Equiv.cast (targetGateFresh_ccz v i (op 0) (op 1) (op 2) h)
+    let p' : TargetCCZPhysicalFreshPads v := cast (congrArg TargetGatePadCut.Fresh
+      (targetCompiledGatePadCut_ccz π split tracks b i op h)) p
+    (targetGateFreshPad π split tracks b i p).submatrix E.symm E.symm = targetCCZGateFreshPad π p' := by
+  intro E p'
+  have hTag : (compiledTargetWord lam C)[i.val]? = some (.ccz (op 0) (op 1) (op 2)) :=
+    (List.getElem?_eq_getElem i.isLt).trans (congrArg some h)
+  have hMain := targetGateFreshPadAt_reindex π hTag (cast (targetGateFreshKeysAt_actual π split tracks b i) p)
+  change (targetGateFreshPad π split tracks b i p).submatrix E.symm E.symm = _ at hMain
+  rw [hMain]
+  exact congrArg (targetCCZGateFreshPad π)
+    (cast_cast (targetGateFreshKeysAt_actual π split tracks b i) (congrArg (targetGateFreshKeysAt v) hTag) p)
+
 /-- The retired pad coordinates of a compiled instruction. -/
 def targetGateRetiredKeysAt (v : ℕ) {n : ℕ} : Option (RealInstr n) → Type
   | some (.ccz _ _ _) => UseDiscardedPads (PadPair v) × TargetCCZInactivePads v

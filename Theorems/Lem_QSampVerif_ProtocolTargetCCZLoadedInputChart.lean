@@ -119,6 +119,50 @@ theorem targetCCZLoadedAuxEquiv_inactive (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ 
     (targetCCZLoadedAuxEquiv v split tracks selected bank).2 g r =
       bank (.gadget g ((!(selected g),r.1),r.2)) := rfl
 
+/-- Read the four H resource pairs and three controlled banks back from
+their chronological loaded coordinates. -/
+noncomputable def targetCCZLoadedAuxByGate (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (tail : NativeUseResourceTail v split tracks 0 10) :
+    (Fin 4 → BellRecord v) ×
+      (Fin 3 → (BellResourceSite (controlledInputSites split tracks) → Report v) × (Fin 4 → Report v)) :=
+  (targetCCZActiveAuxOrder v split tracks).symm tail
+
+/-- Each original fresh H endpoint is recovered from the exact gate
+packet of the loaded resource chart. -/
+theorem targetCCZLoadedAuxEquiv_symm_hadamard (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (selected : Fin 3 → Bool)
+    (aux : NativeUseResourceTail v split tracks 0 10 × InactiveBasis v) (g : Fin 4) (r : Fin 2) :
+    let active := targetCCZLoadedAuxByGate v split tracks aux.1
+    (targetCCZLoadedAuxEquiv v split tracks selected).symm aux (.hadamard g r) = ![(active.1 g).1,(active.1 g).2] r :=
+  rfl
+
+/-- The inverse loaded chart uses the controlled bank at its physical
+port for the selected member, and the untouched coordinate for the
+other member. -/
+theorem targetCCZLoadedAuxEquiv_symm_gadget (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (selected : Fin 3 → Bool)
+    (aux : NativeUseResourceTail v split tracks 0 10 × InactiveBasis v) (g : Fin 3) (b : Bool) (r : GadgetMemberEndpoint 2) :
+    let active := targetCCZLoadedAuxByGate v split tracks aux.1
+    let group := active.2 g
+    (targetCCZLoadedAuxEquiv v split tracks selected).symm aux (.gadget g ((b,r.1),r.2)) =
+      if b = selected g then controlledResourceReindex split tracks group.1 group.2 (.inl r)
+      else aux.2 g r := by
+  intro active group
+  change (if b = selected g then fun u => controlledResourceReindex split tracks group.1 group.2 (.inl u)
+    else aux.2 g) r = _
+  by_cases h : b = selected g <;> simp only [h,if_true,if_false]
+
+/-- Lower-track zeros are the matching lower endpoints of the controlled
+bank and retain their original packet order. -/
+theorem targetCCZLoadedAuxEquiv_symm_lower (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (selected : Fin 3 → Bool)
+    (aux : NativeUseResourceTail v split tracks 0 10 × InactiveBasis v) (g : Fin 3) (r : Fin 2) :
+    let active := targetCCZLoadedAuxByGate v split tracks aux.1
+    let group := active.2 g
+    (targetCCZLoadedAuxEquiv v split tracks selected).symm aux (.lower g r) =
+      controlledResourceReindex split tracks group.1 group.2 (.inr r) :=
+  rfl
+
 /-- The working field reads the actual incoming physical row. The
 first three are the retained magic packets and the last three the
 original live data operands. -/

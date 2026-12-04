@@ -98,7 +98,7 @@ theorem targetGateRetired_hadamard {lam : ℕ} {C : TargetCircuit}
   rw [targetGateRetiredBasis,List.getElem?_eq_getElem i.isLt,h]
   rfl
 
-private theorem targetGateFresh_ccz {lam : ℕ} {C : TargetCircuit}
+theorem targetGateFresh_ccz {lam : ℕ} {C : TargetCircuit}
     (v : ℕ) (i : Fin (compiledTargetWord lam C).length) (x y z : Fin (Width lam C))
     (h : (compiledTargetWord lam C)[i] = .ccz x y z) : targetGateFreshBasis v lam C i = TargetCCZGateFreshBasis v := by
   change (compiledTargetWord lam C)[i.val] = _ at h
