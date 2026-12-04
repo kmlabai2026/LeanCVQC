@@ -88,4 +88,48 @@ theorem nativeSourceOriginalTagSetup_prepare {S : QFHEScheme} {κ L bits rounds 
     exact nativeSourceSetupFromTagAxes_sample bits rounds base tags i
   rw [hEquator,hAxes]
 
+/-- Reading the original request ignores the particular dyadic tag
+ticket that produced its axes and the separate ciphertext coins. -/
+theorem nativeSourceOriginalTagSetup_representative_request {S : QFHEScheme} {κ L bits rounds : ℕ}
+    (θ : Fin rounds → RSPAttemptSetupCoins bits)
+    (left right : Fin rounds → RSPAttemptCipherCoins S κ L) (C₀ d : ℕ) (modes : List RSPComputationMode) :
+    let base := nativeSourceSetupTagArraySplit bits rounds θ
+    let axes (i : Fin rounds) := sampleRSPTagAxes bits (base.2 i)
+    let original := rspSourceSectionCoins θ left
+    let reconstructed := rspSourceSectionCoins (nativeSourceSetupFromTagAxes bits rounds base.1 axes) right
+    rspIndexedChoice C₀ modes.length d original = rspIndexedChoice C₀ modes.length d reconstructed ∧
+      rspIndexedRequest C₀ d modes original = rspIndexedRequest C₀ d modes reconstructed := by
+  intro base axes original reconstructed
+  have fields (i : ℕ) :
+      ((original i).keep,(original i).test,(original i).equatorial,sampleRSPTagAxes bits (original i).tags) =
+        ((reconstructed i).keep,(reconstructed i).test,(reconstructed i).equatorial,
+          sampleRSPTagAxes bits (reconstructed i).tags) := by
+    by_cases hi : i < rounds
+    · let j : Fin rounds := ⟨i,hi⟩
+      have hl : original i = rspAttemptCoinsFromSections (θ j) (left j) :=
+        rspSourceSectionCoins_fin θ left j
+      have hr : reconstructed i = rspAttemptCoinsFromSections
+          (nativeSourceSetupFromTagAxes bits rounds base.1 axes j) (right j) :=
+        rspSourceSectionCoins_fin (nativeSourceSetupFromTagAxes bits rounds base.1 axes) right j
+      rw [hl,hr]
+      change ((θ j).1.1.1,(θ j).1.1.2,(θ j).2,axes j) =
+        ((θ j).1.1.1,(θ j).1.1.2,(θ j).2,
+          sampleRSPTagAxes bits (nativeSourceSetupFromTagAxes bits rounds base.1 axes j).1.2)
+      rw [nativeSourceSetupFromTagAxes_sample]
+    · simp only [original,reconstructed,rspSourceSectionCoins,dif_neg hi]
+  have hKeep (i : ℕ) : (original i).keep = (reconstructed i).keep :=
+    congrArg (fun z : Qubits bits × Qubits (bits+120) × Qubits 2 × (Fin 8 → Axis) => z.1) (fields i)
+  have hChoice : rspIndexedChoice C₀ modes.length d original = rspIndexedChoice C₀ modes.length d reconstructed :=
+    funext fun i => congrArg (rspChoosePreparation C₀ modes.length d) (hKeep i)
+  refine ⟨hChoice,funext ?_⟩
+  intro i
+  have hTest : (original i).test = (reconstructed i).test :=
+    congrArg (fun z : Qubits bits × Qubits (bits+120) × Qubits 2 × (Fin 8 → Axis) => z.2.1) (fields i)
+  have hEquator : (original i).equatorial = (reconstructed i).equatorial :=
+    congrArg (fun z : Qubits bits × Qubits (bits+120) × Qubits 2 × (Fin 8 → Axis) => z.2.2.1) (fields i)
+  have hTags : sampleRSPTagAxes bits (original i).tags = sampleRSPTagAxes bits (reconstructed i).tags :=
+    congrArg (fun z : Qubits bits × Qubits (bits+120) × Qubits 2 × (Fin 8 → Axis) => z.2.2.2) (fields i)
+  unfold rspIndexedRequest rspAttemptRequestAtCount
+  rw [hChoice,hKeep i,hTest,hEquator,hTags]
+
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
