@@ -53,6 +53,113 @@ def nativeSourceLoggedBellGuardTemplate {tape : ℕ} (C₀ d K r N : ℕ) [NeZer
         literal (unary tests.length),tests.map (fun i => Sum.inr (label i 0))],
     tuple [literal (unary r),nativeSourceBellTableTemplate r K N request label,raw]]
 
+private theorem nativeSourceBellTuple_length_le {tape : ℕ} (fields : List (Template tape)) (budget : ℕ)
+    (h : ∀ field ∈ fields, List.length field ≤ budget) :
+    (tuple fields).length ≤ fields.length*(2*budget+1) := by
+  have hPad (w : Template tape) : (pad w).length = 2*w.length := by
+    induction w with
+    | nil => rfl
+    | cons x xs ih =>
+      simp only [pad,List.flatMap_cons,List.cons_append,List.length_cons]
+      change (pad xs).length+1+1 = 2*(xs.length+1)
+      rw [ih]
+      omega
+  induction fields with
+  | nil => simp [tuple]
+  | cons field rest ih =>
+    have hField := h field (List.mem_cons_self ..)
+    have hRest := ih (fun item hi => h item (List.mem_cons_of_mem _ hi))
+    have hStep : (tuple (field::rest)).length = 2*field.length+1+(tuple rest).length := by
+      simp [tuple,hPad]
+      omega
+    rw [hStep,List.length_cons,Nat.add_mul,one_mul]
+    omega
+
+private theorem nativeSourceBellPortTemplate_length {tape : ℕ} (r K N : ℕ) (request : ℕ → RSPAttemptRequest)
+    (label : ℕ → Fin 9 → Fin tape) (p : RSPTagVertex r × Fin 8) :
+    (nativeSourceBellPortTemplate r K N request label p).length ≤ 18 := by
+  unfold nativeSourceBellPortTemplate
+  dsimp only
+  split
+  · simp only [literal,List.length_map]
+    decide
+  · rename_i i hCase
+    apply nativeSourceBellTuple_length_le _ 4
+    intro field h
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at h
+    rcases h with rfl | rfl
+    · simp only [literal,unary,List.length_map,List.length_replicate]
+      have hAxis := (sourceRequestAxes (request i) p.2.succ).isLt
+      omega
+    · simp
+
+private theorem nativeSourceBellTableTemplate_length {tape : ℕ} (r K N : ℕ) [NeZero r]
+    (request : ℕ → RSPAttemptRequest) (label : ℕ → Fin 9 → Fin tape) :
+    (nativeSourceBellTableTemplate r K N request label).length ≤ 667*(r*r) := by
+  let row (i : Fin (r*r)) : List (Template tape) := literal [] :: List.ofFn fun j =>
+    nativeSourceBellPortTemplate r K N request label ((rspTagVertexOrder r).symm i,j)
+  have hFields (i : Fin (r*r)) (field : Template tape) (hf : field ∈ row i) : field.length ≤ 18 := by
+    rcases List.mem_cons.mp hf with he | he
+    · rw [he]
+      simp [literal]
+    · obtain ⟨j,rfl⟩ := List.mem_ofFn.mp he
+      exact nativeSourceBellPortTemplate_length r K N request label _
+  have hRows (x : Template tape) (hx : x ∈ List.ofFn (fun i => tuple (row i))) : x.length ≤ 333 := by
+    obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hx
+    have h := nativeSourceBellTuple_length_le (row i) 18 (hFields i)
+    have hLength : (row i).length = 9 := by simp [row]
+    rw [hLength] at h
+    exact h
+  have h := nativeSourceBellTuple_length_le (List.ofFn fun i => tuple (row i)) 333 hRows
+  have hSize : (List.ofFn (fun i => tuple (row i))).length*(2*333+1) = 667*(r*r) := by
+    simp [Nat.mul_comm]
+  exact h.trans_eq hSize
+
+/-- The original tape formatter has polynomial input length in the
+attempt count, tag table and literal raw report width. -/
+theorem nativeSourceLoggedBellGuardTemplate_length_le {tape : ℕ} (C₀ d K r N : ℕ) [NeZero r]
+    (request : ℕ → RSPAttemptRequest) (label : ℕ → Fin 9 → Fin tape) (raw : Template tape) :
+    (nativeSourceLoggedBellGuardTemplate C₀ d K r N request label raw).length ≤
+      100*(C₀+d+K+N+r+667*(r*r)+raw.length+1) := by
+  let kept := rspKeptIndices (sourceRequestPrepares request) K N
+  let tests := protectedTestIndices request N
+  let summary : List (Template tape) := [literal (unary C₀),literal (unary K),literal (unary d),
+    literal (unary kept.length),literal (unary tests.length),tests.map (fun i => Sum.inr (label i 0))]
+  let finish : List (Template tape) := [literal (unary r),nativeSourceBellTableTemplate r K N request label,raw]
+  have hKept : kept.length ≤ N := by
+    unfold kept rspKeptIndices
+    rw [List.length_take]
+    exact (Nat.min_le_right _ _).trans ((List.length_filter_le _ _).trans_eq List.length_range)
+  have hTests : tests.length ≤ N := by
+    unfold tests protectedTestIndices
+    exact (List.length_filter_le _ _).trans_eq List.length_range
+  have hSummary := nativeSourceBellTuple_length_le summary (C₀+d+K+N) (by
+    intro field h
+    simp only [summary,List.mem_cons,List.not_mem_nil,or_false] at h
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [literal,List.length_map,unary,List.length_replicate] <;> omega)
+  have hFinish := nativeSourceBellTuple_length_le finish (r+667*(r*r)+raw.length) (by
+    intro field h
+    simp only [finish,List.mem_cons,List.not_mem_nil,or_false] at h
+    rcases h with rfl | rfl | rfl
+    · simp only [literal,List.length_map,unary,List.length_replicate]
+      omega
+    · have hTable := nativeSourceBellTableTemplate_length r K N request label
+      omega
+    · omega)
+  have h := nativeSourceBellTuple_length_le [tuple summary,tuple finish]
+    (6*(2*(C₀+d+K+N)+1)+3*(2*(r+667*(r*r)+raw.length)+1)) (by
+      intro field he
+      simp only [List.mem_cons,List.not_mem_nil,or_false] at he
+      have hs : summary.length = 6 := rfl
+      have hf : finish.length = 3 := rfl
+      rw [hs] at hSummary
+      rw [hf] at hFinish
+      rcases he with rfl | rfl <;> omega)
+  have hValue : nativeSourceLoggedBellGuardTemplate C₀ d K r N request label raw = tuple [tuple summary,tuple finish] := rfl
+  rw [hValue]
+  simp only [List.length_cons,List.length_nil] at h
+  omega
+
 /-- One bounded native program computes the exact conjunction of the
 two original score and Bell predicates on all physical histories. -/
 theorem nativeSourceLoggedBellGuardTemplate_machine :
