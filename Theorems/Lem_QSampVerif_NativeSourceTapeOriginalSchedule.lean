@@ -109,6 +109,33 @@ theorem nativeSourceAttemptChart_growing (n : ℕ) (windows : RSPKeepWindows) (i
   rw [hExtra,Nat.add_mul,one_mul]
   omega
 
+/-- Read the physical attempt index and retained rank from its place
+in the original tagged list. -/
+theorem nativeSourceAttemptRank_ofSplit (choose : ℕ → Bool) (K N i : ℕ) (kept : Bool)
+    (prior rest : List (ℕ × Bool))
+    (hSplit : (rspSourceKeepWindows choose K N).tagged = prior ++ (i,kept)::rest) :
+    let windows := rspSourceKeepWindows choose K N
+    nativeSourceAttemptRank windows i = (prior.filter Prod.snd).length ∧ i < N ∧ windows.tagged[i]? = some (i,kept) := by
+  intro windows
+  change windows.tagged = prior ++ (i,kept)::rest at hSplit
+  have hLength : windows.tagged.length = N := by simp [windows,rspSourceKeepWindows_tagged]
+  have hFit : prior.length < N := by
+    have h := congrArg List.length hSplit
+    simp only [List.length_append,List.length_cons,hLength] at h
+    omega
+  have hHere : windows.tagged[prior.length]? = some (i,kept) := by
+    rw [hSplit,List.getElem?_append_right (Nat.le_refl _),Nat.sub_self]
+    rfl
+  have hAt : i = prior.length := by
+    have hIndex := congrArg (fun (l : List ℕ) => l[prior.length]?)
+      ((windows.tagged_indices).trans (rspSourceKeepWindows_spec choose K N).2)
+    change (windows.tagged.map Prod.fst)[prior.length]? = (List.range N)[prior.length]? at hIndex
+    rw [List.getElem?_map,hHere,Option.map_some,List.getElem?_eq_getElem (by simpa using hFit),List.getElem_range] at hIndex
+    exact Option.some.inj hIndex
+  refine ⟨?_,hAt ▸ hFit,hAt ▸ hHere⟩
+  unfold nativeSourceAttemptRank
+  rw [hAt,hSplit,List.take_append_length]
+
 /-- The ordered execution reaches the original kept attempt at its
 window rank, after every intervening unretained reply in that window. -/
 theorem nativeSourceAttemptRank_atRetained (choose : ℕ → Bool) (K N : ℕ)
@@ -128,31 +155,14 @@ theorem nativeSourceAttemptRank_atRetained (choose : ℕ → Bool) (K N : ℕ)
     have h := congrArg (fun rows => rows.flatMap emit ++ windows.after.map (fun i => (i,false))) hRows
     simpa only [RSPKeepWindows.tagged,emit,prior,rest,List.flatMap_append,List.flatMap_cons,List.append_assoc,
       List.singleton_append,List.cons_append,List.nil_append] using h
-  have hLength : windows.tagged.length = N := by simp [windows,rspSourceKeepWindows_tagged]
-  have hFit : prior.length < N := by
-    have h := congrArg List.length hSplit
-    simp only [List.length_append,List.length_cons,hLength] at h
-    omega
-  have hHere : windows.tagged[prior.length]? = some (row.2,true) := by
-    rw [hSplit,List.getElem?_append_right (Nat.le_refl _),Nat.sub_self]
-    rfl
-  have hAt : row.2 = prior.length := by
-    have hIndex := congrArg (fun (l : List ℕ) => l[prior.length]?)
-      ((windows.tagged_indices).trans (rspSourceKeepWindows_spec choose K N).2)
-    change (windows.tagged.map Prod.fst)[prior.length]? = (List.range N)[prior.length]? at hIndex
-    rw [List.getElem?_map,hHere,Option.map_some,List.getElem?_eq_getElem (by simpa using hFit),List.getElem_range] at hIndex
-    exact Option.some.inj hIndex
-  refine ⟨?_,hAt ▸ hFit,hAt ▸ hHere⟩
+  obtain ⟨hRank,hFit,hHere⟩ := nativeSourceAttemptRank_ofSplit choose K N row.2 true prior rest hSplit
+  refine ⟨hRank.trans ?_,hFit,hHere⟩
   have hRowFilter (w : List ℕ × ℕ) : (emit w).filter Prod.snd = [(w.2,true)] := by
     simp [emit,List.filter_map,Function.comp_def]
-  have hNow : nativeSourceAttemptRank windows prior.length = k.val := by
-    unfold nativeSourceAttemptRank
-    rw [hSplit,List.take_append_length]
-    simp only [prior,List.filter_append,List.filter_flatMap,hRowFilter,List.filter_map,Function.comp_def]
-    have hLe : k.val ≤ windows.before.length := k.isLt.le
-    simp only [List.length_append,List.length_flatMap,List.length_singleton,List.map_const',List.sum_replicate,
-      List.length_take,Nat.min_eq_left hLe,List.filter_false,List.map_nil,List.length_nil,Nat.add_zero,nsmul_eq_mul,Nat.mul_one]
-    rfl
-  exact (congrArg (nativeSourceAttemptRank windows) hAt).trans hNow
+  simp only [prior,List.filter_append,List.filter_flatMap,hRowFilter,List.filter_map,Function.comp_def]
+  have hLe : k.val ≤ windows.before.length := k.isLt.le
+  simp only [List.length_append,List.length_flatMap,List.length_singleton,List.map_const',List.sum_replicate,
+    List.length_take,Nat.min_eq_left hLe,List.filter_false,List.map_nil,List.length_nil,Nat.add_zero,nsmul_eq_mul,Nat.mul_one]
+  rfl
 
 end QSampVerif.HNTest.NativeLabel
