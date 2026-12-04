@@ -75,6 +75,15 @@ entire original unmeasured joint register. -/
 def mbqcMeasuredCharacterGauge {A : Type*} [DecidableEq A] (q : W × W) : Matrix (W × A) (W × A) ℂ :=
   wordPauli q ⊗ₖ (1 : Matrix A A ℂ)
 
+/-- An uncharged measured vertex carries the ordinary original read. -/
+theorem mbqcMeasuredCharacterGauge_zero {A : Type*} [DecidableEq A] :
+    mbqcMeasuredCharacterGauge (A := A) 0 = 1 := by
+  have h : wordPauli 0 = 1 := by
+    ext i j
+    simp only [wordPauli,Matrix.of_apply,Prod.fst_zero,Prod.snd_zero,add_zero,zero_dotProduct,
+      PauliBinary.sign_zero,Matrix.one_apply]
+  rw [mbqcMeasuredCharacterGauge,h,Matrix.one_kronecker_one]
+
 /-- The character gauge changes neither the reference mass nor the
 norm of any joint vertex and spectator vector. -/
 theorem mbqcMeasuredCharacterGauge_isometry {A : Type*} [Fintype A] [DecidableEq A] (q : W × W) :
