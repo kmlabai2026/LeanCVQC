@@ -45,4 +45,11 @@ theorem nativeSourceRecordedDyads_cast_sum {n a b : ℕ} (e : a = b) {R : Type*}
   subst b
   simp only [nativeSourceRecordDyad_cast,cast_eq]
 
+theorem nativeSourcePublicState_cast_weightedSum {n a b : ℕ} (e : a = b) {R : Type*} [Fintype R]
+    (weight : R → ℝ) (ρ : R → NativeSourcePublicState n a) :
+    (∑ r, weight r • cast (congrArg (NativeSourcePublicState n) e) (ρ r)) =
+      cast (congrArg (NativeSourcePublicState n) e) (∑ r, weight r • ρ r) := by
+  subst b
+  rfl
+
 end QSampVerif.HNTest.NativeLabel

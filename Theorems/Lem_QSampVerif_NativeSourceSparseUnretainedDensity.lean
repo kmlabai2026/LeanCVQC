@@ -105,4 +105,35 @@ theorem NativeSourceHistoryInputs.sparseUnretainedDensity_fixedCipher {rounds bi
           (∑ p : Qubits first.outW.length × Qubits next.outW.length, (1 : ℝ) • nativeSourceRecordDyad (n := P.n) (log p) (φ p)) at h
       simpa only [one_smul,Fintype.sum_prod_type] using h
 
+/-- This fixed-cipher local formula also holds on the common sparse
+chart shared by all original cipher choices for the same setup. -/
+theorem NativeSourceHistoryInputs.sparseUnretainedDensity_onChart {rounds bits : ℕ}
+    (S : QFHEScheme) (reference : Question 9) (right : Bool) (P : Prover)
+    (C₀ d κ L : ℕ) (modes : List RSPComputationMode) (code : Str) (clip : ℕ)
+    (anchor : Fin rounds → Fin 9) (x : NativeSourceHistoryInputs rounds modes.length bits)
+    (i : Fin rounds) (keep : ℕ → Bool) (hChart : keep = x.retain S C₀ κ L d modes) (hKeep : keep i.val = false)
+    (hFit : let msg := x.message S reference C₀ d κ L modes i false
+      (S.eval (packetEvaluationKey msg) code (packetCiphertext msg)).outW.length ≤ clip)
+    (hSecond : match rspIndexedRequest C₀ d modes (fun j => rspAttemptCoinsAt S κ L bits j x.original) i.val with
+      | .test trial => trial.second.answerBits ≤ clip
+      | .prepare _ => True)
+    (history : List NativeSourcePublicRecord)
+    (ψ : QState (nativeSourceWidth P.n (nativeSparseChartCount keep i.val))) :
+    let k := nativeSparseChartCount keep i.val
+    let hRank : k = nativeSparseChartCount keep (i.val+1) := by simp [k,nativeSparseChartCount,hKeep]
+    let first := nativeOriginalSourceStep P k i.val false
+    let next := nativeOriginalSourceStep P k i.val true
+    let coins := fun j => rspAttemptCoinsAt S κ L bits j x.original
+    let req := rspIndexedRequest C₀ d modes coins i.val
+    let seed := coins i.val
+    (∑ p : ScheduledHistoryReport P i, nativeSourceRecordDyad (n := P.n)
+      (history ++ [x.publicRecordAt S reference C₀ d κ L modes code clip i p])
+      (x.sparseStep S reference right P C₀ d κ L modes code clip anchor keep i.val p ψ)) =
+      cast (congrArg (NativeSourcePublicState P.n) hRank) (∑ u : Qubits first.outW.length, ∑ v : Qubits next.outW.length,
+        let p := nativeUnretainedPublicRecord S κ L first next (sourceFirstDecoder code) req ((seed.keygen,seed.encrypt,u),v)
+        let φ := nativeSourceFixedAttemptKet first next (rspAttemptFirstPacket req seed) req.secondMessage (u,v) ψ
+        nativeSourceRecordDyad (n := P.n) (history ++ [p]) φ) := by
+  subst keep
+  exact x.sparseUnretainedDensity_fixedCipher S reference right P C₀ d κ L modes code clip anchor i hKeep hFit hSecond history ψ
+
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass

@@ -27,6 +27,17 @@ theorem nativeSourcePassObservable_rawSum {n k : ℕ} {R : Type*} [Fintype R]
       referenceMarginal (nativeSourceLiveCore n k) (Matrix.vecMulVec (φ r) (star (φ r)))).trace.re = _
   cases pass (history r) <;> simp [referenceMarginal_trace_bornWeight]
 
+/-- The bare source acceptance reads the same mass after retyping the
+end of the raw history as the actual complete window chart. -/
+theorem nativeSourcePassObservable_cast_rawSum {n a b : ℕ} {R : Type*} [Fintype R]
+    (e : a = b) (pass : List NativeSourcePublicRecord → Bool) (history : R → List NativeSourcePublicRecord)
+    (φ : R → QState (nativeSourceWidth n a)) (weight : R → ℝ) :
+    nativeSourceHistoryObservable n b (fun h => if pass h then 1 else 0)
+      (cast (congrArg (NativeSourcePublicState n) e) (∑ r, weight r • nativeSourceRecordDyad (history r) (φ r))) =
+      ∑ r, if pass (history r) then weight r * bornWeight (φ r) else 0 := by
+  subst b
+  exact nativeSourcePassObservable_rawSum pass history φ weight
+
 /-- The positive side of any stopped pair is dominated by the bare
 source pass observable on the original retained-window density. -/
 theorem nativeSourcePairedSideMass_le_passWindows (P : Prover) (S : QFHEScheme) (κ L : ℕ)
