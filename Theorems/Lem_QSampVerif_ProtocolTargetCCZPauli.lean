@@ -227,7 +227,9 @@ noncomputable def targetCCZPauliPlainTrajectory {Ref : Type*} [Fintype Ref] [Dec
     (nativeUseClearBoundary v split tracks b 0 ψ) (fun s u =>
       @measuredWordSlice _ (NativeUseRegister v split tracks s.succ Ref) instDecidableEqProd (y s+(q s).1) *ᵥ (nativeUsePlacedDecodedPrepare v split tracks π s b *ᵥ u))
 
-private noncomputable def targetCCZPauliTrajectoryCoeff
+/-- Product of the original scalar gains along one fixed CCZ Pauli row
+trajectory, including its strict compatible outcome at each cut. -/
+noncomputable def targetCCZPauliTrajectoryCoeff
     (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (b : UseDecodedRecord)
     (q : ∀ s : Fin 10, TargetCCZGroupWord v s × TargetCCZGroupWord v s)
