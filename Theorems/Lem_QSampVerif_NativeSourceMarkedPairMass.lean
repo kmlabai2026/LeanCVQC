@@ -141,7 +141,8 @@ theorem nativeSourcePairedHistory_observable_le {n k : ℕ}
           Real.sqrt (observedPair (k := k) effect p.1 p.2.2 p.2.2).re) := by rw [Real.mul_self_sqrt (hx p)]
     _ = _ := by ring
 
-private theorem referenceMarginal_trace_bornWeight {n m : ℕ} (e : Fin n ↪ Fin m) (u : QState m) :
+/-- Tracing out chart spectators leaves the total Born mass of the ket. -/
+theorem referenceMarginal_trace_bornWeight {n m : ℕ} (e : Fin n ↪ Fin m) (u : QState m) :
     (referenceMarginal e (Matrix.vecMulVec u (star u))).trace.re = bornWeight u := by
   have hBorn {k : ℕ} (z : QState k) : (quad (1 : Matrix (Qubits k) (Qubits k) ℂ) z).re = bornWeight z := by
     simp only [quad,Matrix.one_mulVec,dotProduct,Pi.star_apply,Complex.re_sum,bornWeight,
@@ -177,5 +178,26 @@ theorem nativeSourcePairedSideMass_le_sourcePass {n k : ℕ}
     simp only [observedPair,Matrix.sub_mul,Matrix.one_mul,Matrix.trace_sub,Complex.sub_re,
       referenceMarginal_trace_bornWeight] at h
     exact sub_nonneg.mp h
+
+/-- The physical side mass is bounded by its density read by the bare
+source pass test. This forgets all terminal checks after the source. -/
+theorem nativeSourcePairedSideMass_le_passObservable {n k : ℕ}
+    (effect : List NativeSourcePublicRecord → Matrix (Qubits n) (Qubits n) ℂ)
+    (pass : List NativeSourcePublicRecord → Bool)
+    (hContract : ∀ h, (1-effect h).PosSemidef)
+    (hReject : ∀ h, pass h = false → effect h = 0)
+    (x : NativeSourcePairedHistory n k) (hx : ∀ p, 0 ≤ x p) (right : Bool) :
+    nativeSourcePairedSideMass effect x right ≤
+      nativeSourceHistoryObservable n k (fun h => if pass h then 1 else 0)
+        (nativeSourceKetDensity n k (nativeSourcePairedSide n k right x)) := by
+  let E (h : List NativeSourcePublicRecord) : Matrix (Qubits n) (Qubits n) ℂ := if pass h then 1 else 0
+  have hPass : nativeSourcePairedSideMass E x right =
+      x.sum fun p w => if pass p.1 then w * bornWeight (if right then p.2.2 else p.2.1) else 0 := by
+    unfold nativeSourcePairedSideMass Finsupp.sum
+    apply Finset.sum_congr rfl
+    intro p _
+    cases hp : pass p.1 <;> simp [observedPair,E,hp,referenceMarginal_trace_bornWeight]
+  exact (nativeSourcePairedSideMass_le_sourcePass effect pass hContract hReject x hx right).trans_eq
+    (hPass.symm.trans (nativeSourcePairedSideMass_eq_observable E x right))
 
 end QSampVerif.HNTest.NativeLabel

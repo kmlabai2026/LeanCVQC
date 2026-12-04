@@ -75,7 +75,9 @@ noncomputable def nativeSourceHistoryInputs_ofAdvice {rounds K bits : ℕ} (S : 
     (List.ofFn ((rspCoinTapeSections S κ L bits rounds).symm (setup,fun i => (advice i).1)))
     tape (fun i => (advice i).2.1) (fun i => (advice i).2.2)
 
-private theorem sourceAdviceCoins_fin {rounds K bits : ℕ} (S : QFHEScheme) (κ L : ℕ)
+/-- The original seed at the current slot reads exactly its fixed setup
+and its independent local cryptographic advice. -/
+theorem sourceAdviceCoins_fin {rounds K bits : ℕ} (S : QFHEScheme) (κ L : ℕ)
     (setup : Fin rounds → RSPAttemptSetupCoins bits) (tape : RSPMarkedTape K)
     (advice : Fin rounds → NativeSourceMarkedAdvice S κ L) (i : Fin rounds) :
     rspAttemptCoinsAt S κ L bits i.val (nativeSourceHistoryInputs_ofAdvice S κ L setup tape advice).original =
