@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeSourceBellTerminalEvent
 import Theorems.Lem_QSampVerif_NativeSourceFormatterBudget
+import Theorems.Lem_QSampVerif_NativeBoundedStackBudget
 
 set_option autoImplicit false
 set_option maxHeartbeats 1900000
@@ -100,5 +101,72 @@ theorem nativeSourceCanonicalBell_run {n size : ℕ} {f : Str → Str}
     exact (hKeeps u (source i) (fun ⟨j,h⟩ => L.disjoint (coreWire size r i) j h.symm)
       (fun ⟨j,h⟩ => hSourceBell i j h.symm)).trans (Steane.replaceBits_inside source _ record i)
   · simpa only [hLog,log,pass,ok] using (hRead u).2
+
+/-- Compile the literal original Bell reply, its score guard, and the
+protected reply readout with a common polynomial resource bound. -/
+theorem nativeSourceCanonicalBell_placedCircuit :
+    ∃ wires gates : Polynomial ℕ, ∀ {n size : ℕ}
+      (C₀ d K side N bound : ℕ) [NeZero side] (request : ℕ → RSPAttemptRequest)
+      (label : ℕ → Fin 9 → Fin size) (s : RoundStep n) (msg : Str) (budget : ℕ),
+      let raw := nativeSourceBellRawTemplate (packetWire size s.outW.length) bound
+      let w := nativeSourceLoggedBellGuardTemplate C₀ d K side N request
+        (fun i j => coreWire size s.outW.length (label i j)) raw
+      w.length ≤ budget → size+s.outW.length ≤ budget →
+      n+numInstr s.circ+s.outW.length ≤ budget →
+      ∃ tape, ∃ B : Layered (n+tape), ∃ source : Fin size ↪ Fin tape,
+        ∃ dst : Fin s.outW.length ↪ Fin tape, ∃ ok : Fin tape,
+        tape ≤ wires.eval budget ∧ numInstr B ≤ gates.eval budget ∧ (∀ l ∈ B, LayerOk l) ∧
+        ∀ record : Qubits size,
+          let a := Steane.replaceBits source (fun _ => false) record
+          let log := nativeSourceProtectedLog K N request (fun i j => record (label i j))
+          let pass (u : Qubits s.outW.length) := rspAttemptChecks C₀ d K log &&
+            rspTagReplyAccepted side log ((List.ofFn u).take bound)
+          ∃ write : Qubits s.outW.length → Qubits tape, Function.Injective write ∧
+            (∀ u, write u ∘ dst = u ∧ write u ∘ source = record ∧ write u ok = pass u) ∧
+            ∀ ψ : QState n, runLayered B (withPacket ψ a) =
+              ∑ u : Qubits s.outW.length, withPacket (response (some s) msg ψ u) (write u) := by
+  obtain ⟨f,M,hAlphabet,hFormat⟩ := nativeSourceLoggedBellGuard_finiteMachine
+  let _ : ∀ j, Fintype (M.tm.Γ j) := hAlphabet
+  obtain ⟨W,G,hPadded⟩ := Padded.boundedCircuit_polynomials M
+  obtain ⟨C,hCap⟩ := nativeSourceFormatterCapacity_polynomial M
+  let X : Polynomial ℕ := Polynomial.X
+  let largest := C+M.time
+  refine ⟨X+W.comp largest,X+4*C+G.comp largest,?_⟩
+  intro n size C₀ d K side N bound hSide request label s msg budget raw w hW hSize hReply
+  let r := s.outW.length
+  let time := M.time.eval budget
+  let cap := nativeSourceFormatterCapacity M budget
+  let work := Padded.width M.toTM2ComputableAux cap time
+  let tape := size+r+work
+  let L := nativeSourceBellProgramLayout (size+r) work
+  let source := (coreWire size r).trans L.source
+  let dst := (packetWire size r).trans L.source
+  let program := programCircuit M cap time L w
+  let B := nativeSourceFixedReply s msg dst ++ Steane.embedCircuit (packetWire n tape) program
+  obtain ⟨ok,hReplay⟩ := nativeSourceCanonicalBell_run M C₀ d K side N bound request label s msg budget
+    (fun ports raw a => hFormat C₀ d K side N request ports raw a) hW
+  have hLargest : largest.eval budget = cap+time := by
+    simp only [largest,Polynomial.eval_add,cap,time,hCap]
+  obtain ⟨hWork,hGates⟩ := hPadded (largest.eval budget) cap time
+    (by rw [hLargest]; omega) (by rw [hLargest]; omega)
+  refine ⟨tape,B,source,dst,ok,?_,?_,?_,hReplay⟩
+  · simp only [tape,X,Polynomial.eval_add,Polynomial.eval_X,Polynomial.eval_comp]
+    exact Nat.add_le_add hSize hWork
+  · have hAppend (U V : Layered (n+tape)) : numInstr (U++V) = numInstr U+numInstr V := by
+      simp [numInstr]
+    dsimp only [B]
+    rw [hAppend,NativeRoutedLookup.embedCircuit_numInstr]
+    simp only [X,Polynomial.eval_add,Polynomial.eval_mul,Polynomial.eval_X,Polynomial.eval_comp,Polynomial.eval_ofNat]
+    have hProgram := programCircuit_numInstr_le M cap time L w
+    have hStep := (nativeSourceFixedReply_size s msg dst).trans hReply
+    rw [← hCap budget]
+    change numInstr (nativeSourceFixedReply s msg dst)+numInstr program ≤
+      budget+4*cap+G.eval (largest.eval budget)
+    change numInstr program ≤ 4*cap+numInstr (Padded.circuit M.toTM2ComputableAux cap time) at hProgram
+    omega
+  · intro layer h
+    rcases List.mem_append.mp h with h | h
+    · exact nativeSourceFixedReply_valid s msg dst layer h
+    · exact NativeRoutedLookup.embedCircuit_valid _ _ (programCircuit_valid M cap time L w) layer h
 
 end QSampVerif.HNTest.NativeLabel
