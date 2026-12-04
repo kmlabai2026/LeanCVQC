@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeMinorityPathGroup
 import Theorems.Lem_QSampVerif_ProtocolNativeGroupedReadout
+import Theorems.Lem_QSampVerif_NativeSourcePristineLowParts
 
 set_option autoImplicit false
 set_option maxRecDepth 10900
@@ -7,7 +8,7 @@ set_option maxHeartbeats 4100000
 
 namespace QSampVerif.HNTest.NativeMeasurement
 
-open QAlgorithms QAlgorithms.Complexity NativeLabel NativeFixedTranscript
+open QAlgorithms QAlgorithms.Complexity NativeLabel NativeFixedTranscript NativeLabel.MarkedSourcePrepass
 open scoped Classical Matrix MatrixOrder ComplexOrder
 
 /-- The small-minority source payoff is the weighted evaluation of
@@ -60,6 +61,37 @@ theorem protocolNativeCheckedOrientationOutput_weighted
   intro s _
   apply Finset.sum_congr rfl
   intro a _
+  ring
+
+/-- The complete exact-tag small-minority average is the weighted
+evaluation of its common finite output on literal accepted words. -/
+theorem protocolNativePristineLowParts_weighted {r N : ℕ} [NeZero r]
+    (P : Prover) (S : QFHEScheme) (κ L : ℕ) (pick : ℕ → Bool) (reference : Question 9)
+    (marks : Finset (RSPTagVertex r)) (hLen : (rspSourceKeepWindows pick (r*r) N).before.length = r*r)
+    (sourceDecode : RSPFirstDecoder) (anchor : ℕ → Fin 9)
+    (request : (Fin N → Fin 8 → Axis) → ℕ → RSPAttemptRequest)
+    (hRequest : ∀ axes, sourceRequestPrepares (request axes) = pick)
+    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input) (t : ℝ)
+    {O : Type*} [Fintype O] [DecidableEq O] (p : RSPPublicSetup) (V : ClassicalVerifier) (x later : Str)
+    (decode : Str → Option O) (weight : O → ℝ) :
+    let windows := rspSourceKeepWindows pick (r*r) N
+    let count := windows.before.length
+    let order := nativeSourcePristineRetainedOrder pick hLen
+    ∀ (family : Fin count → Option SourceDefectFamily)
+      (hMarked : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks)
+      (initial : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel),
+    let E (w : O → ℝ) := protocolGroupedSourceEffect S p V x P decode w later
+    let read (w : O → ℝ) := (nativeSourcePristineLowParts P S κ L pick reference marks hLen sourceDecode anchor
+      request hRequest input hInput t (E w) family hMarked initial).2
+    read weight = ∑ o : O, weight o * read (fun i => if i = o then 1 else 0) := by
+  intro windows count order family hMarked initial E read
+  simp only [read,nativeSourcePristineLowParts,Prod.snd,E]
+  simp only [protocolNativeCheckedOrientationOutput_weighted (weight := weight),Finset.mul_sum]
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro o _
+  apply Finset.sum_congr rfl
+  intro f _
   ring
 
 end QSampVerif.HNTest.NativeMeasurement
