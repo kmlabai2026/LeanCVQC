@@ -55,7 +55,9 @@ private theorem nativeUseInitialColumn_applyPad {v : ℕ}
     rfl
   exact congrArg₂ (· * ·) hW hR
 
-private theorem matrixProductColumn_mulVec {I A : Type*} [Fintype I] [DecidableEq I] [Fintype A]
+/-- A product matrix maps a product column to the product of its
+individual images, in the unchanged ordered tuple basis. -/
+theorem matrixProductColumn_mulVec {I A : Type*} [Fintype I] [DecidableEq I] [Fintype A]
     (M : I → Matrix A A ℂ) (u : I → A → ℂ) (a : I → A) :
     ((Matrix.of fun x y : I → A => ∏ i, M i (x i) (y i)) *ᵥ (fun x => ∏ i, u i (x i))) a =
       ∏ i, (M i *ᵥ u i) (a i) := by
