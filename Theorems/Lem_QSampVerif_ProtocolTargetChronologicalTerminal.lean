@@ -28,6 +28,65 @@ theorem targetTerminalChronologicalEquivAt_add {v lam : ℕ} {C : TargetCircuit}
     rfl
   exact h _ (Nat.add_sub_of_le (Nat.le_add_right ..)) (Nat.add_sub_cancel_left _ _)
 
+/-- The terminal basis after the last compiled gate has the exact
+delete chart at each original terminal read and on its survivor. -/
+noncomputable def targetChronologicalTerminalReadChart {v lam : ℕ} {C : TargetCircuit} (R : Type)
+    (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (j : ℕ) (hj : Start lam C ≤ j) (hj' : j < Start lam C+C.outW.length) :
+    targetChronologicalBasis v lam C R hOut split tracks j ≃
+      NativeMeasuredWord (targetReadPadWidth v lam C j) × targetChronologicalBasis v lam C R hOut split tracks (j+1) :=
+  let E := targetTerminalChronologicalEquivAt (v := v) R hOut split tracks j hj
+  let F := targetTerminalChronologicalEquivAt (v := v) R hOut split tracks (j+1) (hj.trans (Nat.le_succ _))
+  let D := targetTerminalDeleteChart v lam C (TargetTerminalGateReference v lam C hOut R) π j hj hj'
+  E.trans (D.trans ((Equiv.refl _).prodCongr F.symm))
+
+/-- On the actual chronological terminal basis the de-framed clear
+matrix is literally the original permuted terminal basis change. -/
+theorem targetChronologicalTerminalPrepare_apply {v lam : ℕ} {C : TargetCircuit} (R : Type) [Fintype R]
+    (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (selected : Fin (Last lam C) → Fin 3 → Bool) (b : TargetPadRefinement lam C)
+    (j : ℕ) (hj : Start lam C ≤ j) (hj' : j < Start lam C+C.outW.length)
+    (φ : targetChronologicalBasis v lam C R hOut split tracks j → ℂ) :
+    targetChronologicalPrepare R hOut split tracks selected (some (π,b)) j *ᵥ φ =
+      φ ∘ (targetChronologicalTerminalReadChart R hOut π split tracks j hj hj').symm := by
+  let a : Fin C.outW.length := ⟨j-Start lam C,by omega⟩
+  have hAt : Start lam C+a.val = j := Nat.add_sub_of_le hj
+  let B := targetChronologicalBasis v lam C R hOut split tracks
+  have hRead (k : ℕ) (hEq : Start lam C+a.val = k) (hk : Start lam C ≤ k)
+      (hk' : k < Start lam C+C.outW.length) (ψ : B k → ℂ) :
+      targetChronologicalPrepare R hOut split tracks selected (some (π,b)) k *ᵥ ψ =
+        ψ ∘ (targetChronologicalTerminalReadChart R hOut π split tracks k hk hk').symm := by
+    subst k
+    let i := Fin.cast (targetTerminalWires_length lam C).symm a
+    let r := TargetChronologicalRead.terminal (lam := lam) (C := C) i
+    let Ref := TargetTerminalGateReference v lam C hOut R
+    let k := Start lam C+a.val
+    let E := targetTerminalChronologicalEquivAt (v := v) R hOut split tracks k hk
+    let F := targetTerminalChronologicalEquivAt (v := v) R hOut split tracks (k+1) (hk.trans (Nat.le_succ _))
+    let M := targetTerminalDeleteMatrix v lam C Ref π k hk hk'
+    let T := TargetTerminalDeleteBasis v lam C Ref
+    have hE (n : ℕ) (hn : Start lam C ≤ n) (q : ℕ) (he : Start lam C+q = n) :
+        targetTerminalChronologicalEquivAt (v := v) R hOut split tracks n hn =
+          (Equiv.cast (congrArg B he.symm)).trans
+          ((targetChronologicalTerminalEquiv R hOut split tracks q).trans (Equiv.cast (congrArg T he))) := by
+      cases he
+      exact targetTerminalChronologicalEquivAt_add R hOut split tracks q
+    have hM : targetChronologicalPrepare R hOut split tracks selected (some (π,b)) k =
+        targetWindowMatrixMove rfl E F M := by
+      rw [show targetChronologicalPrepare R hOut split tracks selected (some (π,b)) k =
+        r.prepare R hOut split tracks selected (some (π,b)) from
+        targetChronologicalPrepare_on R hOut split tracks selected (some (π,b)) r]
+      change targetWindowMatrixMove rfl _ _ (targetTerminalDeleteMatrixAt v lam C Ref π k) = _
+      rw [targetTerminalDeleteMatrixAt,dif_pos hk,dif_pos hk']
+      unfold E F
+      rw [targetTerminalChronologicalEquivAt_add, hE (k+1) (hk.trans (Nat.le_succ _)) (a.val+1) (Nat.add_assoc ..).symm]
+      simp only [Equiv.trans_assoc,i,Fin.val_cast,M]
+    rw [hM]
+    change M.submatrix ((Equiv.refl _).prodCongr F) E *ᵥ ψ = _
+    rw [Matrix.submatrix_mulVec_equiv,targetTerminalDeleteMatrix_apply]
+    rfl
+  exact hRead j hAt hj hj' φ
+
 theorem targetChronologicalPad_terminalAt {v lam : ℕ} {C : TargetCircuit} {R : Type}
     (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v))
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (b : TargetPadRefinement lam C)

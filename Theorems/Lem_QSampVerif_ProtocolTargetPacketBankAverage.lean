@@ -37,7 +37,7 @@ theorem padConjugationAverage_reindex {A B P Q : Type}
 
 /-- A uniformly padded bank has the exact mixed packet reference,
 independent of its packet index type. The outside marginal is preserved. -/
-theorem packetBankPadMatrix_indexed_average {I R : Type} [Fintype I] [Fintype R] {v : ℕ}
+theorem packetBankPadMatrix_indexed_average {I R : Type} [Fintype I] [DecidableEq I] [Fintype R] {v : ℕ}
     (π : Equiv.Perm (Positions v)) (ρ : Matrix ((I → Report v) × R) ((I → Report v) × R) ℂ) :
     (Fintype.card (I → Pad (Positions v)) : ℂ)⁻¹ • (∑ p : I → Pad (Positions v),
       let D := packetBankPadMatrix π p ⊗ₖ (1 : Matrix R R ℂ)
@@ -89,7 +89,7 @@ theorem packetBankPadMatrix_indexed_average {I R : Type} [Fintype I] [Fintype R]
 /-- The packet pad average is equivariant under a carried register
 reindex and under any bijection of the independent original keys. -/
 theorem packetBankPadMatrix_indexed_average_on {A I R P : Type}
-    [Fintype A] [Fintype I] [Fintype R] [Fintype P] {v : ℕ}
+    [Fintype A] [Fintype I] [DecidableEq I] [Fintype R] [Fintype P] {v : ℕ}
     (π : Equiv.Perm (Positions v)) (E : A ≃ (I → Report v) × R)
     (key : P ≃ (I → Pad (Positions v))) (ρ : Matrix A A ℂ) :
     let U (p : P) := (packetBankPadMatrix π (key p) ⊗ₖ (1 : Matrix R R ℂ)).submatrix E E
@@ -103,7 +103,7 @@ theorem packetBankPadMatrix_indexed_average_on {A I R P : Type}
 
 /-- A trivial outside register identifies the mixed packet reference
 with the normalized identity of the full carried register. -/
-theorem liveReference_reindex_trace_unit {A Q : Type} [Fintype A] [Fintype Q]
+theorem liveReference_reindex_trace_unit {A Q : Type} [Fintype A] [DecidableEq A] [Fintype Q] [DecidableEq Q]
     (E : A ≃ Q × Unit) (ρ : Matrix A A ℂ) :
     (liveReference Q (traceExtracted (ρ.submatrix E.symm E.symm))).submatrix E E =
       ρ.trace • nativePacketUniformReference A := by
@@ -121,6 +121,10 @@ theorem liveReference_reindex_trace_unit {A Q : Type} [Fintype A] [Fintype Q]
   rw [hTrace,hCard,Matrix.one_apply,Matrix.one_apply]
   change ((Fintype.card Q : ℂ)⁻¹ * (if h a = h d then 1 else 0)) * ρ.trace =
     ρ.trace * ((Fintype.card Q : ℂ)⁻¹ * (if a = d then 1 else 0))
-  rw [h.injective.eq_iff,mul_comm]
+  by_cases he : a = d
+  · rw [if_pos (congrArg h he),if_pos he]
+    exact mul_comm _ _
+  · rw [if_neg (fun e => he (h.injective e)),if_neg he]
+    exact mul_comm _ _
 
 end QSampVerif
