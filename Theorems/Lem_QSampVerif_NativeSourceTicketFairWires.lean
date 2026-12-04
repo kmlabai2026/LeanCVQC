@@ -83,7 +83,7 @@ theorem MarkFamilySlot.ready_of_blank {bits n : ℕ} (L : MarkFamilySlot bits n)
   exact ⟨hBlank _ hMarkZero,hBlank _ hFamilyZero,hMark bits le_rfl,fun j hj _ => hMark j (by omega),
     fun i => hFamily i bits le_rfl,fun i j hj _ => hFamily i j (by omega)⟩
 
-private theorem markedTicket_fair_in_slot {bits K n : ℕ} (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n)
+theorem markedTicket_fair_in_slot {bits K n : ℕ} (bank : Fin K × Fin (MarkFamilySlot.width bits) ↪ Fin n)
     (i : Fin K) (j : Fin bits ⊕ Fin bits) :
     (markedTicketSlot bank i).fairWires j ∈ Set.range (markedTicketSlotPlace bank i) := by
   cases j with

@@ -19,7 +19,7 @@ def MarkFamilySlot.ready {bits n : ℕ} (L : MarkFamilySlot bits n) (x : Qubits 
 def MarkFamilySlot.tickets {bits n : ℕ} (L : MarkFamilySlot bits n) (x : Qubits n) : Fin (2^bits) × Fin (2^bits) :=
   (readTicket bits L.mark x,readTicket bits (L.family.comp 0) x)
 
-private theorem placedSlot_input_congr {bits n : ℕ} (e : Fin (MarkFamilySlot.width bits) ↪ Fin n)
+theorem placedSlot_input_congr {bits n : ℕ} (e : Fin (MarkFamilySlot.width bits) ↪ Fin n)
     (x y : Qubits n) (h : ∀ j ∈ Set.range e, x j = y j) :
     let L := MarkFamilySlot.placed bits e
     (L.ready x ↔ L.ready y) ∧ L.tickets x = L.tickets y := by
