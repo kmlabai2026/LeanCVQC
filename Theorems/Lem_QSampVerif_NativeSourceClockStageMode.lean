@@ -19,6 +19,10 @@ def withGateBound {n bound common : ℕ} {W : RSPKeepWindows} {i : Fin W.tagged.
     NativeSourceClockStageFamily n W i A common :=
   ⟨stage.width,stage.run,stage.input_chart,fun a => (stage.gates_le a).trans hBound,stage.tests_le⟩
 
+theorem withGateBound_width {n bound common : ℕ} {W : RSPKeepWindows} {i : Fin W.tagged.length} {A : Type*}
+    (stage : NativeSourceClockStageFamily n W i A bound) (hBound : bound ≤ common) :
+    (stage.withGateBound hBound).width = stage.width := rfl
+
 /-- Present a compiled local stage with its exact advice type after
 identifying the original attempt's mode on the clock. -/
 def withAdvice {n bound : ℕ} {W : RSPKeepWindows} {i : Fin W.tagged.length}

@@ -50,6 +50,34 @@ theorem nativeSourceRetainedStage_average {n tape : ℕ} {A : Type*} [Fintype A]
     (((T a).withOutputWidth_labelStep hSize ρ).symm.trans
       (congrArg (fun L => L.labelStep ρ) (hRun a).symm)))
 
+/-- Place a growing stage with an exact recorded-density certificate. -/
+theorem nativeSourceRetainedStage_place {n tape : ℕ} {A : Type*} [Fintype A]
+    (W : RSPKeepWindows) (i : Fin W.tagged.length) (hFlag : (W.tagged.get i).2 = true) (bound : ℕ)
+    (F : List NativeSourcePublicRecord → QState (nativeSourceWidth n (nativeSourceAttemptRank W i.val)) →
+      NativeSourceLabelState n (nativeSourceAttemptRank W i.val+1))
+    (w : ℝ)
+    (T : A → NativeSourceLoggedCall (nativeSourceWidth n (nativeSourceAttemptRank W i.val))
+      (nativeSourceWidth n (nativeSourceAttemptRank W i.val+1)) tape)
+    (hInput : ∀ a, (T a).call.input = regularTagInputWire _)
+    (hGate : ∀ a, numInstr (T a).call.circuit ≤ bound) (hTest : ∀ a, (T a).tests.length ≤ 2)
+    (hReplay : ∀ (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n (nativeSourceAttemptRank W i.val))),
+      F history ψ = ∑ a : A, w • (T a).labelStep
+        (Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ)))) :
+    let hOut : nativeSourceAttemptRank W i.val+1 = nativeSourceAttemptRank W (i.val+1) := by
+      rw [nativeSourceAttemptRank_succ,hFlag]
+      rfl
+    ∃ stage : NativeSourceClockStageFamily n W i A bound, stage.width = tape ∧
+      ∀ (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n (nativeSourceAttemptRank W i.val))),
+        cast (congrArg (NativeSourceLabelState n) hOut) (F history ψ) =
+          ∑ a : A, w • (stage.run a).labelStep
+            (Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))) := by
+  intro hOut
+  let stage := NativeSourceClockStageFamily.growing W i hFlag bound T hInput hGate hTest
+  refine ⟨stage,nativeSourceRetainedStage_width (n := n) W i hFlag bound T hInput hGate hTest,?_⟩
+  intro history ψ
+  have hCast := congrArg (cast (congrArg (NativeSourceLabelState n) hOut)) (hReplay history ψ)
+  exact hCast.trans (nativeSourceRetainedStage_average (n := n) W i hFlag bound T hInput hGate hTest w _)
+
 /-- Place the actual guarded polarized retained call on the same
 original growing chart and transport its exact phase density. -/
 theorem nativeSourcePhasePlacedClockStage_compile {κ L bits : ℕ} {S : QFHEScheme}
