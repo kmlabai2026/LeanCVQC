@@ -113,7 +113,7 @@ noncomputable def nativeSourcePolarizedTransformComplex {n : ℕ} (S : QFHESchem
           simp only [P,RingHom.id_apply,nativeSourceFilteredPolarizedFamily_complex_smul,Pi.smul_apply,
             reindex_complex_smul,Finsupp.smul_single] }
 
-private theorem nativeSourcePolarizedTransformComplex_single {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+theorem nativeSourcePolarizedTransformComplex_single {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
     (first next : ∀ i, RoundStep (nativeSourceWidth n i))
     (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice) (k : ℕ) (f : SourceDefectFamily) (z : Fin 4)
     (history : List NativeSourcePublicRecord) (ρ : Matrix (Qubits (nativeSourceWidth n k)) (Qubits (nativeSourceWidth n k)) ℂ) :

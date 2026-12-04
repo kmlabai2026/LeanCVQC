@@ -54,22 +54,32 @@ noncomputable def retainedAnswerBlock {n : ℕ} (v : Qubits 9)
     Matrix (Qubits 9 × (Bool × RetainedMemory n)) (Qubits 9 × (Bool × RetainedMemory n)) ℂ :=
   reportMask n * retainedReportDensity v ρ * reportMask n
 
+private theorem reportMask_conjTranspose (n : ℕ) : (reportMask n)ᴴ = reportMask n := by
+  classical
+  rw [reportMask_diagonal, Matrix.diagonal_conjTranspose]
+  apply congrArg Matrix.diagonal
+  funext p
+  change star (if ∀ i, p.2.2 (reportMemoryWire n i) = false then (1 : ℂ) else 0) = _
+  split <;> simp only [star_one,star_zero]
+
+/-- Reading the label and clearing its original slots preserves
+Hermiticity even on differences of incoming densities. -/
+theorem retainedAnswerBlock_isHermitian {n : ℕ} (v : Qubits 9)
+    (ρ : Matrix (Qubits (regularTagWidth n)) (Qubits (regularTagWidth n)) ℂ) (hρ : ρ.IsHermitian) :
+    (retainedAnswerBlock v ρ).IsHermitian := by
+  have hSlice : (retainedReportDensity v ρ).IsHermitian := hρ.submatrix _
+  simpa only [retainedAnswerBlock, reportMask_conjTranspose] using
+    Matrix.isHermitian_mul_mul_conjTranspose (reportMask n) hSlice
+
 set_option maxHeartbeats 1200000 in
 /-- Reading the reported label and restoring its clean slots preserves
 positive semidefiniteness for any incoming density. -/
 theorem retainedAnswerBlock_posSemidef {n : ℕ} (v : Qubits 9)
     (ρ : Matrix (Qubits (regularTagWidth n)) (Qubits (regularTagWidth n)) ℂ) (hρ : ρ.PosSemidef) :
     (retainedAnswerBlock v ρ).PosSemidef := by
-  classical
-  have hMask : (reportMask n)ᴴ = reportMask n := by
-    rw [reportMask_diagonal,Matrix.diagonal_conjTranspose]
-    apply congrArg Matrix.diagonal
-    funext p
-    change star (if ∀ i, p.2.2 (reportMemoryWire n i) = false then (1 : ℂ) else 0) = _
-    split <;> simp only [star_one,star_zero]
   have hSlice : (retainedReportDensity v ρ).PosSemidef := hρ.submatrix _
   have h := hSlice.mul_mul_conjTranspose_same (reportMask n)
-  rw [hMask] at h
+  rw [reportMask_conjTranspose] at h
   exact h
 
 /-- The measured answer is held in its external record and the original
