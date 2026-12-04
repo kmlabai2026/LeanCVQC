@@ -20,6 +20,14 @@ def nativeSourceTapeFixedRetainedWord {n tape : ℕ} (first next : RoundStep n)
   Steane.embedCircuit (sourceTapeChartPlacement (regularTagInputWire n) tape)
     (nativeSourceFixedReply first message firstRaw) ++ nativeSourceTapeRetainedWord next anchor word answer secondRaw
 
+/-- The raw first response followed by the chosen retained word,
+before the same original reserved response. -/
+noncomputable def nativeSourceRetainedWordPreparedKet {n : ℕ} (first next : RoundStep n)
+    (message : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (ψ : QState n)
+    (u : Qubits first.outW.length) (v : Qubits 9) : QState (regularTagWidth n) :=
+  let φ := retainedSignedDataChart n (sourceSignedDilation next anchor *ᵥ response (some first) message ψ u)
+  retainedRecordedKet v (runLayered word φ) ∘ retainedLayoutBasis n
+
 noncomputable def nativeSourceRetainedWordKet {n : ℕ} (first next : RoundStep n)
     (message : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (ψ : QState n)
     (u : Qubits first.outW.length) (v : Qubits 9) (raw : Qubits next.outW.length) : QState (regularTagWidth n) :=

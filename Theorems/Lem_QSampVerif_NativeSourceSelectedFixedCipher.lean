@@ -1,3 +1,4 @@
+import Theorems.Lem_QSampVerif_NativeSourceTapeFixedRetainedWord
 import Theorems.Lem_QSampVerif_NativeSourceFixedCipherAverage
 import Theorems.Lem_QSampVerif_NativeSourceSelectedWordPaths
 
@@ -9,6 +10,14 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript
 open scoped Classical Matrix
 attribute [local irreducible] sourceSignedDilation retainedSignedDataChart reconstructionCircuit
+
+/-- The original selected word's first phase ket carries exactly the
+key probability before its own literal second response. -/
+noncomputable def nativeSourceSelectedFirstKet {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (anchor : Fin 9) (q : Question 9) (word : Layered (regularTagWidth n))
+    (r : SourceRecord S κ L first) (v : Qubits 9) (ψ : QState n) : QState (regularTagWidth n) :=
+  let K := (retainedRecordOperator S κ L first next anchor q r).submatrix (retainedLayoutBasis n) id
+  retainedRecordedKet v (runLayered word (K *ᵥ ψ)) ∘ retainedLayoutBasis n
 
 /-- A fixed selected challenge word and the original encrypted reply
 have exactly the key and encryption amplitude of the logical selected
@@ -43,5 +52,16 @@ theorem nativeSourceSelectedRecorded_fixedCipher {n : ℕ} (S : QFHEScheme) (κ 
   funext x
   simp only [Function.comp_apply,retainedRecordedKet,Pi.smul_apply,smul_eq_mul,firstKet]
   split <;> first | rfl | simp only [mul_zero]
+
+/-- The original selected ket carries exactly the fixed packet's
+weight on the same prepared state used by the circuit. -/
+theorem nativeSourceSelectedFirstKet_fixedCipher {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (anchor : Fin 9) (q : Question 9) (word : Layered (regularTagWidth n))
+    (r : SourceRecord S κ L first) (v : Qubits 9) (ψ : QState n) :
+    nativeSourceSelectedFirstKet S κ L first next anchor q word r v ψ =
+      (Real.sqrt (nativeSourceCipherWeight S κ L) : ℂ) •
+        nativeSourceRetainedWordPreparedKet first next (nativeSourceOriginalPacket S κ L first q r).1 anchor word ψ r.2.2 v := by
+  simpa only [nativeSourceSelectedFirstKet,nativeSourceRetainedWordPreparedKet] using
+    nativeSourceSelectedRecorded_fixedCipher S κ L first next anchor q word r v ψ
 
 end QSampVerif.HNTest.NativeLabel

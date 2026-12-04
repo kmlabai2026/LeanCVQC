@@ -13,14 +13,22 @@ open scoped Classical Matrix
 attribute [local instance] FinTM2.kFin FinTM2.ΛFin FinTM2.σFin
 attribute [local irreducible] nativeMarkedExtraction inverseNativeCircuit nativeSourcePhaseBranchKet
 
+/-- The true reconstructed phase ket on the chart used by the
+original reserved reply. -/
+noncomputable def nativeSourceReconstructedBeforeKet {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
+    (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n)) (r : SourceRecord S κ L first)
+    (v : Qubits 9) (ψ : QState n) : QState (regularTagWidth n) :=
+  let θ := runLayered tail
+    (nativeSourcePhaseBranchKet S κ L first next anchor axes decode pair z r ψ ∘ retainedLayoutBasis n)
+  retainedRecordedKet v θ ∘ retainedLayoutBasis n
+
 noncomputable def nativeSourceReconstructedPhaseKet {n κ level bits : ℕ} {S : QFHEScheme}
     (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
     (coins : RSPAttemptCoins S κ level bits) (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n))
     (ψ : QState n) (u : Qubits first.outW.length) (v : Qubits 9) (raw : Qubits next.outW.length) : QState (regularTagWidth n) :=
-  let θ := runLayered tail
-    (nativeSourcePhaseBranchKet S κ level first next anchor axes decode pair z (coins.keygen,coins.encrypt,u) ψ ∘
-      retainedLayoutBasis n)
-  nativeMarkedSecondLinear next anchor [] raw (retainedRecordedKet v θ ∘ retainedLayoutBasis n)
+  nativeMarkedSecondLinear next anchor [] raw
+    (nativeSourceReconstructedBeforeKet S κ level first next anchor axes decode pair z tail (coins.keygen,coins.encrypt,u) v ψ)
 
 noncomputable def nativeSourceReconstructedPhaseLog {n tape : ℕ} (next : RoundStep n) (anchor : Fin 9)
     (answer : Fin 9 ↪ Fin tape) (secondRaw : Fin (reentryResponseStep next anchor []).outW.length ↪ Fin tape)

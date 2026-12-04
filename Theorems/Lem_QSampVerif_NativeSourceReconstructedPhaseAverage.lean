@@ -17,9 +17,8 @@ noncomputable def nativeSourceReconstructedPhaseOutput {n : ℕ} (S : QFHEScheme
     (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
     (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n)) (r : SourceRecord S κ L first)
     (v : Qubits 9) (raw : Qubits next.outW.length) (ψ : QState n) : QState (regularTagWidth n) :=
-  let φ := nativeSourcePhaseBranchKet S κ L first next anchor axes decode pair z r ψ ∘ retainedLayoutBasis n
-  let θ := retainedRecordedKet v (runLayered tail φ) ∘ retainedLayoutBasis n
-  nativeMarkedSecondLinear next anchor [] raw θ
+  nativeMarkedSecondLinear next anchor [] raw
+    (nativeSourceReconstructedBeforeKet S κ L first next anchor axes decode pair z tail r v ψ)
 
 /-- Keep the two original raw replies and label inside one outcome
 sum, with the original key and ciphertext draw outside that sum. -/

@@ -28,14 +28,6 @@ theorem nativeSourceSelectedMessage_eq_original {n : ℕ} (S : QFHEScheme) (κ L
   cases S.gen κ L (List.ofFn a.1)
   rfl
 
-/-- The original selected word's first phase ket carries exactly the
-key probability before its own literal second response. -/
-noncomputable def nativeSourceSelectedFirstKet {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
-    (first next : RoundStep n) (anchor : Fin 9) (q : Question 9) (word : Layered (regularTagWidth n))
-    (r : SourceRecord S κ L first) (v : Qubits 9) (ψ : QState n) : QState (regularTagWidth n) :=
-  let K := (retainedRecordOperator S κ L first next anchor q r).submatrix (retainedLayoutBasis n) id
-  retainedRecordedKet v (runLayered word (K *ᵥ ψ)) ∘ retainedLayoutBasis n
-
 attribute [local irreducible] nativeSourceSelectedFirstKet nativeSourceRetainedWordKet nativeMarkedSecondLinear
 
 /-- The genuine selected cipher weight stays with the normalized
