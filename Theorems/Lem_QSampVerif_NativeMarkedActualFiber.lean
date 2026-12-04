@@ -60,7 +60,7 @@ theorem circuit_occupied_fiber {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
   have hProtected (y : Qubits (width n)) (hy : reported y ≠ 0) (q : Fin (width n))
       (hData : q ∉ Set.range K.defect.data) (hFormat : q ∉ formatRecordWires n)
       (hHist : q ≠ K.history) (hOutcome : ∀ w, q ≠ K.outcome w) : y q = false := by
-    obtain ⟨u,hu,_,_,hSame⟩ := K.circuit_reported_occupied B anchor ψ hD hCounterBlank y hy
+    obtain ⟨u,hu,_,_,hSame,_⟩ := K.circuit_reported_occupied B anchor ψ hD hCounterBlank y hy
     rw [hSame q hData hHist (hOutcome _) (hOutcome _) (hOutcome _) (hOutcome _)]
     exact hZero u hu q hData hFormat
   have hCont (y : Qubits (width n)) (hy : C.dirtySpace y) : reported y = 0 := by

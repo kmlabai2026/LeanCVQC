@@ -54,8 +54,9 @@ theorem MarkedKeepLayout.circuit_reported_occupied {n m : ℕ} (K : MarkedKeepLa
       y (K.outcome .failure) = (x (K.outcome .active) && !(y K.history)) ∧
       y (K.outcome .abortNext) = (x (K.outcome .priorAbort) ||
         ((x (K.outcome .active) && (y K.history == x (K.outcome .expectedBad))) || x (K.outcome .missing))) ∧
-      ∀ j, j ∉ Set.range K.defect.data → j ≠ K.history → j ≠ K.outcome .failure → j ≠ K.outcome .wrong →
-        j ≠ K.outcome .abortNow → j ≠ K.outcome .abortNext → y j = x j := by
+      (∀ j, j ∉ Set.range K.defect.data → j ≠ K.history → j ≠ K.outcome .failure → j ≠ K.outcome .wrong →
+        j ≠ K.outcome .abortNow → j ≠ K.outcome .abortNext → y j = x j) ∧
+      ∀ j, j ∉ Set.range K.defect.data → y j = K.reportedBasis x (y K.history) j := by
   let extractor := Steane.embedCircuit K.defect.data (nativeMarkedExtraction B anchor)
   let initial := runLayered extractor ψ
   let signed := runLayered (K.defect.circuit defectDispatchSettings) initial
@@ -88,17 +89,19 @@ theorem MarkedKeepLayout.circuit_reported_occupied {n m : ℕ} (K : MarkedKeepLa
       Steane.embedCircuit,List.map_nil,List.append_nil,
       show ∀ (u v : Layered m) (φ : QState m), runLayered (u++v) φ = runLayered v (runLayered u φ) from
         fun _ _ _ => List.foldl_append ..] using hy
-  obtain ⟨u,hu,hSign,hFailure,hAbort,hOut⟩ := K.releasedOutcome_occupied signed hSignedBlank y
+  obtain ⟨u,hu,hSign,hFailure,hAbort,hOut,hCover⟩ := K.releasedOutcome_occupied signed hSignedBlank y
     (by simpa only [K.marker_eq] using hRun)
   obtain ⟨x,hx,hSame⟩ := hInitial u hu
   have hA (w : NativeMarkedOutcome.Wire) (hw : w ≠ .good) : u (K.outcome w) = x (K.outcome w) :=
     hSame _ (K.outcomeOff w hw)
-  refine ⟨x,hx,?_,?_,fun j hData hH hF hW hN hA => ?_⟩
+  refine ⟨x,hx,?_,?_,(fun j hData hH hF hW hN hA => ?_),?_⟩
   · rw [hSign,← hA .active (by decide)]
     exact hFailure
   · rw [hSign,← hA .priorAbort (by decide),← hA .active (by decide),← hA .expectedBad (by decide),← hA .missing (by decide)]
     exact hAbort
   · exact (hOut j (by rw [K.marker_eq]; exact fun h => hData ⟨retainedDefectWire n,h.symm⟩) hH hF hW hN hA).trans
       (hSame j hData)
+  · intro j hj
+    exact (hCover j hj).trans (K.reportedBasis_congr_off_data u x (y K.history) hSame j hj)
 
 end QSampVerif.HNTest.NativeLabel

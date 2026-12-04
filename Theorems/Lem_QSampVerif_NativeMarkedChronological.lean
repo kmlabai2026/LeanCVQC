@@ -57,6 +57,33 @@ theorem reportedBasis_off {n m : ℕ} (L : MarkedKeepLayout n m) (x : Qubits m) 
   rw [reportedBasis,Function.update_of_ne hHistory,resultBasis_off_record _ _ _ hFailure hWrong hNow hNext]
   exact Function.update_of_ne (fun h => hData ⟨retainedDefectWire n,h.symm⟩) b x
 
+theorem reportedBasis_congr_off_data {n m : ℕ} (L : MarkedKeepLayout n m) (x y : Qubits m) (b : Bool)
+    (hSame : ∀ j, j ∉ Set.range L.defect.data → x j = y j) (j : Fin m) (hData : j ∉ Set.range L.defect.data) :
+    L.reportedBasis x b j = L.reportedBasis y b j := by
+  let u := Function.update x L.marker b
+  let v := Function.update y L.marker b
+  have hOff (k : Fin m) (hk : k ∉ Set.range L.defect.data) : k ≠ L.marker :=
+    fun he => hk ⟨retainedDefectWire n,he.symm⟩
+  have hAgree (w : NativeMarkedOutcome.Wire) : u (L.outcome w) = v (L.outcome w) := by
+    by_cases hw : w = .good
+    · subst w
+      have hGood : L.outcome .good = L.marker := L.outcomeGood
+      simp only [u,v,hGood,Function.update_self]
+    · have hk := L.outcomeOff w hw
+      simp only [u,v,Function.update_of_ne (hOff _ hk),hSame _ hk]
+  change Function.update (resultBasis L.outcome u) L.history b j =
+    Function.update (resultBasis L.outcome v) L.history b j
+  by_cases hHistory : j = L.history
+  · rw [hHistory,Function.update_self,Function.update_self]
+  · rw [Function.update_of_ne hHistory,Function.update_of_ne hHistory]
+    by_cases hW : j ∈ Set.range (fun w => L.outcome w)
+    · obtain ⟨w,rfl⟩ := hW
+      exact resultBasis_agree L.outcome u v hAgree w
+    · have hNo (w : NativeMarkedOutcome.Wire) : j ≠ L.outcome w := fun he => hW ⟨w,he.symm⟩
+      rw [resultBasis_off_record _ _ _ (hNo _) (hNo _) (hNo _) (hNo _),
+        resultBasis_off_record _ _ _ (hNo _) (hNo _) (hNo _) (hNo _)]
+      simp only [u,v,Function.update_of_ne (hOff j hData),hSame j hData]
+
 /-- The stored outcome, counted failure, and abort read together with the
 continuation, even when reconstruction reuses the old outcome wire. -/
 theorem reportedBasis_counter {n m rounds K d : ℕ} {F : Type*}
@@ -127,8 +154,9 @@ theorem releasedOutcome_occupied {n m : ℕ} (L : MarkedKeepLayout n m) (ψ : QS
       y (L.outcome .failure) = (x (L.outcome .active) && !(x (L.outcome .good))) ∧
       y (L.outcome .abortNext) = (x (L.outcome .priorAbort) ||
         ((x (L.outcome .active) && (x (L.outcome .good) == x (L.outcome .expectedBad))) || x (L.outcome .missing))) ∧
-      ∀ j, j ≠ L.marker → j ≠ L.history → j ≠ L.outcome .failure → j ≠ L.outcome .wrong →
-        j ≠ L.outcome .abortNow → j ≠ L.outcome .abortNext → y j = x j := by
+      (∀ j, j ≠ L.marker → j ≠ L.history → j ≠ L.outcome .failure → j ≠ L.outcome .wrong →
+        j ≠ L.outcome .abortNow → j ≠ L.outcome .abortNext → y j = x j) ∧
+      ∀ j, j ∉ Set.range L.defect.data → y j = L.reportedBasis x (y L.history) j := by
   let z := Function.update (Function.update y L.marker (xor (y L.marker) (y L.history))) L.history (y L.marker)
   obtain ⟨x,hBack⟩ := resultBasis_surjective L.outcome z
   have hx : ψ x ≠ 0 := by
@@ -159,10 +187,18 @@ theorem releasedOutcome_occupied {n m : ℕ} (L : MarkedKeepLayout n m) (ψ : QS
     exact L.outcome.injective.ne hw
   have hRead (w : NativeMarkedOutcome.Wire) (hw : w ≠ .good) : y (L.outcome w) = resultBasis L.outcome x (L.outcome w) :=
     (hOutside _ (hOff w hw) (L.historyOffOutcome w).symm).symm.trans (congrFun hBack _).symm
-  refine ⟨x,hx,hSign,(hRead .failure (by decide)).trans hReport.1,(hRead .abortNext (by decide)).trans hReport.2,?_⟩
-  intro j hM hH hF hW hN hA
-  exact (hOutside j hM hH).symm.trans ((congrFun hBack j).symm.trans
-    (resultBasis_off_record L.outcome x j hF hW hN hA))
+  refine ⟨x,hx,hSign,(hRead .failure (by decide)).trans hReport.1,(hRead .abortNext (by decide)).trans hReport.2,?_,?_⟩
+  · intro j hM hH hF hW hN hA
+    exact (hOutside j hM hH).symm.trans ((congrFun hBack j).symm.trans
+      (resultBasis_off_record L.outcome x j hF hW hN hA))
+  · intro j hData
+    have hEq : x L.marker = y L.history := (congrArg x L.outcomeGood).symm.trans hSign.symm
+    have hId : Function.update x L.marker (y L.history) = x := by rw [← hEq,Function.update_eq_self]
+    rw [reportedBasis,hId]
+    by_cases hH : j = L.history
+    · rw [hH,Function.update_self]
+    · rw [Function.update_of_ne hH]
+      exact (hOutside j (fun he => hData ⟨retainedDefectWire n,he.symm⟩) hH).symm.trans (congrFun hBack j).symm
 
 private theorem beforeRelease {n m : ℕ} (L : MarkedKeepLayout n m) (x : Qubits m) (b : Bool)
     (z : Qubits (regularTagWidth n)) (hz : z (retainedDefectWire n) = false) :
