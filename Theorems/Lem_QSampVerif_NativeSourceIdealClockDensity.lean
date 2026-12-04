@@ -12,7 +12,7 @@ open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript
 open scoped Classical Matrix
 attribute [local irreducible] nativeMarkedSecondLinear nativeSourceOriginalPacket nativeSourceIdealDrawAverage
 
-private theorem sourceIdealProjectedRows {n k : ℕ} {U V : Type*} [Fintype U] [Fintype V]
+theorem nativeSourceIdealProjectedRows {n k : ℕ} {U V : Type*} [Fintype U] [Fintype V]
     (log : U × Qubits 9 × V → List NativeSourcePublicRecord)
     (ket : U × Qubits 9 × V → QState (nativeSourceWidth n k)) :
     nativeSourceLabelDensity n k (∑ u : U, ∑ l : Qubits 9, ∑ v : V,
@@ -21,7 +21,7 @@ private theorem sourceIdealProjectedRows {n k : ℕ} {U V : Type*} [Fintype U] [
         Finsupp.single (nativeSourceLabels (log r)) (Matrix.vecMulVec (ket r) (star (ket r))) := by
   simp only [map_sum,nativeSourceLabelDensity_single,Fintype.sum_prod_type]
 
-private theorem sourceIdealRawLabel {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
+theorem nativeSourceIdealRawRecord_label {n : ℕ} (S : QFHEScheme) (κ L : ℕ) (first : RoundStep n)
     (c : NativeSourceChoice) (r : SourceRecord S κ L first) (label : Qubits 9) (raw : Str)
     (history : List NativeSourcePublicRecord) :
     nativeSourceLabels (history ++ [nativeSourceIdealFixedRawRecord S κ L first c label r raw]) =
@@ -41,7 +41,7 @@ private theorem sourceIdealProjectedLocalCall {n k l tape : ℕ} {U V : Type*} [
       T.labelStep (Finsupp.single labels (Matrix.vecMulVec ψ (star ψ))) := by
   let write (h : List (Qubits 9)) (r : T.call.Report) := h++[T.label (T.call.record r)]
   have hRaw := T.call.publicDensityStep_single e write labels ψ
-  exact (sourceIdealProjectedRows log ket).trans ((Finset.sum_congr rfl (fun r _ =>
+  exact (nativeSourceIdealProjectedRows log ket).trans ((Finset.sum_congr rfl (fun r _ =>
     congrArg₂ (fun h ket => Finsupp.single h (Matrix.vecMulVec ket (star ket))) (hKey r) (hKet r))).trans hRaw.symm)
 
 private theorem sourceIdealFixedDensity_labelStep {n tape : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
@@ -65,7 +65,7 @@ private theorem sourceIdealFixedDensity_labelStep {n tape : ℕ} (k : ℕ) (S : 
   have hKetAt (r : R) : ket r = T.call.ket (e r) ψ :=
     (hKet r.1 r.2.1 r.2.2).symm
   have hKey (r : R) : nativeSourceLabels (log r) = labels ++ [T.label (T.call.record (e r))] :=
-    (sourceIdealRawLabel S κ L first c (a.1,a.2,r.1) r.2.1 (List.ofFn r.2.2) history).trans
+    (nativeSourceIdealRawRecord_label S κ L first c (a.1,a.2,r.1) r.2.1 (List.ofFn r.2.2) history).trans
       (congrArg (fun v => labels++[v]) (hLabel r.1 r.2.1 r.2.2)).symm
   exact sourceIdealProjectedLocalCall T e labels ψ log ket hKey hKetAt
 
@@ -126,6 +126,33 @@ private theorem sourceIdealPreparation_projectedDensity {n : ℕ} (k : ℕ) (S :
 
 /-- The complete original ideal preparation and reserved raw reply give
 exactly the label density of the independently compiled fixed draws. -/
+theorem nativeSourceIdealClockCall_ofProjectedDraws {n : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
+    (first next : (j : ℕ) → RoundStep (nativeSourceWidth n j)) (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n k)) (hIdeal : (choose k history).ideal = true)
+    (T : NativeSourceRetainedAdvice S κ L (.inl false) →
+      NativeSourceLabelState n k →ₗ[ℝ] NativeSourceLabelState n (k+1)) :
+    let c := choose k history
+    (∀ a q, nativeSourceLabelDensity n (k+1) (nativeSourceIdealFixedDensity k S κ L (first k) (next k) c history ψ a q) =
+      T (a,q) (Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ)))) →
+    let K := nativeSourcePreparationKetStep k S κ L (first k) (next k) (choose k)
+    let x := Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))
+    nativeSourceLabelKetDensity n (k+1) (nativeSourceSecondKetStep k (next k) c.anchor (K (Finsupp.single (history,ψ) 1))) =
+      ∑ p : NativeSourceRetainedAdvice S κ L (.inl false),
+        nativeSourceRetainedAdviceWeight S κ L (.inl false) • T p x := by
+  intro c hDraw K x
+  refine (sourceIdealPreparation_projectedDensity k S κ L first next choose history ψ hIdeal c rfl).trans ?_
+  let A := RSPAttemptCipherCoins S κ L
+  let w := nativeSourceRetainedAdviceWeight S κ L (.inl false)
+  let value (p : A × IdealTwirlCoins) := w • T p x
+  let pack : NativeSourceRetainedAdvice S κ L (.inl false) ≃ (A × IdealTwirlCoins) := Equiv.refl _
+  unfold nativeSourceIdealDrawAverage
+  simp only [map_sum,map_smul]
+  refine (Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun q _ => congrArg (w • ·)
+    (hDraw a q)).trans ?_
+  exact (Fintype.sum_prod_type value).symm.trans (pack.sum_comp value).symm
+
+/-- The complete original ideal preparation and reserved raw reply give
+exactly the label density of the independently compiled fixed draws. -/
 theorem nativeSourceIdealClockCall_labelPaths {n tape : ℕ} (k : ℕ) (S : QFHEScheme) (κ L : ℕ)
     (first next : (j : ℕ) → RoundStep (nativeSourceWidth n j)) (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
     (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n k)) (hIdeal : (choose k history).ideal = true)
@@ -143,15 +170,7 @@ theorem nativeSourceIdealClockCall_labelPaths {n tape : ℕ} (k : ℕ) (S : QFHE
       ∑ p : NativeSourceRetainedAdvice S κ L (.inl false),
         nativeSourceRetainedAdviceWeight S κ L (.inl false) • (U p.1 p.2).labelStep x := by
   intro c hLabel hKet K x
-  refine (sourceIdealPreparation_projectedDensity k S κ L first next choose history ψ hIdeal c rfl).trans ?_
-  let A := RSPAttemptCipherCoins S κ L
-  let w := nativeSourceRetainedAdviceWeight S κ L (.inl false)
-  let value (p : A × IdealTwirlCoins) := w • (U p.1 p.2).labelStep x
-  let pack : NativeSourceRetainedAdvice S κ L (.inl false) ≃ (A × IdealTwirlCoins) := Equiv.refl _
-  unfold nativeSourceIdealDrawAverage
-  simp only [map_sum,map_smul]
-  refine (Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun q _ => congrArg (w • ·)
-    (sourceIdealFixedDensity_labelStep k S κ L (first k) (next k) c history ψ a q (U a q) (e a q) (hLabel a q) (hKet a q))).trans ?_
-  exact (Fintype.sum_prod_type value).symm.trans (pack.sum_comp value).symm
+  exact nativeSourceIdealClockCall_ofProjectedDraws k S κ L first next choose history ψ hIdeal (fun p => (U p.1 p.2).labelStep)
+    (fun a q => sourceIdealFixedDensity_labelStep k S κ L (first k) (next k) c history ψ a q (U a q) (e a q) (hLabel a q) (hKet a q))
 
 end QSampVerif.HNTest.NativeLabel
