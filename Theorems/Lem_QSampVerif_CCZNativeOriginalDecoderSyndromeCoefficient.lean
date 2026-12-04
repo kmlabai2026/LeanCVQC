@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderActualCleanInput
+import Theorems.Lem_QSampVerif_CCZNativeOriginalUseSyndromeInput
 import Theorems.Lem_QSampVerif_CCZNativeOriginalSyndromeRetainedDensity
 
 set_option autoImplicit false
@@ -17,22 +18,6 @@ variable (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
 
 private abbrev Ref := AmbientPacketReference (P.syndromePlace node member)
 private abbrev Ext := P.OriginalDecoderExternalReference node member
-
-private theorem sourceClearSyndromeData_mulRef {R : Type*} (v : ℕ)
-    (f : R → ℂ) (D : Blocks Logical → R → ℂ) (a : RegisterBasis v 42) (r : R) :
-    sourceClearSyndromeData v (fun j s => f s * D j s) a r =
-      f r * sourceClearSyndromeData v D a r := by
-  unfold sourceClearSyndromeData encodeRegister
-  rw [Finset.mul_sum]
-  apply Finset.sum_congr rfl
-  intro x _
-  unfold encodeThree
-  simp only [Finset.mul_sum]
-  apply Finset.sum_congr rfl
-  intro l _
-  apply Finset.sum_congr rfl
-  intro g _
-  split <;> ring
 
 /-- A coherent syndrome coefficient on the original lower and other
 external registers moves to the decoder's external input while both
@@ -54,7 +39,8 @@ theorem originalDecoderSyndromeFreshInput_coefficient
     ac_rfl
   have hD (x : RegisterBasis v 42) :
       sourceClearSyndromeData v ψ x r = c (ext r) * sourceClearSyndromeData v φ x r := by
-    rw [hψ,sourceClearSyndromeData_mulRef]
+    rw [hψ]
+    exact sourceClearSyndromeData_mulRef v (c ∘ ext) id φ x r
   rw [registerPads_explicit,registerPads_explicit]
   unfold syndromeLivePauli
   simp only [hD]
