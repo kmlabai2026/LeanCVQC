@@ -120,6 +120,87 @@ theorem nativeIdealSourceBranch_projector {n : ℕ} (S : QFHEScheme) (κ L : ℕ
   change P v * ((1 / 2 : ℝ)^19 • (∑ coins, U coins * X * (U coins)ᴴ)) * P v = _
   rw [hAvg]
 
+private theorem fixedRecordTwirl_apply {A B V C R : Type*} [Fintype A] [Fintype B] [Fintype C]
+    (c : ℂ) (P : V → Matrix B B ℂ) (U : C → Matrix B B ℂ) (K : R → Matrix B A ℂ)
+    (hP : ∀ v, (P v)ᴴ = P v) (v : V) (r : R) (ρ : Matrix A A ℂ) :
+    (∑ j, projectedTwirlOperator c P U K v (j,r) * ρ *
+      (projectedTwirlOperator c P U K v (j,r))ᴴ) =
+      P v * ((star c * c) • ∑ j, U j * (K r * ρ * (K r)ᴴ) * (U j)ᴴ) * P v := by
+  have hOne (j : C) : projectedTwirlOperator c P U K v (j,r) * ρ *
+      (projectedTwirlOperator c P U K v (j,r))ᴴ =
+      (star c * c) • (P v * (U j * (K r * ρ * (K r)ᴴ) * (U j)ᴴ) * P v) := by
+    simp only [projectedTwirlOperator, Matrix.conjTranspose_smul, Matrix.conjTranspose_mul, hP,
+      Matrix.smul_mul, Matrix.mul_smul, smul_smul, Matrix.mul_assoc]
+  simp only [hOne, ← Finset.smul_sum, ← Matrix.sum_mul, ← Matrix.mul_sum, Matrix.smul_mul, Matrix.mul_smul]
+
+/-- Averaging the independent native twirl keeps this exact encrypted
+reference packet and its full raw first response. -/
+theorem nativeIdealSourceBranch_fixedRecord_projector {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first B : RoundStep n) (anchor : Fin 9) (axes : Fin 9 → Axis) (reference : Question 9)
+    (v : Qubits 9) (r : SourceRecord S κ L first) (ρ : Matrix (Qubits n) (Qubits n) ℂ) :
+    let P := sourceExtractionProjector axes v (RetainedMemory n)
+    let R := retainedRecordOperator S κ L first B anchor reference r
+    (∑ c : IdealTwirlCoins, let K := nativeIdealBranchOperator S κ L first B anchor axes reference v (c,r)
+      K * ρ * Kᴴ) = P * dephaseDepolarizedSource (R * ρ * Rᴴ) * P := by
+  intro P R
+  let U (coins : IdealTwirlCoins) := retainedWordOperator (nativeIdealTwirlWord n coins)
+  let X := R * ρ * Rᴴ
+  have hAvg := retainedIdealTwirlWord_average (X.submatrix (retainedLayoutBasis n) (retainedLayoutBasis n))
+  rw [retainedLayoutMatrix_inverse] at hAvg
+  change (1 / 2 : ℝ)^19 • (∑ coins, U coins * X * (U coins)ᴴ) = dephaseDepolarizedSource X at hAvg
+  have hK := fixedRecordTwirl_apply twirlAmplitude
+    (fun v => sourceExtractionProjector axes v (RetainedMemory n)) U
+    (retainedRecordOperator S κ L first B anchor reference)
+    (fun u => sourceExtractionProjector_hermitian axes u _) v r ρ
+  rw [twirlAmplitude_gram] at hK
+  change (∑ c : IdealTwirlCoins, let K := nativeIdealBranchOperator S κ L first B anchor axes reference v (c,r)
+    K * ρ * Kᴴ) = P * ((1 / 2 : ℝ)^19 • (∑ c, U c * X * (U c)ᴴ)) * P at hK
+  rw [← hAvg]
+  exact hK
+
+private theorem nativeIdealSourceProjector_memory {n : ℕ} (axes : Fin 9 → Axis)
+    (v : Qubits 9) (X : Matrix (RetainedBasis n) (RetainedBasis n) ℂ) :
+    let P := sourceExtractionProjector axes v (RetainedMemory n)
+    P * dephaseDepolarizedSource X * P = (1 / 512 : ℂ) •
+      (sourceBankState axes v ⊗ₖ sourceMemorySector X false +
+        (sourceBankState axes v).map star ⊗ₖ sourceMemorySector X true) := by
+  intro P
+  let A := sourceBankState axes v
+  let B := A.map star
+  have hA : A * A = A := by simp only [A, sourceBankState_mul, if_true]
+  have hB : B * B = B := by
+    dsimp only [B, A]
+    simp only [sourceBankState_conj, sourceBankState_mul, if_true]
+  have hFactor : dephaseDepolarizedSource X = (1 / (Fintype.card (Qubits 9) : ℂ)) •
+      ((1 : Matrix (Qubits 9) (Qubits 9) ℂ) ⊗ₖ (sourceMemorySector X false + sourceMemorySector X true)) := by
+    simp only [dephaseDepolarizedSource, sourceMemorySector, Matrix.mul_smul, Matrix.smul_mul,
+      ← Matrix.mul_kronecker_mul, Matrix.one_mul, ← smul_add, Matrix.kronecker_add]
+  change sourceExtractionProjector axes v (RetainedMemory n) * dephaseDepolarizedSource X *
+    sourceExtractionProjector axes v (RetainedMemory n) = _
+  rw [hFactor]
+  have h := idealSource_label_branch X A B hA hB
+  dsimp only at h
+  have hCard : Fintype.card (Qubits 9) = 512 := by
+    change Fintype.card (Fin 9 → Bool) = _
+    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+    decide
+  rw [hCard] at h ⊢
+  exact h
+
+/-- The two copied flag sectors split at one fixed original first response.
+The memory state in each sector is independent of all nine new labels. -/
+theorem nativeIdealSourceBranch_fixedRecord_memory {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+    (first B : RoundStep n) (anchor : Fin 9) (axes : Fin 9 → Axis) (reference : Question 9)
+    (v : Qubits 9) (r : SourceRecord S κ L first) (ρ : Matrix (Qubits n) (Qubits n) ℂ) :
+    let R := retainedRecordOperator S κ L first B anchor reference r
+    let X := R * ρ * Rᴴ
+    (∑ c : IdealTwirlCoins, let K := nativeIdealBranchOperator S κ L first B anchor axes reference v (c,r)
+      K * ρ * Kᴴ) = (1 / 512 : ℂ) •
+      (sourceBankState axes v ⊗ₖ sourceMemorySector X false +
+        (sourceBankState axes v).map star ⊗ₖ sourceMemorySector X true) :=
+  (nativeIdealSourceBranch_fixedRecord_projector S κ L first B anchor axes reference v r ρ).trans
+    (nativeIdealSourceProjector_memory axes v _)
+
 /-- At a pristine site the freshly supplied data and answer have the uniform
 label law, and the two residual memory maps depend only on the fixed reference. -/
 theorem nativeIdealSourceBranch_memory {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
@@ -131,28 +212,7 @@ theorem nativeIdealSourceBranch_memory {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
         (sourceBankState axes v).map star ⊗ₖ sourceMemorySector X true) := by
   dsimp only
   rw [nativeIdealSourceBranch_projector]
-  let X := retainedReferenceChannel S κ L first B anchor reference ρ
-  let A := sourceBankState axes v
-  let B' := A.map star
-  have hA : A * A = A := by simp only [A, sourceBankState_mul, if_true]
-  have hB : B' * B' = B' := by
-    dsimp only [B', A]
-    simp only [sourceBankState_conj, sourceBankState_mul, if_true]
-  have hFactor : dephaseDepolarizedSource X = (1 / (Fintype.card (Qubits 9) : ℂ)) •
-      ((1 : Matrix (Qubits 9) (Qubits 9) ℂ) ⊗ₖ (sourceMemorySector X false + sourceMemorySector X true)) := by
-    simp only [dephaseDepolarizedSource, sourceMemorySector, Matrix.mul_smul, Matrix.smul_mul,
-      ← Matrix.mul_kronecker_mul, Matrix.one_mul, ← smul_add, Matrix.kronecker_add]
-  change sourceExtractionProjector axes v (RetainedMemory n) * dephaseDepolarizedSource X *
-    sourceExtractionProjector axes v (RetainedMemory n) = _
-  rw [hFactor]
-  have h := idealSource_label_branch X A B' hA hB
-  dsimp only at h
-  have hCard : Fintype.card (Qubits 9) = 512 := by
-    change Fintype.card (Fin 9 → Bool) = _
-    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
-    decide
-  rw [hCard] at h ⊢
-  exact h
+  exact nativeIdealSourceProjector_memory axes v _
 
 /-- The native ideal branch operator reproduces the physically measured fresh
 answer, including its probability and the original retained residual. -/
