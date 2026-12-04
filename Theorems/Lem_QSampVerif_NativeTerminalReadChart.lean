@@ -127,4 +127,34 @@ theorem loadedSuffixPlain_terminalReadBasis {m : ℕ → ℕ} {C : ℕ → Type*
     rw [nativeMeasuredWordSlice_mulVec]
     rfl
 
+private theorem terminalReadWord_cast {m : ℕ → ℕ} (word : ∀ j, Word m j)
+    {j k : ℕ} (e : j = k) : (Equiv.cast (congrArg (Word m) e)) (word j) = word k := by
+  cases e
+  rfl
+
+/-- Splitting an entire terminal basis records the chronological packet
+words and the last element of the same basis trajectory. -/
+theorem terminalReadBasis_of_trajectory {m : ℕ → ℕ} {C : ℕ → Type*}
+    (word : ∀ j, Word m j) (x : ∀ j, C j)
+    (k h : ℕ) (chart : ∀ j, k ≤ j → j < k+h → C j ≃ Word m j × C (j+1))
+    (hStep : ∀ j (hj : k ≤ j) (hj' : j < k+h), chart j hj hj' (x j) = (word j,x (j+1))) :
+    terminalReadBasis k h chart (x k) =
+      (terminalReadWordsEquiv (Word m) k h (fun i => word (k+i.val)),x (physicalReadPathEnd k h)) := by
+  induction h generalizing k with
+  | zero => rfl
+  | succ h ih =>
+    let tailChart j (hj : k+1 ≤ j) (hj' : j < k+1+h) := chart j (by omega) (by omega)
+    have hTail j (hj : k+1 ≤ j) (hj' : j < k+1+h) : tailChart j hj hj' (x j) = (word j,x (j+1)) :=
+      hStep j (by omega) (by omega)
+    let e (i : Fin h) : k+(i.succ : ℕ) = k+1+i.val := by simp only [Fin.val_succ]; omega
+    let tail (i : Fin h) := (Equiv.cast (congrArg (Word m) (e i))) (word (k+i.succ.val))
+    have hWords : tail = fun i : Fin h => word (k+1+i.val) := funext fun i => terminalReadWord_cast word (e i)
+    change (let a := chart k le_rfl (by omega) (x k)
+      let b := terminalReadBasis (k+1) h tailChart a.2
+      ((a.1,b.1),b.2)) =
+      ((word k,terminalReadWordsEquiv (Word m) (k+1) h tail),x (physicalReadPathEnd (k+1) h))
+    rw [hStep k le_rfl (by omega),hWords]
+    exact congrArg (fun p => ((word k,p.1),p.2)) (ih (k+1) tailChart hTail)
+
+
 end QSampVerif.NativeFixedTranscript
