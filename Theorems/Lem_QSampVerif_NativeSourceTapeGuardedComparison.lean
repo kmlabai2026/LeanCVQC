@@ -66,4 +66,56 @@ theorem nativePlacedSourceBranchValue_eq_guarded {n m : ℕ} (first : RoundStep 
   rw [hRun]
   exact nativeSourceAcceptanceFlag_event tests (runLayered G (project out raw φ))
 
+/-- IND-CPA applies directly to the actual guarded physical Born sum.
+The same ciphertext continuation contains all earlier raw histories,
+all deferred phase predicates, and the original terminal readout. -/
+theorem nativePlacedSourceGuardedResidual_abs_le {n m : ℕ} (S : QFHEScheme) (κ L K C : ℕ)
+    (first : RoundStep n) (prep : Layered n) (core : Fin n ↪ Fin m)
+    (G : PublicSourceResidualWord → Layered m) (tests : List (Fin m × Bool))
+    (axes : SourceAxisRequest) (reference : Question 9) (hRef : reference.jointSize ≤ 3) (σ η : ℝ)
+    (hCap : ∀ (g : Qubits (S.genCoins κ L)) (e : Qubits (S.encCoins κ (Question.frameWidth 9))) (q : Str),
+      q.length = Question.frameWidth 9 →
+      let keys := S.gen κ L (List.ofFn g)
+      keys.2.length ≤ K ∧ (S.enc κ keys.1 q (List.ofFn e)).length ≤ C)
+    (hSecure : ∀ P : Prover, P.Valid → (P.size : ℝ) ≤ σ → indcpaAdvantage S κ L P ≤ η) :
+    let E := coreWire m (3+(tests.length+2))
+    let sink := (nativeSourceAcceptanceLayout tests).target
+    let base := nativePublicSourceBase first prep (core.trans E) sink
+    let value (word : PublicSourceResidualWord) (q : Question 9) : ℝ :=
+      ((2 : ℝ)^S.genCoins κ L)⁻¹ * ∑ g : Qubits (S.genCoins κ L),
+        let keys := S.gen κ L (List.ofFn g)
+        ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹ * ∑ c : Qubits (S.encCoins κ (Question.frameWidth 9)),
+          let msg := padEnc (tup [keys.2, S.enc κ keys.1 (q.fixedCode (Question.frameWidth 9)) (List.ofFn c)])
+          let φ := Steane.onRegister core (runLayered first.circ (loadX first.inW msg (runLayered prep (zeroState n))))
+          ∑ raw : Qubits (first.outW.map core).length, ∑ x : Qubits m,
+            if tests.all (fun p => x p.1 == p.2) then ‖runLayered (G word) (project (first.outW.map core) raw φ) x‖^2 else 0
+    (∀ word, ((2*base.dataSize K C+2*(K+C)+3*(1+2*Question.frameWidth 9)+numInstr prep+
+      numInstr (G word)+(2+35*(126*(tests.length+1)+92))+first.outW.length+numInstr (responseAny base.first K C)+1 : ℕ) : ℝ) ≤ σ) →
+    |publicSourceResidualScore value axes reference| ≤ 20*η := by
+  intro E sink base value hSize
+  let W (word : PublicSourceResidualWord) := nativeSourceFlaggedSuffix (G word) tests
+  let e := nativePlacedSourceBodyCore first prep (core.trans E) sink K C
+  let actual := nativePlacedSourceWordValue S κ L K C first prep (core.trans E) sink (fun w => Steane.embedCircuit e (W w)) (e sink)
+  have hExact : actual = value := by
+    funext w q
+    unfold actual nativePlacedSourceWordValue value
+    congr 1
+    apply Finset.sum_congr rfl
+    intro g _
+    change ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹ * _ =
+      ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹ * _
+    apply congrArg (fun v : ℝ => ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹ * v)
+    apply Finset.sum_congr rfl
+    intro c _
+    exact nativePlacedSourceBranchValue_eq_guarded first prep core K C (G w) tests (S.gen κ L (List.ofFn g)).2
+      (S.enc κ (S.gen κ L (List.ofFn g)).1 (q.fixedCode (Question.frameWidth 9)) (List.ofFn c))
+  rw [← hExact]
+  apply nativePlacedSourceResidual_of_ambientCircuit_abs_le S κ L K C first prep (core.trans E) sink W axes reference hRef σ η hCap _ hSecure
+  intro w
+  refine le_trans ?_ (hSize w)
+  have h := nativeSourceFlaggedSuffix_size (G w) tests
+  change numInstr (W w) ≤ _ at h
+  exact_mod_cast (show (2*base.dataSize K C+2*(K+C)+3*(1+2*Question.frameWidth 9)+numInstr prep+
+    numInstr (W w)+first.outW.length+numInstr (responseAny base.first K C)+1 : ℕ) ≤ _ from by omega)
+
 end QSampVerif.HNTest.NativeLabel

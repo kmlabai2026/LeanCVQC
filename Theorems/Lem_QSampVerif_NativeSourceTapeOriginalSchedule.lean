@@ -52,4 +52,61 @@ theorem nativeSourceAttemptRank_literal_succ (choose : ℕ → Bool) (K N : ℕ)
   rw [hRead] at hRank
   exact hRank
 
+/-- The actual live register at any original attempt occupies its
+chronological coordinates in the final retained chart. -/
+def nativeSourceAttemptChart (n : ℕ) (windows : RSPKeepWindows) (i : ℕ) :
+    Fin (nativeSourceWidth n (nativeSourceAttemptRank windows i)) ↪ Fin (nativeSourceWidth n windows.before.length) :=
+  let k := nativeSourceAttemptRank windows i
+  let extra := windows.before.length-k
+  (nativeSourceFuturePlacement n k extra).trans (finCongr
+    (congrArg (nativeSourceWidth n) (Nat.add_sub_of_le (nativeSourceAttemptRank_le windows i)))).toEmbedding
+
+private theorem nativeSourceFuturePlacement_val (n k extra : ℕ) (j : Fin (nativeSourceWidth n k)) :
+    (nativeSourceFuturePlacement n k extra j).val = j.val+extra*(headTagTail 9+2) := by
+  induction extra with
+  | zero => simp [nativeSourceFuturePlacement]
+  | succ extra ih =>
+    change (headTagTail 9+2)+(nativeSourceFuturePlacement n k extra j).val = j.val+(extra+1)*(headTagTail 9+2)
+    rw [ih,Nat.add_mul,one_mul]
+    omega
+
+theorem nativeSourceAttemptChart_val (n : ℕ) (windows : RSPKeepWindows) (i : ℕ)
+    (j : Fin (nativeSourceWidth n (nativeSourceAttemptRank windows i))) :
+    (nativeSourceAttemptChart n windows i j).val = j.val+(windows.before.length-nativeSourceAttemptRank windows i)*(headTagTail 9+2) :=
+  nativeSourceFuturePlacement_val n _ _ j
+
+theorem nativeSourceAttemptChart_stationary (n : ℕ) (windows : RSPKeepWindows) (i : Fin windows.tagged.length)
+    (h : (windows.tagged.get i).2 = false) :
+    let hRank : nativeSourceAttemptRank windows i.val = nativeSourceAttemptRank windows (i.val+1) := by
+      rw [nativeSourceAttemptRank_succ,h]
+      rfl
+    ((finCongr (congrArg (nativeSourceWidth n) hRank)).toEmbedding.trans (nativeSourceAttemptChart n windows (i.val+1))) =
+      nativeSourceAttemptChart n windows i.val := by
+  intro hRank
+  ext j
+  rw [Function.Embedding.trans_apply,nativeSourceAttemptChart_val,nativeSourceAttemptChart_val]
+  change j.val+_ = j.val+_
+  exact congrArg (fun k => j.val+(windows.before.length-k)*(headTagTail 9+2)) hRank.symm
+
+theorem nativeSourceAttemptChart_growing (n : ℕ) (windows : RSPKeepWindows) (i : Fin windows.tagged.length)
+    (h : (windows.tagged.get i).2 = true) :
+    let hRank : nativeSourceAttemptRank windows i.val+1 = nativeSourceAttemptRank windows (i.val+1) := by
+      rw [nativeSourceAttemptRank_succ,h]
+      rfl
+    let k := nativeSourceAttemptRank windows i.val
+    (((regularTagInputWire (nativeSourceWidth n k)).trans (finCongr (congrArg (nativeSourceWidth n) hRank)).toEmbedding).trans
+      (nativeSourceAttemptChart n windows (i.val+1))) = nativeSourceAttemptChart n windows i.val := by
+  intro hRank k
+  ext j
+  let j' := (finCongr (congrArg (nativeSourceWidth n) hRank)) (regularTagInputWire (nativeSourceWidth n k) j)
+  change (nativeSourceAttemptChart n windows (i.val+1) j').val = (nativeSourceAttemptChart n windows i.val j).val
+  rw [nativeSourceAttemptChart_val n windows (i.val+1) j',nativeSourceAttemptChart_val n windows i.val j]
+  change ((headTagTail 9+2)+j.val)+(windows.before.length-nativeSourceAttemptRank windows (i.val+1))*(headTagTail 9+2) =
+    j.val+(windows.before.length-nativeSourceAttemptRank windows i.val)*(headTagTail 9+2)
+  have hCount := nativeSourceAttemptRank_le windows (i.val+1)
+  have hExtra : windows.before.length-nativeSourceAttemptRank windows i.val =
+      (windows.before.length-nativeSourceAttemptRank windows (i.val+1))+1 := by omega
+  rw [hExtra,Nat.add_mul,one_mul]
+  omega
+
 end QSampVerif.HNTest.NativeLabel

@@ -53,6 +53,29 @@ noncomputable def ofTripleReport (input : Fin before ↪ Fin after) (C : Layered
     rw [replay ψ,Fintype.sum_prod_type]
     simp only [Fintype.sum_prod_type]
 
+/-- A real retained response needs no quantum extraction after the
+two original replies. Place its local circuit and states on the
+retained chart with fresh zero spectators. -/
+noncomputable def grow (T : NativeSourceLocalCall before after size) (e : Fin after ↪ Fin m) :
+    NativeSourceLocalCall before m size where
+  Report := T.Report
+  finiteReport := T.finiteReport
+  input := T.input.trans e
+  circuit := Steane.embedCircuit (sourceTapeChartPlacement e size) T.circuit
+  seed := T.seed
+  guard := T.guard
+  record := T.record
+  ket := fun r ψ => Steane.onRegister e (T.ket r ψ)
+  distinct := T.distinct
+  replay ψ := by
+    let _ := T.finiteReport
+    have h := nativeSourceTapeChartPlacement_guarded_run e T.circuit T.seed (Steane.onRegister T.input ψ)
+      (fun x => T.guard (x ∘ packetWire after size)) T.record (fun r => T.ket r ψ) (T.replay ψ)
+    have hTape (x : Qubits (m+size)) : (x ∘ sourceTapeChartPlacement e size) ∘ packetWire after size = x ∘ packetWire m size :=
+      funext fun j => congrArg x (sourceTapeChartPlacement_history e j)
+    simp only [hTape,Steane.onRegister_comp] at h
+    exact h
+
 private theorem onRegister_restrict {n m : ℕ} (f : Fin n ↪ Fin m) (ψ : QState n) :
     (fun q => Steane.onRegister f ψ (Steane.replaceBits f (fun _ => false) q)) = ψ := by
   funext q

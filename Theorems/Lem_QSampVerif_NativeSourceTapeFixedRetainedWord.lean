@@ -20,6 +20,19 @@ def nativeSourceTapeFixedRetainedWord {n tape : ℕ} (first next : RoundStep n)
   Steane.embedCircuit (sourceTapeChartPlacement (regularTagInputWire n) tape)
     (nativeSourceFixedReply first message firstRaw) ++ nativeSourceTapeRetainedWord next anchor word answer secondRaw
 
+noncomputable def nativeSourceRetainedWordKet {n : ℕ} (first next : RoundStep n)
+    (message : Str) (anchor : Fin 9) (word : Layered (regularTagWidth n)) (ψ : QState n)
+    (u : Qubits first.outW.length) (v : Qubits 9) (raw : Qubits next.outW.length) : QState (regularTagWidth n) :=
+  let φ := retainedSignedDataChart n (sourceSignedDilation next anchor *ᵥ response (some first) message ψ u)
+  nativeMarkedSecondLinear next anchor [] raw (retainedRecordedKet v (runLayered word φ) ∘ retainedLayoutBasis n)
+
+noncomputable def nativeSourceRetainedWordLog {n tape : ℕ} (first next : RoundStep n) (anchor : Fin 9)
+    (firstRaw : Fin first.outW.length ↪ Fin tape) (answer : Fin 9 ↪ Fin tape)
+    (secondRaw : Fin (reentryResponseStep next anchor []).outW.length ↪ Fin tape) (a : Qubits tape)
+    (u : Qubits first.outW.length) (v : Qubits 9) (raw : Qubits next.outW.length) : Qubits tape :=
+  Steane.replaceBits secondRaw (Steane.replaceBits answer (Steane.replaceBits firstRaw a u) v)
+    (reentryResponseReport next anchor [] raw)
+
 /-- An ideal retained preparation with fixed independent choices has
 one physical circuit for all incoming histories and raw replies. The
 recorded states use the exact native ideal word before the second
@@ -37,12 +50,8 @@ theorem nativeSourceTapeFixedRetainedWord_run {n tape : ℕ} (first next : Round
     runLayered (nativeSourceTapeFixedRetainedWord first next message anchor word firstRaw answer secondRaw)
       (withPacket (Steane.onRegister (regularTagInputWire n) ψ) a) =
       ∑ u : Qubits first.outW.length, ∑ v : Qubits 9, ∑ raw : Qubits next.outW.length,
-        let φ := retainedSignedDataChart n (sourceSignedDilation next anchor *ᵥ response (some first) message ψ u)
-        let live := nativeMarkedSecondLinear next anchor [] raw
-          (retainedRecordedKet v (runLayered word φ) ∘ retainedLayoutBasis n)
-        let log := Steane.replaceBits secondRaw (Steane.replaceBits answer (Steane.replaceBits firstRaw a u) v)
-          (reentryResponseReport next anchor [] raw)
-        withPacket live log := by
+        withPacket (nativeSourceRetainedWordKet first next message anchor word ψ u v raw)
+          (nativeSourceRetainedWordLog first next anchor firstRaw answer secondRaw a u v raw) := by
   let e := sourceTapeChartPlacement (regularTagInputWire n) tape
   let U := nativeSourceFixedReply first message firstRaw
   let W := nativeSourceTapeRetainedWord next anchor word answer secondRaw
@@ -71,6 +80,7 @@ theorem nativeSourceTapeFixedRetainedWord_run {n tape : ℕ} (first next : Round
       runLayered W (runLayered (Steane.embedCircuit e U) initial) from List.foldl_append ..,hFirstPlaced,hSum]
   apply Finset.sum_congr rfl
   intro u _
+  simp only [nativeSourceRetainedWordKet,nativeSourceRetainedWordLog]
   exact nativeSourceTapeRetainedWord_run next anchor word answer secondRaw (Steane.replaceBits firstRaw a u)
     (fun j => (Steane.replaceBits_outside firstRaw a u _ (hAnswerFirst j)).trans (hAnswer j))
     (fun j => (Steane.replaceBits_outside firstRaw a u _ (hSecondFirst j)).trans (hSecond j)) hSecondAnswer
