@@ -48,7 +48,9 @@ namespace TriorthogonalCCZ.CCZGlobalPreparationLayout
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
 variable (P Q : CCZGlobalPreparationLayout v depth ambient before after)
 
-private theorem originalPacketKey_heq (hRoster : P.roster = Q.roster) (p : CCZTreePacket depth)
+/-- Equal serialized banks give the same original key at each tree
+packet address, with only the dependent roster index transported. -/
+theorem originalPacketKey_heq (hRoster : P.roster = Q.roster) (p : CCZTreePacket depth)
     (hP : ∀ k ∈ P.keys, k.length ≤ 2) (hQ : ∀ k ∈ Q.keys, k.length ≤ 2) :
     HEq (P.originalPacketKey p hP) (Q.originalPacketKey p hQ) :=
   NativeRosterKeyOrigin.heq_of_code _ _ hRoster ((P.originalPacketKey_code p hP).trans (Q.originalPacketKey_code p hQ).symm)
