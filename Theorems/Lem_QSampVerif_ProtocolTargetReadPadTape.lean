@@ -369,6 +369,43 @@ noncomputable def targetCompiledSpentPadReadEquiv {v lam : ℕ} {C : TargetCircu
     (Equiv.cast (congrArg (FutureUseMasks m 0) hEnd))
   exact read.trans (align.prodCongr (Equiv.refl _))
 
+/-- The untouched pads of each original cut, in the forward gate order
+of the complete uniform equivalence. -/
+noncomputable def targetCompiledSpentRetired {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) :
+    ∀ k h, targetSpentPadSuffix (targetCompiledGatePadCut π split tracks b) k h →
+      TargetRetiredPadSuffix (targetReadRetiredPads v lam C) k h
+  | _,0,_ => ()
+  | k,h+1,p => ((targetCompiledGateSpentReadEquiv π split tracks b k p.1).2,
+      targetCompiledSpentRetired π split tracks b (k+1) h p.2)
+
+private theorem targetSpentPadReadEquiv_retired {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (k h : ℕ)
+    (p : targetSpentPadSuffix (targetCompiledGatePadCut π split tracks b) k h) :
+    let start := targetCompiledPadReadStart lam C
+    let m := targetReadPadWidth v lam C
+    (targetSpentPadReadEquiv (targetCompiledGatePadCut π split tracks b) m start
+      (targetCompiledPadReadStart_mono lam C) (targetReadRetiredPads v lam C)
+      (targetCompiledGateSpentReadEquiv π split tracks b) k h p).2 =
+      targetCompiledSpentRetired π split tracks b k h p := by
+  intro start m
+  induction h generalizing k with
+  | zero => rfl
+  | succ h ih =>
+    apply Prod.ext
+    · rfl
+    · exact ih (k+1) p.2
+
+theorem targetCompiledSpentPadReadEquiv_retired {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C)
+    (p : targetSpentPadSuffix (targetCompiledGatePadCut π split tracks b) 0 (compiledTargetWord lam C).length) :
+    (targetCompiledSpentPadReadEquiv π split tracks b p).2 =
+      targetCompiledSpentRetired π split tracks b 0 (compiledTargetWord lam C).length p :=
+  targetSpentPadReadEquiv_retired π split tracks b 0 (compiledTargetWord lam C).length p
+
 /-- The native decoder guard on one original instruction's spent
 pad record. The read count is the size of its actual clock window. -/
 def targetCompiledNativeGateGuard {v lam n : ℕ} {C : TargetCircuit}
@@ -613,7 +650,7 @@ private theorem loadedPadTransportAlong_split {B : ℕ → Type*} [∀ k, Fintyp
       ⟨hFirst.1,ih (k+1) t.2 hFirst.2 hTail⟩
     exact (loadedPadTransportAlong_cast W U P terminal rfl length p).mp hJoined
 
-private theorem loadedPadTransportAlong_table_dep {B : ℕ → Type*} [∀ k, Fintype (B k)] (m : ℕ → ℕ)
+theorem loadedPadTransportAlong_table_dep {B : ℕ → Type*} [∀ k, Fintype (B k)] (m : ℕ → ℕ)
     (W U : ∀ k, Matrix (NativeMeasuredWord (m k) × B (k+1)) (B k) ℂ)
     (P : ∀ k, Matrix (B k) (B k) ℂ) (k h : ℕ) (q : ∀ i : Fin h, RoundWordPad m (k+i.val))
     (hRead : ∀ i : Fin h, ∃ phase : ZMod 2, W (k+i.val) * P (k+i.val) =
@@ -637,6 +674,18 @@ private theorem loadedPadTransportAlong_table_dep {B : ℕ → Type*} [∀ k, Fi
       cases e
       exact hp
     exact hMove (e i) (q i.succ) (hRead i.succ)
+
+/-- Replace the terminal bookkeeping by any matrix function with the
+same pad on the final carried register. -/
+theorem loadedPadTransportAlong_terminal_congr {B : ℕ → Type*} [∀ k, Fintype (B k)] {m : ℕ → ℕ}
+    (W U : ∀ k, Matrix (NativeMeasuredWord (m k) × B (k+1)) (B k) ℂ)
+    (P Q Q' : ∀ k, Matrix (B k) (B k) ℂ) (k h : ℕ) (tape : FutureUseMasks m k h)
+    (hEnd : Q (k+h) = Q' (k+h)) (hc : loadedPadTransportAlong m B W U P Q k h tape) :
+    loadedPadTransportAlong m B W U P Q' k h tape := by
+  induction h generalizing k with
+  | zero => exact hc.trans hEnd
+  | succ h ih =>
+    exact ⟨hc.1,ih (k+1) tape.2 (by rwa [show k+1+h = k+(h+1) by omega]) hc.2⟩
 
 private theorem targetGateReadFromTable_transport {B : ℕ → Type*} [∀ k, Fintype (B k)] {m : ℕ → ℕ}
     {clock k count duration : ℕ} {Spent Retired : Type}

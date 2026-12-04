@@ -173,6 +173,44 @@ private theorem cczChronologyPad_after {R : Type*} {v : ℕ}
       P a = (P d).submatrix E E := by cases eq; rfl
   exact h (cczClockAfter s)
 
+/-- Exact pad transport at one original CCZ read in its chronological chart. -/
+theorem targetCCZPauliPadTransport_at {R : Type*} [Fintype R] [DecidableEq R] {v : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (b : UseDecodedRecord) (p : OriginalUsePads v) (T : Matrix R R ℂ)
+    (s : Fin 10) :
+    let W := targetCCZPauliPrepareAt (R := R) v split tracks s.val
+    let U := targetCCZPauliClearAt (R := R) v split tracks π b s.val
+    let P := targetCCZPauliPadAt split tracks π b p T
+    let g : KeyAt v s.val := (targetCCZLocalPadTableEquiv split tracks π b p).2.1 s
+    ∃ phase : ZMod 2, W * P s.val = PauliBinary.sign phase • ((wordPadMatrix g ⊗ₖ P (s.val+1)) * U) := by
+  dsimp only
+  let k := s.val
+  let rows := (Equiv.refl (NativeFixedTranscript.NativeMeasuredWord (nativeUseLayerGroupWidth v k))).prodCongr
+    (cczChronologyAfter v split tracks R s)
+  let cols := cczChronologyBefore v split tracks R s
+  let X := NativeFixedTranscript.NativeMeasuredWord (nativeUseLayerGroupWidth v k) ×
+    NativeUseRegister v split tracks s.succ R
+  let W : Matrix X (NativeUseRegister v split tracks s.castSucc R) ℂ :=
+    nativeUsePlacedPrepare (Ref := R) v split tracks s
+  let U : Matrix X (NativeUseRegister v split tracks s.castSucc R) ℂ :=
+    nativeUsePlacedDecodedPrepare (Ref := R) v split tracks π s b
+  let P₀ := nativeUseBoundaryPadMatrix v split tracks π p b s.castSucc T
+  let P₁ := nativeUseBoundaryPadMatrix v split tracks π p b s.succ T
+  let g : KeyAt v k := (targetCCZLocalPadTableEquiv split tracks π b p).2.1 s
+  obtain ⟨phase,hPhase⟩ := targetCCZLocalOriginalPad_transport split tracks π b p T s
+  refine ⟨phase,?_⟩
+  rw [targetCCZPauliPrepareAt,dif_pos s.isLt,targetCCZPauliClearAt,dif_pos s.isLt,
+    cczChronologyPad_before split tracks π b p T s,cczChronologyPad_after split tracks π b p T s]
+  change W.submatrix rows cols * P₀.submatrix cols cols =
+    PauliBinary.sign phase • ((wordPadMatrix g ⊗ₖ P₁.submatrix (cczChronologyAfter v split tracks R s)
+      (cczChronologyAfter v split tracks R s)) * U.submatrix rows cols)
+  rw [Matrix.submatrix_mul_equiv]
+  have hPhase' : W * P₀ = PauliBinary.sign phase • ((wordPadMatrix g ⊗ₖ P₁) * U) := hPhase
+  rw [hPhase']
+  change PauliBinary.sign phase • (((wordPadMatrix g ⊗ₖ P₁) * U).submatrix rows cols) = _
+  rw [← Matrix.submatrix_mul_equiv (wordPadMatrix g ⊗ₖ P₁) U rows rows cols]
+  rfl
+
 /-- The placed literal pads supply exact original local transports
 through the entire ten-reply CCZ block. -/
 theorem targetCCZPauliPadTransportAlong {R : Type*} [Fintype R] [DecidableEq R] {v : ℕ}
@@ -192,31 +230,7 @@ theorem targetCCZPauliPadTransportAlong {R : Type*} [Fintype R] [DecidableEq R] 
     exact targetCCZLocalOriginalPad_final split tracks π b p T
   · intro k _ hk
     have ht : k < 10 := hk
-    let s : Fin 10 := ⟨k,ht⟩
-    let rows := (Equiv.refl (NativeFixedTranscript.NativeMeasuredWord (nativeUseLayerGroupWidth v k))).prodCongr
-      (cczChronologyAfter v split tracks R s)
-    let cols := cczChronologyBefore v split tracks R s
-    let X := NativeFixedTranscript.NativeMeasuredWord (nativeUseLayerGroupWidth v k) ×
-      NativeUseRegister v split tracks s.succ R
-    let W : Matrix X (NativeUseRegister v split tracks s.castSucc R) ℂ :=
-      nativeUsePlacedPrepare (Ref := R) v split tracks s
-    let U : Matrix X (NativeUseRegister v split tracks s.castSucc R) ℂ :=
-      nativeUsePlacedDecodedPrepare (Ref := R) v split tracks π s b
-    let P₀ := nativeUseBoundaryPadMatrix v split tracks π p b s.castSucc T
-    let P₁ := nativeUseBoundaryPadMatrix v split tracks π p b s.succ T
-    let g : KeyAt v k := (targetCCZLocalPadTableEquiv split tracks π b p).2.1 s
-    obtain ⟨phase,hPhase⟩ := targetCCZLocalOriginalPad_transport split tracks π b p T s
-    refine ⟨phase,?_⟩
-    rw [targetCCZPauliPrepareAt,dif_pos ht,targetCCZPauliClearAt,dif_pos ht,targetCCZPauliKeyAt,dif_pos ht,
-      cczChronologyPad_before split tracks π b p T s,cczChronologyPad_after split tracks π b p T s]
-    change W.submatrix rows cols * P₀.submatrix cols cols =
-      PauliBinary.sign phase • ((wordPadMatrix g ⊗ₖ P₁.submatrix (cczChronologyAfter v split tracks R s)
-        (cczChronologyAfter v split tracks R s)) * U.submatrix rows cols)
-    rw [Matrix.submatrix_mul_equiv]
-    have hPhase' : W * P₀ = PauliBinary.sign phase • ((wordPadMatrix g ⊗ₖ P₁) * U) := hPhase
-    rw [hPhase']
-    change PauliBinary.sign phase • (((wordPadMatrix g ⊗ₖ P₁) * U).submatrix rows cols) = _
-    rw [← Matrix.submatrix_mul_equiv (wordPadMatrix g ⊗ₖ P₁) U rows rows cols]
-    rfl
+    rw [targetCCZPauliKeyAt,dif_pos ht]
+    exact targetCCZPauliPadTransport_at split tracks π b p T ⟨k,ht⟩
 
 end QSampVerif

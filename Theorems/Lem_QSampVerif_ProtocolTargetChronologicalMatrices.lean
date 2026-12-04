@@ -28,15 +28,13 @@ noncomputable def targetWindowMatrixMove {a b : ℕ} {I J I' J' : Type}
   M.submatrix ((Equiv.cast (congrArg NativeMeasuredWord width)).prodCongr result) source
 
 noncomputable def targetChronologicalTerminalEquiv {v lam : ℕ} {C : TargetCircuit}
-    (R : Type) (hOut : C.outW.Nodup) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (s : ℕ) :
+    (R : Type) (hOut : C.outW.Nodup) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) :
+    (s : ℕ) →
     targetChronologicalBasis v lam C R hOut split tracks (TerminalStart lam C+s) ≃
-      TargetTerminalDeleteBasis v lam C (TargetTerminalGateReference v lam C hOut R) (TerminalStart lam C+s) := by
-  cases s with
-  | zero =>
-    rw [Nat.add_zero,targetChronologicalBasis_boundary v lam C R hOut split tracks (Last lam C) le_rfl]
-    exact targetTerminalGateBasis v lam C hOut R
-  | succ s =>
-    exact Equiv.cast (targetChronologicalBasis_terminal R hOut split tracks (s+1) (Nat.succ_pos _))
+      TargetTerminalDeleteBasis v lam C (TargetTerminalGateReference v lam C hOut R) (TerminalStart lam C+s)
+  | 0 => (Equiv.cast (targetChronologicalBasis_boundary v lam C R hOut split tracks (Last lam C) le_rfl)).trans
+    (targetTerminalGateBasis v lam C hOut R)
+  | s+1 => Equiv.cast (targetChronologicalBasis_terminal R hOut split tracks (s+1) (Nat.succ_pos _))
 
 /-- The native loaded matrix at each certified original target step.
 The physical side uses the original selected wire order. The clear

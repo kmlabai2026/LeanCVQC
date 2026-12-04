@@ -29,7 +29,7 @@ abbrev OriginalTargetPadTape {v lam : ℕ} {C : TargetCircuit} (π : Equiv.Perm 
   (Fin (ambientWidth C.n (targetTicketBits lam C)) → Report v × Report v) ×
     targetFreshPadSuffix (targetCompiledGatePadCut π split tracks b) 0 (compiledTargetWord lam C).length
 
-private abbrev OriginalTargetResidualPads (v lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup) :=
+abbrev OriginalTargetResidualPads (v lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup) :=
   (Fin (targetGoodWorkWidth lam C hOut) → Report v × Report v) ×
     TargetRetiredPadSuffix (targetReadRetiredPads v lam C) 0 (compiledTargetWord lam C).length
 
