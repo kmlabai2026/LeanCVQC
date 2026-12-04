@@ -11,6 +11,23 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity
 open scoped Classical Matrix
 
+/-- The selected word and every unchanged retained mode use the
+original reserved response at their own positions in the attempt clock. -/
+noncomputable def nativeSourceWindowWordRetained (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (W : RSPKeepWindows) (anchor : ℕ → Fin 9) (decode : RSPFirstDecoder) (reference : Question 9) (axes : ℕ → SourceAxisRequest)
+    (cut : Fin W.before.length) (mode : Fin W.before.length → SourcePhysicalPhaseMode)
+    (word : PublicSourceResidualWord) (q : Question 9) (k i : ℕ) :
+    NativeSourceKetHistory P.n k →ₗ[ℝ] NativeSourceKetHistory P.n (k+1) :=
+  let first := nativeOriginalRetainedStep P W false
+  let next := nativeOriginalRetainedStep P W true
+  let choose := nativeWindowChoice reference decode anchor (fun j _ => axes j)
+  let paths (j : Fin W.before.length) := nativeSourcePhysicalModeKet j.val S κ L (first j.val) (next j.val) (choose j.val) (mode j)
+  let selected := nativeSourceWordKetStep cut.val S κ L (first cut.val) (next cut.val) (anchor cut.val) (axes cut.val) word q
+  let kept := Function.update paths cut selected
+  if hk : k < W.before.length then
+    (nativeSourceSecondKetStep k (nativeOriginalSourceStep P k i true) (anchor k)).comp (kept ⟨k,hk⟩)
+  else 0
+
 /-- Read the original stopped word using the checked local replay
 at every literal clock position. -/
 theorem nativeSourceWindowWordReadout (P : Prover) (S : QFHEScheme) (κ L : ℕ) (ψ : QState P.n)
@@ -20,22 +37,13 @@ theorem nativeSourceWindowWordReadout (P : Prover) (S : QFHEScheme) (κ L : ℕ)
     let W := rspSourceKeepWindows keep K N
     let count := W.before.length
     let rank := nativeSourceAttemptRank W
-    let H := NativeSourceKetHistory P.n
     let V := NativeSourceLabelState P.n
     ∀ (cut : Fin count) (mode : Fin count → SourcePhysicalPhaseMode)
       (word : PublicSourceResidualWord) (q : Question 9)
       (clock : ∀ i : Fin W.tagged.length, V (rank i.val) →ₗ[ℝ] V (rank (i.val+1))),
-      let first := nativeOriginalRetainedStep P W false
-      let next := nativeOriginalRetainedStep P W true
-      let choice := nativeWindowChoice reference decode anchor (fun i _ => axes i)
-      let paths (j : Fin count) := nativeSourcePhysicalModeKet j.val S κ L (first j.val) (next j.val) (choice j.val) (mode j)
-      let selected := nativeSourceWordKetStep cut.val S κ L (first cut.val) (next cut.val) (anchor cut.val) (axes cut.val) word q
-      let kept := Function.update paths cut selected
       let unretained k j := nativeUnretainedKetStep k S κ L (nativeOriginalSourceStep P k j false)
         (nativeOriginalSourceStep P k j true) decode (request j)
-      let retained (k j : ℕ) : H k →ₗ[ℝ] H (k+1) := if hk : k < count then
-        (nativeSourceSecondKetStep k (nativeOriginalSourceStep P k j true) (anchor k)).comp (kept ⟨k,hk⟩)
-        else 0
+      let retained := nativeSourceWindowWordRetained P S κ L W anchor decode reference axes cut mode word q
       let read := nativeSourceLabelKetDensity P.n
       let U (k j : ℕ) := nativeSourceClockChannel (V := V) W clock j k k
       let R (k j : ℕ) := nativeSourceClockChannel (V := V) W clock j k (k+1)
@@ -51,14 +59,21 @@ theorem nativeSourceWindowWordReadout (P : Prover) (S : QFHEScheme) (κ L : ℕ)
         nativeSourceLabelObservable P.n count effect (nativeAttemptWindow (U count) W.after
           (dependentChronologicalApply V initial count (fun i =>
             (R i.val (W.before.get i).2).comp (nativeAttemptWindow (U i.val) (W.before.get i).1)))) := by
-  intro W count rank H V cut mode word q clock first next choice paths selected kept unretained retained read U R initial hU hR
+  intro W count rank V cut mode word q clock unretained retained read U R initial hU hR
+  let H := NativeSourceKetHistory P.n
+  let first := nativeOriginalRetainedStep P W false
+  let next := nativeOriginalRetainedStep P W true
+  let choice := nativeWindowChoice reference decode anchor (fun i _ => axes i)
+  let paths (j : Fin count) := nativeSourcePhysicalModeKet j.val S κ L (first j.val) (next j.val) (choice j.val) (mode j)
+  let selected := nativeSourceWordKetStep cut.val S κ L (first cut.val) (next cut.val) (anchor cut.val) (axes cut.val) word q
+  let kept := Function.update paths cut selected
   let ket : H 0 := Finsupp.single ([],ψ) 1
   let observe := nativeSourceLabelObservable P.n count effect
   have hWin := nativeSourceWindowClockIntertwine (A := H) (B := V) keep K N ket read unretained retained clock hU hR
   have hKept (i : Fin count) : retained i.val (W.before.get i).2 =
       (nativeSourceSecondKetStep i.val (next i.val) (anchor i.val)).comp (kept i) := by
-    simp only [retained,dif_pos i.isLt,next,nativeOriginalRetainedStep]
-    rw [List.getElem?_eq_getElem i.isLt,Option.getD_some]
+    simp only [retained,nativeSourceWindowWordRetained,next,nativeOriginalRetainedStep]
+    rw [dif_pos i.isLt,List.getElem?_eq_getElem i.isLt,Option.getD_some]
     rfl
   have hInit : read 0 ket = initial := by
     simp only [read,ket,initial,nativeSourceLabelKetDensity,Finsupp.linearCombination_single,one_smul,nativeSourceLabels,List.map_nil]
