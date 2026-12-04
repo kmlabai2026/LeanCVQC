@@ -113,4 +113,32 @@ theorem mbqcOriginalRosterPadBank_focus_progress {plans : List MBQCCopyPlan} {S 
   rw [hp,Matrix.submatrix_submatrix]
   rfl
 
+private theorem rosterPad_reindex_sigma {J S : Type*} [Fintype J] (V W : J → Type*)
+    [∀ j, Fintype (V j)] [∀ j, Fintype (W j)]
+    (row : ∀ j, V j ≃ W j) (key : ∀ j, V j → Key) (aux : Matrix S S ℂ) :
+    let E := (((Equiv.piCongrRight (fun j => Equiv.arrowCongr (row j) (Equiv.refl Bool))).trans
+      (Equiv.piCurry (fun j (_ : W j) => Bool)).symm).prodCongr (Equiv.refl S))
+    let p := fun w : Σ j, W j => key w.1 ((row w.1).symm w.2)
+    rosterPad V key aux = (mbqcOriginalPadBank p aux).submatrix E E := by
+  intro E p
+  ext ⟨x,s⟩ ⟨y,t⟩
+  let term (j : J) (z : V j) := padXT (key j z).1 (key j z).2 (x j z) (y j z)
+  change ((∏ j, ∏ z : V j, term j z) * aux s t) = (∏ w : Σ j, W j, term w.1 ((row w.1).symm w.2)) * aux s t
+  rw [Fintype.prod_sigma]
+  congr 1
+  apply Finset.prod_congr rfl
+  intro j _
+  exact ((row j).symm.prod_comp (term j)).symm
+
+/-- Reindex each original graph copy by its own row equivalence, then
+read all rows of the same joint pad bank on their disjoint union. -/
+theorem mbqcOriginalRosterPadBank_reindex {plans : List MBQCCopyPlan} {S : Type*} {k : ℕ}
+    (W : Fin plans.length → Type*) [∀ j, Fintype (W j)]
+    (row : ∀ j, MBQCOriginalRosterVertex plans k j ≃ W j) (key : MBQCOriginalRosterKeys plans k) (aux : Matrix S S ℂ) :
+    let E := (((Equiv.piCongrRight (fun j => Equiv.arrowCongr (row j) (Equiv.refl Bool))).trans
+      (Equiv.piCurry (fun j (_ : W j) => Bool)).symm).prodCongr (Equiv.refl S))
+    let p := fun w : Σ j, W j => key w.1 ((row w.1).symm w.2)
+    mbqcOriginalRosterPadBank key aux = (mbqcOriginalPadBank p aux).submatrix E E :=
+  rosterPad_reindex_sigma (MBQCOriginalRosterVertex plans k) W row key aux
+
 end QSampVerif

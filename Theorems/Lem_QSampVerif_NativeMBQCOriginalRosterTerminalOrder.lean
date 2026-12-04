@@ -73,4 +73,15 @@ noncomputable def mbqcOriginalTerminalSlotEquiv (plans : List MBQCCopyPlan) :
     subst i
     exact congrArg (Sigma.mk j) (Fin.ext hRow)
 
+/-- The selected output's physical row is converted at the exact
+terminal pad index used by the original distillation verifier. -/
+theorem PreparationLeafPlacement.terminalSlot_placement {kind : PreparationTreeKind}
+    {v base ambient sourceRounds : ℕ} {plans : List MBQCCopyPlan}
+    (L : PreparationLeafPlacement kind v base ambient sourceRounds plans)
+    (i : Fin L.selected.length) (a : Fin (kind.resourceRows v))
+    (hCols : ∀ j : Fin plans.length, 0 < plans[j].shape.columns) :
+    ((mbqcOriginalTerminalSlotEquiv plans).symm (L.terminalEmbedding (i,a))).val =
+      mbqcTerminalKeyIndex (mbqcVerifierCopies 0 0 sourceRounds plans) (L.copyIndex i).val a.val :=
+  (L.terminalEmbedding_keyIndex i a hCols).symm
+
 end QSampVerif
