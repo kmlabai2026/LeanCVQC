@@ -57,7 +57,8 @@ private theorem originalPadBank_verticalUpdated {rows cols k r c : ℕ} {S : Typ
   have hBottom' : j.val.val ≠ bottom := fun e => j.property (Subtype.ext e)
   simp only [q,mbqcOriginalVerticalUpdatedKeys,Function.update_of_ne hTop',Function.update_of_ne hBottom',top,bottom]
 
-private theorem submatrix_mul_lift {D E O : Type*} [Fintype D] [Fintype E] (e : D ≃ E)
+/-- Reindex the carried operator and its coordinate-local pad together. -/
+theorem mbqcPad_mul_reindex {D E O : Type*} [Fintype D] [Fintype E] (e : D ≃ E)
     (G : Matrix O D ℂ) (A : Matrix E E ℂ) :
     (G * A.submatrix e e).submatrix id e.symm = G.submatrix id e.symm * A := by
   rw [← Matrix.submatrix_mul_equiv G (A.submatrix e e) id e.symm e.symm]
@@ -65,7 +66,8 @@ private theorem submatrix_mul_lift {D E O : Type*} [Fintype D] [Fintype E] (e : 
   ext i j
   simp only [Matrix.submatrix_apply,Equiv.apply_symm_apply]
 
-private theorem cross_submatrix_eq {D E O : Type*} [Fintype D] [Fintype E] (e : D ≃ E)
+/-- Cross terms commute with relabeling the entire original live basis. -/
+theorem mbqcCross_reindex {D E O : Type*} [Fintype D] [Fintype E] (e : D ≃ E)
     (G H : Matrix O D ℂ) (ρ : Matrix D D ℂ) :
     (G.submatrix id e.symm) * (ρ.submatrix e.symm e.symm) * (H.submatrix id e.symm)ᴴ =
       G * ρ * Hᴴ := by
@@ -102,8 +104,9 @@ theorem nativeMBQCOriginalVertical_replay_cross {rows cols k r c : ℕ} {S O : T
     by_cases hEq : (E i).2 = (E j).2 <;>
       simp only [A,mbqcOriginalVerticalPlacedUndo,U,Matrix.submatrix_apply,Matrix.kroneckerMap_apply,
         Matrix.one_apply,show mbqcOriginalVerticalChart h S = E from rfl,hEq,if_true,if_false]
-  rw [hOld,hNew,hU,← cross_submatrix_eq E (G * O.submatrix E E),← cross_submatrix_eq E (G * U.submatrix E E * N.submatrix E E * U.submatrix E E)]
-  simp only [submatrix_mul_lift]
+  rw [hOld,hNew,hU,← mbqcCross_reindex E (G * O.submatrix E E),
+    ← mbqcCross_reindex E (G * U.submatrix E E * N.submatrix E E * U.submatrix E E)]
+  simp only [mbqcPad_mul_reindex]
   exact nativeMBQCCZ_replay_cross (G.submatrix id E.symm) (H.submatrix id E.symm)
     (ρ.submatrix E.symm E.symm) top bottom oldRef
 
