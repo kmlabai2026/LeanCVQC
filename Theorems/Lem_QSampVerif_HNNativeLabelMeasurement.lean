@@ -228,6 +228,36 @@ private theorem measureSites_slice {m : ℕ} (L : LabelLayout m) (axes : Fin 9 �
 def reconstructionCircuit {m : ℕ} (L : LabelLayout m) (axes : Fin 9 → Axis) : Layered m :=
   measureSites L axes (List.finRange 9)
 
+/-- The full reconstruction word lifts unchanged when its data, flag,
+scratch and report wires retain their roles in a wider history. -/
+theorem reconstructionCircuit_place {m n : ℕ} (e : Fin m ↪ Fin n) (A : LabelLayout m) (B : LabelLayout n)
+    (hData : ∀ i, e (A.rotation.data i) = B.rotation.data i)
+    (hFlag : e A.rotation.control = B.rotation.control) (hScratch : e A.rotation.scratch = B.rotation.scratch)
+    (hReport : ∀ i, e (A.report i) = B.report i) (axes : Fin 9 → Axis) :
+    reconstructionCircuit B axes = Steane.embedCircuit e (reconstructionCircuit A axes) := by
+  have hWord (w : List (Instr 9)) : B.rotation.circuit w = Steane.embedCircuit e (A.rotation.circuit w) := by
+    have hIdentity : Steane.embedInstr (Function.Embedding.refl (Fin 9)) = id := by
+      funext g
+      cases g <;> rfl
+    have h := A.rotation.circuit_place B.rotation (Function.Embedding.refl _) e
+      (fun i => (hData i).symm) hFlag.symm hScratch.symm w
+    simpa only [hIdentity,List.map_id_fun,id] using h
+  have hFlip : NativePauliTag.bitFlipWord B.rotation.control =
+      Steane.embedCircuit e (NativePauliTag.bitFlipWord A.rotation.control) := by
+    change [[Instr.x B.rotation.control]] = [[Instr.x (e A.rotation.control)]]
+    rw [hFlag]
+  have hSite (i : Fin 9) : siteInstrument B i (axes i) = Steane.embedCircuit e (siteInstrument A i (axes i)) := by
+    have hRotate : siteRotation B.rotation i (axes i) = Steane.embedCircuit e (siteRotation A.rotation i (axes i)) := by
+      simp only [siteRotation,conditionalRotation,hWord,hFlip,native_embedCircuit_append]
+    have hCopy : copySite B i = Steane.embedCircuit e (copySite A i) := by
+      simp only [copySite,Steane.embedCircuit,List.map_cons,List.map_nil,Steane.embedInstr,hData,hReport]
+    simp only [siteInstrument,hRotate,hCopy,inverseNativeCircuit_embed,native_embedCircuit_append]
+  unfold reconstructionCircuit
+  induction List.finRange 9 with
+  | nil => rfl
+  | cons i sites ih =>
+    simp only [measureSites,ih,hSite,native_embedCircuit_append]
+
 theorem reconstructionCircuit_valid {m : ℕ} (L : LabelLayout m) (axes : Fin 9 → Axis) :
     ∀ l ∈ reconstructionCircuit L axes, LayerOk l := by
   unfold reconstructionCircuit

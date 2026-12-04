@@ -10,11 +10,11 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity NativeFiniteChoice
 open scoped Classical Matrix
 
-private theorem retainedReportPlacement {k d : ℕ} (e : Fin k ↪ Fin d) (i : Fin 9) :
+theorem retainedReportPlacement {k d : ℕ} (e : Fin k ↪ Fin d) (i : Fin 9) :
     retainedChartPlacement e ((retainedLabelLayout k).report i) = (retainedLabelLayout d).report i :=
   retainedChartPlacement_clean e ((Fin.castLEEmb (by decide : 10 ≤ regularTagCount)) i.succ)
 
-private theorem replace_localChart_report {k d : ℕ} (e : Fin k ↪ Fin d)
+theorem replace_localChart_report {k d : ℕ} (e : Fin k ↪ Fin d)
     (x : Qubits (regularTagWidth d)) (y : Qubits (regularTagWidth k)) (v : Qubits 9) :
     Steane.replaceBits (retainedLabelLayout d).report (Steane.replaceBits (retainedChartPlacement e) x y) v =
       Steane.replaceBits (retainedChartPlacement e) x (Steane.replaceBits (retainedLabelLayout k).report y v) := by

@@ -158,6 +158,19 @@ private theorem completeMarkedDiagnosis_polytime (dummy : Str) :
 /-- Install a valid measured setting even on inactive tests. Preparing
 attempts put the actual forced axes and clipped decoded label in the
 thirty-six physical payload bits. -/
+def independentMarkedStaticDiagnosisSetting (S : QFHEScheme) (κ L bits C₀ d i : ℕ)
+    (modes : List RSPComputationMode) (original : Str) (aux : RSPMarkedTape modes.length)
+    (fresh : Qubits (tagSampleBits bits)) (reference : Question 9) (code raw : Str) : DefectSetting :=
+  let coins := fun j => rspAttemptCoinsAt S κ L bits j original
+  let A := rspIndexedRequest C₀ d modes coins i
+  let policy := aux.substitution d (rspIndexedMarkedKept C₀ modes.length d coins i)
+  let axes := sampleRSPTagAxes bits fresh
+  let sk := (S.gen κ L (List.ofFn (coins i).keygen)).1
+  let label := decodeFirstReply S sk code (independentMarkedFirstPacket A reference policy axes (coins i)) raw
+  match A with
+  | .test _ => (fun _ => Z,fun _ => false)
+  | .prepare W => (independentMarkedAxes (markedPreparationChoice policy) W axes,markedDefectLabels label)
+
 theorem independentMarkedStaticDiagnosis_payloadMachine {S : QFHEScheme} (hS : S.Efficient) (reference : Question 9) :
     ∃ f : Str → Str, ∃ _ : TM2ComputableInPolyTime (id : Str → Str) id f,
       ∀ {size width : ℕ} (original : Fin size ↪ Fin width)
@@ -206,5 +219,20 @@ theorem independentMarkedStaticDiagnosis_payloadMachine {S : QFHEScheme} (hS : S
       rw [hLen,if_pos le_rfl]
       rfl
   exact (congrArg complete hRaw).trans (he A label)
+
+/-- The executable payload uses the literal decoded diagnosis of each
+fixed raw history. -/
+theorem independentMarkedStaticDiagnosis_settingMachine {S : QFHEScheme} (hS : S.Efficient) (reference : Question 9) :
+    ∃ f : Str → Str, ∃ _ : TM2ComputableInPolyTime (id : Str → Str) id f,
+      ∀ {size width : ℕ} (original : Fin size ↪ Fin width)
+        (C₀ d κ L bits i : ℕ) (modes : List RSPComputationMode) (marks : Fin modes.length ↪ Fin width)
+        (families : Fin modes.length × Fin 121 ↪ Fin width) (fresh : Fin (tagSampleBits bits) ↪ Fin width)
+        (code : Str) (raw : Template width) (x : Qubits width) (aux : RSPMarkedTape modes.length),
+        1 ≤ C₀ → 0 < d → d ≤ modes.length → (∀ j, x (marks j) = aux.marks j) →
+        (∀ j l, x (families (j,l)) = decide (sourceDefectFamilyIndex (aux.families j) = l)) →
+        f (instantiate x (independentMarkedStaticDiagnosisFields original C₀ d κ L bits i modes marks families fresh code raw)) =
+          markedDefectPayload (independentMarkedStaticDiagnosisSetting S κ L bits C₀ d i modes
+            (List.ofFn (x ∘ original)) aux (x ∘ fresh) reference code (instantiate x raw)) :=
+  independentMarkedStaticDiagnosis_payloadMachine hS reference
 
 end QSampVerif.HNTest
