@@ -40,12 +40,41 @@ theorem nativeSourceLabelKetDensity_intertwine {n i j : ℕ}
 
 private theorem nativeSourceWindow_map {A B : Type*} [AddCommGroup A] [AddCommGroup B] [Module ℝ A] [Module ℝ B]
     (f : A →ₗ[ℝ] B) (K : ℕ → A →ₗ[ℝ] A) (C : ℕ → B →ₗ[ℝ] B)
-    (h : ∀ i x, f (K i x) = C i (f x)) (window : List ℕ) (x : A) :
+    (window : List ℕ) (h : ∀ i ∈ window, ∀ x, f (K i x) = C i (f x)) (x : A) :
     f (nativeAttemptWindow K window x) = nativeAttemptWindow C window (f x) := by
   induction window generalizing x with
   | nil => rfl
   | cons i tail ih =>
-    exact (ih (K i x)).trans (congrArg (nativeAttemptWindow C tail) (h i x))
+    exact (ih (fun j hj => h j (List.mem_cons_of_mem i hj)) (K i x)).trans
+      (congrArg (nativeAttemptWindow C tail) (h i List.mem_cons_self x))
+
+/-- Intertwine the original source chronology using just its actual
+intervening, retained, and trailing attempts. -/
+theorem nativeSourceWindowIntertwine_onWindows {A B : ℕ → Type*}
+    [∀ k, AddCommGroup (A k)] [∀ k, Module ℝ (A k)] [∀ k, AddCommGroup (B k)] [∀ k, Module ℝ (B k)]
+    (windows : RSPKeepWindows) (x : A 0) (F : ∀ k, A k →ₗ[ℝ] B k) (z : B 0) (hInit : F 0 x = z)
+    (U : ∀ k, ℕ → A k →ₗ[ℝ] A k) (V : ∀ k, ℕ → B k →ₗ[ℝ] B k)
+    (K : ∀ i : Fin windows.before.length, A i.val →ₗ[ℝ] A (i.val+1))
+    (R : ∀ i : Fin windows.before.length, B i.val →ₗ[ℝ] B (i.val+1))
+    (hBefore : ∀ (i : Fin windows.before.length) j, j ∈ (windows.before.get i).1 → ∀ y,
+      F i.val (U i.val j y) = V i.val j (F i.val y))
+    (hAfter : ∀ j ∈ windows.after, ∀ y, F windows.before.length (U windows.before.length j y) =
+      V windows.before.length j (F windows.before.length y))
+    (hRetained : ∀ i y, F (i.val+1) (K i y) = R i (F i.val y)) :
+    let N := windows.before.length
+    let P (i : Fin N) := (K i).comp (nativeAttemptWindow (U i.val) (windows.before.get i).1)
+    let Q (i : Fin N) := (R i).comp (nativeAttemptWindow (V i.val) (windows.before.get i).1)
+    F N (nativeAttemptWindow (U N) windows.after (dependentChronologicalApply A x N P)) =
+      nativeAttemptWindow (V N) windows.after (dependentChronologicalApply B z N Q) := by
+  intro N P Q
+  subst z
+  rw [nativeSourceWindow_map (F N) (U N) (V N) windows.after hAfter]
+  apply congrArg (nativeAttemptWindow (V N) windows.after)
+  apply dependentChronologicalApply_map F x N P Q
+  intro i y
+  simp only [P,Q,LinearMap.comp_apply]
+  exact (hRetained i _).trans (congrArg (R i) (nativeSourceWindow_map (F i.val) (U i.val) (V i.val)
+    (windows.before.get i).1 (hBefore i) y))
 
 /-- Label grouping commutes with the entire original source window
 order once it commutes with each intervening and retained call. -/
@@ -61,15 +90,8 @@ theorem nativeSourceWindowIntertwine {A B : ℕ → Type*}
     let P (i : Fin N) := (K i).comp (nativeAttemptWindow (U i.val) (windows.before.get i).1)
     let Q (i : Fin N) := (R i).comp (nativeAttemptWindow (V i.val) (windows.before.get i).1)
     F N (nativeAttemptWindow (U N) windows.after (dependentChronologicalApply A x N P)) =
-      nativeAttemptWindow (V N) windows.after (dependentChronologicalApply B z N Q) := by
-  intro N P Q
-  subst z
-  have h (k : ℕ) := nativeSourceWindow_map (F k) (U k) (V k) (hUnretained k)
-  rw [h N]
-  apply congrArg (nativeAttemptWindow (V N) windows.after)
-  apply dependentChronologicalApply_map F x N P Q
-  intro i y
-  simp only [P,Q,LinearMap.comp_apply]
-  exact (hRetained i _).trans (congrArg (R i) (h i.val _ y))
+      nativeAttemptWindow (V N) windows.after (dependentChronologicalApply B z N Q) :=
+  nativeSourceWindowIntertwine_onWindows windows x F z hInit U V K R
+    (fun i j _ => hUnretained i.val j) (fun j _ => hUnretained windows.before.length j) hRetained
 
 end QSampVerif.HNTest.NativeLabel
