@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolCCZAcceptedForest
 import Theorems.Lem_QSampVerif_CCZNativeOriginalStrictPhysicalNode
+import Theorems.Lem_QSampVerif_ProtocolCCZHonestDecoderTerminal
 
 set_option autoImplicit false
 set_option maxHeartbeats 1350000
@@ -22,6 +23,65 @@ private theorem forestLocalRound {v depth ambient : ℕ} (R : NativeCCZRun v dep
   change (j.val*Rounds+k.val)%Rounds = k.val
   rw [Nat.mul_comm j.val Rounds,Nat.add_comm,Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt k.isLt]
 
+/-- A nonempty accepted forest supplies an actual prover step for every
+scheduled original cut. The last original Bell guard forces the last
+scheduled reply to be present in the arbitrary prover's tape. -/
+theorem acceptedForest_schedule_complete {v depth ambient : ℕ} (R : NativeCCZRun v depth ambient)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (P : Prover) (next : Transcript → Str) (start cap : ℕ)
+    (a : Path P start R.horizon) (initial : Transcript) (hInit : initial.length = start)
+    (last : NativeCCZKeyState v) :
+    let tr := initial ++ (adaptiveRecords P next start R.horizon a initial).map Prod.snd
+    R.stateAt split tracks start cap tr = some last →
+      R.horizon = 0 ∨ start+R.horizon ≤ P.steps.length := by
+  intro tr hAccept
+  by_cases hZero : R.horizon = 0
+  · exact Or.inl hZero
+  right
+  have hLength : tr.length = start+R.horizon := by
+    simp only [tr,List.length_append,List.length_map,adaptiveRecords_length,hInit]
+  have hAccept' : R.stateAt split tracks start cap (tr.take (start+R.horizon)) = some last := by
+    rwa [← hLength,List.take_length]
+  obtain ⟨_,_,_,_,hStep⟩ := R.stateAt_literal_acceptedTrajectory split tracks start cap R.horizon tr
+    hLength.ge le_rfl last hAccept'
+  have hNodes : 0 < R.nodes := by
+    by_contra hn
+    have hz : R.nodes = 0 := Nat.eq_zero_of_not_pos hn
+    exact hZero (show R.nodes*Rounds = 0 by rw [hz,Nat.zero_mul])
+  let rank : Fin R.nodes := ⟨R.nodes-1,by omega⟩
+  let g : Fin 11 := 10
+  let k := originalNodeDecoderRound g
+  let i := rank.val*Rounds+k.val
+  have hi : i+1 = R.horizon := by
+    change (R.nodes-1)*154+153+1 = R.nodes*154
+    omega
+  have hFit : i < R.horizon := by omega
+  have hWidth := (hStep i hFit).2
+  have hLocal : R.localRound i hFit = k := forestLocalRound R rank k hFit
+  rw [hLocal] at hWidth
+  have hk : cczDistillationRoundAt k = .decoderH g := cczDistillationRoundAt_hadamard g
+  unfold cczDistillationVerifiedWidth at hWidth
+  rw [hk] at hWidth
+  by_contra hLen
+  have hMissing : P.steps[start+i]? = none := List.getElem?_eq_none (by omega)
+  let F := NativePacketPathFields.adaptive P next start R.horizon a initial
+  have hActor : F.step i = ⟨[],[],[]⟩ := by
+    have ht := NativePacketPathFields.adaptive_step P next start R.horizon a initial i hFit
+    rw [hMissing] at ht
+    exact ht
+  have hNoReply : List.ofFn (F.raw i) = [] := List.length_eq_zero_iff.mp (by rw [List.length_ofFn,hActor]; rfl)
+  have hRaw := NativePacketPathFields.adaptive_raw_at P next start R.horizon a initial i hFit
+  dsimp only at hRaw
+  rw [hInit,List.getD_eq_getElem?_getD] at hRaw
+  change List.ofFn (F.raw i) = (tr[start+i]?.getD ([],[])).2 at hRaw
+  have hEmpty : ((tr[start+i]?).map Prod.snd).getD [] = [] := by
+    have he : (tr[start+i]?.getD ([],[])).2 = ((tr[start+i]?).map Prod.snd).getD [] := by
+      cases tr[start+i]? <;> rfl
+    exact he.symm.trans (hRaw.symm.trans hNoReply)
+  change 2*(3*7^v) ≤ ((((tr[start+i]?).map Prod.snd).getD []).take cap).length at hWidth
+  rw [hEmpty,List.take_nil,List.length_nil] at hWidth
+  exact (not_le_of_gt (by positivity : 0 < 2*(3*7^v))) hWidth
+
 /-- Every original accepted physical forest path gives the chronological
 use, syndrome and Bell guards on the exact native records of each node,
 with the actual output keys shared between parents and children. -/
@@ -38,6 +98,11 @@ theorem acceptedForest_nativeGuards {v depth ambient lam : ℕ} {C : TargetCircu
     R.stateAt split tracks start cap tr = some last →
     ∃ keys : Fin (cczRootJobIndices R.jobs).length → MagicSource depth → RegisterKeys v 3,
       (∀ j l r, keys j (.inl l) r = (R.originalCCZReplayBlock B hJobs j).originalPacketPad (.inl (l,r)) B.keyDigits) ∧
+      (∀ (positive : 0 < depth) j,
+        let L := R.originalCCZReplayBlock B hJobs j
+        let first := j.val*cczDistillationNodes depth
+        last.live (targetCCZRootPlacement L positive first last)
+          (targetCCZRootOrigin L positive first last B.keyDigits) = keys j (.inr (cczTreeRoot positive))) ∧
       ∀ j node,
         let L := R.originalCCZReplayBlock B hJobs j
         let K (p : CCZNodeAuxPacket) := L.originalPacketPad (.inr (node,p)) B.keyDigits
@@ -57,9 +122,17 @@ theorem acceptedForest_nativeGuards {v depth ambient lam : ℕ} {C : TargetCircu
     rwa [← hLength,List.take_length]
   obtain ⟨trace,_,_,_,hStep⟩ := R.stateAt_literal_acceptedTrajectory split tracks start cap R.horizon tr
     hLength.ge le_rfl last hAccept'
-  obtain ⟨_,keys,_,_,_,hLeaf,hNode⟩ := R.acceptedForest_recoverOriginal B hJobs hRoster split tracks start cap tr
+  obtain ⟨s,keys,hLast,_,hFrontier,hLeaf,hNode⟩ := R.acceptedForest_recoverOriginal B hJobs hRoster split tracks start cap tr
     hLength.ge last hAccept'
-  refine ⟨keys,hLeaf,?_⟩
+  have hFinal : R.OriginalCCZForestFrontier B hJobs member keys R.nodes last := by
+    have hz := hFrontier R.nodes le_rfl
+    change R.OriginalCCZForestFrontier B hJobs member keys R.nodes (s R.horizon) at hz
+    rwa [hLast] at hz
+  refine ⟨keys,hLeaf,?_,?_⟩
+  · intro positive j L first
+    funext r
+    rw [L.targetCCZRootPad_eq_liveTreePad]
+    exact (R.originalCCZForestFrontier_root B hJobs member keys positive last hFinal j).2 r
   intro j node L K child A
   let rank := R.literalForestNodeEquiv (j,node)
   have hRank (k : Fin Rounds) : rank.val*Rounds+k.val < R.horizon := by
