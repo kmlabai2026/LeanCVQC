@@ -27,6 +27,14 @@ noncomputable def NativeSourceHistoryInputs.tagWeight {rounds bits t : ℕ} (S :
     if x.counters S right decode C₀ d κ L clip modes p.1 = c ∧ x.tag S right decode C₀ d κ L clip modes p = tag then
       bornWeight (nativeArenaHistoryKet (x.step S reference right P C₀ d κ L modes code clip anchor) (zeroState P.n) (t+1) p) else 0
 
+noncomputable def NativeSourceHistoryInputs.branchWeight {rounds bits t : ℕ} (S : QFHEScheme) (reference : Question 9)
+    (right : Bool) (P : Prover) (C₀ d κ L : ℕ) (modes : List RSPComputationMode) (decode : RSPFirstDecoder) (code : Str)
+    (clip : ℕ) (anchor : Fin rounds → Fin 9) (c : SourceCounters t modes.length d) (b : Bool)
+    (x : NativeSourceHistoryInputs rounds modes.length bits) : ℝ :=
+  ∑ p : NativeArenaHistory (ScheduledHistoryReport P) t,
+    if x.counters S right decode C₀ d κ L clip modes p = c ∧ rspIndexedChoice C₀ modes.length d (x.coins S κ L) t = b then
+      bornWeight (nativeArenaHistoryKet (x.step S reference right P C₀ d κ L modes code clip anchor) (zeroState P.n) t p) else 0
+
 /-- The two exact recorded prefixes give the observed next test-win
 identity at the same physical counter projection. -/
 theorem nativeSourceRecordedTestWin_eq_effect {A : Type*} [Fintype A] {rounds bits width : ℕ} (S : QFHEScheme)

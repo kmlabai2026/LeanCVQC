@@ -67,4 +67,34 @@ theorem sourceHistory_currentMark_average {rounds bits : ℕ} (S : QFHEScheme) (
   exact independentTapeCurrent_average j μ (sourceTapeEntryWeight_sum K bits d hK) read
     (fun s a => score s.1 s.2 a) hRead
 
+/-- The current diagnosis and reconstruction coin block is uniform
+conditional on any earlier logical state and observed counter. -/
+theorem sourceHistory_currentAux_average {rounds bits : ℕ} (S : QFHEScheme) (reference : Question 9) (right : Bool)
+    (P : Prover) (C₀ d κ L : ℕ) (modes : List RSPComputationMode) (decode : RSPFirstDecoder) (code : Str) (clip : ℕ)
+    (anchor : Fin rounds → Fin 9) (i : Fin rounds) (blocks : Fin rounds → Qubits (rspAttemptCoinWidth S κ L bits))
+    (z : Fin modes.length → Bool × Option SourceDefectFamily) (p : NativeArenaHistory (ScheduledHistoryReport P) i.val)
+    (score : SourceCounters i.val modes.length d → QState (nativeSourceWidth P.n i.val) → Qubits (sourceAuxBlockWidth bits) → ℝ) :
+    let W := sourceAuxBlockWidth bits
+    let μ : Qubits W → ℝ := fun _ => ((2 : ℝ)^W)⁻¹
+    let x := fun aux => sourceHistoryOfBlocks S κ L blocks z aux
+    let count := fun aux => (x aux).counters S right decode C₀ d κ L clip modes p
+    let state := fun aux => nativeArenaHistoryKet ((x aux).step S reference right P C₀ d κ L modes code clip anchor) (zeroState P.n) i.val p
+    (∑ aux : Fin rounds → Qubits W, (∏ k, μ (aux k)) * score (count aux) (state aux) (aux i)) =
+      ∑ aux : Fin rounds → Qubits W, (∏ k, μ (aux k)) * ∑ a, μ a * score (count aux) (state aux) a := by
+  intro W μ x count state
+  let read (aux : Fin rounds → Qubits W) := (count aux,state aux)
+  have hNorm : ∑ a, μ a = 1 := by
+    simpa only [μ,rspFairAverage,Finset.mul_sum,mul_one] using rspFairAverage_const W 1
+  have hRead (a b : Fin rounds → Qubits W) (h : ∀ j, j ≠ i → a j = b j) : read a = read b := by
+    have hAux (j : Fin rounds) (hj : j.val < i.val) :
+        (x a).diagnostic j = (x b).diagnostic j ∧ (x a).twirl j = (x b).twirl j ∧ (x a).phase j = (x b).phase j := by
+      have he := h j (Fin.ne_of_lt hj)
+      exact ⟨congrArg (· ∘ NativePacket.coreWire (tagSampleBits bits) (19+1)) he,
+        congrArg (· ∘ NativePacket.packetWire (tagSampleBits bits) (19+1) ∘ NativePacket.coreWire 19 1) he,
+        congrArg (fun r => r (NativePacket.packetWire (tagSampleBits bits) (19+1) (NativePacket.packetWire 19 1 0))) he⟩
+    have hOld := NativeSourceHistoryInputs.prefix_congr S reference right P C₀ d κ L modes decode code clip anchor i.val i.isLt.le
+      (x a) (x b) (fun _ _ => rfl) hAux (fun _ _ _ => ⟨fun _ _ => rfl, fun _ _ => rfl⟩) (fun _ _ => ⟨rfl,rfl⟩)
+    exact Prod.ext (hOld.2 p) (congrFun hOld.1 p)
+  exact independentTapeCurrent_average i μ hNorm read (fun y a => score y.1 y.2 a) hRead
+
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass

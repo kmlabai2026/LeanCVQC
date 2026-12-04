@@ -63,7 +63,12 @@ theorem scheduledCounter_effectAverage {S : QFHEScheme} {original rounds cap tim
     (∀ (c : SourceCounters t K d) (E : Matrix (Qubits P.n) (Qubits P.n) ℂ),
       (X.counterEffect t c (arenaCore P.n rounds extra) E).re = ‖a‖^2 * ∑ s : Qubits w, ∑ p : NativeArenaHistory (ScheduledHistoryReport P) t,
         if scheduledHistoryCounters S right decode C₀ d κ L bits clip modes (ready s) p = c then
-          sourceEffectValue (embedOp E (nativeSourceLiveCore P.n t)) (φ s p) else 0) := by
+          sourceEffectValue (embedOp E (nativeSourceLiveCore P.n t)) (φ s p) else 0) ∧
+    (∀ (c : SourceCounters t K d) (select : Qubits (width original rounds K bits) → Prop),
+      (∑ y : Qubits area, if X.counts t y = c ∧ select (y ∘ place) then ‖X.state t y‖^2 else 0) =
+        ‖a‖^2 * ∑ s : Qubits w, ∑ p : NativeArenaHistory (ScheduledHistoryReport P) t,
+          if scheduledHistoryCounters S right decode C₀ d κ L bits clip modes (ready s) p = c ∧ select (ready s) then
+            bornWeight (φ s p) else 0) := by
   intro K base reserved extra area place read format anchor prepass A seed tape X t ht chart ready fair log φ a
     hSeed hFair hPath hExpected hState
   let Path := NativeArenaHistory (ScheduledHistoryReport P) t
@@ -85,7 +90,6 @@ theorem scheduledCounter_effectAverage {S : QFHEScheme} {original rounds cap tim
     congrArg (fun x => x ∘ originalCoins original rounds K bits) (hSeed s p)
   have hTapeAt (s : Qubits w) (p : Path) : tape (log s p) = (tapeLayout original rounds K bits).read (ready s) :=
     congrArg ((tapeLayout original rounds K bits).read) (hSeed s p)
-  intro c E
   let count (p : Key) := scheduledHistoryCounters S right decode C₀ d κ L bits clip modes (ready p.1) p.2
   have hCount (p : Key) (y : Qubits area) (hy : ∀ j, j ∉ Set.range chart.live → y j = record p j) : X.counts t y = count p := by
     have hAgree := (nativeMarkedRunHistory_agree (S := S) A decode C₀ d κ L bits clip modes seed tape t chart.live _ chart.support y
@@ -94,10 +98,30 @@ theorem scheduledCounter_effectAverage {S : QFHEScheme} {original rounds cap tim
       (ready p.1) t ht p.2 format anchor seed (fun x => tape x) (record p)
       (hPath p.1 p.2) (hSeedAt p.1 p.2) (hTapeAt p.1 p.2) (hExpected p.1 p.2)
     exact hAgree.trans hRecorded
-  have hEffect := X.counterEffect_eq_recordedHistory t c chart.live (nativeSourceLiveCore P.n t) (arenaCore P.n rounds extra)
-    chart.core record ket a key id Function.injective_id hTrace count hCount hPair E
-  rw [Fintype.sum_prod_type] at hEffect
-  exact hEffect
+  constructor
+  · intro c E
+    have hEffect := X.counterEffect_eq_recordedHistory t c chart.live (nativeSourceLiveCore P.n t) (arenaCore P.n rounds extra)
+      chart.core record ket a key id Function.injective_id hTrace count hCount hPair E
+    rw [Fintype.sum_prod_type] at hEffect
+    exact hEffect
+  · intro c select
+    let event (y : Qubits area) := X.counts t y = c ∧ select (y ∘ place)
+    have hEvent (p : Key) (y : Qubits area) (hy : ∀ j, j ∉ Set.range chart.live → y j = record p j) :
+        event y ↔ event (record p) := by
+      simp only [event,hCount p y hy,hCount p (record p) (fun _ _ => rfl),hPlace p y hy]
+    rw [hPair]
+    have h := arenaFairHistory_event chart.live record ket a key id Function.injective_id hTrace event hEvent
+    dsimp only at h
+    refine h.trans ?_
+    rw [Fintype.sum_prod_type]
+    apply congrArg (‖a‖^2 * ·)
+    apply Finset.sum_congr rfl
+    intro s _
+    apply Finset.sum_congr rfl
+    intro p _
+    have hc := hCount (s,p) (record (s,p)) (fun _ _ => rfl)
+    have hs := hSeed s p
+    exact if_congr (by simp only [event,hc,hs,count,record]) rfl rfl
 
 /-- The physical next-tag mass uses the same classical prefix event
 through the current raw replies and copied sign. -/
