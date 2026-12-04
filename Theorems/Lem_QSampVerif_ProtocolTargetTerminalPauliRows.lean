@@ -134,6 +134,48 @@ private theorem nativeTerminalPauliClearRows_trapZero {R B : Type*} [Fintype R] 
   ext z w
   simp only [Matrix.vecMulVec_apply,Pi.zero_apply,Pi.star_apply,zero_mul,Matrix.zero_apply]
 
+/-- The terminal clear law holds for any fixed outer operator on the
+remaining chart. In particular the operator may be formed directly
+from every original raw reply on a prover of any workspace width. -/
+theorem targetNativeTerminalPauliRows_ofOperator {v lam ambient : ℕ} {C : TargetCircuit} {L : ℕ → Type*}
+    [∀ j, Fintype (L j)] [∀ j, DecidableEq (L j)]
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
+    (step : ℕ → RoundStep ambient) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length) :
+    let R := targetNativePauliPath π cap b output step msg raw
+    let m := targetReadPadWidth v lam C
+    let k := TerminalStart lam C
+    let h := C.outW.length
+    let last := physicalReadPathEnd k h
+    let select (j : ℕ) := R.select j (R.raw j)
+    let accept (j : ℕ) (_ : Word v lam C j) := R.accept j
+    ∀ (U : ∀ j, Matrix (Word v lam C j × L (j+1)) (L j) ℂ)
+      (chart : ∀ j, k ≤ j → j < k+h → L j ≃ Word v lam C j × L (j+1)),
+    (∀ j (h₁ : k ≤ j) (h₂ : j < k+h) (u : L j → ℂ), U j *ᵥ u = u ∘ (chart j h₁ h₂).symm) →
+    ∀ (source : Qubits h → L last → ℂ) (ψ : L k → ℂ)
+      (F : Matrix (Qubits ambient) (L last) ℂ),
+    (∀ (w : ∀ i : Fin h, Word v lam C (k+i)) r,
+      ψ ((terminalReadBasis k h chart).symm (terminalReadWordsEquiv (Word v lam C) k h w,r)) =
+        nativeTerminalPauliInput π source (targetTerminalReadWord v lam C w,r)) →
+    ∀ q : FutureUseMasks m k h,
+    let table := (futureUseMasksEquiv m k h).symm q
+    let qFlat := (targetTerminalReadWord v lam C (fun i => (table i).1),
+      targetTerminalReadWord v lam C (fun i => (table i).2))
+    let result := ∑ y : FutureUseOutcomes m select accept k h,
+      amplitudeDensity (F *ᵥ loadedSuffixPlain m L U select accept k h q y ψ)
+    ((∀ j, (MeasurementBasis.z.flipSupport (nativeTerminalPauliErrors v h qFlat j)).card < 3^v) →
+      result = if ∀ j, MeasurementBasis.z.undetectedFlip v π (nativeTerminalPauliErrors v h qFlat j) then
+        physicalConjugation F (amplitudeDensity (source output)) else 0) ∧
+    (∀ j, ¬ (MeasurementBasis.z.flipSupport (nativeTerminalPauliErrors v h qFlat j)).map π.symm.toEmbedding ⊆
+      MeasurementBasis.z.unchecked → result = 0) := by
+  intro R m k h last select accept U chart hU source ψ F hInput q table qFlat result
+  have hRows : result =
+      ∑ y ∈ nativeTerminalPauliAccept v h π output,
+        let u (r : L last) := nativeTerminalPauliInput π source (y+qFlat.1,r)
+        physicalConjugation F (amplitudeDensity u) :=
+    targetNativeTerminalPauliRows_eq π cap b output step msg raw U chart hU source ψ F hInput q
+  exact ⟨fun hLow => hRows.trans (nativeTerminalPauliClearRows_lowWeight π source output F qFlat hLow),
+    fun j hTrap => hRows.trans (nativeTerminalPauliClearRows_trapZero π source output F qFlat j hTrap)⟩
+
 /-- The literal terminal Pauli path has the compiled conditional row
 whenever its low-weight errors pass the original decoder. A checked
 trap hit kills the same chronological branch at any Pauli weight. -/
@@ -173,14 +215,8 @@ theorem targetNativeTerminalPauliRows_factor {v lam ambient : ℕ} {C : TargetCi
     (∀ j, ¬ (MeasurementBasis.z.flipSupport (nativeTerminalPauliErrors v h qFlat j)).map π.symm.toEmbedding ⊆
       MeasurementBasis.z.unchecked → result = 0) := by
   intro R m k h last select accept U chart hU source ψ physical W K endPad hInput q table qFlat F result
-  have hRows : result =
-      ∑ y ∈ nativeTerminalPauliAccept v h π output,
-        let u (r : L last) := nativeTerminalPauliInput π source (y+qFlat.1,r)
-        physicalConjugation F (amplitudeDensity u) := by
-    simp only [result,Matrix.mulVec_mulVec]
-    exact targetNativeTerminalPauliRows_eq π cap b output step msg raw U chart hU source ψ F hInput q
-  exact ⟨fun hLow => hRows.trans (nativeTerminalPauliClearRows_lowWeight π source output F qFlat hLow),
-    fun j hTrap => hRows.trans (nativeTerminalPauliClearRows_trapZero π source output F qFlat j hTrap)⟩
+  simp only [result,Matrix.mulVec_mulVec]
+  exact targetNativeTerminalPauliRows_ofOperator π cap b output step msg raw U chart hU source ψ F hInput q
 
 end
 
