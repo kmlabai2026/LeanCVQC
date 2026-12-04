@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativeSourceMarkedPairPaths
+import Theorems.Lem_QSampVerif_SourceDependentTaggedWindows
 
 set_option autoImplicit false
 set_option maxHeartbeats 2200000
@@ -466,5 +467,62 @@ theorem nativeSourceMarkedPairWindows_ensemble (P : Prover) (S : QFHEScheme) (κ
   | inr f =>
     simp only [K,M,hm]
     exact projectedMarkedPairStep i.val S κ L (first i.val) (second i.val) (choose i.val) f right previous
+
+/-- A test or surplus original attempt acts at the current native chart
+and retains the literal original private request and both raw replies. -/
+noncomputable def nativeSourceMarkedSideOrdinary (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (decode : RSPFirstDecoder) (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest) (right : Bool)
+    (k i : ℕ) : NativeSourceKetHistory P.n k →ₗ[ℝ] NativeSourceKetHistory P.n k :=
+  positiveSideStep right (unretainedPairStep k S κ L (nativeOriginalSourceStep P k i false)
+    (nativeOriginalSourceStep P k i true) decode (request i))
+
+/-- A retained attempt uses its original first and second prover
+clocks, with the one ideal, real or marked operation selected at its
+current retained position. -/
+noncomputable def nativeSourceMarkedSideRetained (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (anchor : ℕ → Fin 9) (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice) (right : Bool)
+    (k i : ℕ) (mode : Bool ⊕ SourceDefectFamily) : NativeSourceKetHistory P.n k →ₗ[ℝ] NativeSourceKetHistory P.n (k+1) :=
+  let first := nativeOriginalSourceStep P k i false
+  let second := nativeOriginalSourceStep P k i true
+  let kept := match mode with
+    | .inl b => preparationPairStep k S κ L first second (fun h => {choose k h with ideal := b})
+    | .inr f => markedPairStep k S κ L first second (choose k) f
+  (positiveSideStep right (secondPairStep k second (anchor k))).comp (positiveSideStep right kept)
+
+/-- Replay one side according to the actual chronological attempt list.
+Skipped source attempts and the original retained reply clocks survive
+the passage from windows to a single forward schedule. -/
+theorem nativeSourceMarkedSideWindows_tagged (P : Prover) (S : QFHEScheme) (κ L : ℕ)
+    (windows : RSPKeepWindows) (anchor : ℕ → Fin 9) (decode : RSPFirstDecoder)
+    (request : ℕ → List NativeSourcePublicRecord → RSPAttemptRequest)
+    (choose : ℕ → List NativeSourcePublicRecord → NativeSourceChoice)
+    (ψ : QState P.n) (mode : Fin windows.before.length → Bool ⊕ SourceDefectFamily) (right : Bool) :
+    let K := windows.before.length
+    let U := nativeSourceMarkedSideOrdinary P S κ L decode request right
+    let R (k i : ℕ) := nativeSourceMarkedSideRetained P S κ L anchor choose right k i
+      (if h : k < K then mode ⟨k,h⟩ else .inl false)
+    let initial : NativeSourceKetHistory P.n 0 := Finsupp.single ([],ψ) 1
+    windows.tagged.foldl (dependentSourceTaggedStep U R) ⟨0,initial⟩ =
+      (⟨K,nativeSourceMarkedSideWindows P S κ L windows anchor decode request choose ψ mode right⟩ :
+        Σ k, NativeSourceKetHistory P.n k) := by
+  intro K U R initial
+  rw [dependentSourceKeepWindows_eq_tagged]
+  have hAt (j : Fin K) :
+      let first := nativeOriginalRetainedStep P windows false j.val
+      let second := nativeOriginalRetainedStep P windows true j.val
+      let kept := match mode j with
+        | .inl b => positiveSideStep right (preparationPairStep j.val S κ L first second
+          (fun h => {choose j.val h with ideal := b}))
+        | .inr f => positiveSideStep right (markedPairStep j.val S κ L first second (choose j.val) f)
+      R j.val (windows.before.get j).2 =
+        (positiveSideStep right (secondPairStep j.val second (anchor j.val))).comp kept := by
+    intro first second kept
+    have hIndex : (windows.before[j.val]?).getD ([],0) = windows.before.get j := by
+      rw [List.getElem?_eq_getElem j.isLt,Option.getD_some]
+      rfl
+    simp only [R,nativeSourceMarkedSideRetained,dif_pos j.isLt,kept,first,second,nativeOriginalRetainedStep,hIndex]
+    cases mode j <;> rfl
+  simp only [hAt]
+  rfl
 
 end QSampVerif.HNTest.NativeLabel
