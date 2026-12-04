@@ -12,7 +12,8 @@ open scoped Classical
 private theorem decoderHData_injective : Function.Injective decoderHData :=
   fun _ _ h => decoderHadamardWire.injective (finProdFinEquiv.injective h)
 
-private theorem decoderFramePrefix_pending {v : ℕ} (π : Equiv.Perm (Positions v))
+/-- Each original decoder read preserves the key on every later data packet. -/
+theorem decoderFramePrefix_pending {v : ℕ} (π : Equiv.Perm (Positions v))
     (keys : DecoderPairKeys v) (raw : Fin 11 → BellRecord v) (k : RegisterKeys v 42) (n : Fin 12)
     (z : RegisterKeys v 42 × ℂ) (h : decoderFramePrefix π keys raw k n = some z)
     (g : Fin 11) (hg : n.val ≤ g.val) : z.1 (decoderHData g) = k (decoderHData g) := by

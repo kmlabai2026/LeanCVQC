@@ -18,12 +18,14 @@ private noncomputable def registerCNOTKeysEquiv {v n : ℕ} (place : Fin 2 ↪ F
 private theorem registerCNOTKeysEquiv_apply {v n : ℕ} (place : Fin 2 ↪ Fin n) (k : RegisterKeys v n) :
     registerCNOTKeysEquiv place k = registerCNOTKeys place k := rfl
 
-private noncomputable def addressedCnotKeysEquiv {G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n) :
+/-- Each actual address-distinct CNOT update composes a permutation of
+the complete physical pad table. -/
+noncomputable def addressedCnotKeysEquiv {G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n) :
     List G → RegisterKeys v n ≃ RegisterKeys v n
   | [] => Equiv.refl _
   | g::gs => (registerCNOTKeysEquiv (address g)).trans (addressedCnotKeysEquiv address gs)
 
-private theorem addressedCnotKeysEquiv_apply {G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n)
+theorem addressedCnotKeysEquiv_apply {G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n)
     (gs : List G) (k : RegisterKeys v n) : addressedCnotKeysEquiv address gs k = runAddressedCnotKeys address gs k := by
   induction gs generalizing k with
   | nil => rfl

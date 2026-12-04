@@ -353,7 +353,9 @@ theorem runSyndromeKeys_zero (v : ℕ) : runSyndromeKeys (v := v) (fun _ => ⟨0
   unfold runSyndromeKeys
   rw [addressedCipher_zeroKeys,addressedCipher_zeroKeys]
 
-private theorem addressedCipher_applyPads {Ref G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n)
+/-- An addressed physical CNOT word transports every original packet
+pad with coherence on all remaining physical ports. -/
+theorem addressedCipher_applyPads {Ref G : Type*} {v n : ℕ} (address : G → Fin 2 ↪ Fin n)
     (gs : List G) (π : Equiv.Perm (Positions v)) (k : RegisterKeys v n) (f : RegisterBasis v n → Ref → ℂ) :
     runAddressedCnotCipher address gs (applyRegisterPads π k f) =
       applyRegisterPads π (runAddressedCnotKeys address gs k) (runAddressedCnotCipher address gs f) := by

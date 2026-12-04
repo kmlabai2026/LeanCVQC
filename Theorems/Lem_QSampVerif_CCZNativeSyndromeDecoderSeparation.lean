@@ -106,7 +106,8 @@ theorem syndromeBasisReport_bellFiber (g : Fin 11) (x : Qubits ambient) :
   intro a p
   exact P.decoderFiberBase_agrees node member g x _ (P.syndromeCheck_outsideBell node member a g p)
 
-private theorem decoderResource_outsideSyndrome (g : Fin 11) (s : Fin 2) (p : Positions v) :
+/-- The original fresh decoder resources survive the earlier syndrome measurement. -/
+theorem decoderResource_outsideSyndrome (g : Fin 11) (s : Fin 2) (p : Positions v) :
     P.place (.inr (node,CCZNodeAuxPacket.decoderH g s),finProdFinEquiv p) ∉ Set.range (P.syndromePlace node member) := by
   rintro ⟨⟨r,j⟩,h⟩
   have he := congrArg Prod.fst (P.place.injective h)
