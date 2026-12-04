@@ -82,11 +82,16 @@ response and then the verifier's replayed continuation. Summing the
 two clipped-bit candidates has exactly the same value as the original
 native execution, because each full raw reply selects its only valid
 clipped bit. -/
-theorem nativeMBQCOriginalHorizontal_accepted_actual {O R : Type*} [DecidableEq O] [Fintype R]
+theorem nativeMBQCOriginalHorizontal_accepted_of_rawCore {O R : Type*} [DecidableEq O] [Fintype R]
     (P : Prover) (s : RoundStep P.n) (cap : ℕ) (mode : MBQCHorizontalMode) (left right : Key) (mask : Bool)
     (K L : Matrix (Qubits P.n) (W × (Bool × R)) ℂ) (rest : Matrix R R ℂ) (ψ φ : W × (Bool × R) → ℂ)
-    (history : Transcript) (start rounds : ℕ) (hStep : P.steps[start]? = some s)
-    (next : Key → Transcript → Str) (output : Key → Transcript → Option O) :
+    (history : Transcript) (start rounds : ℕ) (next : Key → Transcript → Str) (output : Key → Transcript → Option O)
+    (hRaw : ∀ (send : Transcript → Str) (finish : Transcript → Option O)
+      (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ) (o : O),
+      let msg := send history
+      nativeAcceptedOutput P send finish start (rounds+1) history ρ o =
+        ∑ a : Qubits s.outW.length, let A := answerOperator s msg a
+          nativeAcceptedOutput P send finish (start+1) rounds (history++[(msg,List.ofFn a)]) (A*ρ*Aᴴ) o) :
     let chart := nativeMBQCMeasuredChart R
     let old := ((padXT left.1 left.2 ⊗ₖ padXT right.1 right.2) ⊗ₖ rest).submatrix chart chart
     let ρ := Matrix.vecMulVec ((K * old) *ᵥ ψ) (star ((L * old) *ᵥ φ))
@@ -124,7 +129,7 @@ theorem nativeMBQCOriginalHorizontal_accepted_actual {O R : Type*} [DecidableEq 
   simp_rw [hTerm]
   rw [Finset.sum_comm]
   funext o
-  have hCore := nativeAcceptedOutput_measuredRawCore P G F start rounds history s hStep ρ o
+  have hCore := hRaw G F ρ o
   have hMsg : G history = msg := by simp [G,originalHorizontalNext,msg]
   dsimp only at hCore
   rw [hMsg] at hCore
@@ -139,6 +144,27 @@ theorem nativeMBQCOriginalHorizontal_accepted_actual {O R : Type*} [DecidableEq 
   · intro b _ hb
     simp [Ne.symm hb]
   · simp
+
+/-- The unexpanded horizontal cross term runs the actual first native
+response and then the verifier's replayed continuation. Summing the
+two clipped-bit candidates has exactly the same value as the original
+native execution, because each full raw reply selects its only valid
+clipped bit. -/
+theorem nativeMBQCOriginalHorizontal_accepted_actual {O R : Type*} [DecidableEq O] [Fintype R]
+    (P : Prover) (s : RoundStep P.n) (cap : ℕ) (mode : MBQCHorizontalMode) (left right : Key) (mask : Bool)
+    (K L : Matrix (Qubits P.n) (W × (Bool × R)) ℂ) (rest : Matrix R R ℂ) (ψ φ : W × (Bool × R) → ℂ)
+    (history : Transcript) (start rounds : ℕ) (hStep : P.steps[start]? = some s)
+    (next : Key → Transcript → Str) (output : Key → Transcript → Option O) :
+    let chart := nativeMBQCMeasuredChart R
+    let old := ((padXT left.1 left.2 ⊗ₖ padXT right.1 right.2) ⊗ₖ rest).submatrix chart chart
+    let ρ := Matrix.vecMulVec ((K * old) *ᵥ ψ) (star ((L * old) *ᵥ φ))
+    (∑ raw : Bool, originalHorizontalAcceptedCross P s cap mode ⟨left,right,mask,raw⟩ K L rest ψ φ
+      history (start+1) rounds next output) =
+      nativeAcceptedOutput P (originalHorizontalNext history cap mode left right mask next)
+        (originalHorizontalOutput history.length cap mode left right mask output) start (rounds+1) history ρ := by
+  apply nativeMBQCOriginalHorizontal_accepted_of_rawCore P s cap mode left right mask K L rest ψ φ history start rounds next output
+  intro send finish ρ o
+  exact nativeAcceptedOutput_measuredRawCore P send finish start rounds history s hStep ρ o
 
 /-- The original native execution averaged over the actual old pad keys
 and verifier mask equals its factored public-command, updated-key, and

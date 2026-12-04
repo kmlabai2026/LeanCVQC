@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeMBQCDirectHorizontal
 import Theorems.Lem_QSampVerif_NativeMBQCActualHorizontal
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalPath
 
 set_option autoImplicit false
 set_option maxHeartbeats 1800000
@@ -133,14 +134,17 @@ theorem nativeMBQCWholeDirectHorizontal_accepted {O R : Type*} [DecidableEq O] [
   have hCard : Fintype.card (W × W) = 4 := by decide
   rw [hCard]
   norm_num
-/-- The original native execution averaged over the actual old pad keys
-and verifier mask equals its factored public-command, updated-key, and
-measured-Pauli history at this edge. -/
-theorem nativeMBQCWholeDirectHorizontal_accepted_actual {O R : Type*} [DecidableEq O] [Fintype R] [DecidableEq R]
+private theorem nativeMBQCWholeDirectHorizontal_accepted_of_rawCore {O R : Type*} [DecidableEq O] [Fintype R] [DecidableEq R]
     (P : Prover) (s : RoundStep P.n) (cap : ℕ)
     (mode : MBQCHorizontalMode) (K L : Matrix (Qubits P.n) (W × (Bool × R)) ℂ) (rest : Matrix R R ℂ)
-    (ψ φ : W × (Bool × R) → ℂ) (history : Transcript) (start rounds : ℕ) (hStep : P.steps[start]? = some s)
-    (next : Key → Transcript → Str) (output : Key → Transcript → Option O) :
+    (ψ φ : W × (Bool × R) → ℂ) (history : Transcript) (start rounds : ℕ)
+    (next : Key → Transcript → Str) (output : Key → Transcript → Option O)
+    (hRaw : ∀ (send : Transcript → Str) (finish : Transcript → Option O)
+      (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ) (o : O),
+      let msg := send history
+      nativeAcceptedOutput P send finish start (rounds+1) history ρ o =
+        ∑ a : Qubits s.outW.length, let A := answerOperator s msg a
+          nativeAcceptedOutput P send finish (start+1) rounds (history++[(msg,List.ofFn a)]) (A*ρ*Aᴴ) o) :
     let chart := nativeMBQCMeasuredChart R
     let old (left right : Key) := ((padXT left.1 left.2 ⊗ₖ padXT right.1 right.2) ⊗ₖ rest).submatrix chart chart
     let ρ (left right : Key) := Matrix.vecMulVec ((K * old left right) *ᵥ ψ)
@@ -162,9 +166,49 @@ theorem nativeMBQCWholeDirectHorizontal_accepted_actual {O R : Type*} [Decidable
       intro right _
       apply Finset.sum_congr rfl
       intro mask _
-      exact (nativeMBQCOriginalHorizontal_accepted_actual P s cap mode left right mask K L rest ψ φ
-        history start rounds hStep next output).symm
+      exact (nativeMBQCOriginalHorizontal_accepted_of_rawCore P s cap mode left right mask K L rest ψ φ
+        history start rounds next output hRaw).symm
     _ = _ := nativeMBQCWholeDirectHorizontal_accepted P s cap mode K L rest ψ φ history (start+1) rounds next output
+
+/-- The original native execution averaged over the actual old pad keys
+and verifier mask equals its factored public-command, updated-key, and
+measured-Pauli history at this edge. -/
+theorem nativeMBQCWholeDirectHorizontal_accepted_actual {O R : Type*} [DecidableEq O] [Fintype R] [DecidableEq R]
+    (P : Prover) (s : RoundStep P.n) (cap : ℕ)
+    (mode : MBQCHorizontalMode) (K L : Matrix (Qubits P.n) (W × (Bool × R)) ℂ) (rest : Matrix R R ℂ)
+    (ψ φ : W × (Bool × R) → ℂ) (history : Transcript) (start rounds : ℕ) (hStep : P.steps[start]? = some s)
+    (next : Key → Transcript → Str) (output : Key → Transcript → Option O) :
+    let chart := nativeMBQCMeasuredChart R
+    let old (left right : Key) := ((padXT left.1 left.2 ⊗ₖ padXT right.1 right.2) ⊗ₖ rest).submatrix chart chart
+    let ρ (left right : Key) := Matrix.vecMulVec ((K * old left right) *ᵥ ψ)
+      (star ((L * old left right) *ᵥ φ))
+    (512 : ℂ)⁻¹ • (∑ left : Key, ∑ right : Key, ∑ mask : Bool,
+      nativeAcceptedOutput P (originalHorizontalNext history cap mode left right mask next)
+        (originalHorizontalOutput history.length cap mode left right mask output) start (rounds+1) history (ρ left right)) =
+      (128 : ℂ)⁻¹ • ∑ δ : ZMod 8, ∑ key : Key,
+        factoredHorizontalDirectAcceptedCross P s cap mode δ key K L rest ψ φ history (start+1) rounds next output :=
+  nativeMBQCWholeDirectHorizontal_accepted_of_rawCore P s cap mode K L rest ψ φ history start rounds next output
+    (fun send finish ρ o => nativeAcceptedOutput_measuredRawCore P send finish start rounds history s hStep ρ o)
+
+/-- The original arbitrary prover may omit a physical round. Its unique
+empty reply still gives the exact public-command and updated-key average. -/
+theorem nativeMBQCWholeDirectHorizontal_accepted_originalProverStep {O R : Type*} [DecidableEq O] [Fintype R] [DecidableEq R]
+    (P : Prover) (cap : ℕ)
+    (mode : MBQCHorizontalMode) (K L : Matrix (Qubits P.n) (W × (Bool × R)) ℂ) (rest : Matrix R R ℂ)
+    (ψ φ : W × (Bool × R) → ℂ) (history : Transcript) (start rounds : ℕ)
+    (next : Key → Transcript → Str) (output : Key → Transcript → Option O) :
+    let s := nativePacketProverStep P start
+    let chart := nativeMBQCMeasuredChart R
+    let old (left right : Key) := ((padXT left.1 left.2 ⊗ₖ padXT right.1 right.2) ⊗ₖ rest).submatrix chart chart
+    let ρ (left right : Key) := Matrix.vecMulVec ((K * old left right) *ᵥ ψ)
+      (star ((L * old left right) *ᵥ φ))
+    (512 : ℂ)⁻¹ • (∑ left : Key, ∑ right : Key, ∑ mask : Bool,
+      nativeAcceptedOutput P (originalHorizontalNext history cap mode left right mask next)
+        (originalHorizontalOutput history.length cap mode left right mask output) start (rounds+1) history (ρ left right)) =
+      (128 : ℂ)⁻¹ • ∑ δ : ZMod 8, ∑ key : Key,
+        factoredHorizontalDirectAcceptedCross P s cap mode δ key K L rest ψ φ history (start+1) rounds next output :=
+  nativeMBQCWholeDirectHorizontal_accepted_of_rawCore P (nativePacketProverStep P start) cap mode K L rest ψ φ
+    history start rounds next output (nativeMBQCOriginalRawCore P start rounds history)
 
 end
 
