@@ -11,7 +11,7 @@ open QAlgorithms QAlgorithms.Complexity HonestSourceEval TrapCode TriorthogonalC
 /-- An accepted controlled raw group installs the analytic next working
 keys on the actual target packets with the earlier private control and
 its corresponding masked resource choice. -/
-theorem targetCCZControlledStep_aligned {v base height ambient reports : ℕ} {roster : List Str}
+theorem targetCCZControlledStep_alignedGroup {v base height ambient reports : ℕ} {roster : List Str}
     {R : TargetCCZAuxiliaryBank v base height roster} {incoming : Fin 6 → Str}
     (G : TargetCCZInjectionGeometry R incoming ambient) (fallback : Fin 6 → NativeRosterKeyOrigin v roster)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
@@ -30,11 +30,12 @@ theorem targetCCZControlledStep_aligned {v base height ambient reports : ℕ} {r
     (∀ r : Fin (nativeUseWorkingCount stage.castSucc), targetCCZNativeWorkingKeys G fallback s selected stage.castSucc r =
       boundary stage.castSucc (useWire (Fin.ofNat 6 r.val))) →
     (∀ p : TargetCCZAuxPacket, stage.val ≤ p.openCut.val → targetCCZBankKey G fallback s (.inr p) = source (.inr p)) →
-    decodeNativeUse split tracks π aux key (useBankRawRecord raw) = some decoded →
+    (NativeUseGroup.controlled g).verifierAccepts v π (useBankRawRecord raw) decoded
+      (nativeUseGroupMeasuredPads split tracks π decoded key aux (.controlled g)) →
     ∃ next, targetCCZNativeAdvance G fallback split tracks π order stage.val reply s = some next ∧
       ∀ r : Fin (nativeUseWorkingCount stage.succ), targetCCZNativeWorkingKeys G fallback next selected stage.succ r =
         boundary stage.succ (useWire (Fin.ofNat 6 r.val)) := by
-  intro stage original key aux reply boundary hKnown hDecoded hBefore hFresh hDecode
+  intro stage original key aux reply boundary hKnown hDecoded hBefore hFresh hStrict
   let P := targetCCZPlacedUse G fallback split tracks selected stage
   let row := finCongr (cczControlledWrites g)
   let read : RegisterKeys v 16 := P.readKeys s ∘ finCongr (cczControlledReads g)
@@ -58,7 +59,6 @@ theorem targetCCZControlledStep_aligned {v base height ambient reports : ℕ} {r
   rw [hP] at hWritten
   have hOutput (j : Fin 4) : write j.castSucc = pre (useControlledEndpoint g j) := hWritten.1 j
   have hCorrection : write 4 = pre (useWire (cczUseCorrectionWire g)) := hWritten.2
-  have hStrict := (decodeNativeUse_eq_some_iff_groups split tracks π aux key (useBankRawRecord raw) decoded).mp hDecode (.controlled g)
   have hLabels : decodeBellPairs v 8 π (fun j => read (bellReadAddressPair j 0)) (fun j => read (bellReadAddressPair j 1))
       ((useBankRawRecord raw).2.1 g) = some labels := by
     exact (congrArg (fun p : (Fin 8 → Pad (Positions v)) × (Fin 8 → Pad (Positions v)) =>
@@ -95,5 +95,33 @@ theorem targetCCZControlledStep_aligned {v base height ambient reports : ℕ} {r
     change _ = targetCCZAlignedBoundaryKeys split tracks π decoded key stage.succ _
     rw [hAligned]
     exact hResult.trans (congrFun (congrArg (targetCCZAlignedAfterKeys split tracks π decoded stage) hPrep.symm) _)
+
+/-- Specialize the strict local transition to a completely decoded original record. -/
+theorem targetCCZControlledStep_aligned {v base height ambient reports : ℕ} {roster : List Str}
+    {R : TargetCCZAuxiliaryBank v base height roster} {incoming : Fin 6 → Str}
+    (G : TargetCCZInjectionGeometry R incoming ambient) (fallback : Fin 6 → NativeRosterKeyOrigin v roster)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (order : Fin 3 → Bool) (selected : Fin 3 → Bool) (source : (Fin 6 ⊕ TargetCCZAuxPacket) → Pad (Positions v))
+    (raw : CCZGlobalPreparationLayout.UseBankReports v) (decoded : UseDecodedRecord)
+    (hCount : ∀ stage, (cczUseReadWord stage).length*(3*7^v) ≤ reports)
+    (g : Fin 3) (s : NativeCCZKeyState v) (hSize : s.pads.length = ambient) :
+    let stage := cczUseControlCut g
+    let original := targetCCZOriginalUsePads tracks selected source
+    let key := originalNativeUseKeys original
+    let aux := originalNativeUseAux original
+    let reply := List.ofFn (paddedOutcome (hCount stage) ((nativeRawPacketEquiv v _).symm (raw stage)))
+    let boundary := targetCCZAlignedBoundaryKeys split tracks π decoded key
+    (∀ j, (cczUseControlCut j).val ≤ stage.val → s.verifierState.member 0 0 j = selected j) →
+    s.verifierState.privateControl 0 0 g = useDecodedBit decoded.2.2 g →
+    (∀ r : Fin (nativeUseWorkingCount stage.castSucc), targetCCZNativeWorkingKeys G fallback s selected stage.castSucc r =
+      boundary stage.castSucc (useWire (Fin.ofNat 6 r.val))) →
+    (∀ p : TargetCCZAuxPacket, stage.val ≤ p.openCut.val → targetCCZBankKey G fallback s (.inr p) = source (.inr p)) →
+    decodeNativeUse split tracks π aux key (useBankRawRecord raw) = some decoded →
+    ∃ next, targetCCZNativeAdvance G fallback split tracks π order stage.val reply s = some next ∧
+      ∀ r : Fin (nativeUseWorkingCount stage.succ), targetCCZNativeWorkingKeys G fallback next selected stage.succ r =
+        boundary stage.succ (useWire (Fin.ofNat 6 r.val)) := by
+  intro stage original key aux reply boundary hKnown hDecoded hBefore hFresh hDecode
+  exact targetCCZControlledStep_alignedGroup G fallback split tracks π order selected source raw decoded hCount g s hSize
+    hKnown hDecoded hBefore hFresh ((decodeNativeUse_eq_some_iff_groups split tracks π aux key (useBankRawRecord raw) decoded).mp hDecode (.controlled g))
 
 end QSampVerif

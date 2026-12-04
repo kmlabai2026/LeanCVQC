@@ -11,7 +11,7 @@ open QAlgorithms QAlgorithms.Complexity HonestSourceEval TrapCode TriorthogonalC
 
 /-- A grouped strict H report accepted on the chosen original pads
 passes the actual target callback and produces the next working keys. -/
-theorem targetCCZHadamardStep_aligned {v base height ambient reports : ℕ} {roster : List Str}
+theorem targetCCZHadamardStep_alignedGroup {v base height ambient reports : ℕ} {roster : List Str}
     {R : TargetCCZAuxiliaryBank v base height roster} {incoming : Fin 6 → Str}
     (G : TargetCCZInjectionGeometry R incoming ambient) (fallback : Fin 6 → NativeRosterKeyOrigin v roster)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
@@ -29,11 +29,12 @@ theorem targetCCZHadamardStep_aligned {v base height ambient reports : ℕ} {ros
     (∀ r : Fin (nativeUseWorkingCount stage.castSucc), targetCCZNativeWorkingKeys G fallback s selected stage.castSucc r =
       boundary stage.castSucc (useWire (Fin.ofNat 6 r.val))) →
     (∀ p : TargetCCZAuxPacket, stage.val ≤ p.openCut.val → targetCCZBankKey G fallback s (.inr p) = source (.inr p)) →
-    decodeNativeUse split tracks π aux key (useBankRawRecord raw) = some decoded →
+    (NativeUseGroup.hadamard g).verifierAccepts v π (useBankRawRecord raw) decoded
+      (nativeUseGroupMeasuredPads split tracks π decoded key aux (.hadamard g)) →
     ∃ next, targetCCZNativeAdvance G fallback split tracks π order stage.val reply s = some next ∧
       ∀ r : Fin (nativeUseWorkingCount stage.succ), targetCCZNativeWorkingKeys G fallback next selected stage.succ r =
         boundary stage.succ (useWire (Fin.ofNat 6 r.val)) := by
-  intro stage original key aux reply boundary hKnown hBefore hFresh hDecode
+  intro stage original key aux reply boundary hKnown hBefore hFresh hStrict
   let P := targetCCZPlacedUse G fallback split tracks selected stage
   let prepared := if g = 0 then P.prelude stage s else s
   let a : Fin (cczUseReadRoleCount stage) := ⟨0,Nat.zero_lt_of_lt (cczHadamardReads g)⟩
@@ -44,7 +45,6 @@ theorem targetCCZHadamardStep_aligned {v base height ambient reports : ℕ} {ros
   have hMeasured := targetCCZHadamardReadKeys_eq G fallback split tracks π s hSize g selected decoded source
     hKnown hBefore (hFresh (.hadamard g 0) le_rfl)
   rw [hP] at hMeasured
-  have hStrict := (decodeNativeUse_eq_some_iff_groups split tracks π aux key (useBankRawRecord raw) decoded).mp hDecode (.hadamard g)
   change decodeBell v π _ _ ((useBankRawRecord raw).1 g) = some (decoded.1 g) at hStrict
   have hLabel : decodeBell v π (P.readKeys prepared a) (P.readKeys prepared b) ((useBankRawRecord raw).1 g) =
       some (decoded.1 g) := by
@@ -110,5 +110,32 @@ theorem targetCCZHadamardStep_aligned {v base height ambient reports : ℕ} {ros
     change _ = targetCCZAlignedBoundaryKeys split tracks π decoded key stage.succ _
     rw [hAligned]
     exact hResult.trans (congrFun hAfter _).symm
+
+/-- Specialize the strict local transition to a completely decoded original record. -/
+theorem targetCCZHadamardStep_aligned {v base height ambient reports : ℕ} {roster : List Str}
+    {R : TargetCCZAuxiliaryBank v base height roster} {incoming : Fin 6 → Str}
+    (G : TargetCCZInjectionGeometry R incoming ambient) (fallback : Fin 6 → NativeRosterKeyOrigin v roster)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (order : Fin 3 → Bool) (selected : Fin 3 → Bool) (source : (Fin 6 ⊕ TargetCCZAuxPacket) → Pad (Positions v))
+    (raw : CCZGlobalPreparationLayout.UseBankReports v) (decoded : UseDecodedRecord)
+    (hCount : ∀ stage, (cczUseReadWord stage).length*(3*7^v) ≤ reports)
+    (g : Fin 4) (s : NativeCCZKeyState v) (hSize : s.pads.length = ambient) :
+    let stage := cczUseOpenHadamard g
+    let original := targetCCZOriginalUsePads tracks selected source
+    let key := originalNativeUseKeys original
+    let aux := originalNativeUseAux original
+    let reply := List.ofFn (paddedOutcome (hCount stage) ((nativeRawPacketEquiv v _).symm (raw stage)))
+    let boundary := targetCCZAlignedBoundaryKeys split tracks π decoded key
+    (∀ j, (cczUseControlCut j).val ≤ stage.val → s.verifierState.member 0 0 j = selected j) →
+    (∀ r : Fin (nativeUseWorkingCount stage.castSucc), targetCCZNativeWorkingKeys G fallback s selected stage.castSucc r =
+      boundary stage.castSucc (useWire (Fin.ofNat 6 r.val))) →
+    (∀ p : TargetCCZAuxPacket, stage.val ≤ p.openCut.val → targetCCZBankKey G fallback s (.inr p) = source (.inr p)) →
+    decodeNativeUse split tracks π aux key (useBankRawRecord raw) = some decoded →
+    ∃ next, targetCCZNativeAdvance G fallback split tracks π order stage.val reply s = some next ∧
+      ∀ r : Fin (nativeUseWorkingCount stage.succ), targetCCZNativeWorkingKeys G fallback next selected stage.succ r =
+        boundary stage.succ (useWire (Fin.ofNat 6 r.val)) := by
+  intro stage original key aux reply boundary hKnown hBefore hFresh hDecode
+  exact targetCCZHadamardStep_alignedGroup G fallback split tracks π order selected source raw decoded hCount g s hSize
+    hKnown hBefore hFresh ((decodeNativeUse_eq_some_iff_groups split tracks π aux key (useBankRawRecord raw) decoded).mp hDecode (.hadamard g))
 
 end QSampVerif

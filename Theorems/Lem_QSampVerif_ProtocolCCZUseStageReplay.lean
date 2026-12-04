@@ -55,6 +55,45 @@ by the strict decoder. -/
 def nativeCCZUseFeedbackPackets (stage : Fin 10) : ℕ :=
   ![2,1,2,16,2,1,16,1,16,2] stage
 
+/-- Every accepted native use transition has the full authenticated reply. -/
+theorem nativeCCZUseAdvance_width_of_some {v ambient : ℕ} {roster : List Str}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (s : NativeCCZKeyState v) (decoded order : Bool) (cell : ℕ) (stage : Fin 10)
+    (P : NativeCCZPlacedUse v (cczUseReadRoleCount stage) (cczUseWriteRoleCount stage) ambient roster)
+    (raw : Str) (t : NativeCCZKeyState v)
+    (h : nativeCCZUseAdvance split tracks π s raw decoded order cell stage P = some t) :
+    nativeCCZUseFeedbackPackets stage*(3*7^v) ≤ raw.length := by
+  have hH {rows : ℕ} (P : NativeCCZPlacedUse v rows 1 ambient roster) (a b : Fin rows) (s : NativeCCZKeyState v)
+      (he : useHAdvance P a b π s raw = some t) : 2*(3*7^v) ≤ raw.length := by
+    by_contra hShort
+    simp [useHAdvance,nativeCCZAuthenticatedHKeys,hShort,NativeCCZPlacedUse.applyPatch] at he
+  have hD {rows : ℕ} (P : NativeCCZPlacedUse v rows 0 ambient roster) (B : MeasurementBasis)
+      (a : Fin rows) (s : NativeCCZKeyState v) (he : useControlAdvance P B a π s raw order cell = some t) :
+      3*7^v ≤ raw.length := by
+    by_contra hShort
+    simp [useControlAdvance,nativeCCZAuthenticatedControl,hShort] at he
+  have hC (P : NativeCCZPlacedUse v 16 5 ambient roster) (g : Fin 3)
+      (he : useCNOTAdvance P split tracks g π s raw decoded = some t) : 16*(3*7^v) ≤ raw.length := by
+    by_contra hShort
+    simp [useCNOTAdvance,nativeCCZAuthenticatedControlledKeys,hShort,NativeCCZPlacedUse.applyPatch] at he
+  fin_cases stage
+  · exact hH P _ _ _ h
+  · change 1*(3*7^v) ≤ raw.length
+    rw [Nat.one_mul]
+    exact hD P .x _ _ h
+  · exact hH P _ _ _ h
+  · exact hC P 0 h
+  · exact hH P _ _ _ h
+  · change 1*(3*7^v) ≤ raw.length
+    rw [Nat.one_mul]
+    exact hD P .z _ _ h
+  · exact hC P 1 h
+  · change 1*(3*7^v) ≤ raw.length
+    rw [Nat.one_mul]
+    exact hD P .z _ _ h
+  · exact hC P 2 h
+  · exact hH P _ _ _ h
+
 private theorem feedbackPrefix_guard {n : ℕ} {raw other : Str} (h : raw.take n = other.take n) :
     n ≤ raw.length ↔ n ≤ other.length := by
   have he := congrArg List.length h
