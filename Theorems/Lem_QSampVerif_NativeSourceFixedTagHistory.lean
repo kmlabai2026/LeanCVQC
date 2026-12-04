@@ -150,6 +150,19 @@ theorem nativeSourceFixedTagHistoryKraus_withLabels {S : QFHEScheme} {κ L n K :
     nativeSourceFixedTagHistoryKraus (fun i => (J i).withLabels (label i)) D I bad s =
       nativeSourceFixedTagHistoryKraus J D I bad s := rfl
 
+/-- Keep the original preparation branch at pristine calls and the
+specified physical response at designated defects. -/
+noncomputable def nativeSourceFixedHistoryOriginalStep {S : QFHEScheme} {κ L n K : ℕ}
+    (J : ∀ i : Fin K, NativeSourceFixedIdealCall S κ L (nativeSourceWidth n i.val))
+    (D : Finset (Fin K)) (I : Fin K → Type*) [∀ i, Fintype (I i)]
+    (bad : ∀ i : Fin K, I i → Matrix (Qubits (nativeSourceWidth n (i.val+1))) (Qubits (nativeSourceWidth n i.val)) ℂ)
+    (i : Fin K) : Matrix (Qubits (nativeSourceWidth n i.val)) (Qubits (nativeSourceWidth n i.val)) ℂ →ₗ[ℝ]
+      Matrix (Qubits (nativeSourceWidth n (i.val+1))) (Qubits (nativeSourceWidth n (i.val+1))) ℂ :=
+  if i ∈ D then fixedSourceKrausLinear (bad i) else fixedSourceKrausLinear (J i).original
+
+noncomputable def nativeSourceFixedOrientationWeight {K : ℕ} (D : Finset (Fin K)) : ℝ :=
+  ∏ i : Fin K, if i ∈ D then 1 / 2 else 1 / 512
+
 /-- On a fixed original raw history, resolve copied orientations at the
 pristine calls and preload the fresh physical banks. A specified defect's
 original branch acts on the same live state and has no fresh ideal tag.
@@ -162,26 +175,27 @@ theorem nativeSourceFixedTagHistory_copiedOrientations {S : QFHEScheme} {κ L n 
     (ρ : Matrix (Qubits n) (Qubits n) ℂ) :
     let A (j : ℕ) := Qubits (nativeSourceWidth n j)
     let Q (j : ℕ) := NativeSourceUnreadBank K j → Qubits 9
-    let F (i : Fin K) : Matrix (A i.val) (A i.val) ℂ →ₗ[ℝ] Matrix (A (i.val+1)) (A (i.val+1)) ℂ :=
-      if i ∈ D then fixedSourceKrausLinear (bad i) else fixedSourceKrausLinear (J i).original
-    let W (i : Fin K) : ℝ := if i ∈ D then 1 / 2 else 1 / 512
+    let F := nativeSourceFixedHistoryOriginalStep J D I bad
     let input (s : Fin K → Bool) (i : Fin K) := if i ∈ D then τ else (J i).bank (s i)
     let sourceKraus := nativeSourceFixedTagHistoryKraus J D I bad
     dependentChronologicalApply (fun i => Matrix (A i) (A i) ℂ) ρ K F ⊗ₖ
       nativeSourceUnreadBankInput (fun _ : Fin K => τ) K =
-      ∑ s : Fin K → Bool, (∏ i, W i) •
+      ∑ s : Fin K → Bool, nativeSourceFixedOrientationWeight D •
         dependentChronologicalApply (fun i => Matrix (A i × Q i) (A i × Q i) ℂ)
           (ρ ⊗ₖ nativeSourceUnreadBankInput (input s) 0) K
           (fun i => nativeSourceTagTapeStage (nativeSourceTagTapeSplit _ i) (sourceKraus s i)) := by
-  intro A Q F W input sourceKraus
+  intro A Q F input sourceKraus
+  let W (i : Fin K) : ℝ := if i ∈ D then 1 / 2 else 1 / 512
   let localMap (i : Fin K) (b : Bool) :=
     fixedSourceBankLinear (sourceKraus (fun _ => b) i) (input (fun _ => b) i)
   have hStep (i : Fin K) : F i = ∑ b : Bool, W i • localMap i b := by
     by_cases hd : i ∈ D
-    · simp only [F, W, sourceKraus, nativeSourceFixedTagHistoryKraus, input, localMap, hd, if_true, tagHistory_krausRight,
+    · simp only [F, nativeSourceFixedHistoryOriginalStep, W, sourceKraus, nativeSourceFixedTagHistoryKraus,
+        input, localMap, hd, if_true, tagHistory_krausRight,
         tagHistory_defect (bad i) τ hTrace, Fintype.sum_bool, ← add_smul]
       norm_num
-    · simpa only [F, W, sourceKraus, nativeSourceFixedTagHistoryKraus, input, localMap, hd, if_false, tagHistory_krausLeft] using
+    · simpa only [F, nativeSourceFixedHistoryOriginalStep, W, sourceKraus, nativeSourceFixedTagHistoryKraus,
+        input, localMap, hd, if_false, tagHistory_krausLeft] using
         nativeSourceFixedIdealCall_linear_orientation (J i)
   have hChron := dependentChronologicalApply_independentChoices
     (V := fun j => Matrix (A j) (A j) ℂ) K ρ (fun _ => Bool) (fun i _ => W i) localMap
