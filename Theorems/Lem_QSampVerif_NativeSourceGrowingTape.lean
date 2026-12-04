@@ -44,7 +44,7 @@ theorem sourceTapeChartPlacement_comp {n m p : ℕ} (e : Fin n ↪ Fin m) (f : F
       sourceTapeChartPlacement (e.trans f) tape (packetWire n tape j)
     simp only [sourceTapeChartPlacement_history]
 
-private theorem sourceTapeChartPlacement_refl (n tape : ℕ) :
+theorem sourceTapeChartPlacement_refl (n tape : ℕ) :
     sourceTapeChartPlacement (Function.Embedding.refl (Fin n)) tape = Function.Embedding.refl (Fin (n+tape)) := by
   apply Function.Embedding.ext
   intro i
