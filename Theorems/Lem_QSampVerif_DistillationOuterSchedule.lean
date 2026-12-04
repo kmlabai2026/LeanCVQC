@@ -19,7 +19,7 @@ private theorem liveReference_pos {L S : Type*} [Fintype L] [Finite S] [Decidabl
   rw [liveReference, ← hScale]
   exact (Matrix.PosSemidef.one.smul (by positivity : 0 ≤ d)).kronecker hΩ
 
-private theorem corrected_reference_mass {L S B : Type*}
+theorem corrected_reference_mass {L S B : Type*}
     [Fintype L] [Fintype S] [Fintype B] [DecidableEq L] [DecidableEq S]
     (Ω : Matrix S S ℂ) (K : Matrix B (L × S) ℂ) (Q : Matrix L L ℂ) (hQ : Q * Qᴴ = 1) :
     refMass (liveReference L Ω) (K * (Q ⊗ₖ (1 : Matrix S S ℂ))) =

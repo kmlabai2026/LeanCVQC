@@ -21,19 +21,11 @@ noncomputable def nativeFourMixedInputRotate {n : ℕ} (pattern : Fin n → Bool
     (S : Type*) [DecidableEq S] : Matrix (Copies n × S) (Copies n × S) ℂ :=
   measurementBank (fun _ => basisRotate (publicFrameSplit pattern)) ⊗ₖ (1 : Matrix S S ℂ)
 
-private theorem nativeFourMeasurementBank_id (n : ℕ) :
-    measurementBank (fun _ : Fin 4 => (1 : Matrix (Word n) (Word n) ℂ)) = 1 := by
-  ext x y
-  change (∏ j : Fin 4, (1 : Matrix (Word n) (Word n) ℂ) (x j) (y j)) = (1 : Matrix (Copies n) (Copies n) ℂ) x y
-  simp only [Matrix.one_apply,Finset.prod_ite_zero,Finset.prod_const_one,Finset.mem_univ]
-  exact if_congr (show (∀ j, True → x j = y j) ↔ x = y from
-    ⟨fun h => funext fun j => h j trivial,fun h j _ => congrFun h j⟩) rfl rfl
-
 theorem nativeFourMixedInputRotate_sq {n : ℕ} (pattern : Fin n → Bool) (S : Type*) [Fintype S] [DecidableEq S] :
     nativeFourMixedInputRotate pattern S * nativeFourMixedInputRotate pattern S = 1 := by
   unfold nativeFourMixedInputRotate
   rw [← Matrix.mul_kronecker_mul,Matrix.one_mul,measurementBank_mul]
-  simp only [basisRotate_sq,nativeFourMeasurementBank_id,Matrix.one_kronecker_one]
+  simp only [basisRotate_sq,measurementBank_id,Matrix.one_kronecker_one]
 
 private theorem nativeFourMixedInputRotate_apply {n : ℕ} (pattern : Fin n → Bool)
     {S : Type*} [Fintype S] [DecidableEq S] (ρ : Copies n × S → ℂ) (x : Copies n) (s : S) :

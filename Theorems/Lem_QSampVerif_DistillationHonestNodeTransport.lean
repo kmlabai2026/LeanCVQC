@@ -25,7 +25,7 @@ private def ordinaryControlEquiv (n : ℕ) : Equiv.Perm (Copies n) where
     fin_cases j <;> simp [transversalBackward, propagateXLabels] <;> ring_nf
     all_goals simp [show (2 : ZMod 2) = 0 by decide]
 
-private theorem wordHadamard_adjoint (n : ℕ) : (wordHadamard n)ᴴ = wordHadamard n := by
+theorem wordHadamard_adjoint (n : ℕ) : (wordHadamard n)ᴴ = wordHadamard n := by
   ext x y
   change star (plusTrapAmplitude n * PauliBinary.sign (y ⬝ᵥ x)) =
     plusTrapAmplitude n * PauliBinary.sign (x ⬝ᵥ y)
@@ -33,13 +33,13 @@ private theorem wordHadamard_adjoint (n : ℕ) : (wordHadamard n)ᴴ = wordHadam
   obtain h | h := (by decide : ∀ b : ZMod 2, b = 0 ∨ b = 1) (x ⬝ᵥ y)
   all_goals simp [h, plusTrapAmplitude]
 
-private theorem measurementBank_adjoint {n : ℕ} (A : Fin 4 → WMat n) :
+theorem measurementBank_adjoint {n : ℕ} (A : Fin 4 → WMat n) :
     (measurementBank A)ᴴ = measurementBank fun j => (A j)ᴴ := by
   ext x y
   change star (∏ j, A j (y j) (x j)) = ∏ j, star (A j (y j) (x j))
   exact map_prod (starRingEnd ℂ) _ _
 
-private theorem measurementBank_id {n : ℕ} :
+theorem measurementBank_id {n : ℕ} :
     measurementBank (fun _ : Fin 4 => (1 : WMat n)) = 1 := by
   ext x y
   change (∏ j : Fin 4, (1 : WMat n) (x j) (y j)) = (1 : Matrix (Copies n) (Copies n) ℂ) x y
