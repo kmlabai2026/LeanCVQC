@@ -14,7 +14,8 @@ attribute [local irreducible] protocolScale Fintype.equivFin
 
 /-- The authenticated bank and literal final CCZ replay uniquely fix
 the target's initialized key state. A physical product law on those
-same resources gives the input of the original target verifier. -/
+same resources gives the input of the original target verifier and
+preserves the accompanying physical branch property. -/
 theorem originalTargetCoreInput_fromCompletedCCZ {S : QFHEScheme} {b : ℕ}
     {front beforeCCZ prior V : ClassicalVerifier} {Pprep : ℕ → TargetCircuit → Prover}
     {suffix setup offset config encodeSource geometry physicalBase bank retained context seed : Str → Str}
@@ -49,7 +50,7 @@ theorem originalTargetCoreInput_fromCompletedCCZ {S : QFHEScheme} {b : ℕ}
     R.orders = protocolDistillationOrderTable lam C boundary tape →
     bank (V.view x tape full) = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] →
     R.stateAt split tracks (beforeCCZ.rounds x) (V.msgBound x) full = some state →
-    ∀ φ : QState ambient,
+    ∀ (φ : QState ambient) (property : Prop),
     let order (i : Fin (compiledTargetWord lam C).length) :=
       targetCCZSecretOrder (targetInstructionRosterBase lam C i.val) (protocolDistillationOrderTable lam C boundary tape)
     (∀ (B : TargetAcceptedLayout v depth ambient lam C)
@@ -66,10 +67,10 @@ theorem originalTargetCoreInput_fromCompletedCCZ {S : QFHEScheme} {b : ℕ}
       (∀ i, TargetFrozenResourceAt i B R hJobs hDepth state (order i) (resource i) (support i)) →
       TargetResourceWithin B.place support →
       (∀ i (a d : Qubits ambient), (∀ w ∈ support i, a w = d w) → resource i a = resource i d) →
-      TargetInitializedJoint B.place resource support R.π pads φ) →
-    OriginalTargetCoreInput V beforeCCZ prior offset bank retained seed split tracks lam C tape full φ := by
+      TargetInitializedJoint B.place resource support R.π pads φ ∧ property) →
+    OriginalTargetCoreInput V beforeCCZ prior offset bank retained seed split tracks lam C tape full φ ∧ property := by
   intro x μ v depth bits boundary plans p start base ambient gates reports jobs hClock hLen hAccept hPrefix hPast hPlans
-    F R hJobs state hOrders hBank hState φ order hPhysical
+    F R hJobs state hOrders hBank hState φ property order hPhysical
   obtain ⟨A,T,hTJobs,hDepth,final,pads,resource,support,hPerm,hRoster,hOffset,_,_,hView,hZero,hFrozen,hWithin,hSupport,hOrder,hData⟩ :=
     targetInitializedBank_fromAccepted_original hFront hAuth hLayout hCont hMsg hFrontMsg hContext hSeed
       lam C tape full hClock hLen hAccept
@@ -82,11 +83,11 @@ theorem originalTargetCoreInput_fromCompletedCCZ {S : QFHEScheme} {b : ℕ}
   have hOriginal := TargetAcceptedLayout.matchesFourData_disclosure (V := V) (physicalBase := physicalBase)
     hFront lam C tape referenceTape past full A hPrefix hPast hPlans hData
   have hLayoutEq : A = F.targetAcceptedLayout := A.eq_of_matchesFourData F hOriginal
-  have hJoint : TargetInitializedJoint A.place resource support R.π pads φ := by
+  have hJoint : TargetInitializedJoint A.place resource support R.π pads φ ∧ property := by
     refine hPhysical A hDepth pads resource support hLayoutEq hPerm hRoster ?_ hFrozen hWithin hSupport
     intro q
     obtain ⟨L,_,hBank,_,hPad⟩ := hZero q
     exact ⟨L,hBank,hPad⟩
-  exact ⟨A,R,state,hJobs,hDepth,pads,resource,support,hPerm,hRoster,hOffset,hView,hFrozen,hWithin,hSupport,hJoint⟩
+  exact ⟨⟨A,R,state,hJobs,hDepth,pads,resource,support,hPerm,hRoster,hOffset,hView,hFrozen,hWithin,hSupport,hJoint.1⟩,hJoint.2⟩
 
 end QSampVerif.HNTest.NativeMeasurement
