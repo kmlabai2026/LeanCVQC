@@ -21,13 +21,14 @@ theorem rspIndexedMarkedKept_prefix_congr {S : QFHEScheme} {κ L bits : ℕ} (C�
 /-- All machine outputs used by a literal marked attempt depend on
 its current original coin block, its chosen request, and the mark slots
 already reached by that attempt. Tests read no new marked slot. -/
-theorem independentMarkedStatic_controls_congr (S : QFHEScheme) (κ L bits C₀ d i : ℕ)
+theorem independentMarkedStatic_controls_rank_congr (S : QFHEScheme) (κ L bits C₀ d i : ℕ)
     (modes : List RSPComputationMode) (a b : Str) (aux₀ aux₁ : RSPMarkedTape modes.length)
     (diagnostic : Qubits (tagSampleBits bits)) (twirl : Qubits 19) (phase : Bool) (reference : Question 9) (code : Str) :
     let coins₀ := fun j => rspAttemptCoinsAt S κ L bits j a
     let coins₁ := fun j => rspAttemptCoinsAt S κ L bits j b
     let reach := rspIndexedMarkedKept C₀ modes.length d coins₀ i
-    (∀ j ≤ i, coins₀ j = coins₁ j) →
+    coins₀ i = coins₁ i →
+    rspIndexedMarkedKept C₀ modes.length d coins₀ i = rspIndexedMarkedKept C₀ modes.length d coins₁ i →
     (rspIndexedChoice C₀ modes.length d coins₀ i = true →
       (∀ j : Fin modes.length, j.val ≤ reach → aux₀.marks j = aux₁.marks j) ∧
       (∀ j : Fin modes.length, j.val = reach → aux₀.families j = aux₁.families j)) →
@@ -38,17 +39,16 @@ theorem independentMarkedStatic_controls_congr (S : QFHEScheme) (κ L bits C₀ 
     independentMarkedStaticContinuationSetting C₀ d i modes coins₀ aux₀ twirl phase =
       independentMarkedStaticContinuationSetting C₀ d i modes coins₁ aux₁ twirl phase ∧
     rspIndexedMarkedPolicy C₀ d modes coins₀ aux₀ i = rspIndexedMarkedPolicy C₀ d modes coins₁ aux₁ i := by
-  intro coins₀ coins₁ reach hCoins hTape
-  have hCurrent : coins₀ i = coins₁ i := hCoins i le_rfl
-  have hRank : rspIndexedMarkedKept C₀ modes.length d coins₀ i = rspIndexedMarkedKept C₀ modes.length d coins₁ i :=
-    rspIndexedMarkedKept_prefix_congr C₀ modes.length d i coins₀ coins₁ (fun j hj => hCoins j hj.le)
+  intro coins₀ coins₁ reach hCurrent hRank hTape
   have hChoice : rspIndexedChoice C₀ modes.length d coins₀ i = rspIndexedChoice C₀ modes.length d coins₁ i := by
     unfold rspIndexedChoice
     rw [hCurrent]
-  have hRequest := rspIndexedRequest_prefix_congr C₀ d i modes coins₀ coins₁ hCoins
+  have hCount : (rspKeptIndices (rspIndexedChoice C₀ modes.length d coins₀) modes.length i).length =
+      (rspKeptIndices (rspIndexedChoice C₀ modes.length d coins₁) modes.length i).length := hRank
+  have hRequest : rspIndexedRequest C₀ d modes coins₀ i = rspIndexedRequest C₀ d modes coins₁ i := by
+    unfold rspIndexedRequest
+    rw [hCount,hCurrent]
   have hOrdinal : rspIndexedCodeIndex C₀ d modes coins₀ i = rspIndexedCodeIndex C₀ d modes coins₁ i := by
-    have hCount : (rspKeptIndices (rspIndexedChoice C₀ modes.length d coins₀) modes.length i).length =
-        (rspKeptIndices (rspIndexedChoice C₀ modes.length d coins₁) modes.length i).length := hRank
     simp only [rspIndexedCodeIndex,hChoice,hCount,hCurrent]
   have hHalf (p : Bool) : (2*i+p.toNat)/2 = i := by cases p <;> simp only [Bool.toNat_false,Bool.toNat_true] <;> omega
   have hMessage₀ (p : Bool) : independentMarkedStaticMessage S κ L bits C₀ d (2*i+p.toNat) modes a reference aux₀ diagnostic =
@@ -108,5 +108,28 @@ theorem independentMarkedStatic_controls_congr (S : QFHEScheme) (κ L bits C₀ 
       rfl
     · intro raw
       simp only [hD₀,hD₁,hTest,hTest₁,diagnosis]
+
+/-- Equal consumed coin prefixes determine the same literal marked controls. -/
+theorem independentMarkedStatic_controls_congr (S : QFHEScheme) (κ L bits C₀ d i : ℕ)
+    (modes : List RSPComputationMode) (a b : Str) (aux₀ aux₁ : RSPMarkedTape modes.length)
+    (diagnostic : Qubits (tagSampleBits bits)) (twirl : Qubits 19) (phase : Bool) (reference : Question 9) (code : Str) :
+    let coins₀ := fun j => rspAttemptCoinsAt S κ L bits j a
+    let coins₁ := fun j => rspAttemptCoinsAt S κ L bits j b
+    let reach := rspIndexedMarkedKept C₀ modes.length d coins₀ i
+    (∀ j ≤ i, coins₀ j = coins₁ j) →
+    (rspIndexedChoice C₀ modes.length d coins₀ i = true →
+      (∀ j : Fin modes.length, j.val ≤ reach → aux₀.marks j = aux₁.marks j) ∧
+      (∀ j : Fin modes.length, j.val = reach → aux₀.families j = aux₁.families j)) →
+    (∀ p : Bool, independentMarkedStaticMessage S κ L bits C₀ d (2*i+p.toNat) modes a reference aux₀ diagnostic =
+      independentMarkedStaticMessage S κ L bits C₀ d (2*i+p.toNat) modes b reference aux₁ diagnostic) ∧
+    (∀ raw, independentMarkedStaticDiagnosisSetting S κ L bits C₀ d i modes a aux₀ diagnostic reference code raw =
+      independentMarkedStaticDiagnosisSetting S κ L bits C₀ d i modes b aux₁ diagnostic reference code raw) ∧
+    independentMarkedStaticContinuationSetting C₀ d i modes coins₀ aux₀ twirl phase =
+      independentMarkedStaticContinuationSetting C₀ d i modes coins₁ aux₁ twirl phase ∧
+    rspIndexedMarkedPolicy C₀ d modes coins₀ aux₀ i = rspIndexedMarkedPolicy C₀ d modes coins₁ aux₁ i := by
+  intro coins₀ coins₁ reach hCoins hTape
+  have hRank := rspIndexedMarkedKept_prefix_congr C₀ modes.length d i coins₀ coins₁ (fun j hj => hCoins j hj.le)
+  exact independentMarkedStatic_controls_rank_congr S κ L bits C₀ d i modes a b aux₀ aux₁ diagnostic twirl phase reference code
+    (hCoins i le_rfl) hRank hTape
 
 end QSampVerif.HNTest
