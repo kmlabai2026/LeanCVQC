@@ -76,6 +76,64 @@ private theorem chartTestWin_eq_keys {n k bits : ℕ} (S : QFHEScheme) (κ L cap
   rw [nativeChartResponse_eq_placedResponse core hCore second,nativeChartResponse_eq_placedResponse core hCore first]
   rfl
 
+/-- On a real test only the two raw replies carry any Born weight.
+The sign and answer fields have a unique blank value. -/
+theorem nativeTestWinMass_of_recordedStep {bits : ℕ} (S : QFHEScheme) (P : Prover) (t κ L : ℕ)
+    (code : Str) (cap : ℕ) (trial : Trial 9) (coin : RSPAttemptCoins S κ L bits) (φ : QState (nativeSourceWidth P.n t))
+    (update : ScheduledHistoryReport P t → QState (nativeSourceWidth P.n (t+1))) :
+    let req := RSPAttemptRequest.test trial
+    let first := markedOriginalStep P (2*t)
+    let second := markedOriginalStep P (2*t+1)
+    let core := nativeSourceLiveCore P.n t
+    (∀ r, update r = if r.2.1.1 = false ∧ r.2.1.2 = (fun _ => false) then
+      Steane.onRegister (regularTagInputWire (nativeSourceWidth P.n t))
+        (nativeChartResponse core second req.secondMessage
+          (nativeChartResponse core first (rspAttemptFirstPacket req coin) φ r.1) r.2.2) else 0) →
+    (let msg := rspAttemptFirstPacket req coin;
+      (S.eval (packetEvaluationKey msg) code (packetCiphertext msg)).outW.length ≤ cap) →
+    trial.second.answerBits ≤ cap →
+    (∑ r : ScheduledHistoryReport P t, if trial.acceptsReport
+        (rspAttemptDecode (sourceFirstDecoder code) req coin ((List.ofFn r.1).take cap)) ((List.ofFn r.2.2).take cap) then
+      bornWeight (update r) else 0) =
+      nativeTestWinMassAtKeys S κ L (nativeOriginalSourceStep P t t false) (nativeOriginalSourceStep P t t true)
+        (sourceFirstDecoder code) trial φ coin.keygen coin.encrypt := by
+  intro req first second core hRewrite hFirst hSecond
+  simp_rw [hRewrite]
+  let pass (u : Qubits first.outW.length) (v : Qubits second.outW.length) :=
+    trial.acceptsReport (rspAttemptDecode (sourceFirstDecoder code) req coin ((List.ofFn u).take cap)) ((List.ofFn v).take cap)
+  let mass (u : Qubits first.outW.length) (v : Qubits second.outW.length) :=
+    bornWeight (nativeChartResponse core second req.secondMessage (nativeChartResponse core first (rspAttemptFirstPacket req coin) φ u) v)
+  have hPoint (r : ScheduledHistoryReport P t) :
+      (if pass r.1 r.2.2 then bornWeight (if r.2.1.1 = false ∧ r.2.1.2 = (fun _ => false) then
+        Steane.onRegister (regularTagInputWire (nativeSourceWidth P.n t))
+          (nativeChartResponse core second req.secondMessage (nativeChartResponse core first (rspAttemptFirstPacket req coin) φ r.1) r.2.2) else 0) else 0) =
+      if r.2.1 = (false,fun _ => false) then (if pass r.1 r.2.2 then mass r.1 r.2.2 else 0) else 0 := by
+    have hEq : r.2.1.1 = false ∧ r.2.1.2 = (fun _ => false) ↔ r.2.1 = (false,fun _ => false) :=
+      ⟨fun h => Prod.ext h.1 h.2,fun h => ⟨congrArg Prod.fst h,congrArg Prod.snd h⟩⟩
+    by_cases hr : r.2.1 = (false,fun _ => false)
+    · rw [if_pos (hEq.mpr hr),if_pos hr,bornWeight_onRegister]
+    · rw [if_neg (fun h => hr (hEq.mp h)),if_neg hr]
+      simp [bornWeight]
+  have hLabels (u : Qubits first.outW.length) :
+      (∑ a : Bool × Qubits 9, ∑ v : Qubits second.outW.length,
+        if a = (false,fun _ => false) then (if pass u v then mass u v else 0) else 0) =
+        ∑ v : Qubits second.outW.length, if pass u v then mass u v else 0 := by
+    rw [Finset.sum_comm]
+    simp
+  calc
+    _ = ∑ r : ScheduledHistoryReport P t,
+        if r.2.1 = (false,fun _ => false) then (if pass r.1 r.2.2 then mass r.1 r.2.2 else 0) else 0 :=
+      Finset.sum_congr rfl (fun r _ => hPoint r)
+    _ = ∑ u : Qubits first.outW.length, ∑ v : Qubits second.outW.length, if pass u v then mass u v else 0 := by
+      rw [Fintype.sum_prod_type]
+      apply Finset.sum_congr rfl
+      intro u _
+      rw [Fintype.sum_prod_type]
+      exact hLabels u
+    _ = _ := by
+      dsimp only [mass,pass]
+      exact chartTestWin_eq_keys S κ L cap core (nativeSourceLiveCore_strictMono P.n t) first second code trial coin φ hFirst hSecond
+
 /-- With the current seed fixed, summing the literal test branch over
 its recorded outcomes gives the unnormalized original test at its two
 cryptographic coin blocks. The added extractor chart is blank. -/
@@ -102,45 +160,9 @@ theorem scheduledHistoryTestWinMass_keys {original rounds : ℕ} (S : QFHEScheme
   have hRewrite (r : ScheduledHistoryReport P i.val) :=
     scheduledHistoryKetStep_of_real S reference right P bits C₀ d κ L modes code cap anchor message seed i r φ hReal
   dsimp only at hRewrite
-  simp_rw [hRewrite]
-  let core := nativeSourceLiveCore P.n i.val
-  let first := markedOriginalStep P (2*i.val)
-  let second := markedOriginalStep P (2*i.val+1)
-  let pass (u : Qubits first.outW.length) (v : Qubits second.outW.length) :=
-    trial.acceptsReport (rspAttemptDecode (sourceFirstDecoder code) req (coins i.val) ((List.ofFn u).take cap)) ((List.ofFn v).take cap)
-  let mass (u : Qubits first.outW.length) (v : Qubits second.outW.length) :=
-    bornWeight (nativeChartResponse core second (message i true) (nativeChartResponse core first (message i false) φ u) v)
-  have hPoint (r : ScheduledHistoryReport P i.val) :
-      (if pass r.1 r.2.2 then bornWeight (if r.2.1.1 = false ∧ r.2.1.2 = (fun _ => false) then
-        Steane.onRegister (regularTagInputWire (nativeSourceWidth P.n i.val))
-          (nativeChartResponse core second (message i true) (nativeChartResponse core first (message i false) φ r.1) r.2.2) else 0) else 0) =
-      if r.2.1 = (false,fun _ => false) then (if pass r.1 r.2.2 then mass r.1 r.2.2 else 0) else 0 := by
-    have hEq : r.2.1.1 = false ∧ r.2.1.2 = (fun _ => false) ↔ r.2.1 = (false,fun _ => false) :=
-      ⟨fun h => Prod.ext h.1 h.2,fun h => ⟨congrArg Prod.fst h,congrArg Prod.snd h⟩⟩
-    by_cases hr : r.2.1 = (false,fun _ => false)
-    · rw [if_pos (hEq.mpr hr),if_pos hr,bornWeight_onRegister]
-    · rw [if_neg (fun h => hr (hEq.mp h)),if_neg hr]
-      simp [bornWeight]
-  have hLabels (u : Qubits first.outW.length) :
-      (∑ a : Bool × Qubits 9, ∑ v : Qubits second.outW.length,
-        if a = (false,fun _ => false) then (if pass u v then mass u v else 0) else 0) =
-        ∑ v : Qubits second.outW.length, if pass u v then mass u v else 0 := by
-    rw [Finset.sum_comm]
-    simp
-  calc
-    _ = ∑ r : ScheduledHistoryReport P i.val,
-        if r.2.1 = (false,fun _ => false) then (if pass r.1 r.2.2 then mass r.1 r.2.2 else 0) else 0 :=
-      Finset.sum_congr rfl (fun r _ => hPoint r)
-    _ = ∑ u : Qubits first.outW.length, ∑ v : Qubits second.outW.length, if pass u v then mass u v else 0 := by
-      rw [Fintype.sum_prod_type]
-      apply Finset.sum_congr rfl
-      intro u _
-      rw [Fintype.sum_prod_type]
-      exact hLabels u
-    _ = _ := by
-      dsimp only [mass,pass]
-      rw [show message i true = req.secondMessage from hMsg₁,
-        show message i false = rspAttemptFirstPacket req (coins i.val) from hMsg₀]
-      exact chartTestWin_eq_keys S κ L cap core (nativeSourceLiveCore_strictMono P.n i.val) first second code trial (coins i.val) φ hFirst hSecond
+  have h₀ : message i false = rspAttemptFirstPacket req (coins i.val) := hMsg₀
+  have h₁ : message i true = req.secondMessage := hMsg₁
+  simp only [h₀,h₁] at hRewrite
+  exact nativeTestWinMass_of_recordedStep S P i.val κ L code cap trial (coins i.val) φ _ hRewrite hFirst hSecond
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass

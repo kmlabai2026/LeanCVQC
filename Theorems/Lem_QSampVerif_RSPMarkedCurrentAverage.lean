@@ -9,7 +9,7 @@ namespace QSampVerif.HNTest
 open QAlgorithms QAlgorithms.Complexity
 open scoped Classical
 
-private theorem independentTapeCurrent_average {I A X : Type*} [Fintype I] [DecidableEq I] [Fintype A] [Nonempty A]
+theorem independentTapeCurrent_average {I A X : Type*} [Fintype I] [DecidableEq I] [Fintype A] [Nonempty A]
     (j : I) (μ : A → ℝ) (hNorm : ∑ a, μ a = 1) (state : (I → A) → X) (score : X → A → ℝ)
     (hState : ∀ x y, (∀ i, i ≠ j → x i = y i) → state x = state y) :
     (∑ x, (∏ i, μ (x i)) * score (state x) (x j)) =

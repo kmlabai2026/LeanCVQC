@@ -34,7 +34,7 @@ theorem nativeSourceHistoryObservable_ketSum {n k : ℕ}
   rw [sourceEffectValue_embed_trace,nativeSourceHistoryObservable,Finsupp.lsum_single]
   rfl
 
-private theorem nativeMarkedPlacedTestWinMass_eq_effect {k n : ℕ} (e : Fin k ↪ Fin n) (S : QFHEScheme)
+theorem nativeMarkedPlacedTestWinMass_eq_effect {k n : ℕ} (e : Fin k ↪ Fin n) (S : QFHEScheme)
     (κ L bits : ℕ) (first second : RoundStep k) (decode : RSPFirstDecoder) (v : QState n) :
     ((2 : ℝ)^bits)⁻¹ * ∑ coin : Qubits bits,
         nativeMarkedTestWinMass S κ L (placeSourceRound e first) (placeSourceRound e second) decode
