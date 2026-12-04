@@ -62,7 +62,7 @@ theorem nativeSourceTapeRealLabel_run {S : QFHEScheme} {κ level bits cap t : �
     have h := hDecode (nativeSourceAttemptFirstTemplate r s) (z ∘ L.source)
     simp only [hRaw,nativeSourceFixedDiagnosis_labels first axes coins code u] at h
     exact h.trans (markedDefectPayload_eq_ofFn (row u))
-  obtain ⟨record,hRead,hRun⟩ := nativeSourceTapeCanonicalFormatted_run P k i request coins M w hTime hCap hFit output hOutput
+  obtain ⟨record,hRead,_,hRun⟩ := nativeSourceTapeCanonicalFormatted_run P k i request coins M w hTime hCap hFit output hOutput
   refine ⟨record,?_,hRun⟩
   intro u v
   obtain ⟨hF,hB,hP⟩ := hRead u v

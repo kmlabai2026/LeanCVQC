@@ -37,6 +37,7 @@ theorem nativeSourceTapeCanonicalFormatted_run {S : QFHEScheme} {κ level bits c
       ∃ record : Qubits r → Qubits s → Qubits (nativeSourceAttemptTapeWidth r s work),
         (∀ u v, record u v ∘ F = u ∧ record u v ∘ B = v ∧
           record u v ∘ markedProgramRecordPorts M L hFit = output u v) ∧
+        (∀ u v j, j ∉ Set.range L.work → record u v j = nativeSourceAttemptRawPair work u v j) ∧
         ∀ ψ : QState (nativeSourceWidth P.n k),
           runLayered C (withPacket ψ a) = ∑ u : Qubits r, ∑ v : Qubits s,
             withPacket (response (some next) request.secondMessage
@@ -48,7 +49,7 @@ theorem nativeSourceTapeCanonicalFormatted_run {S : QFHEScheme} {κ level bits c
       nativeSourceAttemptRawPair work u v (L.work j) = false :=
     (nativeSourceAttemptRawPair_outside work u v 5 (by decide) (by decide) j).trans
       (nativeSourceAttemptSeed_blank r s work 5 (by decide) j)
-  refine ⟨record,?_,?_⟩
+  refine ⟨record,?_,?_,?_⟩
   · intro u v
     have hRecord := nativeSourceProgramStage_record (n := nativeSourceWidth P.n k) M L w hTime hCap
       (nativeSourceAttemptRawPair work u v) (hZero u v) hFit (output u v) (hOutput u v)
@@ -59,6 +60,9 @@ theorem nativeSourceTapeCanonicalFormatted_run {S : QFHEScheme} {κ level bits c
     · funext j
       exact (hRecord.2 (B j) (nativeSourceTapeSlice_off widths (by decide : (1 : Fin 6) ≠ 5) j)).trans
         (congrFun (nativeSourceAttemptRawPair_second work u v) j)
+  · intro u v
+    exact (nativeSourceProgramStage_record (n := nativeSourceWidth P.n k) M L w hTime hCap
+      (nativeSourceAttemptRawPair work u v) (hZero u v) hFit (output u v) (hOutput u v)).2
   · intro ψ
     exact nativeSourceTapeFormattedAttempt_run P k i request coins M L w F B a
       (nativeSourceAttemptSeed_blank r s work 0 (by decide))
@@ -109,6 +113,7 @@ theorem nativeSourceTapeCanonicalVote_run {S : QFHEScheme} {κ level bits cap t 
         (∀ u v, record u v ∘ F = u ∧ record u v ∘ B = v ∧
           record u v vote = trial.acceptsReport
             (rspAttemptDecode (sourceFirstDecoder code) request coins (List.ofFn u)) (List.ofFn v)) ∧
+        (∀ u v j, record u v (nativeSourceAttemptAnswer r s work j) = false) ∧
         ∀ ψ : QState (nativeSourceWidth P.n k),
           runLayered C (withPacket ψ a) = ∑ u : Qubits r, ∑ v : Qubits s,
             withPacket (response (some next) request.secondMessage
@@ -127,7 +132,12 @@ theorem nativeSourceTapeCanonicalVote_run {S : QFHEScheme} {κ level bits cap t 
     rw [hRaw₁,hRaw₂] at hActual
     change f (instantiate (z ∘ L.source) w) = _ at hActual
     simpa only [List.ofFn_succ,List.ofFn_zero,output] using hActual
-  obtain ⟨record,hRead,hRun⟩ := nativeSourceTapeCanonicalFormatted_run P k i request coins M w hTime hCap hFit output hOutput
-  exact ⟨record,fun u v => ⟨(hRead u v).1,(hRead u v).2.1,congrFun (hRead u v).2.2 0⟩,hRun⟩
+  obtain ⟨record,hRead,hKeeps,hRun⟩ := nativeSourceTapeCanonicalFormatted_run P k i request coins M w hTime hCap hFit output hOutput
+  refine ⟨record,fun u v => ⟨(hRead u v).1,(hRead u v).2.1,congrFun (hRead u v).2.2 0⟩,?_,hRun⟩
+  intro u v j
+  exact (hKeeps u v (nativeSourceAttemptAnswer r s work j)
+    (nativeSourceTapeSlice_off (nativeSourceAttemptSlices r s work) (by decide : (2 : Fin 6) ≠ 5) j)).trans
+    ((nativeSourceAttemptRawPair_outside work u v 2 (by decide) (by decide) j).trans
+      (nativeSourceAttemptSeed_blank r s work 2 (by decide) j))
 
 end QSampVerif.HNTest.NativeLabel

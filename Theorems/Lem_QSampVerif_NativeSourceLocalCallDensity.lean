@@ -78,4 +78,20 @@ theorem NativeSourceLocalCall.publicDensityStep_ketDensity {Log : Type*}
       Finsupp.single (write p.1 r) (M * Matrix.vecMulVec p.2 (star p.2) * Mᴴ)
     rw [Matrix.mul_vecMulVec,Matrix.vecMulVec_mul,← Matrix.star_mulVec,hKet]
 
+/-- Resolve a recorded density on exact raw reports using the
+original outcomes' indexing at that call. -/
+theorem NativeSourceLocalCall.publicDensityStep_single {Log R : Type*} [Fintype R]
+    (T : NativeSourceLocalCall before after tape) (e : R ≃ T.Report)
+    (write : Log → T.Report → Log) (history : Log) (ψ : QState before) :
+    T.publicDensityStep write (Finsupp.single history (Matrix.vecMulVec ψ (star ψ))) =
+      ∑ r : R, let φ := T.ket (e r) ψ
+        Finsupp.single (write history (e r)) (Matrix.vecMulVec φ (star φ)) := by
+  let _ := T.finiteReport
+  have h := T.publicDensityStep_ketDensity write (Finsupp.single (history,ψ) 1)
+  simp only [nativeRecordedKetDensity,NativeSourceLocalCall.publicKetStep,Finsupp.linearCombination_single,
+    one_smul,map_sum] at h
+  rw [← h]
+  exact (Equiv.sum_comp e (fun r => Finsupp.single (write history r)
+    (Matrix.vecMulVec (T.ket r ψ) (star (T.ket r ψ))))).symm
+
 end QSampVerif.HNTest.NativeLabel

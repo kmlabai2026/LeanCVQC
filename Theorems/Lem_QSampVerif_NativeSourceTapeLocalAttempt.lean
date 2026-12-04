@@ -107,14 +107,15 @@ theorem nativeSourceFixedTestLocalCall {S : QFHEScheme} {κ level bits cap t : �
     let C := nativeSourceFixedAttempt P k i request coins F B ++ Steane.embedCircuit (packetWire n width) (programCircuit M cap t L w)
     M.time.eval w.length ≤ t → w.length+t*pushMax M.tm.m ≤ cap → ∀ hFit : 1 ≤ cap,
       ∃ T : NativeSourceLocalCall n n width, ∃ report : (Qubits r × Qubits s) ≃ T.Report,
-        T.circuit = C ∧ T.seed = a ∧ T.input = Function.Embedding.refl _ ∧
+        T.circuit = C ∧ T.seed = a ∧ T.input = Function.Embedding.refl _ ∧ (∀ b, T.guard b = true) ∧
         (∀ u v, T.record (report (u,v)) ∘ F = u ∧ T.record (report (u,v)) ∘ B = v ∧
           T.record (report (u,v)) (markedProgramRecordPorts M L hFit 0) = trial.acceptsReport
             (rspAttemptDecode (sourceFirstDecoder code) request coins (List.ofFn u)) (List.ofFn v)) ∧
+        (∀ u v j, T.record (report (u,v)) (nativeSourceAttemptAnswer r s work j) = false) ∧
         ∀ u v ψ, T.ket (report (u,v)) ψ = nativeSourceFixedAttemptKet first next (rspAttemptFirstPacket request coins)
           request.secondMessage (u,v) ψ := by
   intro n first next r s trial request w work L F B a width C hTime hCap hFit
-  obtain ⟨row,hRead,hRun⟩ := nativeSourceTapeCanonicalVote_run P k i coins code M hf hTime hCap hFit
+  obtain ⟨row,hRead,hBlank,hRun⟩ := nativeSourceTapeCanonicalVote_run P k i coins code M hf hTime hCap hFit
   let record (p : Qubits r × Qubits s) := row p.1 p.2
   have hInjective : Function.Injective record := by
     intro u v h
@@ -122,6 +123,6 @@ theorem nativeSourceFixedTestLocalCall {S : QFHEScheme} {κ level bits cap t : �
       (((hRead u.1 u.2).2.1).symm.trans ((congrArg (fun b => b ∘ B) h).trans (hRead v.1 v.2).2.1))
   let T := nativeSourceFixedAttemptLocalCall first next (rspAttemptFirstPacket request coins) request.secondMessage
     C a record hInjective hRun
-  exact ⟨T,Equiv.refl _,rfl,rfl,rfl,hRead,fun _ _ _ => rfl⟩
+  exact ⟨T,Equiv.refl _,rfl,rfl,rfl,fun _ => rfl,hRead,hBlank,fun _ _ _ => rfl⟩
 
 end QSampVerif.HNTest.NativeLabel

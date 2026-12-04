@@ -150,6 +150,14 @@ theorem nativeSourceTapeCompiledReconstructedPhase {n tape width cap t : ℕ} {f
   obtain ⟨T,e,hT⟩ := hReplay
   exact ⟨base,T,e,hKeep,hT⟩
 
+noncomputable def nativeSourceSavedPhaseKet {n κ level bits : ℕ} {S : QFHEScheme}
+    (first next : RoundStep n) (anchor : Fin 9) (axes : SourceAxisRequest) (decode : RSPFirstDecoder)
+    (coins : RSPAttemptCoins S κ level bits) (pair : Fin 3) (z : Fin 4) (tail : Layered (regularTagWidth n))
+    (u : Qubits first.outW.length) (raw : Qubits next.outW.length) (ψ : QState n) : QState (regularTagWidth n) :=
+  nativeMarkedSecondLinear next anchor [] raw (runLayered tail
+    (nativeSourcePhaseBranchKet S κ level first next anchor axes decode pair z (coins.keygen,coins.encrypt,u) ψ ∘
+      retainedLayoutBasis n))
+
 /-- Replay the saved-label phase with the decoded label still in the
 actual formatter ports. The phase never reconstructs that label. -/
 theorem nativeSourceTapeCompiledSavedPhase {n tape width cap t : ℕ} {f : Str → Str}
@@ -176,10 +184,7 @@ theorem nativeSourceTapeCompiledSavedPhase {n tape width cap t : ℕ} {f : Str �
     let b (u : Qubits first.outW.length) := Steane.replaceBits firstRaw a u
     let row (u : Qubits first.outW.length) := (axes,preparationBits
       (oldSourceLabel S κ level first axes decode (coins.keygen,coins.encrypt,u)))
-    let ket (u : Qubits first.outW.length) (raw : Qubits next.outW.length) (ψ : QState n) :=
-      nativeMarkedSecondLinear next anchor [] raw (runLayered tail
-        (nativeSourcePhaseBranchKet S κ level first next anchor axes decode pair z (coins.keygen,coins.encrypt,u) ψ ∘
-          retainedLayoutBasis n))
+    let ket := nativeSourceSavedPhaseKet first next anchor axes decode coins pair z tail
     (∀ u, (∀ j, b u (L.work j) = false) ∧ b u active = true ∧ (∀ j, b u (scratch j) = false) ∧
       (∀ j, b u (secondRaw j) = false) ∧
       f (instantiate (b u ∘ L.source) w) = markedDefectPayload (row u)) →
@@ -201,7 +206,8 @@ theorem nativeSourceTapeCompiledSavedPhase {n tape width cap t : ℕ} {f : Str �
   let c : ℂ := Real.sqrt (((2 : ℝ)^S.genCoins κ level)⁻¹ * ((2 : ℝ)^S.encCoins κ (Question.frameWidth 9))⁻¹)
   have hc : c ≠ 0 := nativeSourceCipherWeight_nonzero S κ level
   obtain ⟨T,e,hT⟩ := nativeSourceGuardedSavedCall_exists next anchor circuit a c hc firstRaw secondRaw hFB
-    (fun ψ u raw => ket u raw ψ) record hReadF hRun
+    (fun ψ u raw => ket u raw ψ) record hReadF
+    (fun ψ => by simpa only [ket,nativeSourceSavedPhaseKet] using hRun ψ)
   exact ⟨record,T,e,hKeep,hPayload,hT⟩
 
 end QSampVerif.HNTest.NativeLabel
