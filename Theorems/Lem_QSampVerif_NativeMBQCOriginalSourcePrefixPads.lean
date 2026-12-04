@@ -44,6 +44,50 @@ private theorem nativeSourceMajoritySite_initialPad {r : ℕ} [NeZero r]
     have h := sourceTagState_conjugated_initialPad w z seedX seedT
     simpa only [ψ,φ,hLabel,hk,orientedSourceTagState,if_true,RSPComputationLabel.unpadded_conjugate] using h
 
+/-- An exact local padded density in every active original source slot
+gives the actual original graph pad action, keeping every unused cell
+and arbitrary reference together. -/
+theorem mbqcOriginalSourcePrefixBasis_paddedDensity
+    (plans : List MBQCCopyPlan) {r : ℕ} [NeZero r] (hSize : mbqcPlanVertices plans ≤ r*r)
+    {S : Type*} [Fintype S] [DecidableEq S] (ρ : Matrix S S ℂ)
+    (bank : RSPTagVertex r → Matrix Bool Bool ℂ)
+    (plain : Fin (mbqcPlanVertices plans) → Bool → ℂ)
+    (keys : List Key) (mask : Str) (V : ClassicalVerifier) (x : Str) (tr : Transcript)
+    (hSite : ∀ i : Fin (mbqcPlanVertices plans),
+      let key := keys.getD i.val (0,0)
+      let φ := padXT key.1 key.2 *ᵥ plain i
+      bank (nativeSourceGraphPrefixAddresses hSize (.inl i)) = Matrix.vecMulVec φ (star φ)) :
+    let m := mbqcPlanVertices plans
+    let R := Qubits (r*r-m) × S
+    let addr := nativeSourceGraphPrefixAddresses hSize
+    let E := mbqcOriginalSourcePrefixBasis plans hSize S
+    let C := mbqcOriginalRosterInputEquiv plans R
+    let B := HNTest.RSPMBQCSharedReplay.mbqcOriginalRosterReplay plans keys mask V x tr
+    let ψ (u : Qubits m) := ∏ i : Fin m, plain i (u i)
+    let reference := orientationProduct (fun i : Fin (r*r-m) => bank (addr (.inr i))) ⊗ₖ ρ
+    let clear := (Matrix.vecMulVec ψ (star ψ) ⊗ₖ reference).submatrix C C
+    let pad := mbqcOriginalRosterPadBank (mbqcOriginalRosterReplayKeys plans 0 B) (1 : Matrix R R ℂ)
+    (orientationProduct bank ⊗ₖ ρ).submatrix E E = pad * clear * padᴴ := by
+  intro m R addr E C B ψ reference clear pad
+  rw [mbqcOriginalSourcePrefixBasis_product]
+  let key (i : Fin m) := keys.getD i.val (0,0)
+  let P (i : Fin m) := padXT (key i).1 (key i).2
+  let G := orientationProduct P
+  let site (i : Fin m) := P i *ᵥ plain i
+  have hActive : orientationProduct (fun i : Fin m => bank (addr (.inl i))) =
+      Matrix.vecMulVec (G *ᵥ ψ) (star (G *ᵥ ψ)) := by
+    have hVector : G *ᵥ ψ = fun u => ∏ i : Fin m, site i (u i) := orientationProduct_mulVec P plain
+    rw [hVector,funext hSite]
+    ext u v
+    simp only [orientationProduct,Matrix.of_apply,Matrix.vecMulVec_apply,Pi.star_apply,star_prod,Finset.prod_mul_distrib,site,P,key]
+  have hPad : pad = (G ⊗ₖ (1 : Matrix R R ℂ)).submatrix C C := by
+    unfold pad
+    rw [mbqcOriginalRosterReplayKeys_input_bank]
+    rfl
+  change (orientationProduct (fun i : Fin m => bank (addr (.inl i))) ⊗ₖ reference).submatrix C C = _
+  rw [hActive,nativeSourceInputPad_dyad,hPad,Matrix.conjTranspose_submatrix,
+    Matrix.submatrix_mul_equiv,Matrix.submatrix_mul_equiv]
+
 /-- All active original source slots have precisely their initial
 physical graph pads. Trailing positions of the retained source
 square remain in a fixed additional reference factor, with their
@@ -73,27 +117,11 @@ theorem mbqcOriginalSourcePrefixBasis_majority
     let pad := mbqcOriginalRosterPadBank (mbqcOriginalRosterReplayKeys plans 0 B) (1 : Matrix R R ℂ)
     (orientationProduct majority ⊗ₖ ρ).submatrix E E = pad * clear * padᴴ := by
   intro m R addr E C B majority ψ reference clear pad
-  rw [mbqcOriginalSourcePrefixBasis_product]
-  let key (i : Fin m) := keys.getD i.val (0,0)
-  let P (i : Fin m) := padXT (key i).1 (key i).2
-  let G := orientationProduct P
-  let plain (i : Fin m) := (computationSiteLabel (label (addr (.inl i))).1 (label (addr (.inl i))).2).unpadded
-  let site (i : Fin m) := P i *ᵥ plain i
-  have hSite (i : Fin m) : majority (addr (.inl i)) = Matrix.vecMulVec (site i) (star (site i)) :=
-    nativeSourceMajoritySite_initialPad marks s label (addr (.inl i)) (seedX _) (seedT _) (key i) (hKey i)
-  have hActive : orientationProduct (fun i : Fin m => majority (addr (.inl i))) =
-      Matrix.vecMulVec (G *ᵥ ψ) (star (G *ᵥ ψ)) := by
-    have hVector : G *ᵥ ψ = fun u => ∏ i : Fin m, site i (u i) := orientationProduct_mulVec P plain
-    rw [hVector,funext hSite]
-    ext u v
-    simp only [orientationProduct,Matrix.of_apply,Matrix.vecMulVec_apply,Pi.star_apply,star_prod,Finset.prod_mul_distrib]
-  have hPad : pad = (G ⊗ₖ (1 : Matrix R R ℂ)).submatrix C C := by
-    unfold pad
-    rw [mbqcOriginalRosterReplayKeys_input_bank]
-    rfl
-  change (orientationProduct (fun i : Fin m => majority (addr (.inl i))) ⊗ₖ reference).submatrix C C = _
-  rw [hActive,nativeSourceInputPad_dyad,hPad,Matrix.conjTranspose_submatrix,
-    Matrix.submatrix_mul_equiv,Matrix.submatrix_mul_equiv]
+  apply mbqcOriginalSourcePrefixBasis_paddedDensity plans hSize ρ majority
+    (fun i => (computationSiteLabel (label (addr (.inl i))).1 (label (addr (.inl i))).2).unpadded) keys mask V x tr
+  intro i
+  let v := addr (.inl i)
+  exact nativeSourceMajoritySite_initialPad marks s label v (seedX v) (seedT v) (keys.getD i.val (0,0)) (hKey i)
 
 end
 
