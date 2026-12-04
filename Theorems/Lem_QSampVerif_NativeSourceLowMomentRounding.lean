@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeSourceOriginalTagRounding
 import Theorems.Lem_QSampVerif_NativeSourceMinorityAveragedTerms
+import Theorems.Lem_QSampVerif_NativeSourceLowRoundingBudget
 import Theorems.Lem_QSampVerif_ProtocolMarkedMomentScale
 
 set_option autoImplicit false
@@ -138,5 +139,36 @@ theorem nativeSourceLowEndpointRoundingBudget_eventually (rate : ℝ) (hRate : 0
   have h := (mul_le_mul_of_nonneg_left hSize (Real.exp_nonneg (s*d))).trans hCoeff
   rw [show (2*Real.exp (s*d))*(N : ℝ) = Real.exp (s*d)*(2*N) by ring,← div_eq_mul_inv]
   exact (div_le_div_of_nonneg_right h (by positivity)).trans (by simpa only [one_mul] using hPrecision μ hThreshold)
+
+/-- Replace the original rounded tag sampling in the complete signed
+low expansion. The real coefficient budget accounts for all marked
+families and the terminal test remains fixed. -/
+theorem nativeSourceLowSignedTagRounding (bits rounds K d : ℕ)
+    (signed : (Fin rounds → NativeSourceSetupWithoutTags bits) → (Fin rounds → Fin 8 → Axis) →
+      (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → ℝ)
+    (hSigned : ∀ b a T f, T.card < d → |signed b a T f| ≤ 1) :
+    let U := Fin rounds → RSPAttemptSetupCoins bits
+    let B := Fin rounds → NativeSourceSetupWithoutTags bits
+    let e := nativeSourceSetupTagArraySplit bits rounds
+    let value (b : B) (a : Fin rounds → Fin 8 → Axis) :=
+      ∑ j ∈ Finset.range d, ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j, ∑ f : ↥T → SourceDefectFamily,
+        (∏ i : ↥T, sourceDefectCoefficient (f i)) * signed b a T f
+    |(Fintype.card U : ℝ)⁻¹ * (∑ u : U, value (e u).1 (fun i => sampleRSPTagAxes bits ((e u).2 i))) -
+      (Fintype.card B : ℝ)⁻¹ * (∑ b : B, ∑ a : Fin rounds → Fin 8 → Axis,
+        (∏ i, sourceDiagnosticExactLaw (a i)) * value b a)| ≤
+      2*(1+63*(K : ℝ))^d*(rounds : ℝ)*((2 : ℝ)^bits)⁻¹ := by
+  intro U B e value
+  refine nativeSourceOriginalTagSetup_signedApprox bits rounds ((1+63*(K : ℝ))^d) (by positivity) value ?_
+  intro b a
+  refine le_trans ?_ (nativeSourceLowCoefficientSum_le K d)
+  let coefficient (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) := ∏ i : ↥T, sourceDefectCoefficient (f i)
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j hj => ?_)
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun T hT => ?_)
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun f _ => ?_)
+  have hCard : T.card = j := (Finset.mem_powersetCard.mp hT).2
+  have hLess : T.card < d := hCard ▸ Finset.mem_range.mp hj
+  change |coefficient T f * signed b a T f| ≤ |coefficient T f|
+  rw [abs_mul]
+  exact mul_le_of_le_one_right (abs_nonneg _) (hSigned b a T f hLess)
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass

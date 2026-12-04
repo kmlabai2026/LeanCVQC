@@ -1,0 +1,160 @@
+import Theorems.Lem_QSampVerif_ProtocolNativePristineLowCell
+import Theorems.Lem_QSampVerif_NativeSourceLowPathPayoffs
+
+set_option autoImplicit false
+set_option maxRecDepth 13200
+set_option maxHeartbeats 5100000
+
+namespace QSampVerif.HNTest.NativeMeasurement
+
+open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeLabel NativeFixedTranscript TriorthogonalCCZ
+open NativeLabel.MarkedSourcePrepass
+open scoped Classical Matrix MatrixOrder ComplexOrder
+
+attribute [local irreducible] protocolPreparationFrontSetup protocolRosterPlansFromTape
+
+/-- The exact private-tag average partitions one original low-source
+family into its Bell minority term and its retained small-minority
+physical payoff. Both comparisons use the averaged original positive
+source windows with the source-only score condition. -/
+theorem protocolNativePristineLowAverage
+    {S : QFHEScheme} {b : ℕ} {front V : ClassicalVerifier}
+    {suffix setup offset config source : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config source family)
+    (hProj : ProtocolNativeSourceProjectedCallbacks S b V suffix offset family)
+    (hSuffix : ProtocolNativeSourceSuffixCallbacks S b V suffix offset family)
+    (hPrior : ∀ lam C tape tr, let x := commonInput lam C
+      (V.output (V.view x tape tr)).isSome = true →
+        (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true)
+    (hCap : V.msgBound = front.msgBound)
+    (hNext : ∀ lam C tape tr, let x := commonInput lam C
+      tr.length < front.rounds x → V.next (V.view x tape tr) = front.next (front.view x tape tr))
+    {O : Type*} [Fintype O] [DecidableEq O] (P : Prover) (decode : Str → Option O) (weight : O → ℝ)
+    (hWeight : ∀ o, 0 ≤ weight o ∧ weight o ≤ 1) (lam : ℕ) (C : TargetCircuit) (base : Str) (p : RSPPublicSetup)
+    (hP : p = protocolPreparationFrontSetup (family lam C) b lam C (suffix (commonInput lam C)).length
+      (protocolRosterPlansFromTape lam C (offset (commonInput lam C)).length base)) :
+    let x := commonInput lam C
+    let K := p.modes.length
+    let N := rspAttemptCount p.calibration K p.defect
+    let cap := V.msgBound x
+    let later := base.drop (N*rspAttemptCoinWidth S p.security p.depth p.bits)
+    ∀ [_side : NeZero p.side] (_advice : RSPPreparedSourceAdvice S p.security p.depth cap)
+      (packetSize data gates reports : ℕ) (_hPackets : SourcePacketsFit S p.security p.depth packetSize data gates reports),
+    reports ≤ cap → 9 ≤ cap → 2*N+1 ≤ V.rounds x → front.rounds x ≤ V.rounds x →
+    ∀ (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+      (pick : ℕ → Bool), K = p.side*p.side →
+    rspIndexedChoice p.calibration K p.defect
+      (rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N setupCoins (fun _ _ => Z)) cipher) = pick →
+    let windows := rspSourceKeepWindows pick (p.side*p.side) N
+    ∀ (hLen : windows.before.length = p.side*p.side) (marks : Finset (RSPTagVertex p.side))
+      (anchor : ℕ → Fin 9) (reference : Question 9) (t : ℝ),
+    let e := nativeSourcePristineAttemptEmbedding marks pick N hLen
+    let chart := nativeSourcePristineLabelEquiv p.side marks
+    let tag := nativeSourceExactTagTicketSplit e
+    let order := nativeSourcePristineRetainedOrder pick hLen
+    let count := windows.before.length
+    let A := Fin (NativeSourceCheckedCount p.side marks) → RSPTagPairLabel
+    ∀ (modes : Fin count → Option SourceDefectFamily)
+      (hMarked : ∀ i, (modes i).isSome = true ↔ order.symm i ∈ marks) (initial : A) (ψ : QState P.n)
+      (hψ : 0 ≤ Matrix.vecMulVec ψ (star ψ)),
+    let Background (i : Fin count) := NativeSourceLowWindowBackgroundRaw P S p.security p.depth i.val
+      (nativeOriginalRetainedStep P windows false i.val) (nativeOriginalRetainedStep P windows true i.val)
+      reference (windows.before.get i).1 (modes i)
+    let Tail := NativeSourceRawWindow (fun j => NativeUnretainedAttemptRecord S p.security p.depth
+      (nativeOriginalSourceStep P count j false) (nativeOriginalSourceStep P count j true)) windows.after
+    let Cell := (∀ i, Background i) × ({j : Fin N // j ∉ Set.range e} → Fin 8 → Axis) ×
+      (NativeSourcePristineSite p.side marks → Bool) × (NativeSourcePristineUncheckedPort p.side marks → Axis × Bool) × Tail
+    let cells : Finset Cell := (Finset.univ : Finset (∀ i, Background i)).product
+      ((Finset.univ : Finset ({j : Fin N // j ∉ Set.range e} → Fin 8 → Axis)).product
+        ((Finset.univ : Finset (NativeSourcePristineSite p.side marks → Bool)).product
+          ((Finset.univ : Finset (NativeSourcePristineUncheckedPort p.side marks → Axis × Bool)).product (Finset.univ : Finset Tail))))
+    let request (axes : Fin N → Fin 8 → Axis) := rspIndexedRequest p.calibration p.defect p.modes
+      (rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N setupCoins axes) cipher)
+    let pristine := nativeSourceLowFreshLabelsPristineOfOrder marks order modes hMarked
+    let split := nativeSourceLowWindowLabelsSplit P S p.security p.depth windows reference modes
+    let baseline (f : Cell) : NativeSourceLowFixedPath P S p.security p.depth windows modes :=
+      let z := chart.symm ((initial,f.2.2.2.1),f.2.2.1)
+      ⟨request (tag.symm ((fun v => (z v).1),f.2.1)),sourceFirstDecoder p.evalCode,anchor,reference,
+        split.symm (f.1,pristine.symm (fun v => (z v).2)),f.2.2.2.2⟩
+    let effect := protocolGroupedSourceEffect S p V x P decode weight later
+    let mode (i : Fin count) := (modes i).elim (.inl true) Sum.inr
+    let pairs (axes : Fin N → Fin 8 → Axis) :=
+      nativeSourceMarkedPairWindows P S p.security p.depth windows anchor (sourceFirstDecoder p.evalCode)
+        (fun j _ => request axes j)
+        (nativeWindowChoice reference (sourceFirstDecoder p.evalCode) anchor (nativeSourceWindowKeptAxes windows (request axes)))
+        ψ ψ mode
+    let payoff (axes : Fin N → Fin 8 → Axis) := nativeSourceHistoryObservable P.n count
+      (fun h => effect (nativeSourceGroupedLog K (request axes) h)) (nativeSourcePairedDensity P.n count (pairs axes))
+    let side (right : Bool) (axes : Fin N → Fin 8 → Axis) :=
+      nativeSourcePairedSideMass (nativeSourcePassEffect P.n K p.calibration p.defect (request axes)) (pairs axes) right
+    let law (axes : Fin N → Fin 8 → Axis) := ∏ i, sourceDiagnosticExactLaw (axes i)
+    let endpoint (right : Bool) := ∑ axes : Fin N → Fin 8 → Axis, law axes * side right axes
+    let cellWeight := ((1 : ℝ)/Fintype.card (Fin 8 → Axis))^N
+    ∃ hKeep : ∀ f : Cell, p.side*p.side ≤ ((baseline f).log (p.side*p.side)).retained.length,
+    let part (f : Cell) := (baseline f).checkedOrientationPayoffs hLen (hKeep f)
+      (Matrix.vecMulVec ψ (star ψ)) hψ marks t effect
+    let minority := ∑ f ∈ cells, cellWeight * (part f).1
+    let consistent := ∑ f ∈ cells, cellWeight * (part f).2
+    (∑ axes : Fin N → Fin 8 → Axis, law axes * payoff axes) = minority+consistent ∧
+      (∀ right, 0 ≤ endpoint right) ∧
+      |minority| ≤ (24 / 25 : ℝ)^(((8-5*Real.sqrt 2)/2)*t - 8*marks.card) *
+        Real.sqrt (endpoint false) * Real.sqrt (endpoint true) := by
+  intro x K N cap later sideInstance advice packetSize data gates reports hPackets hReports hNine hStop hRounds
+    setupCoins cipher pick hK hPick windows hLen marks anchor reference t e chart tag order count A modes hMarked initial ψ hψ
+    Background Tail Cell cells request pristine split baseline effect mode pairs payoff side law endpoint cellWeight
+  let R (i : Fin count) := NativeSourceLowActiveWindowRaw P S p.security p.depth i.val
+    (nativeOriginalRetainedStep P windows false i.val) (nativeOriginalRetainedStep P windows true i.val)
+    reference (windows.before.get i).1 (modes i)
+  let rawPath (axes : Fin N → Fin 8 → Axis) (raw : ∀ i, R i) (tail : Tail) :
+      NativeSourceLowFixedPath P S p.security p.depth windows modes :=
+    ⟨request axes,sourceFirstDecoder p.evalCode,anchor,reference,raw,tail⟩
+  let input := Matrix.vecMulVec ψ (star ψ)
+  let signed (axes : Fin N → Fin 8 → Axis) (raw : ∀ i, R i) (tail : Tail) :=
+    let q := rawPath axes raw tail
+    (effect (q.log K) * q.signedCore input).trace.re
+  let positive (right : Bool) (axes : Fin N → Fin 8 → Axis) (raw : ∀ i, R i) (tail : Tail) :=
+    let q := rawPath axes raw tail
+    (nativeSourcePassEffect P.n K p.calibration p.defect q.request q.trailing.1 * q.positiveCore input right).trace.re
+  let read (F : (Fin N → Fin 8 → Axis) → (∀ i, R i) → Tail → ℝ) (f : Cell) (a : A) :=
+    let z := chart.symm ((a,f.2.2.2.1),f.2.2.1)
+    F (tag.symm ((fun v => (z v).1),f.2.1)) (split.symm (f.1,pristine.symm (fun v => (z v).2))) f.2.2.2.2
+  let mass (F : (Fin N → Fin 8 → Axis) → (∀ i, R i) → Tail → ℝ) (f : Cell) := ∑ a : A, read F f a
+  have hSplit (F : (Fin N → Fin 8 → Axis) → (∀ i, R i) → Tail → ℝ) :
+      (∑ axes : Fin N → Fin 8 → Axis, law axes * ∑ raw : ∀ i, R i, ∑ tail : Tail, F axes raw tail) =
+      ∑ f ∈ cells, cellWeight * mass F f :=
+    (nativeSourcePristineLow_exactAverage_withTail P S p.security p.depth pick reference marks hLen modes hMarked F).trans
+      (Finset.mul_sum ..)
+  have hPayoff (axes : Fin N → Fin 8 → Axis) : payoff axes = ∑ raw : ∀ i, R i, ∑ tail : Tail, signed axes raw tail :=
+    nativeSourceLowPath_signedPayoff P S p.security p.depth windows (sourceFirstDecoder p.evalCode) (request axes) anchor
+      reference modes ψ ψ (fun h => effect (nativeSourceGroupedLog K (request axes) h))
+  have hSide (right : Bool) (axes : Fin N → Fin 8 → Axis) :
+      side right axes = ∑ raw : ∀ i, R i, ∑ tail : Tail, positive right axes raw tail :=
+    nativeSourceLowPath_positivePayoff P S p.security p.depth windows (sourceFirstDecoder p.evalCode) (request axes) anchor
+      reference modes ψ right (nativeSourcePassEffect P.n K p.calibration p.defect (request axes))
+  have hCells (f : Cell) := protocolNativePristineLowCell hFront hProj hSuffix hPrior hCap hNext P decode weight hWeight lam C base p hP
+    advice packetSize data gates reports hPackets hReports hNine hStop hRounds setupCoins cipher pick hK hPick
+    hLen marks anchor reference t modes hMarked f.1 f.2.2.2.2 f.2.1 f.2.2.1 f.2.2.2.1 initial input hψ
+  let hKeep (f : Cell) : p.side*p.side ≤ ((baseline f).log (p.side*p.side)).retained.length := Classical.choose (hCells f)
+  let part (f : Cell) := (baseline f).checkedOrientationPayoffs hLen (hKeep f) input hψ marks t effect
+  let loss := (24 / 25 : ℝ)^(((8-5*Real.sqrt 2)/2)*t - 8*marks.card)
+  have hTerm (f : Cell) : mass signed f = (part f).1+(part f).2 ∧
+      (∀ right, 0 ≤ mass (positive right) f) ∧
+      |(part f).1| ≤ loss * Real.sqrt (mass (positive false) f) * Real.sqrt (mass (positive true) f) :=
+    Classical.choose_spec (hCells f)
+  have hEnd (right : Bool) : endpoint right = ∑ f ∈ cells, cellWeight * mass (positive right) f := by
+    unfold endpoint
+    simp only [hSide]
+    exact hSplit _
+  refine ⟨hKeep,?_,?_,?_⟩
+  · simp only [hPayoff]
+    rw [hSplit signed,← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun f _ => by rw [(hTerm f).1,mul_add]
+  · intro right
+    rw [hEnd]
+    exact Finset.sum_nonneg fun f _ => mul_nonneg (by unfold cellWeight; positivity) ((hTerm f).2.1 right)
+  · rw [hEnd,hEnd]
+    exact nativeSourceWeightedSignedBound cells (fun _ => cellWeight) (mass (positive false)) (mass (positive true))
+      (fun f => (part f).1) loss (by unfold loss; positivity) (fun _ => by unfold cellWeight; positivity)
+      (fun f => (hTerm f).2.1 false) (fun f => (hTerm f).2.1 true) (fun f _ => (hTerm f).2.2)
+
+end QSampVerif.HNTest.NativeMeasurement
