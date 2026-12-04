@@ -128,6 +128,30 @@ theorem protocolNativeWeightedError_eventually_le {S : QFHEScheme} {b : ℕ} {fr
   nlinarith only [mul_nonneg (sq_nonneg (μ : ℝ)) hGap,
     mul_nonneg (show (0 : ℝ) ≤ μ by positivity) (sub_nonneg.mpr hR)]
 
+/-- The signed output comparison for the original verifier, including the
+acceptance test and its centered native error on the compiled alphabet. -/
+def ProtocolNativeSignedOutputBound (V : ClassicalVerifier) (A : ℝ) : Prop :=
+  ∀ q : Polynomial ℕ, ∃ threshold : ℕ, ∀ lam C, threshold ≤ lam → C.Valid →
+  ∀ P : Prover, P.size ≤ q.eval (lam+C.encode.length) →
+  ∀ D : QDistinguisher, D.size ≤ q.eval (lam+C.encode.length) →
+  let μ := protocolScale lam C.encode.length
+  let p := protocolPreparationPublicSetup lam C
+  let K := p.side*p.side
+  let J := (protocolPreparationJobs lam C).length
+  let M := protocolNativeCheckedBitCap lam C
+  let d := 8*μ
+  let t := 256*d
+  let compiled := compiledTargetCircuit lam C
+  let actual := outDist V P lam C
+  let εsrc := A*Real.exp (-(μ : ℝ))
+  ∃ Y : Qubits compiled.outW.length → ℂ,
+    let value := finiteNativeOutput (nativeOutputBits compiled.outW.length) (fun o => (Y o).re)
+    |acceptedExpectation D (fun s => actual (some s)-value s)| ≤ εsrc ∧
+    |acceptedExpectation acceptedFlagDistinguisher (fun s => actual (some s)-value s)| ≤ εsrc ∧
+    acceptedL1 (centerAccepted (fun o => (compiled.outputDist o : ℂ)) Y) ≤
+      4*(16 : ℝ)^d*((2 : ℝ)^(t+1)*∑ j ∈ Finset.range d, (K.choose j : ℝ)*2^(60*j)) *
+        nativeFactorizableError J M (3^Nat.clog 3 (μ^3)) (μ^3 : ℕ)
+
 /-- A single stopped signed output comparison controls both the weighted
 test and the verifier's acceptance mass. Its native centered error uses
 the actual grid, chronological rounds and compiled terminal alphabet. -/
@@ -139,26 +163,7 @@ theorem protocolNativeSoundness_of_signedOutput {S : QFHEScheme} {b : ℕ} {fron
     (hClock : ∀ lam C, V.rounds (commonInput lam C) =
       front.rounds (commonInput lam C)+1+protocolThroughTargetRounds lam C)
     (A : ℝ)
-    (hSigned : ∀ q : Polynomial ℕ, ∃ threshold : ℕ, ∀ lam C, threshold ≤ lam → C.Valid →
-      ∀ P : Prover, P.size ≤ q.eval (lam+C.encode.length) →
-      ∀ D : QDistinguisher, D.size ≤ q.eval (lam+C.encode.length) →
-      let μ := protocolScale lam C.encode.length
-      let p := protocolPreparationPublicSetup lam C
-      let K := p.side*p.side
-      let J := (protocolPreparationJobs lam C).length
-      let M := protocolNativeCheckedBitCap lam C
-      let d := 8*μ
-      let t := 256*d
-      let compiled := compiledTargetCircuit lam C
-      let actual := outDist V P lam C
-      let εsrc := A*Real.exp (-(μ : ℝ))
-      ∃ Y : Qubits compiled.outW.length → ℂ,
-        let value := finiteNativeOutput (nativeOutputBits compiled.outW.length) (fun o => (Y o).re)
-        |acceptedExpectation D (fun s => actual (some s)-value s)| ≤ εsrc ∧
-        |acceptedExpectation acceptedFlagDistinguisher (fun s => actual (some s)-value s)| ≤ εsrc ∧
-        acceptedL1 (centerAccepted (fun o => (compiled.outputDist o : ℂ)) Y) ≤
-          4*(16 : ℝ)^d*((2 : ℝ)^(t+1)*∑ j ∈ Finset.range d, (K.choose j : ℝ)*2^(60*j)) *
-            nativeFactorizableError J M (3^Nat.clog 3 (μ^3)) (μ^3 : ℕ)) :
+    (hSigned : ProtocolNativeSignedOutputBound V A) :
     ∀ q : Polynomial ℕ, ∃ threshold : ℕ, ∀ lam C, threshold ≤ lam → C.Valid →
       ∀ P : Prover, P.size ≤ q.eval (lam+C.encode.length) →
       ∀ D : QDistinguisher, D.size ≤ q.eval (lam+C.encode.length) →
