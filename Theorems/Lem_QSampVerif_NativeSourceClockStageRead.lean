@@ -67,6 +67,19 @@ noncomputable def nativeSourceClockModeHistory (P : Prover) (S : QFHEScheme) (κ
   let choose := nativeWindowChoice reference decode anchor (fun j _ => axes j)
   (nativeSourceSecondKetStep k next (anchor k)).comp (nativeSourcePhysicalModeKet k S κ L first next (choose k) mode)
 
+/-- Compare the two local representations while keeping the logged
+call and the ket-history update fixed across the whole pure input. -/
+def NativeSourceClockPureReplay {n out tape : ℕ} {W : RSPKeepWindows} {i : Fin W.tagged.length}
+    {A : Type*} [Fintype A] (hOut : out = nativeSourceAttemptRank W (i.val+1))
+    (K : NativeSourceKetHistory n (nativeSourceAttemptRank W i.val) →ₗ[ℝ] NativeSourceKetHistory n out)
+    (run : A → NativeSourceLoggedCall (nativeSourceWidth n (nativeSourceAttemptRank W i.val))
+      (nativeSourceWidth n (nativeSourceAttemptRank W (i.val+1))) tape) (weight : ℝ) : Prop :=
+  ∀ (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n (nativeSourceAttemptRank W i.val))),
+    let ρ := Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))
+    cast (congrArg (NativeSourceLabelState n) hOut)
+      (nativeSourceLabelKetDensity n out (K (Finsupp.single (history,ψ) 1))) =
+      ∑ a, weight • (run a).labelStep ρ
+
 /-- Fixing a selected ciphertext location preserves every other compiled
 stage's average when its call is indexed by the combined tape. -/
 theorem nativeSourceFixedClockOther_average {n bound : ℕ} (S : QFHEScheme) (κ L : ℕ) (W : RSPKeepWindows)
@@ -115,12 +128,7 @@ theorem nativeSourceFixedClockOther_intertwine_of_eq {n bound out : ℕ} (S : QF
     let call := nativeSourceChallengeAdviceCall (A := V) S κ L cut mode
       (fun a => (chosen a).labelStep) (fun j a => (other j a).labelStep)
     let clock (j : Fin W.tagged.length) := ∑ a, nativeSourceChallengeAdviceWeight S κ L cut mode j a • call j a
-    (∀ (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth n (rank i.val.val))),
-      let ρ := Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))
-      cast (congrArg (NativeSourceLabelState n) hOut)
-        (nativeSourceLabelKetDensity n out (K (Finsupp.single (history,ψ) 1))) =
-        ∑ a : NativeSourceAttemptAdvice S κ L (mode i.val), nativeSourceAttemptAdviceWeight S κ L (mode i.val) •
-          ((stage i).run a).labelStep ρ) →
+    NativeSourceClockPureReplay (i := i.val) hOut K (stage i).run (nativeSourceAttemptAdviceWeight S κ L (mode i.val)) →
     (nativeSourceLabelKetDensity n out).comp actual =
       (nativeSourceClockChannel (V := NativeSourceLabelState n) W clock i.val.val (rank i.val.val) out).comp
         (nativeSourceLabelKetDensity n (rank i.val.val)) := by

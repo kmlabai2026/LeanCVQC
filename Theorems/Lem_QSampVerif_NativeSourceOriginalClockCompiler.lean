@@ -54,16 +54,12 @@ theorem nativeSourceOriginalClockStages_compile {S : QFHEScheme} (hS : S.Efficie
           cast (congrArg (NativeSourceLabelState P.n) hOut)
             (nativeSourceLabelKetDensity P.n k (U (Finsupp.single (history,ψ) 1))) =
             ∑ a : A i, nativeSourceAttemptAdviceWeight S κ L (nativeSourceAttemptMode W mode i) • ((T i).run a).labelStep ρ) ∧
-        ∀ (i : Fin W.tagged.length) (hFlag : (W.tagged.get i).2 = true)
-          (history : List NativeSourcePublicRecord) (ψ : QState (nativeSourceWidth P.n (rank i.val))),
+        ∀ (i : Fin W.tagged.length) (hFlag : (W.tagged.get i).2 = true),
           let k := rank i.val
           let hOut : k+1 = rank (i.val+1) := by dsimp only [k,rank]; rw [nativeSourceAttemptRank_succ,hFlag]; rfl
           let b := mode ⟨k,nativeSourceAttemptRank_lt_of_kept W i hFlag⟩
           let R := nativeSourceClockModeHistory P S κ L k i.val atAnchor atAxes reference (sourceFirstDecoder code) b
-          let ρ := Finsupp.single (nativeSourceLabels history) (Matrix.vecMulVec ψ (star ψ))
-          cast (congrArg (NativeSourceLabelState P.n) hOut)
-            (nativeSourceLabelKetDensity P.n (k+1) (R (Finsupp.single (history,ψ) 1))) =
-            ∑ a : A i, nativeSourceAttemptAdviceWeight S κ L (nativeSourceAttemptMode W mode i) • ((T i).run a).labelStep ρ := by
+          NativeSourceClockPureReplay (i := i) hOut R (T i).run (nativeSourceAttemptAdviceWeight S κ L (nativeSourceAttemptMode W mode i)) := by
   obtain ⟨vote,V,hVFinite,hVote⟩ := nativeSourceFixedVote_finiteMachine hS
   obtain ⟨diagnose,D,hDFinite,hDiagnosis⟩ := nativeSourceFixedDiagnosis_finiteMachine hS
   let _ : ∀ j, Fintype (V.tm.Γ j) := hVFinite
@@ -136,7 +132,9 @@ theorem nativeSourceOriginalClockStages_compile {S : QFHEScheme} (hS : S.Efficie
     apply congrArg (nativeSourceLabelKetDensity P.n k)
     apply congrArg (fun L : NativeSourceKetHistory P.n k →ₗ[ℝ] NativeSourceKetHistory P.n k => L initial)
     exact rfl
-  · intro i hFlag history ψ k hOut b R ρ
+  · intro i hFlag k hOut b R
+    unfold NativeSourceClockPureReplay
+    intro history ψ ρ
     have hAverage := NativeSourceClockStageFamily.byOriginalKeep_growing_average S κ L W mode i bound (stationary i) (growing i) hFlag
     have hReplay := (Classical.choose_spec (hGrowing i hFlag)).2 history ψ
     have hApplied : (∑ a : A i, nativeSourceAttemptAdviceWeight S κ L (nativeSourceAttemptMode W mode i) • ((T i).run a).labelStep) ρ =
