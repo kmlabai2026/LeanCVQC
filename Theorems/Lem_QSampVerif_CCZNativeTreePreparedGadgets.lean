@@ -52,7 +52,8 @@ noncomputable def placedLowerZeroPackets (K : CCZNodeAuxPacket → Pad (Position
   ∏ s : Fin 2, cipherBasis v π (K (CCZNodeAuxPacket.lower i g s)) false
     (P.auxPacketBasis node x (CCZNodeAuxPacket.lower i g s))
 
-private theorem indexed_lowerZeros (p : RegisterKeys v 2) (a : RegisterBasis v 2) :
+/-- The two original lower packets are independently encoded zero columns. -/
+theorem indexed_lowerZeros (p : RegisterKeys v 2) (a : RegisterBasis v 2) :
     indexedCipherColumn π p (fun b => cnotLowerTrack ((bitsEquiv 2).symm b)) a =
       ∏ s : Fin 2, cipherBasis v π (p s) false (a s) := by
   have hz (b : Qubits 2) : (bitsEquiv 2).symm b = 0 ↔ b = fun _ => false := by
