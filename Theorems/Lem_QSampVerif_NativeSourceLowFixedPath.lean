@@ -49,6 +49,12 @@ noncomputable def retained (p : NativeSourceLowFixedPath P S κ L windows family
     NativeSourceLowKeptBranch S κ L (nativeOriginalRetainedStep P windows false i.val) :=
   p.windowBranch i right (p.raw i) (p.history i.val)
 
+theorem retained_eq_window (p : NativeSourceLowFixedPath P S κ L windows family) (i : Fin windows.before.length) (right : Bool) :
+    p.retained i right = nativeSourceLowWindowBranch P S κ L i.val (nativeOriginalRetainedStep P windows false i.val)
+      (nativeOriginalRetainedStep P windows true i.val) p.decode (fun j _ => p.request j) p.anchor p.reference
+      (fun j _ => nativeSourceWindowKeptAxes windows p.request j []) (family i) right (windows.before.get i).1 (p.history i.val)
+      (nativeSourceLowActiveWindowRaw_toRaw (P := P) (p.raw i)) := rfl
+
 noncomputable def trailing (p : NativeSourceLowFixedPath P S κ L windows family) :=
   nativeSourceRawWindowPath (nativeSourceOriginalRawWindowStep P S κ L windows.before.length p.decode (fun j _ => p.request j))
     windows.after (p.history windows.before.length) p.tail

@@ -67,4 +67,89 @@ theorem nativeSourceLowWindowBranch_markedOperators (P : Prover) (S : QFHEScheme
   exact nativeSourceLowKeptBranch_marked_sameOperators S κ L first next (c (axes₁ k)) (anchor k) q₁.1 q₂.1 q₁.2
     family raw.2.1 raw.2.2 right
 
+theorem nativeSourceLowWindowBranch_fill_pristine (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (first next : RoundStep (nativeSourceWidth P.n k)) (decode : RSPFirstDecoder)
+    (request₁ request₂ : ℕ → RSPAttemptRequest) (anchor : ℕ → Fin 9) (reference : Question 9)
+    (axes₁ axes₂ : ℕ → SourceAxisRequest) (right : Bool) (window : List ℕ)
+    (history₁ history₂ : List NativeSourcePublicRecord) (family : Option SourceDefectFamily)
+    (fixed : NativeSourceLowWindowBackgroundRaw P S κ L k first next reference window family)
+    (u v : NativeSourceLowFreshLabel family) (hRequest : ∀ j ∈ window, request₁ j = request₂ j) (hNone : family = none) :
+    let e := nativeSourceLowActiveWindowRaw_labelSplit P S κ L k first next reference window family
+    let left := nativeSourceLowWindowBranch P S κ L k first next decode (fun j _ => request₁ j) anchor reference
+      (fun j _ => axes₁ j) family right window history₁ (nativeSourceLowActiveWindowRaw_toRaw (P := P) (e.symm (fixed,u)))
+    let changed := nativeSourceLowWindowBranch P S κ L k first next decode (fun j _ => request₂ j) anchor reference
+      (fun j _ => axes₂ j) family right window history₂ (nativeSourceLowActiveWindowRaw_toRaw (P := P) (e.symm (fixed,v)))
+    let fresh := cast (congrArg NativeSourceLowFreshLabel hNone) v
+    changed.ideal = left.ideal.withLabels (fun j => (axes₂ k j,fresh j)) := by
+  subst family
+  exact nativeSourceLowWindowBranch_pristineLabels P S κ L k first next decode request₁ request₂ anchor reference axes₁ axes₂
+    right window history₁ history₂ fixed u v hRequest
+
+theorem nativeSourceLowWindowBranch_fill_marked (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (first next : RoundStep (nativeSourceWidth P.n k)) (decode : RSPFirstDecoder)
+    (request₁ request₂ : ℕ → RSPAttemptRequest) (anchor : ℕ → Fin 9) (reference : Question 9)
+    (axes₁ axes₂ : ℕ → SourceAxisRequest) (right : Bool) (window : List ℕ)
+    (history₁ history₂ : List NativeSourcePublicRecord) (family : Option SourceDefectFamily)
+    (fixed : NativeSourceLowWindowBackgroundRaw P S κ L k first next reference window family)
+    (u v : NativeSourceLowFreshLabel family) (hRequest : ∀ j ∈ window, request₁ j = request₂ j)
+    (hAxes : axes₁ k = axes₂ k) (hMark : family.isSome = true) :
+    let e := nativeSourceLowActiveWindowRaw_labelSplit P S κ L k first next reference window family
+    let left := nativeSourceLowWindowBranch P S κ L k first next decode (fun j _ => request₁ j) anchor reference
+      (fun j _ => axes₁ j) family right window history₁ (nativeSourceLowActiveWindowRaw_toRaw (P := P) (e.symm (fixed,u)))
+    let changed := nativeSourceLowWindowBranch P S κ L k first next decode (fun j _ => request₂ j) anchor reference
+      (fun j _ => axes₂ j) family right window history₂ (nativeSourceLowActiveWindowRaw_toRaw (P := P) (e.symm (fixed,v)))
+    changed.marked = left.marked := by
+  cases family with
+  | none => contradiction
+  | some f =>
+    exact nativeSourceLowWindowBranch_markedOperators P S κ L k first next decode request₁ request₂ anchor reference axes₁ axes₂
+      f right window history₁ history₂ fixed hRequest hAxes
+
+theorem nativeSourceLowWindowBranch_sameActiveMarked (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (first next : RoundStep (nativeSourceWidth P.n k)) (decode : RSPFirstDecoder)
+    (request₁ request₂ : ℕ → RSPAttemptRequest) (anchor : ℕ → Fin 9) (reference : Question 9)
+    (axes₁ axes₂ : ℕ → SourceAxisRequest) (right : Bool) (window : List ℕ)
+    (history₁ history₂ : List NativeSourcePublicRecord) (family : Option SourceDefectFamily)
+    (raw₁ raw₂ : NativeSourceLowActiveWindowRaw P S κ L k first next reference window family)
+    (hRequest : ∀ j ∈ window, request₁ j = request₂ j)
+    (hAxes : axes₁ k = axes₂ k) (hMark : family.isSome = true) (hRaw : raw₂ = raw₁) :
+    let left := nativeSourceLowWindowBranch P S κ L k first next decode (fun j _ => request₁ j) anchor reference
+      (fun j _ => axes₁ j) family right window history₁ (nativeSourceLowActiveWindowRaw_toRaw (P := P) raw₁)
+    let changed := nativeSourceLowWindowBranch P S κ L k first next decode (fun j _ => request₂ j) anchor reference
+      (fun j _ => axes₂ j) family right window history₂ (nativeSourceLowActiveWindowRaw_toRaw (P := P) raw₂)
+    changed.marked = left.marked := by
+  subst raw₂
+  cases family with
+  | none => contradiction
+  | some f =>
+    exact nativeSourceLowWindowBranch_markedOperators P S κ L k first next decode request₁ request₂ anchor reference axes₁ axes₂
+      f right window history₁ history₂ raw₁ hRequest hAxes
+
+theorem nativeSourceLowWindowBranch_sameActivePristine (P : Prover) (S : QFHEScheme) (κ L k : ℕ)
+    (first next : RoundStep (nativeSourceWidth P.n k)) (decode : RSPFirstDecoder)
+    (request₁ request₂ : ℕ → RSPAttemptRequest) (anchor : ℕ → Fin 9) (reference : Question 9)
+    (axes₁ axes₂ : ℕ → SourceAxisRequest) (right : Bool) (window : List ℕ)
+    (history₁ history₂ : List NativeSourcePublicRecord) (family : Option SourceDefectFamily)
+    (raw₁ raw₂ : NativeSourceLowActiveWindowRaw P S κ L k first next reference window family)
+    (hRequest : ∀ j ∈ window, request₁ j = request₂ j) (hNone : family = none) :
+    let e := nativeSourceLowActiveWindowRaw_labelSplit P S κ L k first next reference window family
+    let left := nativeSourceLowWindowBranch P S κ L k first next decode (fun j _ => request₁ j) anchor reference
+      (fun j _ => axes₁ j) family right window history₁ (nativeSourceLowActiveWindowRaw_toRaw (P := P) raw₁)
+    let changed := nativeSourceLowWindowBranch P S κ L k first next decode (fun j _ => request₂ j) anchor reference
+      (fun j _ => axes₂ j) family right window history₂ (nativeSourceLowActiveWindowRaw_toRaw (P := P) raw₂)
+    let fresh := cast (congrArg NativeSourceLowFreshLabel hNone) (e raw₂).2
+    (e raw₁).1 = (e raw₂).1 → changed.ideal = left.ideal.withLabels (fun j => (axes₂ k j,fresh j)) := by
+  subst family
+  intro e left changed fresh hRaw
+  obtain ⟨b₁,v₁,r₁,s₁⟩ := raw₁
+  obtain ⟨b₂,v₂,r₂,s₂⟩ := raw₂
+  change (b₁,(r₁,s₁)) = (b₂,(r₂,s₂)) at hRaw
+  obtain ⟨hb,hPacket⟩ := Prod.mk.inj hRaw
+  obtain ⟨hr,hs⟩ := Prod.mk.inj hPacket
+  subst b₂
+  subst r₂
+  subst s₂
+  exact nativeSourceLowWindowBranch_pristineLabels P S κ L k first next decode request₁ request₂ anchor reference axes₁ axes₂
+    right window history₁ history₂ (b₁,r₁,s₁) v₁ v₂ hRequest
+
 end QSampVerif.HNTest.NativeLabel
