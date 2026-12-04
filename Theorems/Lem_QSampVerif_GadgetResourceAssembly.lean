@@ -45,7 +45,8 @@ private abbrev Sites (s : Fin 8 ≃ Fin 4 ⊕ Fin 4) (t : Fin 4 ≃ Bool × Fin 
 private noncomputable def augmentedLabels (s : Fin 8 ≃ Fin 4 ⊕ Fin 4) (t : Fin 4 ≃ Bool × Fin 2) (b : Sites s t → Bool) :
     Fin 8 → BellLabel := (bellPacketSplit (controlledInputSites s t)).symm ((fun _ => false),b)
 
-private noncomputable def cnotResourcePlain (s : Fin 8 ≃ Fin 4 ⊕ Fin 4) (t : Fin 4 ≃ Bool × Fin 2)
+/-- The clear logical resource on the original combined CNOT endpoint index. -/
+noncomputable def cnotResourcePlain (s : Fin 8 ≃ Fin 4 ⊕ Fin 4) (t : Fin 4 ≃ Bool × Fin 2)
     (c : Bool) (w : NativeCNOTResourceEndpoint s t → Bool) : ℂ :=
   gadgetInputs s t c bundleCNOT (tensorTracks (fun _ (_ : Unit) => 1) (fun y _ => cnotLowerTrack y))
     (augmentedLabels s t (w ∘ Sum.inl)) ((trackBitsEquiv t).symm (w ∘ Sum.inr),())
@@ -55,7 +56,8 @@ private theorem augmentedLabels_site (s : Fin 8 ≃ Fin 4 ⊕ Fin 4) (t : Fin 4 
   let e := bellPacketSplit (controlledInputSites s t)
   exact congrArg (fun (p : Qubits 2 × (Sites s t → Bool)) => p.2 q) (e.apply_symm_apply ((fun _ => false),b))
 
-private theorem controlledResourceCipher_indexed {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+/-- Reindex the literal selected CNOT resource as one authenticated column. -/
+theorem controlledResourceCipher_indexed {v : ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
     (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v)) (p q : Fin 8 → Pad (Positions v))
     (output : Fin 4 → Pad (Positions v)) (c : Bool) (a : Sites split tracks → Report v) (tail : Fin 4 → Report v) :
     controlledResourceCipher split tracks π p q output c a tail =
