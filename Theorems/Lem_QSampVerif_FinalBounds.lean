@@ -23,7 +23,7 @@ private lemma summable_weighted (D : QDistinguisher) {f : Str → ℝ} (hf : Sum
     (fun s => abs_weighted_le (D.accept_bounds (some s)).1 (D.accept_bounds (some s)).2)
     hf.abs
 
-private lemma acceptedExpectation_sub (D : QDistinguisher) {f g : Str → ℝ}
+theorem acceptedExpectation_sub (D : QDistinguisher) {f g : Str → ℝ}
     (hf : Summable f) (hg : Summable g) :
     acceptedExpectation D (fun s => f s - g s) =
       acceptedExpectation D f - acceptedExpectation D g := by
