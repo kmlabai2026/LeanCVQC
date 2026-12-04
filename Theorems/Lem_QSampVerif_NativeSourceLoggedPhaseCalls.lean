@@ -41,6 +41,7 @@ theorem nativeSourceLoggedSaved_calls {n κ L bits : ℕ} {S : QFHEScheme}
     ∃ T : RSPAttemptCipherCoins S κ L → NativeSourceLoggedCall n (regularTagWidth n) tape,
       (∀ a, (T a).call.input = regularTagInputWire n) ∧
       (∀ a, (T a).call.seed = nativeSourcePhaseBlock (nativeSourceAttemptSeed r s work) (fun _ => false)) ∧
+      (∀ a, (T a).tests.length = 2) ∧
       (∀ a, numInstr (T a).call.circuit ≤ nativeSourceLoggedPhaseCost M cap time first next anchor []) ∧
       ∃ e : ∀ a, (Qubits r × Qubits next.outW.length) ≃ (T a).call.Report,
         (∀ a u v, (T a).label ((T a).call.record (e a (u,v))) =
@@ -53,7 +54,7 @@ theorem nativeSourceLoggedSaved_calls {n κ L bits : ℕ} {S : QFHEScheme}
     let hGuard := nativeSourceFormatterCapacity_guard M (template a) (hTemplate a)
     nativeSourceCanonicalSavedCall (cap := cap) (t := time) first next anchor axes (c a) code pair z []
       M hFit (hDecode (c a)) hGuard.1 hGuard.2.1
-  choose call e hInput hSeed hCircuit hLabel hKet using hCompile
+  choose call e hInput hSeed hTests hCircuit hLabel hKet using hCompile
   have hSize (a : RSPAttemptCipherCoins S κ L) :
       numInstr (call a).call.circuit ≤ nativeSourceLoggedPhaseCost M cap time first next anchor [] := by
     obtain ⟨hA,hS,hApart,hC⟩ := hCircuit a
@@ -71,7 +72,7 @@ theorem nativeSourceLoggedSaved_calls {n κ L bits : ℕ} {S : QFHEScheme}
       invFun := fun q => (q.1,q.2.2)
       left_inv := fun _ => rfl
       right_inv := fun ⟨_,(),_⟩ => rfl }
-  refine ⟨call,hInput,hSeed,hSize,fun a => insert.trans (e a),?_,?_⟩
+  refine ⟨call,hInput,hSeed,hTests,hSize,fun a => insert.trans (e a),?_,?_⟩
   · intro a u v
     exact hLabel a (u,(),v)
   · intro a u v ψ
@@ -104,6 +105,7 @@ theorem nativeSourceLoggedReconstructed_calls {n κ L bits : ℕ} {S : QFHESchem
     ∃ T : RSPAttemptCipherCoins S κ L → NativeSourceLoggedCall n (regularTagWidth n) tape,
       (∀ a, (T a).call.input = regularTagInputWire n) ∧
       (∀ a, (T a).call.seed = nativeSourcePhaseBlock (nativeSourceAttemptSeed r s work) (fun _ => false)) ∧
+      (∀ a, (T a).tests.length = 2) ∧
       (∀ a, numInstr (T a).call.circuit ≤ nativeSourceLoggedPhaseCost M cap time first next anchor tail) ∧
       ∃ e : ∀ a, (Qubits r × Qubits 9 × Qubits next.outW.length) ≃ (T a).call.Report,
         (∀ a v, (T a).label ((T a).call.record (e a v)) = v.2.1) ∧
@@ -116,7 +118,7 @@ theorem nativeSourceLoggedReconstructed_calls {n κ L bits : ℕ} {S : QFHESchem
     let hGuard := nativeSourceFormatterCapacity_guard M (template a) (hTemplate a)
     nativeSourceCanonicalReconstructedCall (cap := cap) (t := time) first next anchor axes (c a) code pair z tail
       M hFit (hDecode (c a)) hGuard.1 hGuard.2.1
-  choose call e hInput hSeed hCircuit hLabel hKet using hCompile
+  choose call e hInput hSeed hTests hCircuit hLabel hKet using hCompile
   have hSize (a : RSPAttemptCipherCoins S κ L) :
       numInstr (call a).call.circuit ≤ nativeSourceLoggedPhaseCost M cap time first next anchor tail := by
     obtain ⟨hA,hS,hApart,hC⟩ := hCircuit a
@@ -129,7 +131,7 @@ theorem nativeSourceLoggedReconstructed_calls {n κ L bits : ℕ} {S : QFHESchem
     exact nativeSourceLoggedPhase_size M layout (template a) D first next anchor pair z tail
       (rspAttemptFirstPacket (.prepare axes) (c a)) (nativeSourceAttemptFirstRaw r s work) (nativeSourceAttemptSecondRaw r s work)
       (nativeSourceTapeReentryLayout n (nativeSourceAttemptTapeWidth r s work) A).moveLabel (nativeSourceTapeReentry_move_size A)
-  refine ⟨call,hInput,hSeed,hSize,e,hLabel,?_⟩
+  refine ⟨call,hInput,hSeed,hTests,hSize,e,hLabel,?_⟩
   intro a v ψ
   have h := nativeSourceReconstructedCompiledKet_eq first next anchor axes (sourceFirstDecoder code) setup a pair z tail v ψ
   exact (hKet a v ψ).trans (congrArg (fun φ : QState (regularTagWidth n) =>

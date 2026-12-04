@@ -54,6 +54,7 @@ theorem nativeSourceLoggedReal_calls {κ L bits : ℕ} {S : QFHEScheme}
     ∃ T : RSPAttemptCipherCoins S κ L → NativeSourceLoggedCall n (regularTagWidth n) tape,
       (∀ a, (T a).call.input = regularTagInputWire n) ∧
       (∀ a, (T a).call.seed = nativeSourceAttemptSeed r s work) ∧
+      (∀ a, (T a).tests = []) ∧
       (∀ a, (T a).call.circuit = Steane.embedCircuit (sourceTapeChartPlacement (regularTagInputWire n) tape)
         (nativeSourceFixedAttempt P k i (.prepare axes) (c a) F B ++
           Steane.embedCircuit (packetWire n tape) (programCircuit M cap time layout (template a)))) ∧
@@ -72,7 +73,7 @@ theorem nativeSourceLoggedReal_calls {κ L bits : ℕ} {S : QFHEScheme}
       hGuard.2.1 hFit
   choose call e hCircuit hInput hSeed hGuard hLabel hKet using hCompile
   let T (a : RSPAttemptCipherCoins S κ L) := NativeSourceLoggedCall.unguarded (call a) ports (hGuard a)
-  refine ⟨T,hInput,hSeed,hCircuit,e,?_,?_⟩
+  refine ⟨T,hInput,hSeed,fun _ => rfl,hCircuit,e,?_,?_⟩
   · intro a u v
     exact (hLabel a u v).2.2
   · intro a u v ψ

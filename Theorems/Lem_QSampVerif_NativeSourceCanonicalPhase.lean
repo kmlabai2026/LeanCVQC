@@ -47,6 +47,7 @@ theorem nativeSourceCanonicalReconstructedCall {n κ level bits cap t : ℕ} {S 
     ∃ (T : NativeSourceLoggedCall n (regularTagWidth n) (nativeSourceAttemptTapeWidth r s work+2))
       (e : (Qubits r × Qubits 9 × Qubits next.outW.length) ≃ T.call.Report),
       T.call.input = regularTagInputWire n ∧ T.call.seed = nativeSourcePhaseBlock a (fun _ => false) ∧
+      T.tests.length = 2 ∧
       (∃ hActive hScratch hApart,
         let d := nativeSourceTapeDiagnosisLayout n M L hFit (nativeSourceAttemptActive r s work)
           (nativeSourceAttemptScratch r s work) hActive hScratch hApart
@@ -80,7 +81,7 @@ theorem nativeSourceCanonicalReconstructedCall {n κ level bits cap t : ℕ} {S 
     (nativeSourceTapeSlice_off slices (by decide : (0 : Fin 6) ≠ 2))
     (nativeSourceTapeSlice_off slices (by decide : (0 : Fin 6) ≠ 1)) hAB hTime hCap hReady
   obtain ⟨record,T,e,_,hCircuit,hInput,hSeed,hGuard,hRaw,hKet⟩ := hCompiler
-  refine ⟨NativeSourceLoggedCall.phase T A hGuard,e,hInput,hSeed,⟨hActive,hScratch,hApart,hCircuit⟩,?_,hKet⟩
+  refine ⟨NativeSourceLoggedCall.phase T A hGuard,e,hInput,hSeed,rfl,⟨hActive,hScratch,hApart,hCircuit⟩,?_,hKet⟩
   intro u
   change (NativeSourceLoggedCall.phase T A hGuard).label (T.record (e u)) = u.2.1
   rw [NativeSourceLoggedCall.phase_label T A hGuard _ _ (hRaw u)]

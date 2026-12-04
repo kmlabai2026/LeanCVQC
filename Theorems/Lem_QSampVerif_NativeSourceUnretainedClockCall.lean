@@ -49,6 +49,7 @@ theorem nativeSourceUnretainedClockCall_compile {κ L bits : ℕ} {S : QFHESchem
     (∀ a, (template a).length ≤ budget) →
     ∃ T : RSPAttemptCipherCoins S κ L → NativeSourceLoggedCall n n tape,
       (∀ a, (T a).call.input = Function.Embedding.refl _) ∧ (∀ a, numInstr (T a).call.circuit ≤ cost) ∧
+      (∀ a, (T a).tests = []) ∧
       ∃ e : ∀ a, (Qubits first.outW.length × Qubits next.outW.length) ≃ (T a).call.Report,
         (∀ a u v, (T a).label ((T a).call.record (e a (u,v))) =
           (nativeUnretainedPublicRecord S κ L first next (sourceFirstDecoder code) request ((a.1,a.2,u),v)).2.2) ∧
@@ -64,8 +65,8 @@ theorem nativeSourceUnretainedClockCall_compile {κ L bits : ℕ} {S : QFHESchem
   | test trial =>
     have hTrialEq := hTrial trial rfl
     subst trial
-    obtain ⟨T,hInput,_,hCircuit,e,hLabel,hKet⟩ := nativeSourceLoggedTest_calls P k i code setup M hDecode budget hTemplate
-    refine ⟨T,hInput,?_,e,hLabel,hKet,?_⟩
+    obtain ⟨T,hInput,_,hTests,hCircuit,e,hLabel,hKet⟩ := nativeSourceLoggedTest_calls P k i code setup M hDecode budget hTemplate
+    refine ⟨T,hInput,?_,hTests,e,hLabel,hKet,?_⟩
     · intro a
       rw [hCircuit a,hAppend,NativeRoutedLookup.embedCircuit_numInstr]
       exact Nat.add_le_add (nativeSourceFixedAttempt_size P k i _ _ _ _) (programCircuit_numInstr_le M cap time _ (template a))
@@ -78,7 +79,7 @@ theorem nativeSourceUnretainedClockCall_compile {κ L bits : ℕ} {S : QFHESchem
       nativeSourceSurplusLoggedCall P k i axes (rspAttemptCoinsFromSections setup a) work
     have hReplay (a : RSPAttemptCipherCoins S κ L) := nativeSourceLoggedSurplus_replay P k i code setup a axes work
     choose e hLabel hKet using fun a => (hReplay a).2
-    refine ⟨T,fun a => (hReplay a).1,?_,e,hLabel,hKet,?_⟩
+    refine ⟨T,fun a => (hReplay a).1,?_,fun _ => rfl,e,hLabel,hKet,?_⟩
     · intro a
       have hSize := nativeSourceFixedAttempt_size P k i (.prepare axes) (rspAttemptCoinsFromSections setup a)
         (nativeSourceAttemptFirstRaw first.outW.length next.outW.length work)

@@ -25,14 +25,28 @@ theorem nativeSourceTapeReentry_move_size {n tape : ℕ} (answer : Fin 9 ↪ Fin
 
 /-- Count the original reply gates, bounded diagnosis formatter,
 retained transformation, and original reserved response. -/
-noncomputable def nativeSourceLoggedPhaseCost {n : ℕ} {f : Str → Str}
+noncomputable def nativeSourceLoggedPhaseCostForGates {n : ℕ} {f : Str → Str}
     (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)] (cap time : ℕ)
-    (first next : RoundStep n) (anchor : Fin 9) (tail : Layered (regularTagWidth n)) : ℕ :=
+    (first next : RoundStep n) (anchor : Fin 9) (tailGates : ℕ) : ℕ :=
   let second := reentryResponseStep next anchor []
   n + numInstr first.circ + first.outW.length +
     (4*cap + numInstr (Padded.circuit M.toTM2ComputableAux cap time) + numInstr (nativeMarkedExtraction next anchor) +
-      (5^9*2^9)*(75*(2*96066+2)+9+numInstr tail)*(2*(2+35*(126*38+92))+75)) +
+      (5^9*2^9)*(75*(2*96066+2)+9+tailGates)*(2*(2+35*(126*38+92))+75)) +
     (18 + regularTagWidth n + numInstr second.circ + second.outW.length)
+
+noncomputable def nativeSourceLoggedPhaseCost {n : ℕ} {f : Str → Str}
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)] (cap time : ℕ)
+    (first next : RoundStep n) (anchor : Fin 9) (tail : Layered (regularTagWidth n)) : ℕ :=
+  nativeSourceLoggedPhaseCostForGates M cap time first next anchor (numInstr tail)
+
+theorem nativeSourceLoggedPhaseCost_le {n : ℕ} {f : Str → Str}
+    (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)] (cap time : ℕ)
+    (first next : RoundStep n) (anchor : Fin 9) (tail : Layered (regularTagWidth n)) (B : ℕ)
+    (hTail : numInstr tail ≤ B) :
+    nativeSourceLoggedPhaseCost M cap time first next anchor tail ≤
+      nativeSourceLoggedPhaseCostForGates M cap time first next anchor B := by
+  dsimp only [nativeSourceLoggedPhaseCost,nativeSourceLoggedPhaseCostForGates]
+  gcongr
 
 theorem nativeSourceLoggedPhase_size {n tape width cap time : ℕ} {f : Str → Str}
     (M : TM2ComputableInPolyTime (id : Str → Str) id f) [∀ j, Fintype (M.tm.Γ j)]
@@ -52,7 +66,8 @@ theorem nativeSourceLoggedPhase_size {n tape width cap time : ℕ} {f : Str → 
   have hLayer := nativeSourceTapeDiagnosisCircuit_size M layout w D next anchor pair z tail
   have hReply := nativeSourceFixedReply_size (reentryResponseStep next anchor []) [] reply
   change numInstr layer ≤ _ at hLayer
-  simp only [localNumInstr_append,NativeRoutedLookup.embedCircuit_numInstr,second,nativeSourceLoggedPhaseCost]
+  simp only [localNumInstr_append,NativeRoutedLookup.embedCircuit_numInstr,second,nativeSourceLoggedPhaseCost,
+    nativeSourceLoggedPhaseCostForGates]
   omega
 
 end QSampVerif.HNTest.NativeLabel

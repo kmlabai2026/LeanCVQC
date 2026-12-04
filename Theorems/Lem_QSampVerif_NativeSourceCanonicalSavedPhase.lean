@@ -51,6 +51,7 @@ theorem nativeSourceCanonicalSavedCall {n κ level bits cap t : ℕ} {S : QFHESc
     ∃ (T : NativeSourceLoggedCall n (regularTagWidth n) (nativeSourceAttemptTapeWidth r s work+2))
       (e : (Qubits r × Unit × Qubits next.outW.length) ≃ T.call.Report),
       T.call.input = regularTagInputWire n ∧ T.call.seed = nativeSourcePhaseBlock a (fun _ => false) ∧
+      T.tests.length = 2 ∧
       (∃ hActive hScratch hApart,
         let d := nativeSourceTapeDiagnosisLayout n M L hFit (nativeSourceAttemptActive r s work)
           (nativeSourceAttemptScratch r s work) hActive hScratch hApart
@@ -81,7 +82,7 @@ theorem nativeSourceCanonicalSavedCall {n κ level bits cap t : ℕ} {S : QFHESc
     (nativeSourceTapeSlice_off slices (by decide : (1 : Fin 6) ≠ 5)) hTime hCap
     (fun u => nativeSourceReady_saved (hReady u))
   obtain ⟨record,T,e,_,hPayload,hCircuit,hInput,hSeed,hGuard,hRaw,hKet⟩ := hCompiler
-  refine ⟨NativeSourceLoggedCall.phase T ports hGuard,e,hInput,hSeed,⟨hActive,hScratch,hApart,hCircuit⟩,?_,hKet⟩
+  refine ⟨NativeSourceLoggedCall.phase T ports hGuard,e,hInput,hSeed,rfl,⟨hActive,hScratch,hApart,hCircuit⟩,?_,hKet⟩
   intro u
   change (NativeSourceLoggedCall.phase T ports hGuard).label (T.record (e u)) = old u.1
   rw [NativeSourceLoggedCall.phase_label T ports hGuard _ _ (hRaw u)]

@@ -59,6 +59,7 @@ theorem nativeSourceLoggedTest_calls {κ L bits : ℕ} {S : QFHEScheme}
     ∃ T : RSPAttemptCipherCoins S κ L → NativeSourceLoggedCall n n tape,
       (∀ a, (T a).call.input = Function.Embedding.refl _) ∧
       (∀ a, (T a).call.seed = nativeSourceAttemptSeed first.outW.length next.outW.length work) ∧
+      (∀ a, (T a).tests = []) ∧
       (∀ a, (T a).call.circuit =
         nativeSourceFixedAttempt P k i request (rspAttemptCoinsFromSections setup a) F B ++
           Steane.embedCircuit (packetWire n tape) (programCircuit M cap time layout (template a))) ∧
@@ -73,8 +74,8 @@ theorem nativeSourceLoggedTest_calls {κ L bits : ℕ} {S : QFHEScheme}
     have hGuard := nativeSourceFormatterCapacity_guard M (template a) (hTemplate a)
     have hFit : 1 ≤ cap := le_trans (by decide : 1 ≤ 36) hGuard.2.2
     exact nativeSourceFixedTestLoggedCall (cap := cap) (t := time) P k i c code M (hDecode c) hGuard.1 hGuard.2.1 hFit
-  choose T e hCircuit hSeed hInput hLabel hKet using hCompile
-  refine ⟨T,hInput,hSeed,hCircuit,e,?_,?_⟩
+  choose T e hCircuit hSeed hInput hTests hLabel hKet using hCompile
+  refine ⟨T,hInput,hSeed,hTests,hCircuit,e,?_,?_⟩
   · intro a u v
     exact (hLabel a u v).trans (nativeSourceCompiledTest_label first next code setup a u v)
   · exact hKet

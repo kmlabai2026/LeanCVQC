@@ -44,13 +44,14 @@ theorem nativeSourceFixedTestLoggedCall {S : QFHEScheme} {κ level bits cap t : 
     M.time.eval w.length ≤ t → w.length+t*pushMax M.tm.m ≤ cap → 1 ≤ cap →
       ∃ (T : NativeSourceLoggedCall n n width) (report : (Qubits r × Qubits s) ≃ T.call.Report),
         T.call.circuit = C ∧ T.call.seed = a ∧ T.call.input = Function.Embedding.refl _ ∧
+        T.tests = [] ∧
         (∀ u v, T.label (T.call.record (report (u,v))) = fun j => decide (j.val = 0) &&
           trial.acceptsReport (rspAttemptDecode (sourceFirstDecoder code) request coins (List.ofFn u)) (List.ofFn v)) ∧
         ∀ u v ψ, T.call.ket (report (u,v)) ψ = nativeSourceFixedAttemptKet first next msg request.secondMessage (u,v) ψ := by
   intro n first next r s trial request msg w work L F B a width C hTime hCap hFit
   obtain ⟨T,report,hC,hSeed,hInput,hGuard,hRead,hBlank,hKet⟩ := nativeSourceFixedTestLocalCall P k i coins code M hf hTime hCap hFit
   let ports (j : Fin 9) := if j.val = 0 then markedProgramRecordPorts M L hFit 0 else nativeSourceAttemptAnswer r s work j
-  refine ⟨NativeSourceLoggedCall.unguarded T ports hGuard,report,hC,hSeed,hInput,?_,hKet⟩
+  refine ⟨NativeSourceLoggedCall.unguarded T ports hGuard,report,hC,hSeed,hInput,rfl,?_,hKet⟩
   intro u v
   funext j
   change T.record (report (u,v)) (ports j) = _
