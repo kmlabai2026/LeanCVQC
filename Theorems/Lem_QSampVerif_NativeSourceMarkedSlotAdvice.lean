@@ -27,7 +27,7 @@ private theorem nativeSourceMarkedReportDensity_unforced {n : ℕ} (k : ℕ) (S 
     (hForce : f.1.1 = none) :
     nativeSourceMarkedReportDensity k S κ L first next c f right phase history ψ a r w report label =
       nativeSourceMarkedReportDensity k S κ L first next c f right phase history ψ a r w' report label := by
-  simp only [nativeSourceMarkedReportDensity,MarkedContinuationSetting.word,nativeMarkedContinuationWord,
+  simp only [nativeSourceMarkedReportDensity,nativeSourceMarkedReportInput,MarkedContinuationSetting.word,nativeMarkedContinuationWord,
     nativeMarkedMemoryWord,hForce,Option.elim_none]
 
 private theorem nativeSourceAdviceReport_reindex {G C U D W T : Type*} [Fintype G] [Fintype C] [Fintype U]

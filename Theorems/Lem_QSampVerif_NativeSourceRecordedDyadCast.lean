@@ -52,4 +52,11 @@ theorem nativeSourcePublicState_cast_weightedSum {n a b : ℕ} (e : a = b) {R : 
   subst b
   rfl
 
+theorem nativeSourcePublicState_cast_sum {n a b : ℕ} (e : a = b) {R : Type*} [Fintype R]
+    (ρ : R → NativeSourcePublicState n a) :
+    (∑ r, cast (congrArg (NativeSourcePublicState n) e) (ρ r)) =
+      cast (congrArg (NativeSourcePublicState n) e) (∑ r, ρ r) := by
+  subst b
+  rfl
+
 end QSampVerif.HNTest.NativeLabel
