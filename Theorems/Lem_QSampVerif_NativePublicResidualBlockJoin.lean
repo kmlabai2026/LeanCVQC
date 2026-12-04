@@ -15,7 +15,7 @@ noncomputable def nativePublicSourcePacketSupport {n : ℕ} (S : QFHEScheme) (κ
   Finset.univ.image (fun p : Option SourceAxisRequest × SourceRecord S κ L first =>
     nativeSourceOriginalPacket S κ L first (p.1.elim ref (preparationQuestion 9)) p.2)
 
-private theorem nativePublicSourcePacketSupport_mem {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
+theorem nativePublicSourcePacketSupport_mem {n : ℕ} (S : QFHEScheme) (κ L : ℕ)
     (first : RoundStep n) (ref q : Question 9) (r : SourceRecord S κ L first)
     (hq : q = ref ∨ ∃ W, q = preparationQuestion 9 W) :
     nativeSourceOriginalPacket S κ L first q r ∈ nativePublicSourcePacketSupport S κ L first ref := by
