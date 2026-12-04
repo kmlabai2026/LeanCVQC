@@ -61,6 +61,29 @@ theorem nativeSourceChallengeAdviceCall_other_average {N : ℕ} {A : Fin N → T
   rw [dif_neg j.property]
   exact congrArg (other j) (e.apply_symm_apply a)
 
+/-- Assemble the same fixed physical clock at every ciphertext.
+The selected location initially has its actual empty comparison
+stage, and all other locations use their own fixed private advice. -/
+noncomputable def nativeSourceChallengeAdviceBase {N : ℕ} {A : Fin N → Type*}
+    (S : QFHEScheme) (κ L : ℕ) (selected : Fin N) (mode : Fin N → Option SourcePhysicalPhaseMode)
+    (cut : A selected)
+    (other : ∀ j : {j : Fin N // j ≠ selected}, NativeSourceAttemptAdvice S κ L (mode j.val) → A j.val)
+    (rest : NativeSourceUnchallengedAdvice S κ L selected mode) (i : Fin N) : A i :=
+  if h : i = selected then h.symm ▸ cut else other ⟨i,h⟩ (rest ⟨i,h⟩)
+
+theorem nativeSourceChallengeAdviceBase_spec {N : ℕ} {A : Fin N → Type*}
+    (S : QFHEScheme) (κ L : ℕ) (selected : Fin N) (mode : Fin N → Option SourcePhysicalPhaseMode)
+    (cut : A selected)
+    (other : ∀ j : {j : Fin N // j ≠ selected}, NativeSourceAttemptAdvice S κ L (mode j.val) → A j.val)
+    (rest : NativeSourceUnchallengedAdvice S κ L selected mode) :
+    let B := nativeSourceChallengeAdviceBase S κ L selected mode cut other rest
+    B selected = cut ∧ ∀ j : {j : Fin N // j ≠ selected}, B j.val = other j (rest j) := by
+  intro B
+  refine ⟨?_,?_⟩
+  · simp only [B,nativeSourceChallengeAdviceBase,dite_true]
+  · intro j
+    simp only [B,nativeSourceChallengeAdviceBase,dif_neg j.property]
+
 /-- Joining the advice reproduces the same dependent original array
 with its single updated challenge slot. -/
 theorem nativeSourceChallengeAdviceCall_update {N : ℕ} {A : Fin N → Type*}
