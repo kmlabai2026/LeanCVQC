@@ -49,6 +49,14 @@ theorem markedPolicyTarget_missing (n rounds extra : ℕ) (i : Fin rounds) :
 theorem markedPolicyTarget_expectedBad (n rounds extra : ℕ) (i : Fin rounds) :
     markedPolicyTarget n rounds extra i 2 = attemptPlacement n rounds extra i (outcome n .expectedBad) := rfl
 
+theorem markedPolicyTarget_cases {n rounds extra : ℕ} (i : Fin rounds) (j : Fin 3) :
+    ∃ w : NativeMarkedOutcome.Wire, (w = .active ∨ w = .missing ∨ w = .expectedBad) ∧
+      markedPolicyTarget n rounds extra i j = attemptPlacement n rounds extra i (outcome n w) := by
+  fin_cases j
+  · exact ⟨.active,Or.inl rfl,rfl⟩
+  · exact ⟨.missing,Or.inr (Or.inl rfl),rfl⟩
+  · exact ⟨.expectedBad,Or.inr (Or.inr rfl),rfl⟩
+
 def markedPolicyGather {n rounds extra : ℕ} (i : Fin rounds) (port : Fin 3 ↪ Fin extra) :
     NativeWireGather.Layout (arenaWidth n rounds extra) 3 3 where
   input := port.trans (arenaTail n rounds extra)

@@ -71,6 +71,27 @@ def layout {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin roun
     ⟨target n (finSumFinEquiv.symm b), h.symm⟩
   route := some
 
+theorem output_cases {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin rounds) (j : Fin 90) :
+    (∃ q, (S.layout i).output j = attemptPlacement n rounds extra i ((NativeMarkedKeepLayout.defect n).record (.inr q))) ∨
+    (∃ q, (S.layout i).output j = attemptPlacement n rounds extra i ((NativeMarkedKeepLayout.continuation n).record q)) := by
+  rcases hq : (finSumFinEquiv.symm j : Fin 36 ⊕ Fin 54) with q | q
+  · refine Or.inl ⟨markedDefectPayloadIndex.symm q,?_⟩
+    change attemptPlacement n rounds extra i (target n (finSumFinEquiv.symm j)) = _
+    rw [hq]
+    rfl
+  · refine Or.inr ⟨q,?_⟩
+    change attemptPlacement n rounds extra i (target n (finSumFinEquiv.symm j)) = _
+    rw [hq]
+    rfl
+
+theorem output_off_outcome {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin rounds)
+    (j : Fin 90) (w : NativeMarkedOutcome.Wire) :
+    (S.layout i).output j ≠ attemptPlacement n rounds extra i (outcome n w) := by
+  intro h
+  obtain ⟨q,hq⟩ | ⟨q,hq⟩ := S.output_cases i j
+  · exact defect_payload_off_outcome n q w ((attemptPlacement n rounds extra i).injective (hq.symm.trans h))
+  · exact continuation_record_off_outcome n q w ((attemptPlacement n rounds extra i).injective (hq.symm.trans h))
+
 /-- The diagnosis and continuation transfers address only the local
 record banks, so they preserve the whole current extraction chart. -/
 theorem output_off_chart {n rounds extra : ℕ} (S : MarkedFormatterPorts extra) (i : Fin rounds) (j : Fin 90) :

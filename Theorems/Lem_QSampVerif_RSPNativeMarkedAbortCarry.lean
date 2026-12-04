@@ -70,6 +70,27 @@ theorem priorAbortLoad_occupied {n N extra : ℕ} (i : Fin N) (ψ : QState (aren
     exact hx (hBlank _ (by simp only [Function.update_self]; exact Bool.eq_true_of_not_eq_false ht))
   cases hx₁ : x (priorAbortPort n N extra i) <;> cases hx₂ : priorAbortRead i x <;> simp_all
 
+/-- The occupied predecessor of a loaded carrier has the same older
+abort bit and every other coordinate has the same value. -/
+theorem priorAbortLoad_predecessor {n N extra : ℕ} (i : Fin N) (ψ : QState (arenaWidth n N extra))
+    (hBlank : ∀ x, x (priorAbortPort n N extra i) = true → ψ x = 0)
+    (x : Qubits (arenaWidth n N extra)) (hx : runLayered (priorAbortLoad n N extra i) ψ x ≠ 0) :
+    ∃ y, ψ y ≠ 0 ∧ (∀ j, j ≠ priorAbortPort n N extra i → x j = y j) ∧
+      x (priorAbortPort n N extra i) = priorAbortRead i y := by
+  have hBit := priorAbortLoad_occupied i ψ hBlank x hx
+  rw [priorAbortLoad_apply] at hx
+  let y := Function.update x (priorAbortPort n N extra i) (xor (x (priorAbortPort n N extra i)) (priorAbortRead i x))
+  refine ⟨y,hx,fun j hj => (Function.update_of_ne hj _ _).symm,?_⟩
+  rw [hBit]
+  unfold priorAbortRead
+  split
+  · rename_i hi
+    have hOff := abort_ne_prior n N extra (previousAttempt i hi) i (fun h => by
+      have he : i.val - 1 = i.val := congrArg Fin.val h
+      omega)
+    exact (Function.update_of_ne hOff _ _).symm
+  · rfl
+
 /-- Both the second response and the subsequent original packet leave the
 prior abort bit outside the live shared prover register. -/
 theorem priorAbortPort_ne_core (n N extra : ℕ) (i : Fin N) (j : Fin n) :

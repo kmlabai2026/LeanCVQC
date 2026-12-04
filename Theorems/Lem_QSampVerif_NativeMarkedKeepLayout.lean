@@ -147,6 +147,29 @@ def continuation (n : ℕ) : MarkedContinuationLayout n (width n) where
   scratchOff i := fun ⟨j, h⟩ => slot_ne_core _ 141 59 (by decide) i j h.symm
   recordScratch i j := slot_ne_slot _ 87 54 141 59 (by decide) (by decide) (by decide) i j
 
+theorem defect_payload_off_outcome (n : ℕ) (q : (Fin 9 × Fin 3) ⊕ Fin 9) (w : NativeMarkedOutcome.Wire) :
+    (defect n).record (.inr q) ≠ outcome n w := by
+  intro h
+  have hv : regularTagWidth n + (defectRecordIndex.symm (.inr q)).val =
+      outcomePosition (regularTagWidth n) (retainedDefectWire n) w := congrArg Fin.val h
+  cases w with
+  | active =>
+    have he := (defect n).record.injective (h.trans (outcome_active n))
+    cases he
+  | good => exact (defect n).recordOff (.inr q) ⟨retainedDefectWire n, h.symm⟩
+  | expectedBad | missing | priorAbort | failure | wrong | abortNow | abortNext =>
+    have hq := (defectRecordIndex.symm (.inr q)).isLt
+    simp only [outcomePosition] at hv
+    omega
+
+theorem continuation_record_off_outcome (n : ℕ) (q : Fin 54) (w : NativeMarkedOutcome.Wire) :
+    (continuation n).record q ≠ outcome n w := by
+  intro h
+  have hv := congrArg Fin.val h
+  change regularTagWidth n + 87 + q.val = outcomePosition (regularTagWidth n) (retainedDefectWire n) w at hv
+  have hGood := (retainedDefectWire n).isLt
+  cases w <;> simp only [outcomePosition] at hv <;> omega
+
 def reentry (n : ℕ) : MarkedReentryLayout n (width n) where
   data := core (regularTagWidth n)
   answer := answerHistory (regularTagWidth n)

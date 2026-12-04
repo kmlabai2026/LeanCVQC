@@ -151,6 +151,247 @@ theorem placedFormat_chartTarget_free {n original rounds rawWidth reserved : ℕ
     rintro ⟨k,hk⟩
     exact hTail _ hk.symm
 
+/-- On each occupied input branch the formatter installs all three
+machine records and the previous abort bit on that branch's own wires. -/
+theorem placedFormat_occupied {n original rounds rawWidth reserved : ℕ} {f₀ f₁ f₂ : Str → Str}
+    (D : TM2ComputableInPolyTime (id : Str → Str) id f₀) [∀ j, Fintype (D.tm.Γ j)]
+    (C : TM2ComputableInPolyTime (id : Str → Str) id f₁) [∀ j, Fintype (C.tm.Γ j)]
+    (P : TM2ComputableInPolyTime (id : Str → Str) id f₂) [∀ j, Fintype (P.tm.Γ j)]
+    (cap₀ t₀ cap₁ t₁ cap₂ t₂ : ℕ) (hFit₀ : 36 ≤ cap₀) (hFit₁ : 54 ≤ cap₁) (hFit₂ : 3 ≤ cap₂)
+    (bits C₀ d κ L : ℕ) (modes : List RSPComputationMode) (i : Fin rounds) (code : Str) (clip : ℕ) :
+    let K := modes.length
+    let w₀ := Padded.width D.toTM2ComputableAux cap₀ t₀
+    let w₁ := Padded.width C.toTM2ComputableAux cap₁ t₁
+    let w₂ := Padded.width P.toTM2ComputableAux cap₂ t₂
+    let base := baseWidth original rounds K bits w₀ w₁ w₂
+    let extra := base+reserved
+    let area := arenaWidth n rounds extra
+    let e := attemptPlacement n rounds extra i
+    let bank := formatPlace n original rounds K bits w₀ w₁ w₂ reserved i
+    let place := initialPlace n original rounds K bits w₀ w₁ w₂ reserved
+    let word₀ := diagnosisWord (original := original) (rawWidth := rawWidth) bits C₀ d κ L modes i code clip
+    let word₁ := continuationWord (original := original) bits C₀ d κ L modes i
+    let word₂ := policyWord (original := original) bits C₀ d κ L modes i
+    ∀ (raw : Fin rawWidth ↪ Fin area)
+      (hRaw : ∀ j, raw j ∉ Set.range (markedFormatterBaseWire n rounds base reserved))
+      (_hRawChart : ∀ j, raw j ∉ Set.range e)
+      (measured : Qubits (width original rounds K bits) → Qubits rawWidth → DefectSetting)
+      (selected : Qubits (width original rounds K bits) → MarkedContinuationSetting)
+      (policy : Qubits (width original rounds K bits) → SourceSubstitution SourceDefectFamily) (right : Bool)
+      (ψ : QState area),
+    let source₀ := (diagnosisProgramLayout (n := n) (original := original) (K := K) (bits := bits)
+      (diagnosis := w₀) (continuation := w₁) (policy := w₂) (reserved := reserved) i raw hRaw).source
+    D.time.eval word₀.length ≤ t₀ → C.time.eval word₁.length ≤ t₁ → P.time.eval word₂.length ≤ t₂ →
+    word₀.length + t₀ * pushMax D.tm.m ≤ cap₀ → word₁.length + t₁ * pushMax C.tm.m ≤ cap₁ →
+    word₂.length + t₂ * pushMax P.tm.m ≤ cap₂ →
+    (∀ x, ψ x ≠ 0 → (∀ j, x (bank j) = false) ∧
+      ∀ w, w ∉ Set.range (proverCore n) → x (e w) = false) →
+    (∀ x, ψ x ≠ 0 → f₀ (instantiate (x ∘ source₀) word₀) = markedDefectPayload (measured (x ∘ place) (x ∘ raw))) →
+    (∀ x, ψ x ≠ 0 → f₁ (instantiate (x ∘ place) word₁) = List.ofFn (selected (x ∘ place)).record) →
+    (∀ x, ψ x ≠ 0 → f₂ (instantiate (x ∘ place) word₂) = List.ofFn (markedPolicyRecord right (policy (x ∘ place)))) →
+    ∀ y, runLayered ((placedFormat D C P cap₀ t₀ cap₁ t₁ cap₂ t₂ hFit₀ hFit₁ hFit₂
+      bits C₀ d κ L modes i code clip raw hRaw).circuit) ψ y ≠ 0 →
+    ∃ x, ψ x ≠ 0 ∧ y ∘ place = x ∘ place ∧ y ∘ raw = x ∘ raw ∧
+      (∀ q : (Fin 9 × Fin 3) ⊕ Fin 9, y (e ((defect n).record (.inr q))) =
+        defectRecordBit (measured (x ∘ place) (x ∘ raw)) (.inr q)) ∧
+      y ∘ e ∘ (continuation n).record = (selected (x ∘ place)).record ∧
+      y ∘ markedPolicyTarget n rounds extra i = markedPolicyRecord right (policy (x ∘ place)) ∧
+      y (priorAbortPort n rounds extra i) = priorAbortRead i x := by
+  intro K w₀ w₁ w₂ base extra area e bank place word₀ word₁ word₂ raw hRaw hRawChart measured selected policy right ψ
+    source₀ hTime₀ hTime₁ hTime₂ hCap₀ hCap₁ hCap₂ hReady hValue₀ hValue₁ hValue₂ y hy
+  let a := diagnosisWork w₀ w₁ w₂
+  let b := continuationWork w₀ w₁ w₂
+  let c := policyWork w₀ w₁ w₂
+  let T₀ := diagnosisProgramLayout (n := n) (original := original) (K := K) (bits := bits)
+    (diagnosis := w₀) (continuation := w₁) (policy := w₂) (reserved := reserved) i raw hRaw
+  let T₁ := formatProgramLayout (n := n) (original := original) (K := K) (bits := bits) (reserved := reserved) i b
+  let T₂ := formatProgramLayout (n := n) (original := original) (K := K) (bits := bits) (reserved := reserved) i c
+  let work := (formatInBase original rounds K bits w₀ w₁ w₂ i).trans (coreWire base reserved)
+  let S : MarkedFormatterPorts extra := {
+    defect := outputPort D (a.trans work) hFit₀
+    continuation := outputPort C (b.trans work) hFit₁
+    disjoint := fun _ _ h => diagnosisWork_ne_continuationWork w₀ w₁ w₂ _ _ (work.injective h) }
+  let port := outputPort P (c.trans work) hFit₂
+  let δ := S.programCircuit i D C cap₀ t₀ cap₁ t₁ T₀ T₁ word₀ word₁
+  let σ := markedPolicyProgramCircuit i port P T₂ word₂
+  let old := priorAbortPort n rounds extra i
+  let ψ₁ := runLayered (priorAbortLoad n rounds extra i) ψ
+  let ψ₂ := runLayered δ ψ₁
+  have hRun : runLayered σ ψ₂ y ≠ 0 := by
+    change runLayered (priorAbortLoad n rounds extra i ++ (δ ++ σ)) ψ y ≠ 0 at hy
+    simpa only [show ∀ u v : Layered area, ∀ φ, runLayered (u++v) φ = runLayered v (runLayered u φ) from
+      fun _ _ _ => List.foldl_append ..] using hy
+  have hBankTail (u : _) (j : _) : bank j ≠ e u :=
+    fun h => arenaTail_off_attempt n rounds extra i (work j) ⟨u,h.symm⟩
+  have hPlaceBank (j : _) : place j ∉ Set.range bank :=
+    initialPlace_off_formatPlace n original rounds K bits w₀ w₁ w₂ reserved i j
+  have hPlaceChart (j : _) : place j ∉ Set.range e :=
+    arenaTail_off_attempt n rounds extra i (coreWire base reserved (initialInBase original rounds K bits w₀ w₁ w₂ j))
+  have hRawBank (j : _) : raw j ∉ Set.range bank := by
+    rintro ⟨k,hk⟩
+    exact hRaw j ⟨formatInBase original rounds K bits w₀ w₁ w₂ i k,hk⟩
+  have hDWork (j : _) : T₀.work j = bank (a j) := rfl
+  have hCWork (j : _) : T₁.work j = bank (b j) := rfl
+  have hPWork (j : _) : T₂.work j = bank (c j) := rfl
+  have hControl (j : Fin 3) : ∃ w : NativeMarkedOutcome.Wire,
+      (w = .active ∨ w = .missing ∨ w = .expectedBad) ∧ markedPolicyTarget n rounds extra i j = e (outcome n w) :=
+    markedPolicyTarget_cases i j
+  have hPolicyOff (u : _) (hu : ∀ j, u ≠ markedPolicyTarget n rounds extra i j) :
+      u ∉ Set.range (markedPolicyTarget n rounds extra i) := fun ⟨j,hj⟩ => hu j hj.symm
+  have hPolicyOffOld : old ∉ Set.range (markedPolicyTarget n rounds extra i) := by
+    apply hPolicyOff
+    intro j hj
+    obtain ⟨w,hw,he⟩ := hControl j
+    have h := (outcome n).injective (e.injective (hj.trans he))
+    rcases hw with rfl | rfl | rfl <;> cases h
+  have hGatherOffOld : old ∉ Set.range (S.layout i).output := fun ⟨j,hj⟩ => S.output_off_outcome i j .priorAbort hj
+  have hZeroOutcome (x : Qubits area) (hx : ψ x ≠ 0) (w : NativeMarkedOutcome.Wire) (hw : w ≠ .good) :
+      x (e (outcome n w)) = false := by
+    apply (hReady x hx).2
+    rintro ⟨j,hj⟩
+    exact (kept n).outcomeOff w hw ⟨regularTagInputWire n j,hj⟩
+  have hAbortBlank (x : Qubits area) (hx : x old = true) : ψ x = 0 := by
+    by_contra hn
+    exact Bool.false_ne_true ((hZeroOutcome x hn .priorAbort (by decide)).symm.trans hx)
+  have hAbort (x : Qubits area) (hx : ψ₁ x ≠ 0) := priorAbortLoad_predecessor i ψ hAbortBlank x hx
+  have hAbortSeed (x z : Qubits area) (hSame : ∀ j, j ≠ old → z j = x j) : z ∘ place = x ∘ place :=
+    funext fun j => hSame _ (fun h => hPlaceChart j ⟨outcome n .priorAbort,h.symm⟩)
+  have hAbortRaw (x z : Qubits area) (hSame : ∀ j, j ≠ old → z j = x j) : z ∘ raw = x ∘ raw :=
+    funext fun j => hSame _ (fun h => hRawChart j ⟨outcome n .priorAbort,h.symm⟩)
+  have hAbortSrc (x z : Qubits area) (hSame : ∀ j, j ≠ old → z j = x j) : z ∘ source₀ = x ∘ source₀ := by
+    funext j
+    rcases hj : (finSumFinEquiv.symm j : Fin (width original rounds K bits) ⊕ Fin rawWidth) with k | k
+    · change z (Sum.elim place raw (finSumFinEquiv.symm j)) = x (Sum.elim place raw (finSumFinEquiv.symm j))
+      rw [hj]
+      exact congrFun (hAbortSeed x z hSame) k
+    · change z (Sum.elim place raw (finSumFinEquiv.symm j)) = x (Sum.elim place raw (finSumFinEquiv.symm j))
+      rw [hj]
+      exact congrFun (hAbortRaw x z hSame) k
+  have hBlankPayload (z : Qubits area) (hz : ψ₁ z ≠ 0) (j : Fin 90) : z ((S.layout i).output j) = false := by
+    obtain ⟨x,hx,hSame,_⟩ := hAbort z hz
+    rw [hSame _ (S.output_off_outcome i j .priorAbort)]
+    rcases S.output_cases i j with ⟨q,hq⟩ | ⟨q,hq⟩
+    · rw [hq]
+      apply (hReady x hx).2
+      rintro ⟨k,hk⟩
+      exact (defect n).recordOff (.inr q) ⟨regularTagInputWire n k,hk⟩
+    · rw [hq]
+      apply (hReady x hx).2
+      rintro ⟨k,hk⟩
+      exact (continuation n).recordOff q ⟨regularTagInputWire n k,hk⟩
+  have hDestBank (j : Fin 90) : (S.layout i).output j ∉ Set.range bank := by
+    obtain ⟨q,hq⟩ | ⟨q,hq⟩ := S.output_cases i j
+    · exact fun ⟨k,hk⟩ => hBankTail _ k (hk.trans hq)
+    · exact fun ⟨k,hk⟩ => hBankTail _ k (hk.trans hq)
+  have hDiagnosis (z : Qubits area) (hz : ψ₂ z ≠ 0) :=
+    S.programCircuit_occupied_records i D C cap₀ t₀ cap₁ t₁ T₀ T₁ word₀ word₁
+      (fun x => measured (x ∘ place) (x ∘ raw)) (fun x => selected (x ∘ place))
+      hFit₀ hFit₁ hTime₀ hTime₁ hCap₀ hCap₁ rfl rfl
+      (fun j ⟨k,hk⟩ => diagnosisWork_ne_continuationWork w₀ w₁ w₂ k j (bank.injective hk))
+      (fun j ⟨k,hk⟩ => hPlaceBank j ⟨a k,hk⟩)
+      (fun j ⟨k,hk⟩ => hDestBank j ⟨a k,hk⟩) (fun j ⟨k,hk⟩ => hDestBank j ⟨b k,hk⟩) ψ₁
+      (fun z hz => by
+        obtain ⟨x,hx,hSame,_⟩ := hAbort z hz
+        exact ⟨fun j => (hSame _ (hBankTail _ (a j))).trans ((hReady x hx).1 (a j)),
+          fun j => (hSame _ (hBankTail _ (b j))).trans ((hReady x hx).1 (b j)),hBlankPayload z hz⟩)
+      (fun z hz => by
+        obtain ⟨x,hx,hSame,_⟩ := hAbort z hz
+        rw [show z ∘ T₀.source = x ∘ T₀.source from hAbortSrc x z hSame,hAbortSeed x z hSame,hAbortRaw x z hSame]
+        exact hValue₀ x hx)
+      (fun z hz => by
+        obtain ⟨x,hx,hSame,_⟩ := hAbort z hz
+        change f₁ (instantiate (z ∘ place) word₁) = _
+        rw [hAbortSeed x z hSame]
+        exact hValue₁ x hx) z hz
+  have hOutSeed {z x : Qubits area}
+      (hSame : ∀ j, j ∉ Set.range T₀.work → j ∉ Set.range T₁.work → j ∉ Set.range (S.layout i).output → z j = x j) :
+      z ∘ place = x ∘ place := by
+    funext j
+    apply hSame _ (fun ⟨k,hk⟩ => hPlaceBank j ⟨a k,hk⟩) (fun ⟨k,hk⟩ => hPlaceBank j ⟨b k,hk⟩)
+    rintro ⟨k,hk⟩
+    rcases S.output_cases i k with ⟨q,hq⟩ | ⟨q,hq⟩
+    · exact hPlaceChart j ⟨_,hq.symm.trans hk⟩
+    · exact hPlaceChart j ⟨_,hq.symm.trans hk⟩
+  have hPolicyReady (z : Qubits area) (hz : ψ₂ z ≠ 0) :
+      (∀ j, z (T₂.work j) = false) ∧ ∀ j, z (markedPolicyTarget n rounds extra i j) = false := by
+    obtain ⟨u,hu,hSame,_,_⟩ := hDiagnosis z hz
+    obtain ⟨x,hx,hEarlier,_⟩ := hAbort u hu
+    constructor
+    · intro j
+      calc
+        z (T₂.work j) = u (T₂.work j) := hSame _
+          (fun ⟨k,hk⟩ => diagnosisWork_ne_policyWork w₀ w₁ w₂ k j (bank.injective hk))
+          (fun ⟨k,hk⟩ => continuationWork_ne_policyWork w₀ w₁ w₂ k j (bank.injective hk))
+          (fun ⟨k,hk⟩ => hDestBank k ⟨c j,hk.symm⟩)
+        _ = x (T₂.work j) := hEarlier _ (hBankTail _ (c j))
+        _ = false := (hReady x hx).1 _
+    · intro j
+      obtain ⟨w,hw,he⟩ := hControl j
+      rw [he]
+      have hBefore : e (outcome n w) ≠ old := by
+        intro hh
+        exact hPolicyOffOld ⟨j,he.trans hh⟩
+      rw [hSame _ (fun ⟨k,hk⟩ => hBankTail _ (a k) hk) (fun ⟨k,hk⟩ => hBankTail _ (b k) hk)
+        (fun ⟨k,hk⟩ => S.output_off_outcome i k w hk),hEarlier _ hBefore]
+      exact hZeroOutcome x hx w (by rcases hw with rfl | rfl | rfl <;> decide)
+  have hPolicyValue (z : Qubits area) (hz : ψ₂ z ≠ 0) :
+      f₂ (instantiate (z ∘ T₂.source) word₂) = List.ofFn (markedPolicyRecord right (policy (z ∘ place))) := by
+    obtain ⟨u,hu,hSame,_,_⟩ := hDiagnosis z hz
+    obtain ⟨x,hx,hEarlier,_⟩ := hAbort u hu
+    change f₂ (instantiate (z ∘ place) word₂) = _
+    rw [hOutSeed hSame,hAbortSeed x u hEarlier]
+    exact hValue₂ x hx
+  obtain ⟨z,hz,hLast,hPolicy⟩ := markedPolicyProgramCircuit_occupied i port P T₂ word₂ right (policy ∘ (· ∘ place))
+    hFit₂ hTime₂ hCap₂ rfl (fun j ⟨k,hk⟩ => by
+      obtain ⟨w,_,hw⟩ := hControl j
+      exact hBankTail _ (c k) (hk.trans hw)) ψ₂ hPolicyReady hPolicyValue y hRun
+  obtain ⟨u,hu,hMid,hDefect,hCont⟩ := hDiagnosis z hz
+  obtain ⟨x,hx,hFirst,hAbortBit⟩ := hAbort u hu
+  have hSeed₁ := hAbortSeed x u hFirst
+  have hSeed₂ := hOutSeed hMid
+  have hOutside (j : Fin area) (hBank : j ∉ Set.range bank) (hChart : j ∉ Set.range e) : y j = x j := by
+    have hOut : j ∉ Set.range (S.layout i).output := by
+      rintro ⟨k,hk⟩
+      rcases S.output_cases i k with ⟨q,hq⟩ | ⟨q,hq⟩
+      · exact hChart ⟨_,hq.symm.trans hk⟩
+      · exact hChart ⟨_,hq.symm.trans hk⟩
+    have hPol : j ∉ Set.range (markedPolicyTarget n rounds extra i) := by
+      rintro ⟨k,hk⟩
+      obtain ⟨w,_,hw⟩ := hControl k
+      exact hChart ⟨_,hw.symm.trans hk⟩
+    have hp : j ∉ Set.range T₂.work := by
+      rintro ⟨k,hk⟩
+      exact hBank ⟨c k,(hPWork k).symm.trans hk⟩
+    have hd : j ∉ Set.range T₀.work := by
+      rintro ⟨k,hk⟩
+      exact hBank ⟨a k,(hDWork k).symm.trans hk⟩
+    have hc : j ∉ Set.range T₁.work := by
+      rintro ⟨k,hk⟩
+      exact hBank ⟨b k,(hCWork k).symm.trans hk⟩
+    have hb : j ≠ old := fun h => hChart ⟨outcome n .priorAbort,h.symm⟩
+    calc
+      y j = z j := hLast j hp hPol
+      _ = u j := hMid j hd hc hOut
+      _ = x j := hFirst j hb
+  have hRaw₁ := hAbortRaw x u hFirst
+  have hLastLocal (v : _) (hv : e v ∉ Set.range (markedPolicyTarget n rounds extra i)) : y (e v) = z (e v) :=
+    hLast _ (fun ⟨k,hk⟩ => hBankTail _ (c k) hk) hv
+  refine ⟨x,hx,funext fun j => hOutside _ (hPlaceBank j) (hPlaceChart j),
+    funext fun j => hOutside _ (hRawBank j) (hRawChart j),?_,?_,?_,?_⟩
+  · intro q
+    rw [hLastLocal _ (fun ⟨j,hj⟩ => by
+      obtain ⟨w,_,hw⟩ := hControl j
+      exact defect_payload_off_outcome n q w (e.injective (hj.symm.trans hw))),hDefect q,hSeed₁,hRaw₁]
+  · funext q
+    change y (e ((continuation n).record q)) = _
+    rw [hLastLocal _ (fun ⟨j,hj⟩ => by
+      obtain ⟨w,_,hw⟩ := hControl j
+      exact continuation_record_off_outcome n q w (e.injective (hj.symm.trans hw)))]
+    exact (congrFun hCont q).trans (congrArg (fun v => (selected v).record q) hSeed₁)
+  · exact hPolicy.trans (congrArg (markedPolicyRecord right ∘ policy) (hSeed₂.trans hSeed₁))
+  · exact (hLastLocal _ hPolicyOffOld).trans
+      ((hMid _ (fun ⟨k,hk⟩ => hBankTail _ (a k) hk) (fun ⟨k,hk⟩ => hBankTail _ (b k) hk) hGatherOffOld).trans hAbortBit)
+
 /-- The current diagnosis reads the original first reply, on the
 unmodified report embedding allocated by the scheduled source prepass. -/
 noncomputable def scheduledFormattedAttempt {original rounds cap time : ℕ} {f f₀ f₁ f₂ : Str → Str}
