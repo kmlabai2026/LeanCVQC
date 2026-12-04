@@ -95,6 +95,38 @@ theorem nativeMBQCCarriedRound_comp {n : ℕ} {A C D : Type*} [Fintype A] [Finty
   rw [nativeMBQCCarriedRound,Matrix.submatrix_mul K V physical id id Function.bijective_id,Matrix.submatrix_id_id,
     ← Matrix.mul_assoc,Matrix.submatrix_mul _ V _ id id Function.bijective_id,Matrix.submatrix_id_id]
 
+/-- The original X/T-padded row identity holds for a rectangular raw
+response on an arbitrary prover basis. Only the output report coordinate
+is split from that basis. -/
+theorem nativeMBQCOriginalXT_branch {B R : Type*} [Fintype R] [DecidableEq R]
+    (mode : MBQCHorizontalMode) (left right : MBQCPadWord.Key) (mask : Bool) (rest : Matrix R R ℂ) :
+    let chart := nativeMBQCMeasuredChart R
+    let δ := mbqcHorizontalInstruction mode left right mask
+    let key := mbqcCZKeys left right
+    let p : W × W := (fun _ => (mask.toNat : ZMod 2),fun _ => key.1.1)
+    let old := ((padXT left.1 left.2 ⊗ₖ padXT right.1 right.2) ⊗ₖ rest).submatrix chart chart
+    let V := (mbqcHorizontalKnownUndo δ ⊗ₖ (1 : Matrix R R ℂ)).submatrix chart chart
+    let U := (mbqcHorizontalKnownTransform mode.angle ⊗ₖ (1 : Matrix R R ℂ)).submatrix chart chart
+    let P := padXT key.2.1 key.2.2 ⊗ₖ rest
+    ∃ c : ℂ, ‖c‖ = 1 ∧ ∀ (M : Matrix (W × B) (W × (Bool × R)) ℂ) (d : W),
+      let N := M * V
+      (M * old).submatrix (fun y => (d+p.1,y)) id =
+        c • (retainedPaddedBranch N d p * ((1 : Matrix W W ℂ) ⊗ₖ P) * U) := by
+  intro chart δ key p old V U P
+  obtain ⟨c,hc,hEq⟩ := nativeMBQCHorizontal_replay mode left right mask rest
+  refine ⟨c,hc,?_⟩
+  have hOld : old = c • (V * (binaryPad p.1 p.2 ⊗ₖ P) * U) := by
+    have h := congrArg (fun X => X.submatrix chart chart) hEq
+    rw [Matrix.submatrix_smul] at h
+    simp only [Pi.smul_apply, ← Matrix.submatrix_mul_equiv _ _ chart chart chart] at h
+    change old = c • (V * (((measurementPauliPad (mask.toNat : ZMod 2) key.1.1 ⊗ₖ
+      padXT key.2.1 key.2.2) ⊗ₖ rest).submatrix chart chart) * U) at h
+    rwa [horizontalMeasuredPad_chart] at h
+  intro M d N
+  rw [hOld, Matrix.mul_smul,Matrix.submatrix_smul,← Matrix.mul_assoc M,← Matrix.mul_assoc M]
+  change c • ((N * (binaryPad p.1 p.2 ⊗ₖ P) * U).submatrix (fun y => (d+p.1,y)) id) = _
+  rw [Matrix.submatrix_mul _ U _ id id Function.bijective_id,Matrix.submatrix_id_id,selectOriginalRaw_pad]
+
 /-- For each original mask and decoded horizontal result, the same
 actual raw-report matrix and carried residual implement the original
 X/T-padded branch. Its Pauli form uses only the public instruction in
@@ -117,20 +149,12 @@ theorem nativeMBQCCarriedRound_originalXT {n : ℕ} {A R : Type*} [Fintype A] [F
       (M * old).submatrix (fun y => (d+p.1,y)) id =
         c • (retainedPaddedBranch N d p * ((1 : Matrix W W ℂ) ⊗ₖ P) * U) := by
   intro chart δ msg key p old V U P
-  obtain ⟨c,hc,hEq⟩ := nativeMBQCHorizontal_replay mode left right mask rest
+  obtain ⟨c,hc,hRaw⟩ := nativeMBQCOriginalXT_branch (B := Qubits n) mode left right mask rest
   refine ⟨c,hc,?_⟩
-  have hOld : old = c • (V * (binaryPad p.1 p.2 ⊗ₖ P) * U) := by
-    have h := congrArg (fun X => X.submatrix chart chart) hEq
-    rw [Matrix.submatrix_smul] at h
-    simp only [Pi.smul_apply, ← Matrix.submatrix_mul_equiv _ _ chart chart chart] at h
-    change old = c • (V * (((measurementPauliPad (mask.toNat : ZMod 2) key.1.1 ⊗ₖ
-      padXT key.2.1 key.2.2) ⊗ₖ rest).submatrix chart chart) * U) at h
-    rwa [horizontalMeasuredPad_chart] at h
   intro K d M N
   have hN : N = M * V := nativeMBQCCarriedRound_comp s cap msg physical K V a
-  rw [hOld, Matrix.mul_smul,Matrix.submatrix_smul,← Matrix.mul_assoc M,← Matrix.mul_assoc M,← hN]
-  change c • ((N * (binaryPad p.1 p.2 ⊗ₖ P) * U).submatrix (fun y => (d+p.1,y)) id) = _
-  rw [Matrix.submatrix_mul _ U _ id id Function.bijective_id,Matrix.submatrix_id_id,selectOriginalRaw_pad]
+  rw [hN]
+  exact hRaw M d
 
 end
 
