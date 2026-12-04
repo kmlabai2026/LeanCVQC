@@ -46,4 +46,8 @@ theorem rspCheckedTagBasis_at (u : RSPTagVertex r × Fin 8 → Bool)
     Equiv.piEquivPiSubtypeProd_apply, Prod.map_fst, Equiv.apply_symm_apply]
   simp [pairedTagBits, Equiv.piCongrLeft_apply_eq_cast]
 
+theorem rspCheckedTagBasis_rest (u : RSPTagVertex r × Fin 8 → Bool)
+    (p : {p : RSPTagVertex r × Fin 8 // p ∉ Set.range (rspCheckedTagPort r S)}) :
+    (rspCheckedTagBasis r S u).2 p = u p.val := rfl
+
 end QSampVerif.HNTest
