@@ -10,17 +10,17 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript
 open scoped Matrix Classical
 
-private def reentryResponseStep {n : ℕ} (B : RoundStep n) (anchor : Fin 9) (message : Str) :
+def reentryResponseStep {n : ℕ} (B : RoundStep n) (anchor : Fin 9) (message : Str) :
     RoundStep (regularTagWidth n) :=
   ⟨[], inverseNativeCircuit (nativeMarkedExtraction B anchor) ++
       Steane.embedCircuit (regularTagInputWire n) (B.nativeResponse message),
     B.outW.map (regularTagInputWire n)⟩
 
-private def reentryResponseReport {n : ℕ} (B : RoundStep n) (anchor : Fin 9) (message : Str) :
+def reentryResponseReport {n : ℕ} (B : RoundStep n) (anchor : Fin 9) (message : Str) :
     Qubits B.outW.length ≃ Qubits (reentryResponseStep B anchor message).outW.length :=
   Equiv.arrowCongr (finCongr (List.length_map (regularTagInputWire n)).symm) (Equiv.refl Bool)
 
-private theorem nativeMarkedSecondLinear_eq_answerOperator {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
+theorem nativeMarkedSecondLinear_eq_answerOperator {n : ℕ} (B : RoundStep n) (anchor : Fin 9)
     (message : Str) (raw : Qubits B.outW.length) :
     (nativeMarkedSecondLinear B anchor message raw).toMatrix' =
       answerOperator (reentryResponseStep B anchor message) [] (reentryResponseReport B anchor message raw) := by
