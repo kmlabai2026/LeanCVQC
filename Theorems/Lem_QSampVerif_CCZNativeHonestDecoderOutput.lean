@@ -42,7 +42,7 @@ private theorem decoderLogicalPrefix_fold {Ref : Type*} (ψ : Qubits 42 → Ref 
     rw [he]
     rfl
 
-private theorem decoderLogicalPrefix_complete {Ref : Type*} (η : Ref → ℂ) :
+theorem decoderLogicalPrefix_complete {Ref : Type*} (η : Ref → ℂ) :
     decoderLogicalPrefix (decodedPhaseInput η) 11 = decodedColumns
       (fun b => (magicState (b 0,b 1,b 2) : ℂ)) (fun b => (magicState (b 0,b 1,b 2) : ℂ)) η := by
   rw [decoderLogicalPrefix_fold]
