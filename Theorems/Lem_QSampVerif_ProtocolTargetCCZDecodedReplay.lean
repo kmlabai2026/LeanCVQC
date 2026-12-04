@@ -35,7 +35,7 @@ private theorem allNativeCCZPrefixes {S : Type} (advance : S → ℕ → Option 
 refinement. Its physical members are the bits stored by its original
 direct reads, so the decoded refinement uses exactly those original
 fresh packet keys throughout the ten cuts. -/
-theorem targetCCZReplay_nativeDecode_of_complete {v base depth ambient reports : ℕ} {roster : List Str}
+theorem targetCCZReplay_nativeDecode_of_complete_working {v base depth ambient reports : ℕ} {roster : List Str}
     {A : TargetCCZAuxiliaryBank v base depth roster} {incoming : Fin 6 → Str}
     (G : TargetCCZInjectionGeometry A incoming ambient) (fallback : Fin 6 → NativeRosterKeyOrigin v roster)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
@@ -50,7 +50,8 @@ theorem targetCCZReplay_nativeDecode_of_complete {v base depth ambient reports :
       let selected := orderedNativeUseMembers (useDecodedBit b.2.2) order
       let original := targetCCZSelectedOriginalPads G fallback tracks selected keys
       decodeNativeUse split tracks π (originalNativeUseAux original) (originalNativeUseKeys original) (useBankRawRecord raw) = some b ∧
-        final.verifierState.member 0 0 = selected := by
+        final.verifierState.member 0 0 = selected ∧ targetCCZNativeWorkingKeys G fallback final selected 10 =
+          nativeUseBoundaryWorkingKeys split tracks π original b 10 := by
   intro seed pad reply advance hFinal
   let current (k : ℕ) := (List.range k).foldl advance (some seed)
   have hAll (k : Fin 11) : ∃ s, current k.val = some s :=
@@ -175,22 +176,46 @@ theorem targetCCZReplay_nativeDecode_of_complete {v base depth ambient reports :
   obtain ⟨c1,k7⟩ := hControlledStep 1 k6
   obtain ⟨d2,k8⟩ := hDirectStep 2 k7
   obtain ⟨c2,k9⟩ := hControlledStep 2 k8
-  obtain ⟨h3,_⟩ := hHadamard 3 k9
-  refine ⟨b,(decodeNativeUse_eq_some_iff_groups split tracks π aux key (useBankRawRecord raw) b).mpr ?_,?_⟩
+  obtain ⟨h3,k10⟩ := hHadamard 3 k9
+  have he : S (Fin.last 10) = final := Option.some.inj ((hAt (Fin.last 10)).symm.trans hFinal)
+  refine ⟨b,(decodeNativeUse_eq_some_iff_groups split tracks π aux key (useBankRawRecord raw) b).mpr ?_,?_,?_⟩
   · intro g
     change checked g
     cases g with
     | hadamard g => fin_cases g <;> assumption
     | controlled g => fin_cases g <;> assumption
     | direct g => fin_cases g <;> assumption
-  · have he : S (Fin.last 10) = final := Option.some.inj ((hAt (Fin.last 10)).symm.trans hFinal)
-    rw [← he]
+  · rw [← he]
     funext g
     exact (hStored (Fin.last 10) g (direct g).isLt).2
+  · rw [← he]
+    funext r
+    exact k10 r
+
+theorem targetCCZReplay_nativeDecode_of_complete {v base depth ambient reports : ℕ} {roster : List Str}
+    {A : TargetCCZAuxiliaryBank v base depth roster} {incoming : Fin 6 → Str}
+    (G : TargetCCZInjectionGeometry A incoming ambient) (fallback : Fin 6 → NativeRosterKeyOrigin v roster)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (order : Fin 3 → Bool) (keys : RegisterKeys v 6) (raw : CCZGlobalPreparationLayout.UseBankReports v)
+    (hCount : ∀ s, (cczUseReadWord s).length*(3*7^v) ≤ reports) (final : NativeCCZKeyState v) :
+    let seed := targetCCZInitialKeyState G.incomingPlace keys
+    let pad (s : Fin 10) := List.ofFn (paddedOutcome (hCount s) ((nativeRawPacketEquiv v _).symm (raw s)))
+    let reply (k : ℕ) := if hk : k < 10 then pad ⟨k,hk⟩ else []
+    let advance (s : Option (NativeCCZKeyState v)) (k : ℕ) := s.bind (targetCCZNativeAdvance G fallback split tracks π order k (reply k))
+    (List.range 10).foldl advance (some seed) = some final →
+    ∃ b : UseDecodedRecord,
+      let selected := orderedNativeUseMembers (useDecodedBit b.2.2) order
+      let original := targetCCZSelectedOriginalPads G fallback tracks selected keys
+      decodeNativeUse split tracks π (originalNativeUseAux original) (originalNativeUseKeys original) (useBankRawRecord raw) = some b ∧
+        final.verifierState.member 0 0 = selected := by
+  intro seed pad reply advance h
+  obtain ⟨b,hDecoded,hMember,_⟩ :=
+    targetCCZReplay_nativeDecode_of_complete_working G fallback split tracks π order keys raw hCount final h
+  exact ⟨b,hDecoded,hMember⟩
 
 /-- The same reverse decoder applies to the original complete clipped
 prover replies, whose unused bits stay in the ciphertext operator. -/
-theorem targetCCZReplay_nativeDecode_of_clipped {v base depth ambient reports : ℕ} {roster : List Str}
+theorem targetCCZReplay_nativeDecode_of_clipped_working {v base depth ambient reports : ℕ} {roster : List Str}
     {A : TargetCCZAuxiliaryBank v base depth roster} {incoming : Fin 6 → Str}
     (G : TargetCCZInjectionGeometry A incoming ambient) (fallback : Fin 6 → NativeRosterKeyOrigin v roster)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
@@ -202,7 +227,9 @@ theorem targetCCZReplay_nativeDecode_of_clipped {v base depth ambient reports : 
       let selected := orderedNativeUseMembers (useDecodedBit b.2.2) order
       let original := targetCCZSelectedOriginalPads G fallback tracks selected keys
       decodeNativeUse split tracks π (originalNativeUseAux original) (originalNativeUseKeys original)
-        (useBankRawRecord (targetCCZClippedBankReports v (fun s => actual s))) = some b ∧ final.verifierState.member 0 0 = selected := by
+        (useBankRawRecord (targetCCZClippedBankReports v (fun s => actual s))) = some b ∧
+      final.verifierState.member 0 0 = selected ∧ targetCCZNativeWorkingKeys G fallback final selected 10 =
+        nativeUseBoundaryWorkingKeys split tracks π original b 10 := by
   intro hFinal
   let seed := targetCCZInitialKeyState G.incomingPlace keys
   let step (s : NativeCCZKeyState v) (k : ℕ) := targetCCZNativeAdvance G fallback split tracks π order k (actual k) s
@@ -240,6 +267,23 @@ theorem targetCCZReplay_nativeDecode_of_clipped {v base depth ambient reports : 
       | none => rfl
       | some s => rw [Option.bind_some,Option.bind_some,hAt k (hAll k (List.mem_cons_self ..))]
   rw [hFold _ (fun j hj => List.mem_range.mp hj)] at hFinal
-  exact targetCCZReplay_nativeDecode_of_complete G fallback split tracks π order keys raw hCount final hFinal
+  exact targetCCZReplay_nativeDecode_of_complete_working G fallback split tracks π order keys raw hCount final hFinal
+
+theorem targetCCZReplay_nativeDecode_of_clipped {v base depth ambient reports : ℕ} {roster : List Str}
+    {A : TargetCCZAuxiliaryBank v base depth roster} {incoming : Fin 6 → Str}
+    (G : TargetCCZInjectionGeometry A incoming ambient) (fallback : Fin 6 → NativeRosterKeyOrigin v roster)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (order : Fin 3 → Bool) (keys : RegisterKeys v 6) (actual : ℕ → Str)
+    (hCount : ∀ s, (cczUseReadWord s).length*(3*7^v) ≤ reports) (final : NativeCCZKeyState v) :
+    (List.range 10).foldl (fun s k => s.bind (targetCCZNativeAdvance G fallback split tracks π order k (actual k)))
+      (some (targetCCZInitialKeyState G.incomingPlace keys)) = some final →
+    (∀ s : Fin 10, (cczUseReadWord s).length*(3*7^v) ≤ (actual s).length) ∧ ∃ b : UseDecodedRecord,
+      let selected := orderedNativeUseMembers (useDecodedBit b.2.2) order
+      let original := targetCCZSelectedOriginalPads G fallback tracks selected keys
+      decodeNativeUse split tracks π (originalNativeUseAux original) (originalNativeUseKeys original)
+        (useBankRawRecord (targetCCZClippedBankReports v (fun s => actual s))) = some b ∧ final.verifierState.member 0 0 = selected := by
+  intro h
+  obtain ⟨hw,b,hd,hm,_⟩ := targetCCZReplay_nativeDecode_of_clipped_working G fallback split tracks π order keys actual hCount final h
+  exact ⟨hw,b,hd,hm⟩
 
 end QSampVerif

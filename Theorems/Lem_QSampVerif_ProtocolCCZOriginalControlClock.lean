@@ -124,10 +124,9 @@ theorem advance_control_away {v depth ambient : ℕ} (R : NativeCCZRun v depth a
     | decoderH j => rw [hRound] at h; exact hPatch _ _ h
   · contradiction
 
-/-- A literal accepted prefix exposes exactly the final selected bits
-whose original direct read has arrived. Before that round the
-appropriate control cell still has the verifier's original default. -/
-theorem stateAt_member_of_final {v depth ambient : ℕ} (R : NativeCCZRun v depth ambient)
+/-- Each original control cell retains its initial value until its sole
+scheduled update, then keeps the complete final selected record. -/
+theorem stateAt_control_of_final {v depth ambient : ℕ} (R : NativeCCZRun v depth ambient)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (start cap count k : ℕ) (tr : Transcript) (hTime : start+count ≤ tr.length)
     (hCount : count ≤ R.horizon) (hk : k ≤ count)
@@ -135,8 +134,9 @@ theorem stateAt_member_of_final {v depth ambient : ℕ} (R : NativeCCZRun v dept
     (hCurrent : R.stateAt split tracks start cap (tr.take (start+k)) = some s)
     (hFinal : R.stateAt split tracks start cap (tr.take (start+count)) = some t)
     (n : ℕ) (i : Fin 14) (g : Fin 3) :
-    s.verifierState.member n i g =
-      if cczControlSignalAt n i g < k then t.verifierState.member n i g else false := by
+    s.controls[NativeCCZVerifierState.controlIndex n i g]? =
+      if cczControlSignalAt n i g < k then t.controls[NativeCCZVerifierState.controlIndex n i g]?
+      else (NativeCCZKeyState.initial (v := v) ambient R.nodes).controls[NativeCCZVerifierState.controlIndex n i g]? := by
   obtain ⟨trace,hInit,hEnd,hState,hSteps⟩ :=
     R.stateAt_literal_acceptedTrajectory split tracks start cap count tr hTime hCount t hFinal
   have hs : trace k = s := Option.some.inj ((hState k hk).symm.trans hCurrent)
@@ -145,8 +145,8 @@ theorem stateAt_member_of_final {v depth ambient : ℕ} (R : NativeCCZRun v dept
   let cell (j : ℕ) := (trace j).controls[slot]?
   have keep (j : ℕ) (hj : j < count) (hNe : j ≠ clock) : cell (j+1) = cell j :=
     R.advance_control_away split tracks j _ _ _ n i g hNe (hSteps j hj).1
-  change (s.controls[slot]?.getD []).getD 1 false =
-    if clock < k then (t.controls[slot]?.getD []).getD 1 false else false
+  change s.controls[slot]? = if clock < k then t.controls[slot]?
+    else (NativeCCZKeyState.initial (v := v) ambient R.nodes).controls[slot]?
   by_cases hAfter : clock < k
   · rw [if_pos hAfter,← hs,← hEnd]
     have hMove (m : ℕ) (hm : k+m ≤ count) : cell (k+m) = cell k := by
@@ -157,19 +157,36 @@ theorem stateAt_member_of_final {v depth ambient : ℕ} (R : NativeCCZRun v dept
         exact hStep.trans (ih (by omega))
     have he := hMove (count-k) (by omega)
     rw [Nat.add_sub_of_le hk] at he
-    exact congrArg (fun c : Option Str => (c.getD []).getD 1 false) he.symm
+    exact he.symm
   · rw [if_neg hAfter,← hs]
     have hMove (m : ℕ) (hm : m ≤ k) : cell m = cell 0 := by
       induction m with
       | zero => rfl
       | succ m ih =>
         exact (keep m (by omega) (by omega)).trans (ih (by omega))
-    change ((cell k).getD []).getD 1 false = false
-    rw [hMove k le_rfl]
-    change (((trace 0).controls[slot]?).getD []).getD 1 false = false
-    rw [hInit]
-    unfold NativeCCZKeyState.initial
-    simp only [List.getElem?_replicate]
+    exact (hMove k le_rfl).trans (congrArg (fun a : NativeCCZKeyState v => a.controls[slot]?) hInit)
+
+/-- A literal accepted prefix exposes exactly the final selected bits
+whose original direct read has arrived. -/
+theorem stateAt_member_of_final {v depth ambient : ℕ} (R : NativeCCZRun v depth ambient)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (start cap count k : ℕ) (tr : Transcript) (hTime : start+count ≤ tr.length)
+    (hCount : count ≤ R.horizon) (hk : k ≤ count)
+    (s t : NativeCCZKeyState v)
+    (hCurrent : R.stateAt split tracks start cap (tr.take (start+k)) = some s)
+    (hFinal : R.stateAt split tracks start cap (tr.take (start+count)) = some t)
+    (n : ℕ) (i : Fin 14) (g : Fin 3) :
+    s.verifierState.member n i g =
+      if cczControlSignalAt n i g < k then t.verifierState.member n i g else false := by
+  let cell := NativeCCZVerifierState.controlIndex n i g
+  have he := R.stateAt_control_of_final split tracks start cap count k tr hTime hCount hk s t hCurrent hFinal n i g
+  change (s.controls[cell]?.getD []).getD 1 false =
+    if cczControlSignalAt n i g < k then (t.controls[cell]?.getD []).getD 1 false else false
+  rw [he]
+  split
+  · rfl
+  · change ((List.replicate (42*R.nodes) ([] : Str))[cell]?.getD []).getD 1 false = false
+    rw [List.getElem?_replicate]
     split <;> rfl
 
 end NativeCCZRun

@@ -343,6 +343,108 @@ theorem literalUseReplay_of_relative {base height nodes : ℕ} {roster : List St
   change (S j.castSucc).bind (fun q => step q j) = some (Q j.succ) at hj
   rwa [hEq j.castSucc] at hj
 
+/-- A passing original use transition gives a passing shared native
+transition with the same complete clipped reply. The retained key
+agreement includes every original packet in the addressed bank. -/
+theorem roundAdvance_use_to_relative {base height : ℕ} {roster : List Str}
+    {R : TargetCCZAuxiliaryBank v base height roster} {incoming : Fin 6 → Str}
+    (G : TargetCCZInjectionGeometry R incoming ambient) (origin : Fin 6 → NativeRosterKeyOrigin v roster)
+    (node : CCZTreeNode depth) (fixed : CCZPublicMembers depth) (i : Fin 14) (first : ℕ)
+    (hG : G.place = P.relativeUseGeometryPlace node fixed i)
+    (hDigits : ∀ w ∈ P.keys, w.length ≤ 2)
+    (hOriginal : ∀ p : Fin 6 ⊕ TargetCCZAuxPacket, nativeCCZFallbackPad (Sum.elim origin R.keyOrigin p) =
+      P.originalPacketPad (node.resolveUseAddress fixed i (nodeUseRelativeRole i p)) hDigits)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (orders : List Bool) (order : Fin 3 → Bool)
+    (hOrder : ∀ g, orders.getD (cczUseControlJob (firstNodeJob before node) i g) false = order g)
+    (stage : Fin 10) (raw : Str) (s t after : NativeCCZKeyState v)
+    (hAgree : RelativeNativeUsePads G origin s t) (hSize : s.pads.length = t.pads.length)
+    (hInputs : ∀ r, node.useInputPacket (cczStateMembers first s.verifierState) i r = node.useInputPacket fixed i r)
+    (hCells : ∀ g : Fin 3, s.controls[NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g]? =
+      t.controls[g.val]?)
+    (hCapacity : ∀ g : Fin 3, NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g < s.controls.length)
+    (hCapacity' : 3 ≤ t.controls.length)
+    (hStep : P.roundAdvance split tracks node first π orders hDigits (useNodeRound i stage) raw s = some after) :
+    ∃ next, targetCCZNativeAdvance G origin split tracks π order stage.val raw t = some next ∧
+      RelativeNativeUsePads G origin after next ∧
+      ∀ g : Fin 3, after.controls[NativeCCZVerifierState.controlIndex (first+(cczTreeNodeOrdinal node).val) i g]? =
+        next.controls[g.val]? := by
+  let absolute := first+(cczTreeNodeOrdinal node).val
+  let g := cczUseControlGroup stage
+  let cell (j : Fin 3) := NativeCCZVerifierState.controlIndex absolute i j
+  let actual : CCZPublicMembers depth := cczStateMembers first s.verifierState
+  let a := P.typedUseContext split tracks node actual i stage hDigits
+  let b := targetCCZPlacedUse G origin split tracks (t.verifierState.member 0 0) stage
+  have hIdx (j : Fin 3) : NativeCCZVerifierState.controlIndex 0 0 j = j.val := by fin_cases j <;> rfl
+  have hMember : actual node i = t.verifierState.member 0 0 := by
+    funext j
+    change s.verifierState.member absolute i j = _
+    rw [NativeCCZVerifierState.member,NativeCCZVerifierState.member,hIdx]
+    change ((s.controls[cell j]?).getD []).getD 1 false = ((t.controls[j.val]?).getD []).getD 1 false
+    rw [hCells j]
+  have hDecoded : s.verifierState.privateControl absolute i g = t.verifierState.privateControl 0 0 g := by
+    rw [NativeCCZVerifierState.privateControl,NativeCCZVerifierState.privateControl,hIdx]
+    change ((s.controls[cell g]?).getD []).getD 0 false = ((t.controls[g.val]?).getD []).getD 0 false
+    rw [hCells g]
+  have hCharts : a.read = b.read ∧ a.write = b.write := by
+    simpa only [hMember] using P.relativeUsePlacement G origin node fixed actual i hG hInputs split tracks stage hDigits
+  let rr := targetCCZReadAddress split tracks (t.verifierState.member 0 0) stage
+  let ww (r : Fin (cczUseWriteRoleCount stage)) := targetCCZWriteAddress tracks (t.verifierState.member 0 0) stage
+    (Fin.cast (cczUseWriteRoleCount_eq tracks 0 stage).symm r)
+  have hr (r : Fin (cczUseReadRoleCount stage)) : packetKeyAddress a.read (by positivity) r = relativeSlot G (rr r) := by
+    rw [hCharts.1]
+    rfl
+  have hw (r : Fin (cczUseWriteRoleCount stage)) : packetKeyAddress a.write (by positivity) r = relativeSlot G (ww r) := by
+    rw [hCharts.2]
+    rfl
+  have orARead (r : Fin (cczUseReadRoleCount stage)) :
+      nativeCCZFallbackPad (a.readOrigin r) = relativeFallback G origin (packetKeyAddress a.read (by positivity) r) := by
+    rw [hr,relativeFallback_at,hOriginal]
+    change P.originalPacketPad (node.readRole actual split tracks i stage r) hDigits = _
+    rw [typedUseContext_readRole,resolveUseAddress_of_inputs node actual fixed i hInputs,hMember]
+  have orAWrite (r : Fin (cczUseWriteRoleCount stage)) :
+      nativeCCZFallbackPad (a.writeOrigin r) = relativeFallback G origin (packetKeyAddress a.write (by positivity) r) := by
+    rw [hw,relativeFallback_at,hOriginal]
+    change P.originalPacketPad (node.updateRole actual tracks i stage (Fin.cast (cczUseWriteRoleCount_eq tracks i stage).symm r)) hDigits = _
+    rw [typedUseContext_writeRole,resolveUseAddress_of_inputs node actual fixed i hInputs,hMember]
+  have orBRead (r : Fin (cczUseReadRoleCount stage)) :
+      nativeCCZFallbackPad (b.readOrigin r) = relativeFallback G origin (packetKeyAddress b.read (by positivity) r) := by
+    rw [← hCharts.1,hr,relativeFallback_at]
+    exact congrArg nativeCCZFallbackPad (targetCCZOrigin_resolved R origin _ _)
+  have orBWrite (r : Fin (cczUseWriteRoleCount stage)) :
+      nativeCCZFallbackPad (b.writeOrigin r) = relativeFallback G origin (packetKeyAddress b.write (by positivity) r) := by
+    rw [← hCharts.2,hw,relativeFallback_at]
+    exact congrArg nativeCCZFallbackPad (targetCCZOrigin_resolved R origin _ _)
+  have hs : nativeCCZUseAdvance split tracks π s raw (t.verifierState.privateControl 0 0 g)
+      (order g) (cell g) stage a = some after := by
+    unfold roundAdvance at hStep
+    rw [show cczDistillationRoundAt (useNodeRound i stage) = .use i stage from cczDistillationRoundAt_use i stage] at hStep
+    change nativeCCZUseAdvance split tracks π s raw (s.verifierState.privateControl absolute i g)
+      (orders.getD (cczUseControlJob (firstNodeJob before node) i g) false) (cell g) stage a = some after at hStep
+    rwa [hOrder,hDecoded] at hStep
+  obtain ⟨next,hNext,hPads,hCell⟩ := nativeCCZUseAdvance_transfer split tracks π stage a b s t after raw
+    (t.verifierState.privateControl 0 0 g) (order g) (cell g) g.val hAgree hSize hCharts.1 hCharts.2
+    (fun r => ⟨rr r,(hr r).symm⟩) (fun r => ⟨ww r,(hw r).symm⟩) orARead orBRead orAWrite orBWrite
+    (hCells g) (hCapacity g) (g.isLt.trans_le hCapacity') hs
+  refine ⟨next,?_,hPads,?_⟩
+  · unfold targetCCZNativeAdvance
+    rw [dif_pos stage.isLt]
+    exact hNext
+  · intro j
+    by_cases hj : j = g
+    · subst j
+      exact hCell
+    · have hNe : cell g ≠ cell j := by
+        intro he
+        have hp : (absolute,i,g) = (absolute,i,j) := nativeControlIndex_injective he
+        exact hj (congrArg (fun x : ℕ × Fin 14 × Fin 3 => x.2.2) hp).symm
+      have hA := nativeCCZUseAdvance_control_at split tracks π stage a s after raw
+        (t.verifierState.privateControl 0 0 g) (order g) (cell g) (cell j) (fun _ => hNe) hs
+      have hB := nativeCCZUseAdvance_control_at split tracks π stage b t next raw
+        (t.verifierState.privateControl 0 0 g) (order g) g.val j.val
+        (fun _ h => hj (Fin.ext h.symm)) hNext
+      exact hA.trans ((hCells j).trans hB.symm)
+
 end
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

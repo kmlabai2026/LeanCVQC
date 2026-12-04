@@ -198,6 +198,26 @@ theorem nativePacketProverPauliPathEquiv_label (P : Prover) (m : ℕ → ℕ) (s
   rw [hArray]
   rfl
 
+/-- The complete native adaptive history retains exactly its original
+chronological Fourier tape. -/
+theorem nativePacketProverPauliPathEquiv_masks (P : Prover) (m : ℕ → ℕ) (start h : ℕ)
+    (a : Path P start h) (q : FutureUseMasks m 0 h) :
+    let step (j : ℕ) := nativePacketProverStep P (start+j)
+    let H := nativePacketProverPauliPathEquiv P m start h (a,q)
+    futureUseMasksEquiv m 0 h (fun j => (nativePacketHistoryCut m step H (0+j.val)).2) = q := by
+  intro step H
+  apply (futureUseMasksEquiv m 0 h).symm.injective
+  rw [Equiv.symm_apply_apply]
+  funext j
+  let E := Equiv.cast (congrArg (Label m) (Nat.zero_add j.val))
+  apply E.injective
+  have castLabel (x : ∀ k, Label m k) {a b : ℕ} (e : a = b) :
+      (Equiv.cast (congrArg (Label m) e)) (x a) = x b := by
+    cases e
+    rfl
+  exact (castLabel (fun k => (nativePacketHistoryCut m step H k).2) (Nat.zero_add j.val)).trans
+    (nativePacketProverPauliPathEquiv_label P m start h a q j)
+
 private theorem nativePacketHistoryPrefix_self {n : ℕ} (m : ℕ → ℕ) (step : ℕ → RoundStep n)
     (total : ℕ) (H : NativePacketPauliHistory m step total) : nativePacketHistoryPrefix m step H total le_rfl = H :=
   (nativePacketPauliHistoryArray m step total).symm_apply_apply H

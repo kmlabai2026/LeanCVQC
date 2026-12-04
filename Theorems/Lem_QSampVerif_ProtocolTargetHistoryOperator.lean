@@ -12,11 +12,6 @@ open scoped Classical Matrix
 
 private abbrev Word (m : ℕ → ℕ) (k : ℕ) := NativeMeasuredWord (m k)
 
-private theorem targetHistoryLabel_cast {m : ℕ → ℕ} (q : ∀ k, Word m k × Word m k) {a b : ℕ} (h : a = b) :
-    (Equiv.cast (congrArg (fun k => Word m k × Word m k) h)) (q a) = q b := by
-  cases h
-  rfl
-
 theorem targetNativeHistoryLabel_eq_cut {n v lam : ℕ} {C : TargetCircuit} (step : ℕ → RoundStep n)
     (H : NativePacketPauliHistory (targetReadPadWidth v lam C) step (targetReadRounds lam C).length) (j : ℕ) :
     targetNativeHistoryLabel step H j = (nativePacketHistoryCut (targetReadPadWidth v lam C) step H j).2 := by
@@ -34,15 +29,8 @@ theorem targetNativeHistory_masks {v lam : ℕ} {C : TargetCircuit} (P : Prover)
     let count := (targetReadRounds lam C).length
     let step (k : ℕ) := nativePacketProverStep P (start+k)
     let H := nativePacketProverPauliPathEquiv P m start count (a,q)
-    futureUseMasksEquiv m 0 count (fun j => (nativePacketHistoryCut m step H (0+j.val)).2) = q := by
-  intro m count step H
-  apply (futureUseMasksEquiv m 0 count).symm.injective
-  rw [Equiv.symm_apply_apply]
-  funext j
-  let E := Equiv.cast (congrArg (fun k => Word m k × Word m k) (Nat.zero_add j.val))
-  apply E.injective
-  exact (targetHistoryLabel_cast (fun k => (nativePacketHistoryCut m step H k).2) (Nat.zero_add j.val)).trans
-    (nativePacketProverPauliPathEquiv_label P m start count a q j)
+    futureUseMasksEquiv m 0 count (fun j => (nativePacketHistoryCut m step H (0+j.val)).2) = q :=
+  nativePacketProverPauliPathEquiv_masks P (targetReadPadWidth v lam C) start (targetReadRounds lam C).length a q
 
 private theorem targetResponsePauli_eq_of_record {n m : ℕ} {B : Type}
     (select : ∀ width, Qubits width → NativeMeasuredWord m)
@@ -59,7 +47,9 @@ private theorem targetResponsePauli_eq_of_record {n m : ℕ} {B : Type}
   subst raw'
   rfl
 
-private theorem targetFixedDirectOperator_eq_of_records {n : ℕ} {m : ℕ → ℕ} {B : ℕ → Type}
+/-- The fixed ciphertext coefficient follows only the original complete
+record and the same physical word selector at every cut. -/
+theorem nativeFixedDirectOperator_eq_of_records {n : ℕ} {m : ℕ → ℕ} {B : ℕ → Type}
     [∀ k, Fintype (B k)] (left right : NativePacketReadPath n m)
     (select : ∀ k width, Qubits width → Word m k)
     (hSelect : ∀ k, left.select k = select k _)
@@ -76,6 +66,38 @@ private theorem targetFixedDirectOperator_eq_of_records {n : ℕ} {m : ℕ → �
     rw [NativePacketReadPath.fixedDirectPauliOperator,NativePacketReadPath.fixedDirectPauliOperator,hSelect,hSelect']
     rw [targetResponsePauli_eq_of_record (select k) _ _ _ _ _ _ _ _ head]
     exact ih (k+1) q.2 _ tail
+
+/-- A complete physical path and its paired adaptive reference history
+give the same ciphertext coefficient for any public per-cut selector. -/
+theorem nativeAdaptiveReadPath_fixedDirectOperator_eq {B : ℕ → Type} [∀ k, Fintype (B k)]
+    (P : Prover) (m : ℕ → ℕ) (next : Transcript → Str) (start count : ℕ) (past : Transcript)
+    (a : Path P start count) (hLen : start+count ≤ P.steps.length) (q : FutureUseMasks m 0 count)
+    (select : ∀ k width, Qubits width → Word m k) (L : NativePacketReadPath P.n m)
+    (hSelect : ∀ k, L.select k = select k _) (hRecords : L.records 0 count = adaptiveRecords P next start count a past)
+    (W : ∀ k, Matrix (Word m k × B (k+1)) (B k) ℂ) (G : Matrix (Qubits P.n) (B 0) ℂ) :
+    let step (k : ℕ) := nativePacketProverStep P (start+k)
+    let H := nativePacketProverPauliPathEquiv P m start count (a,q)
+    let read (k : ℕ) (_ : Transcript) := select k (step k).outW.length
+    let e : physicalReadPathEnd 0 count = count := by rw [physicalReadPathEnd_eq_add,Nat.zero_add]
+    L.fixedDirectPauliOperator W 0 count q G =
+      (nativePreparedPacketDirectHistoryOperator m step read next past (fun k _ => W k) G count H).submatrix id
+        (Equiv.cast (congrArg B e)) := by
+  intro step H read e
+  let R := nativePacketHistoryReadPath m step next past H read (fun _ => ∅)
+  have hHistory : R.records 0 count = adaptiveRecords P next start count a past :=
+    nativePacketHistoryReadPath_adaptive_records P m start count next past a q hLen read (fun _ => ∅)
+  have hTape : futureUseMasksEquiv m 0 count (fun j => (nativePacketHistoryCut m step H (0+j.val)).2) = q :=
+    nativePacketProverPauliPathEquiv_masks P m start count a q
+  calc
+    _ = R.fixedDirectPauliOperator W 0 count q G :=
+      nativeFixedDirectOperator_eq_of_records L R select hSelect (fun _ => rfl) W 0 count q G
+        (hRecords.trans hHistory.symm)
+    _ = _ := by
+      have h := nativePacketHistoryReadPath_directOperator m step next past read (fun _ => ∅)
+        (fun k _ => W k) G count H
+      dsimp only at h
+      rw [hTape] at h
+      exact h
 
 /-- The actual original complete target path and the budget's native
 snoc history have the same direct ciphertext operator. The operator
@@ -99,22 +121,8 @@ theorem targetChronologicalHistory_operator_eq {v lam : ℕ} {C : TargetCircuit}
         (Equiv.cast (congrArg B e)) := by
   intro m count step H read e
   let L := targetNativePauliPath_adaptive π cap b output P next start a past
-  let accept (k : ℕ) := targetRoundNativeAccept π b output ((targetReadRounds lam C)[k]?)
-  let R := nativePacketHistoryReadPath m step next past H read accept
-  have hRecords : L.records 0 count = R.records 0 count :=
-    (targetNativePauliPath_adaptive_records π cap b output P next start a past hLen).trans
-      (nativePacketHistoryReadPath_adaptive_records P m start count next past a q hLen read accept).symm
-  have hTape : futureUseMasksEquiv m 0 count (fun j => (nativePacketHistoryCut m step H (0+j.val)).2) = q :=
-    targetNativeHistory_masks P start a q
-  calc
-    L.fixedDirectPauliOperator W 0 count q G = R.fixedDirectPauliOperator W 0 count q G :=
-      targetFixedDirectOperator_eq_of_records L R
-        (fun k _ => targetRoundNativeSelector v cap ((targetReadRounds lam C)[k]?)) (fun _ => rfl) (fun _ => rfl)
-        W 0 count q G hRecords
-    _ = _ := by
-      have h := nativePacketHistoryReadPath_directOperator m step next past read accept (fun k _ => W k) G count H
-      dsimp only at h
-      rw [hTape] at h
-      exact h
+  exact nativeAdaptiveReadPath_fixedDirectOperator_eq P m next start count past a hLen q
+    (fun k _ => targetRoundNativeSelector v cap ((targetReadRounds lam C)[k]?)) L (fun _ => rfl)
+    (targetNativePauliPath_adaptive_records π cap b output P next start a past hLen) W G
 
 end QSampVerif
