@@ -40,6 +40,25 @@ noncomputable def originalNodeRefinedPhysicalDensity {v n : ℕ}
     (nativePacketPhysicalSuffix m use.step use.msg use.raw use.select use.accept 0 Cuts t.1
       (amplitudeDensity (K *ᵥ ψ)))
 
+/-- A missing strict guard makes its original refined dyad zero,
+including when the actual prover reply schedule ends inside the node. -/
+theorem originalNodeRefinedPhysicalDensity_zero_of_guard {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (F : NativePacketPathFields n) (keys : OriginalKeys v) (b : Labels) (ψ : QState n)
+    (h : ¬ originalNodeTapeGuards π split tr cap F keys.1 keys.2.1 keys.2.2 b) :
+    originalNodeRefinedPhysicalDensity π split tr cap F keys b ψ = 0 := by
+  let u := nativeCCZOriginalLayerTapeEquiv π split tr b.1 keys.1
+  let t := originalNodeRetainedTapeEquiv π split tr b.1 b.2 keys
+  let s := nodeSyndromeInputKeyEquiv v (u.2.1,keys.2.1)
+  have hReplay := originalNodeCompletePhysical_eq_replay π split tr b.1 cap F t.1 s b.2 t.2.2.1 ψ
+  dsimp only at hReplay
+  let check :=
+    (nativeCCZOriginalLayerReadPath cap (originalNodeFieldSuffix F 1) π split tr b.1).passes 0 Cuts t.1 ∧
+    originalNodeSyndromePasses π cap F s ∧
+    (originalDecoderLiteralReadPath cap (originalNodeFieldSuffix F 143) π b.2).passes 0 11 t.2.2.1
+  have hc : ¬ check := h
+  rwa [if_neg hc] at hReplay
+
 /-- A short clipped response in the 140 original use rounds gives
 zero accepted density regardless of the chosen refinement and keys. -/
 theorem originalNodeRefinedPhysicalDensity_zero_of_short {v n : ℕ}
@@ -213,6 +232,44 @@ theorem originalNodeRefinedPhysicalReadout_average {v : ℕ} {Y : Type*} [AddCom
       rw [originalNodeRetainedTape_average π split tr b.1 b.2 (fun keys => D keys b)]
       simp only [D,E,Equiv.apply_symm_apply]
       rfl
+
+/-- The original retained-key average can be taken after the actual
+guarded density is formed. This permits short and absent native replies
+and permits conditioning on the physically selected members. -/
+theorem originalNodeRefinedPhysicalReadout_retainedAverage {v n : ℕ} {Y : Type*}
+    [AddCommMonoid Y] [Module ℂ Y]
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (F : NativePacketPathFields n) (ψ : OriginalKeys v → QState n)
+    (selected : Labels → Prop) [DecidablePred selected]
+    (read : Labels → RegisterKeys v 3 → Matrix (Qubits n) (Qubits n) ℂ →ₗ[ℂ] Y) :
+    let U := Use v
+    let S := SynWord v × SynWord v
+    let B := OriginalDecoderPauliTape v
+    let R := Lower v
+    let I := Inactive v
+    let L := RegisterKeys v 3
+    (Fintype.card (OriginalKeys v) : ℂ)⁻¹ • ∑ keys : OriginalKeys v, ∑ b : Labels,
+      (if selected b then read b (originalNodeRetainedTapeEquiv π split tr b.1 b.2 keys).2.2.2.2.2
+        (originalNodeRefinedPhysicalDensity π split tr cap F keys b (ψ keys)) else 0) =
+      ∑ b : Labels,
+        let E := originalNodeRetainedTapeEquiv π split tr b.1 b.2
+        ((Fintype.card U : ℂ) * (Fintype.card S : ℂ) * (Fintype.card B : ℂ) * (Fintype.card R : ℂ) *
+          (Fintype.card I : ℂ) * (Fintype.card L : ℂ))⁻¹ •
+          ∑ u : U, ∑ s : S, ∑ d : B, ∑ r : R, ∑ i : I, ∑ l : L,
+            let keys := E.symm (u,s,d,r,i,l)
+            if selected b then read b l (originalNodeRefinedPhysicalDensity π split tr cap F keys b (ψ keys)) else 0 := by
+  intro U S B R I L
+  let E (b : Labels) := originalNodeRetainedTapeEquiv π split tr b.1 b.2
+  let D (keys : OriginalKeys v) (b : Labels) :=
+    if selected b then read b (E b keys).2.2.2.2.2
+      (originalNodeRefinedPhysicalDensity π split tr cap F keys b (ψ keys)) else 0
+  change _ • (∑ keys : OriginalKeys v, ∑ b : Labels, D keys b) = _
+  rw [Finset.sum_comm,Finset.smul_sum]
+  apply Finset.sum_congr rfl
+  intro b _
+  rw [originalNodeRetainedTape_average π split tr b.1 b.2 (fun keys => D keys b)]
+  simp only [D,E,Equiv.apply_symm_apply]
+  rfl
 
 /-- Reverse the actual six-fiber split in the guarded physical node.
 Once the syndrome, decoder and retained keys are fixed, the complete

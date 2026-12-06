@@ -1,5 +1,7 @@
 import Theorems.Lem_QSampVerif_CCZNativeOriginalSelectedNodeCommand
 import Theorems.Lem_QSampVerif_ProtocolCCZOriginalLocalBoundary
+import Theorems.Lem_QSampVerif_NativeAdaptiveCounterfactual
+import Theorems.Lem_QSampVerif_NativeAdaptiveResourceCut
 
 set_option autoImplicit false
 set_option maxHeartbeats 940000
@@ -30,7 +32,7 @@ theorem originalSelectedNodeNext_onPath {v depth ambient lam : ℕ} {C : TargetC
     let raw := R.acceptedNodeClippedReplies start cap τ j node
     start+(rank.val+1)*Rounds ≤ τ.length →
     R.stateAt split tracks start cap (τ.take begin) = some seed →
-    (∀ t : Transcript, ∀ h : t.length-start < R.horizon, V.next (V.view x tape t) =
+    (∀ t : Transcript, τ.take begin <+: t → ∀ h : t.length-start < R.horizon, V.next (V.view x tape t) =
       ((R.stateAt split tracks start cap t).map (R.command split tracks (t.length-start) gates reports h)).getD []) →
     ∀ (_path : P.HonestCCZNodeLiteralPath node member first B.keyDigits
       (P.roundAdvance split tracks node first R.π R.orders B.keyDigits) raw seed final)
@@ -55,7 +57,8 @@ theorem originalSelectedNodeNext_onPath {v depth ambient lam : ℕ} {C : TargetC
   have hAt := R.stateAt_literalPreparedNodePath B hJobs hRoster split tracks start cap τ j node member seed final
     hLength hSeed path k.castSucc
   have hAt' : R.stateAt split tracks start cap t = some (path.state k.castSucc) := hAt
-  have hRoute' := hRoute t (hClock.symm ▸ r.isLt)
+  have hPref : τ.take begin <+: t := List.take_prefix_take_left (Nat.le_add_right ..)
+  have hRoute' := hRoute t hPref (hClock.symm ▸ r.isLt)
   rw [hAt',Option.map_some,Option.getD_some] at hRoute'
   have hIndex {m n : ℕ} (h : m = n) (hm : m < R.horizon) (hn : n < R.horizon) :
       R.command split tracks m gates reports hm (path.state k.castSucc) =
@@ -81,5 +84,45 @@ theorem originalSelectedNodeNext_onPath {v depth ambient lam : ℕ} {C : TargetC
   rw [dif_pos (hk.symm ▸ k.isLt)]
   have hK : (⟨t.length-begin,hk.symm ▸ k.isLt⟩ : Fin Rounds) = k := Fin.ext hk
   exact congrArg (List.take cap) (hEnc (congrArg (P.roundEval split tracks node member) hK.symm) _ _)
+
+/-- One admitted original 154-reply record can be evaluated by the
+same fixed public sender over its entire physical Kraus expansion. -/
+theorem originalSelectedNodeRecords_onPath {v depth ambient lam : ℕ} {C : TargetCircuit}
+    (R : NativeCCZRun v depth ambient) (B : TargetAcceptedLayout v depth ambient lam C)
+    (hJobs : R.jobs = protocolPreparationJobs lam C) (hRoster : B.roster = R.roster)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (V : ClassicalVerifier) (x tape : Str) (start gates reports : ℕ)
+    (j : Fin (cczRootJobIndices R.jobs).length) (node : CCZTreeNode depth)
+    (member : CCZPublicMembers depth) (seed : NativeCCZKeyState v) (final : RegisterKeys v 42)
+    (prover : Prover) (prior : Transcript) :
+    let rank := R.literalForestNodeEquiv (j,node)
+    let first := j.val*cczDistillationNodes depth
+    let P := R.originalCCZReplayBlock B hJobs j
+    let cap := V.msgBound x
+    let begin := start+rank.val*Rounds
+    let next (t : Transcript) := (V.next (V.view x tape t)).take cap
+    let fixed := P.originalCCZSelectedNodeNext node member split tracks begin gates reports cap
+    prior.length = begin → R.stateAt split tracks start cap prior = some seed →
+    (∀ t : Transcript, prior <+: t → ∀ h : t.length-start < R.horizon, V.next (V.view x tape t) =
+      ((R.stateAt split tracks start cap t).map (R.command split tracks (t.length-start) gates reports h)).getD []) →
+    ∀ a : Path prover begin Rounds,
+      let τ := adaptiveResourceHistory prover next begin Rounds a prior
+      let raw := R.acceptedNodeClippedReplies start cap τ j node
+      ∀ (_path : P.HonestCCZNodeLiteralPath node member first B.keyDigits
+        (P.roundAdvance split tracks node first R.π R.orders B.keyDigits) raw seed final),
+        adaptiveRecords prover next begin Rounds a prior = adaptiveRecords prover fixed begin Rounds a prior := by
+  intro rank first P cap begin next fixed hLen hSeed hRoute a τ raw path
+  have hτ : τ.length = prior.length+Rounds := adaptiveResourceHistory_length prover next begin Rounds a prior
+  have hLength : start+(rank.val+1)*Rounds ≤ τ.length := by
+    rw [hτ,hLen,Nat.succ_mul,Nat.add_assoc]
+  have hPrior : τ.take begin = prior := by
+    rw [← hLen]
+    exact List.take_append_length
+  apply adaptiveRecords_eq_of_prefixCommand
+  intro i hi
+  change next (τ.take (prior.length+i)) = fixed (τ.take (prior.length+i))
+  rw [hLen]
+  exact R.originalSelectedNodeNext_onPath B hJobs hRoster split tracks V x tape start gates reports τ j node member
+    seed final hLength (hPrior.symm ▸ hSeed) (fun t ht => hRoute t (hPrior ▸ ht)) path ⟨i,hi⟩
 
 end QSampVerif.TriorthogonalCCZ.NativeCCZRun

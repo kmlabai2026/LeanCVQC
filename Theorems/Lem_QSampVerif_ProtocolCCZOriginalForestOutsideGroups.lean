@@ -56,6 +56,11 @@ instance {member : R.Roots → CCZPublicMembers depth} {j : R.Roots} {node : CCZ
     Fintype (R.originalCCZForestOutsideRole g) := by
   rcases g with (a|a)|a <;> infer_instance
 
+noncomputable instance {member : R.Roots → CCZPublicMembers depth} {j : R.Roots} {node : CCZTreeNode depth}
+    (g : R.OriginalCCZForestOutsideGroup (lam := lam) (C := C) member j node) :
+    DecidableEq (R.originalCCZForestOutsideRole g) := by
+  rcases g with (a|a)|a <;> infer_instance
+
 def originalCCZForestOutsideGroupSlot {member : R.Roots → CCZPublicMembers depth} {j : R.Roots} {node : CCZTreeNode depth} :
     (Σ g : R.OriginalCCZForestOutsideGroup (lam := lam) (C := C) member j node, R.originalCCZForestOutsideRole g) →
       R.OriginalCCZForestSlot lam C
