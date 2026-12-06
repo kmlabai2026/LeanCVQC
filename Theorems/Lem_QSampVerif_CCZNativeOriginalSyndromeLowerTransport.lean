@@ -107,7 +107,9 @@ private theorem originalNodeSyndromeFiber_outsideLower
       ((congrFun (congrArg Prod.snd hx) d).trans
        (hEq.trans ((congrFun (congrArg Prod.snd hy) d).symm.trans (ambientPacketBasis_unused U y d))))
 
-private theorem originalNodeCompressedSyndromeResidualBasis_second
+/-- Altering the original lower words preserves the unopened resources
+and the actual earlier use report table on the syndrome complement. -/
+theorem originalNodeCompressedSyndromeResidualBasis_second
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (r s : P.Ref node member)
     (h : (P.originalUseSyndromeReferenceBasis node member r).2 = (P.originalUseSyndromeReferenceBasis node member s).2) :

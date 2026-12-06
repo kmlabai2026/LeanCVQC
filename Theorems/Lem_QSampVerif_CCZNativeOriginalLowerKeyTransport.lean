@@ -74,6 +74,20 @@ private theorem originalSyndromeLowerFreshBasis_second
     rintro ⟨p,hp⟩
     exact j.2 ⟨p,Subtype.ext (Subtype.ext hp)⟩
 
+/-- The complete complement of the original lower bank consists of
+the original decoder H endpoints and the remaining external reference. -/
+theorem originalSyndromeLowerFreshComplement_eq_iff (a b : P.Ref node member) :
+    let E := P.originalUseSyndromeReferenceBasis node member
+    let J := P.originalNodeSyndromeDecoderExternalBasis node member
+    let L := P.originalDecoderLowerBasis node member
+    (E a).2 = (E b).2 ↔ (J a).1 = (J b).1 ∧ (L (J a).2).2 = (L (J b).2).2 := by
+  intro E J L
+  let F := P.originalSyndromeLowerFreshBasis node member
+  have h₁ (r : P.Ref node member) : (E r).1 = (F r).1 :=
+    (P.originalDecoderLowerBasis_syndrome node member 0 r).symm
+  exact (productCharts_second_eq_iff E F h₁ (P.originalSyndromeLowerFreshBasis_second node member) a b).trans
+    Prod.ext_iff
+
 /-- The original lower pad is a Pauli on the original carried lower
 bank inside the decoder's external register. -/
 noncomputable def originalDecoderExternalLowerPad
@@ -94,19 +108,13 @@ theorem originalNodeCompressedLowerPad_external
       ((1 : Matrix (RegisterBasis v 11 × RegisterBasis v 11) _ ℂ) ⊗ₖ Ω).submatrix J J := by
   intro J Ω
   let E := P.originalUseSyndromeReferenceBasis node member
-  let F := P.originalSyndromeLowerFreshBasis node member
-  have h₁ (a : P.Ref node member) : (E a).1 = (F a).1 := by
-    have h := P.originalDecoderLowerBasis_syndrome node member 0 a
-    exact h.symm
-  have h₂ (a b : P.Ref node member) : (E a).2 = (E b).2 ↔ (F a).2 = (F b).2 :=
-    productCharts_second_eq_iff E F h₁ (P.originalSyndromeLowerFreshBasis_second node member) a b
   have hl (a : P.Ref node member) : (P.originalDecoderLowerBasis node member (J a).2).1 =
-      (P.originalUseSyndromeReferenceBasis node member a).1 := (h₁ a).symm
+      (P.originalUseSyndromeReferenceBasis node member a).1 := P.originalDecoderLowerBasis_syndrome node member 0 a
   have hComplement (a b : P.Ref node member) :
       (P.originalUseSyndromeReferenceBasis node member a).2 = (P.originalUseSyndromeReferenceBasis node member b).2 ↔
-      (J a).1 = (J b).1 ∧
+        (J a).1 = (J b).1 ∧
         (P.originalDecoderLowerBasis node member (J a).2).2 = (P.originalDecoderLowerBasis node member (J b).2).2 :=
-    (h₂ a b).trans Prod.ext_iff
+    P.originalSyndromeLowerFreshComplement_eq_iff node member a b
   rw [P.originalNodeCompressedLowerPad_physical]
   ext a b
   simp only [Ω,originalDecoderExternalLowerPad,Matrix.submatrix_apply,Matrix.kroneckerMap_apply,Matrix.one_apply,hl,hComplement]
