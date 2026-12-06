@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolCCZUseRoundPayload
 import Theorems.Lem_QSampVerif_CCZNativeUseOutputRows
+import Theorems.Lem_QSampVerif_ProtocolCCZOriginalControlQuotient
 
 set_option autoImplicit false
 set_option maxHeartbeats 1800000
@@ -48,6 +49,27 @@ noncomputable def nativeCCZUseAdvance {v ambient : ℕ} {roster : List Str} (spl
   | ⟨7,_⟩,P => useControlAdvance P .z (0 : Fin 1) π s raw order cell
   | ⟨8,_⟩,P => useCNOTAdvance P split tracks 2 π s raw decoded
   | ⟨9,_⟩,P => useHAdvance P (0 : Fin 2) (1 : Fin 2) π s raw
+
+/-- Subsequent literal gadget feedback commutes with forgetting the
+private bits of earlier gadgets. Its current selected read, key patch,
+and authenticated decoded feedback have the original values. -/
+theorem nativeCCZUseAdvance_forgetPrivateBefore {v ambient : ℕ} {roster : List Str}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (s : NativeCCZKeyState v) (raw : Str)
+    (decoded order : Bool) (cell cells : ℕ) (h : cells ≤ cell) (stage : Fin 10)
+    (P : NativeCCZPlacedUse v (cczUseReadRoleCount stage) (cczUseWriteRoleCount stage) ambient roster) :
+    (nativeCCZUseAdvance split tracks π s raw decoded order cell stage P).map (NativeCCZKeyState.forgetPrivateBefore cells) =
+      nativeCCZUseAdvance split tracks π (s.forgetPrivateBefore cells) raw decoded order cell stage P := by
+  have hPrelude (t : Fin 10) (P : NativeCCZPlacedUse v (cczUseReadRoleCount t) (cczUseWriteRoleCount t) ambient roster) :
+      (P.prelude t s).forgetPrivateBefore cells = P.prelude t (s.forgetPrivateBefore cells) := rfl
+  fin_cases stage <;>
+    simp only [nativeCCZUseAdvance,useHAdvance,useControlAdvance,useCNOTAdvance,NativeCCZPlacedUse.applyPatch]
+  all_goals
+    try rw [← hPrelude]
+    rw [Option.map_map]
+    apply congrArg (fun f => Option.map f _) (funext fun _ => ?_)
+    first | exact NativeCCZKeyState.forgetPrivateBefore_writePads _ _ _ _
+          | exact NativeCCZKeyState.forgetPrivateBefore_writeControl _ _ _ _ h
 
 /-- The original use feedback depends on the physical read and write
 slots and their effective keys, including keys changed by the prelude. -/

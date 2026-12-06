@@ -27,6 +27,19 @@ structure SuffixGeometryEq (R T : NativeCCZRun v depth ambient) : Prop where
   place : ∀ (i : ℕ) (hi : i < (cczRootJobIndices R.jobs).length) (hj : i < (cczRootJobIndices T.jobs).length),
     (R.rootAt ⟨i,hi⟩).layout.place = (T.rootAt ⟨i,hj⟩).layout.place
 
+/-- Two admitted original boundaries can use different already consumed
+order coins. Only orders read by remaining node rounds are compared. -/
+structure SuffixGeometryOn (R T : NativeCCZRun v depth ambient) (start : ℕ) : Prop where
+  jobs : R.jobs = T.jobs
+  perm : R.π = T.π
+  orders : ∀ k (hk : k < R.horizon), start ≤ k → ∀ (i : Fin 14) (g : Fin 3),
+    let j := R.roundRoot k hk
+    let n := R.nodeAt k hk
+    R.orders.getD (cczUseControlJob (firstNodeJob (R.rootAt j).before n) i g) false =
+      T.orders.getD (cczUseControlJob (firstNodeJob (R.rootAt j).before n) i g) false
+  place : ∀ (i : ℕ) (hi : i < (cczRootJobIndices R.jobs).length) (hj : i < (cczRootJobIndices T.jobs).length),
+    (R.rootAt ⟨i,hi⟩).layout.place = (T.rootAt ⟨i,hj⟩).layout.place
+
 namespace SuffixGeometryEq
 
 /-- Agreement of the full order table is sufficient for agreement on the original node control cells. -/
@@ -36,7 +49,19 @@ theorem of_fullOrder {R T : NativeCCZRun v depth ambient} (hJobs : R.jobs = T.jo
       (R.rootAt ⟨i,hi⟩).layout.place = (T.rootAt ⟨i,hj⟩).layout.place) : R.SuffixGeometryEq T :=
   ⟨hJobs,hPerm,fun _ _ _ _ => congrArg (fun l : List Bool => l.getD _ false) hOrder,hPlace⟩
 
-variable {R T : NativeCCZRun v depth ambient} (h : R.SuffixGeometryEq T)
+theorem on {R T : NativeCCZRun v depth ambient} (h : R.SuffixGeometryEq T) (start : ℕ) :
+    R.SuffixGeometryOn T start :=
+  ⟨h.jobs,h.perm,fun k hk _ i g => h.orders (R.roundRoot k hk) (R.nodeAt k hk) i g,h.place⟩
+
+end SuffixGeometryEq
+
+namespace SuffixGeometryOn
+
+variable {R T : NativeCCZRun v depth ambient} {start : ℕ} (h : R.SuffixGeometryOn T start)
+
+include h in
+theorem mono {later : ℕ} (hle : start ≤ later) : R.SuffixGeometryOn T later :=
+  ⟨h.jobs,h.perm,fun k hk hf => h.orders k hk (hle.trans hf),h.place⟩
 
 include h in
 theorem horizon : R.horizon = T.horizon := by
@@ -72,7 +97,7 @@ include h in
 /-- Both actual continuations make the same acceptance decision, and every surviving
 original operation preserves the live and future effective pad agreement. -/
 theorem advance_on_scope {slots : Set ℕ}
-    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (k : ℕ)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (k : ℕ) (hk : start ≤ k)
     (raw : Str) (s t : NativeCCZKeyState v) (hp : CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback s t)
     (hSlots : R.coversRoundPadSlots slots k s) :
     Option.Rel (CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback)
@@ -98,7 +123,7 @@ theorem advance_on_scope {slots : Set ℕ}
     have hOrder (c : Fin 14) (g : Fin 3) :
         T.orders.getD (cczUseControlJob (firstNodeJob Q.before node) c g) false =
           R.orders.getD (cczUseControlJob (firstNodeJob Q.before node) c g) false := by
-      have he := (h.orders i node c g).symm
+      have he := (h.orders k hr hk c g).symm
       unfold firstNodeJob at he ⊢
       exact (congrArg (fun q => T.orders.getD (cczUseControlJob (cczNodeRosterBase (q+cczEvaluationJobs.length)
         (cczTreeNodeOrdinal node).val) c g) false) hBefore.symm).trans
@@ -119,12 +144,12 @@ theorem advance_on_scope {slots : Set ℕ}
 
 include h in
 /-- The remaining original round slots support a common continuation. -/
-theorem advance {slots : Set ℕ} (start : ℕ) (hSlots : R.suffixPadSlots start ⊆ slots)
+theorem advance {slots : Set ℕ} (hSlots : R.suffixPadSlots start ⊆ slots)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (k : ℕ) (hk : start ≤ k)
     (raw : Str) (s t : NativeCCZKeyState v) (hp : CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback s t) :
     Option.Rel (CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback)
       (R.advance split tracks k raw s) (T.advance split tracks k raw t) :=
-  h.advance_on_scope split tracks k raw s t hp (R.suffixPadSlots_coversRound slots start k hk hSlots s)
+  h.advance_on_scope split tracks k hk raw s t hp (R.suffixPadSlots_coversRound slots start k hk hSlots s)
 
 include h in
 /-- The actual command for each continuing round is independent of the fallback pads and
@@ -157,6 +182,39 @@ theorem command {slots : Set ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : 
   have hEncode {G H : EvalCircuit} (he : G = H) (ha : G.N ≤ ambient) (hb : H.N ≤ ambient) :
       evalProgram ambient gates reports G ha = evalProgram ambient gates reports H hb := by cases he; rfl
   exact hEncode hF _ _
+
+end SuffixGeometryOn
+
+namespace SuffixGeometryEq
+
+variable {R T : NativeCCZRun v depth ambient} (h : R.SuffixGeometryEq T)
+
+include h in
+theorem horizon : R.horizon = T.horizon := (h.on 0).horizon
+
+include h in
+theorem advance_on_scope {slots : Set ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (k : ℕ)
+    (raw : Str) (s t : NativeCCZKeyState v) (hp : CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback s t)
+    (hSlots : R.coversRoundPadSlots slots k s) :
+    Option.Rel (CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback)
+      (R.advance split tracks k raw s) (T.advance split tracks k raw t) :=
+  (h.on 0).advance_on_scope split tracks k (Nat.zero_le k) raw s t hp hSlots
+
+include h in
+theorem advance {slots : Set ℕ} (start : ℕ) (hSlots : R.suffixPadSlots start ⊆ slots)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (k : ℕ) (hk : start ≤ k)
+    (raw : Str) (s t : NativeCCZKeyState v) (hp : CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback s t) :
+    Option.Rel (CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback)
+      (R.advance split tracks k raw s) (T.advance split tracks k raw t) :=
+  (h.on start).advance hSlots split tracks k hk raw s t hp
+
+include h in
+theorem command {slots : Set ℕ} (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (clock gates reports : ℕ) (hr : clock < R.horizon) (ht : clock < T.horizon)
+    (s t : NativeCCZKeyState v) (hp : CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback s t) :
+    R.command split tracks clock gates reports hr s = T.command split tracks clock gates reports ht t :=
+  (h.on 0).command split tracks clock gates reports hr ht s t hp
 
 end SuffixGeometryEq
 end
