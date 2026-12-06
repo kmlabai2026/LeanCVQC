@@ -120,6 +120,25 @@ private theorem originalCopyInitialVertex_address (plans : List MBQCCopyPlan) (i
     rw [h,List.take_zero]
   exact initialVertex_address hList v
 
+/-- At the first graph cut, each live physical vertex has its original
+contiguous source address. -/
+noncomputable def mbqcOriginalRosterVertexOrder (plans : List MBQCCopyPlan) :
+    (Σ i : Fin plans.length, MBQCOriginalRosterVertex plans 0 i) ≃ Fin (mbqcPlanVertices plans) :=
+  (Equiv.sigmaCongrRight (originalCopyInitialVertex plans)).trans (mbqcOriginalInputAddress plans)
+
+theorem mbqcOriginalRosterVertexOrder_slot {K : ℕ} (plans : List MBQCCopyPlan) (hFit : mbqcPlanVertices plans ≤ K)
+    (i : Fin plans.length) (v : MBQCOriginalRosterVertex plans 0 i) :
+    (mbqcOriginalRosterVertexOrder plans ⟨i,v⟩).castLE hFit =
+      mbqcCopySourceSlot plans hFit i v.val.1 v.val.2 := by
+  let F := originalCopyInitialVertex plans i
+  have hLoc : F v = v.val := by
+    calc
+      F v = (F.symm (F v)).val := (originalCopyInitialVertex_address plans i (F v)).symm
+      _ = v.val := congrArg Subtype.val (F.symm_apply_apply v)
+  change (mbqcOriginalInputAddress plans ⟨i,F v⟩).castLE hFit = _
+  rw [hLoc, mbqcOriginalInputAddress_copy]
+  rfl
+
 /-- Tensor every original graph input with the unchanged quantum
 reference on the exact original source-to-MBQC register. -/
 noncomputable def mbqcOriginalRosterInputEquiv (plans : List MBQCCopyPlan) (S : Type*) :
