@@ -91,7 +91,8 @@ theorem originalDecoderInactiveOuter_targetPlacement_reference {v : ℕ} {R O T 
     _ = ∑ a : Inactive, refMass (A * Ω * Aᴴ) (H a) := Finset.sum_congr rfl (fun a _ => hRow a)
     _ = _ := originalDecoderInactiveOuter_reference G (A * Ω * Aᴴ)
 
-private theorem targetInstructionRosterInterval_eq {lam : ℕ} {C : TargetCircuit}
+/-- Two original target instruction intervals sharing a preparation job have the same instruction index. -/
+theorem targetInstructionRosterInterval_eq {lam : ℕ} {C : TargetCircuit}
     {i j job : ℕ}
     (hi₀ : targetInstructionRosterBase lam C i ≤ job)
     (hi₁ : job < targetInstructionRosterBase lam C (i+1))
