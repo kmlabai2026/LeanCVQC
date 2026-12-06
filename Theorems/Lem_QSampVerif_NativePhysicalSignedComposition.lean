@@ -147,9 +147,11 @@ theorem nativePhysicalCanonicalCentered_le {O : Type*} [Fintype O]
       (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → ℂ)
     (weight : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
       (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → ℝ)
-    (hPhase : ∀ j T f b q truth answers sign, ‖phase j T f b q truth answers sign‖ ≤ 1)
-    (hWeight : ∀ j T f b q truth answers, (∑ sign : Bool, weight j T f b q truth answers sign) ≤ (50 : ℝ)^j)
-    (hOutput : ∀ j T f b q truth answers sign,
+    (hPhase : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
+      ∀ f b q truth answers sign, ‖phase j T f b q truth answers sign‖ ≤ 1)
+    (hWeight : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
+      ∀ f b q truth answers, (∑ sign : Bool, weight j T f b q truth answers sign) ≤ (50 : ℝ)^j)
+    (hOutput : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j → ∀ f b q truth answers sign,
       acceptedL1 (centerAccepted target (output j T f b q truth answers sign)) ≤
         (4*(16 : ℝ)^d*nativeFactorizableError J M distance h)*weight j T f b q truth answers sign) :
     let scale : ℝ := (2 : ℝ)^t/(4 : ℝ)^t
@@ -170,21 +172,22 @@ theorem nativePhysicalCanonicalCentered_le {O : Type*} [Fintype O]
     ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j, ∑ b : Bool, ∑ q : Fin t → Fin 4,
       ∑ truth : Fin j → Bool, ∑ answers : Fin j → Qubits 9, ∑ f : ↥T → SourceDefectFamily,
         |∏ i : ↥T, sourceDefectCoefficient (f i)| * ∑ sign : Bool, weight j T f b q truth answers sign
-  have hTerm (j : ℕ) (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) (b : Bool)
+  have hTerm (j : ℕ) (hj : j < d) (T : Finset (Fin K)) (hT : T.card = j)
+      (f : ↥T → SourceDefectFamily) (b : Bool)
       (q : Fin t → Fin 4) (truth : Fin j → Bool) (answers : Fin j → Qubits 9) (sign : Bool) :
       acceptedL1 (centerAccepted target (phase j T f b q truth answers sign • output j T f b q truth answers sign)) ≤
         error * weight j T f b q truth answers sign := by
     rw [centered_smul]
-    refine (mul_le_mul_of_nonneg_right (hPhase j T f b q truth answers sign) ?_).trans ?_
+    refine (mul_le_mul_of_nonneg_right (hPhase j hj T hT f b q truth answers sign) ?_).trans ?_
     · unfold acceptedL1
       exact Finset.sum_nonneg fun _ _ => norm_nonneg _
-    · simpa only [one_mul] using hOutput j T f b q truth answers sign
+    · simpa only [one_mul] using hOutput j hj T hT f b q truth answers sign
   have hCombined : acceptedL1 (centerAccepted target Y) ≤ total * error := by
     simp only [total, Finset.sum_mul, mul_assoc, Finset.sum_mul]
-    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun j _ => ?_)
+    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun j hj => ?_)
     rw [centered_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hScale]
     apply mul_le_mul_of_nonneg_left _ hScale
-    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun T _ => ?_)
+    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun T hT => ?_)
     refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun b _ => ?_)
     refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun q _ => ?_)
     refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun truth _ => ?_)
@@ -193,7 +196,7 @@ theorem nativePhysicalCanonicalCentered_le {O : Type*} [Fintype O]
     rw [centered_smul, Complex.norm_real, Real.norm_eq_abs]
     apply mul_le_mul_of_nonneg_left _ (abs_nonneg _)
     exact (centered_sum_le target _ _).trans (Finset.sum_le_sum fun sign _ =>
-      (hTerm j T f b q truth answers sign).trans_eq (mul_comm _ _))
+      (hTerm j (Finset.mem_range.mp hj) T (Finset.mem_powersetCard.mp hT).2 f b q truth answers sign).trans_eq (mul_comm _ _))
   have hTotal : total ≤ (2 : ℝ)^(t+1)*∑ j ∈ Finset.range d, (K.choose j : ℝ)*2^(60*j) :=
     sourcePhysicalCanonicalFamilyCoefficientBudget K d t weight hWeight
   refine hCombined.trans ((mul_le_mul_of_nonneg_right hTotal hError).trans_eq ?_)
@@ -204,23 +207,31 @@ theorem nativePhysicalCanonicalCentered_le {O : Type*} [Fintype O]
 common raw record. Each arm needs only its own normalized reference
 mass for each equatorial choice and assignment. -/
 theorem nativePhysicalCanonicalFourierCentered_le {O : Type*} [Fintype O]
-    {R : ℕ → Type*} [∀ j, Fintype (R j)]
     (K d t J M distance : ℕ) (h : ℝ) (target : O → ℝ)
+    {R : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
+      (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → Type*}
+    [∀ j T f b q truth answers s, Fintype (R j T f b q truth answers s)]
     (phase : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
       (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → ℂ)
-    (output : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
-      (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool →
-        SourcePhysicalFourierIndex j → SourcePhysicalFourierIndex j → R j → O → ℂ)
-    (left right : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
-      (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → SourcePhysicalFourierIndex j → R j → ℝ)
-    (hPhase : ∀ j T f b q truth answers sign, ‖phase j T f b q truth answers sign‖ ≤ 1)
-    (hLeft : ∀ j T f b q truth answers sign i r, 0 ≤ left j T f b q truth answers sign i r)
-    (hRight : ∀ j T f b q truth answers sign i r, 0 ≤ right j T f b q truth answers sign i r)
-    (hLeftMass : ∀ j T f b q truth answers (a : Finset (Fin j)) (v : Fin a.card → Bool),
+    (output : (j : ℕ) → (T : Finset (Fin K)) → (f : ↥T → SourceDefectFamily) → (b : Bool) →
+      (q : Fin t → Fin 4) → (truth : Fin j → Bool) → (answers : Fin j → Qubits 9) → (sign : Bool) →
+        SourcePhysicalFourierIndex j → SourcePhysicalFourierIndex j → R j T f b q truth answers sign → O → ℂ)
+    (left right : (j : ℕ) → (T : Finset (Fin K)) → (f : ↥T → SourceDefectFamily) → (b : Bool) →
+      (q : Fin t → Fin 4) → (truth : Fin j → Bool) → (answers : Fin j → Qubits 9) → (sign : Bool) →
+        SourcePhysicalFourierIndex j → R j T f b q truth answers sign → ℝ)
+    (hPhase : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
+      ∀ f b q truth answers sign, ‖phase j T f b q truth answers sign‖ ≤ 1)
+    (hLeft : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
+      ∀ f b q truth answers sign i r, 0 ≤ left j T f b q truth answers sign i r)
+    (hRight : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
+      ∀ f b q truth answers sign i r, 0 ≤ right j T f b q truth answers sign i r)
+    (hLeftMass : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
+      ∀ f b q truth answers (a : Finset (Fin j)) (v : Fin a.card → Bool),
       (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, ∑ r, left j T f b q truth answers s ⟨a,v,χ⟩ r) ≤ 1)
-    (hRightMass : ∀ j T f b q truth answers (a : Finset (Fin j)) (v : Fin a.card → Bool),
+    (hRightMass : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
+      ∀ f b q truth answers (a : Finset (Fin j)) (v : Fin a.card → Bool),
       (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, ∑ r, right j T f b q truth answers s ⟨a,v,χ⟩ r) ≤ 1)
-    (hOutput : ∀ j T f b q truth answers s i k r,
+    (hOutput : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j → ∀ f b q truth answers s i k r,
       acceptedL1 (centerAccepted (fun o => (target o : ℂ)) (output j T f b q truth answers s i k r)) ≤
         (4*(16 : ℝ)^d*nativeFactorizableError J M distance h)*
           Real.sqrt (left j T f b q truth answers s i r * right j T f b q truth answers s k r)) :
@@ -240,19 +251,19 @@ theorem nativePhysicalCanonicalFourierCentered_le {O : Type*} [Fintype O]
   refine (acceptedL1_centerAccepted_ofReal_re_le target Y).trans ?_
   apply nativePhysicalCanonicalCentered_le K d t J M distance h (fun o => (target o : ℂ))
     (fun j T f b q truth answers s => ∑ i, ∑ k, ∑ r, output j T f b q truth answers s i k r) phase weight hPhase
-  · intro j T f b q truth answers
+  · intro j hj T hT f b q truth answers
     exact nativePhysicalFourierCrossSignBudget j
       (fun s i => ∑ r, left j T f b q truth answers s i r)
       (fun s i => ∑ r, right j T f b q truth answers s i r)
-      (fun s i => Finset.sum_nonneg fun r _ => hLeft j T f b q truth answers s i r)
-      (fun s i => Finset.sum_nonneg fun r _ => hRight j T f b q truth answers s i r)
-      (hLeftMass j T f b q truth answers) (hRightMass j T f b q truth answers)
-  · intro j T f b q truth answers s
+      (fun s i => Finset.sum_nonneg fun r _ => hLeft j hj T hT f b q truth answers s i r)
+      (fun s i => Finset.sum_nonneg fun r _ => hRight j hj T hT f b q truth answers s i r)
+      (hLeftMass j hj T hT f b q truth answers) (hRightMass j hj T hT f b q truth answers)
+  · intro j hj T hT f b q truth answers s
     have hError : 0 ≤ 4*(16 : ℝ)^d*nativeFactorizableError J M distance h :=
       mul_nonneg (by positivity) (nativeFactorizableError_nonneg J M distance h)
     simpa only [weight,mul_assoc] using nativePhysicalCenteredCrossSum_le (fun o => (target o : ℂ))
       (output j T f b q truth answers s) (left j T f b q truth answers s) (right j T f b q truth answers s)
-      (hLeft j T f b q truth answers s) (hRight j T f b q truth answers s) _ hError
-      (hOutput j T f b q truth answers s)
+      (hLeft j hj T hT f b q truth answers s) (hRight j hj T hT f b q truth answers s) _ hError
+      (hOutput j hj T hT f b q truth answers s)
 
 end QSampVerif

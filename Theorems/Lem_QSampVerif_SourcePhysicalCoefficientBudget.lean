@@ -108,7 +108,8 @@ the physical Fourier expansion. Their absolute coefficients cost
 theorem sourcePhysicalCanonicalFamilyCoefficientBudget (K d t : ℕ)
     (weight : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
       (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → ℝ)
-    (hWeight : ∀ j T f b q truth answers, (∑ sign : Bool, weight j T f b q truth answers sign) ≤ (50 : ℝ)^j) :
+    (hWeight : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
+      ∀ f b q truth answers, (∑ sign : Bool, weight j T f b q truth answers sign) ≤ (50 : ℝ)^j) :
     (∑ j ∈ Finset.range d, ((2 : ℝ)^t / (4 : ℝ)^t) *
       ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j, ∑ b : Bool, ∑ q : Fin t → Fin 4,
         ∑ truth : Fin j → Bool, ∑ answers : Fin j → Qubits 9, ∑ f : ↥T → SourceDefectFamily,
@@ -126,7 +127,7 @@ theorem sourcePhysicalCanonicalFamilyCoefficientBudget (K d t : ℕ)
         ∑ _ ∈ (Finset.univ : Finset (Fin K)).powersetCard j, ∑ _ : Bool, ∑ _ : Fin t → Fin 4,
           ∑ _ : Fin j → Bool, ∑ _ : Fin j → Qubits 9, (63 : ℝ)^j*(50 : ℝ)^j := by
       apply Finset.sum_le_sum
-      intro j _
+      intro j hj
       apply mul_le_mul_of_nonneg_left _ hScale
       apply Finset.sum_le_sum
       intro T hT
@@ -141,7 +142,8 @@ theorem sourcePhysicalCanonicalFamilyCoefficientBudget (K d t : ℕ)
       have hCard := (Finset.mem_powersetCard.mp hT).2
       calc
         _ ≤ ∑ f : ↥T → SourceDefectFamily, |∏ i : ↥T, sourceDefectCoefficient (f i)| * (50 : ℝ)^j :=
-          Finset.sum_le_sum fun f _ => mul_le_mul_of_nonneg_left (hWeight j T f b q truth answers) (abs_nonneg _)
+          Finset.sum_le_sum fun f _ =>
+            mul_le_mul_of_nonneg_left (hWeight j (Finset.mem_range.mp hj) T hCard f b q truth answers) (abs_nonneg _)
         _ = _ := by rw [← Finset.sum_mul,hFamily,hCard]
     _ = (2 : ℝ)^(t+1) * ∑ j ∈ Finset.range d, (K.choose j : ℝ) * (2^9*2*63*50)^j := by
       rw [Finset.mul_sum]
