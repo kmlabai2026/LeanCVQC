@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeLiteralTargetReadout
 import Theorems.Lem_QSampVerif_ProtocolTargetPublicCommands
 import Theorems.Lem_QSampVerif_ProtocolTargetGroupedReadout
+import Theorems.Lem_QSampVerif_ProtocolTargetInitialCipherProduct
 
 set_option autoImplicit false
 set_option maxHeartbeats 6400000
@@ -13,6 +14,26 @@ open NativeFixedTranscript
 open scoped Classical Matrix
 
 attribute [local irreducible] protocolScale
+
+/-- A common ciphertext operator and a single realization of the
+initial dyad supply the identical dyad for every later strict output
+refinement using the same original order. -/
+theorem targetPhysicalInitialRefinement_fixedDyad {v lam n : ℕ} {C : TargetCircuit}
+    (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (order : (TargetCCZIndex lam C × Fin 3) → Bool)
+    (key : TargetPhysicalPadInput v lam C)
+    (G : Matrix (Qubits n) (targetChronologicalBasis v lam C Unit hOut split tracks 0) ℂ)
+    (ξ : Unit → ℂ) (input : QState n) (initial current : TargetStrictDecodedTape lam C)
+    (hInput : amplitudeDensity input = amplitudeDensity
+      (G *ᵥ key.initialCipherColumn hOut π split tracks (initial.padRefinement order) 1 ξ)) :
+    amplitudeDensity input = amplitudeDensity
+      (G *ᵥ key.initialCipherColumn hOut π split tracks (current.padRefinement order) 1 ξ) := by
+  have hOrder (i : TargetCCZIndex lam C) :
+      (initial.padRefinement order).order i.val = (current.padRefinement order).order i.val :=
+    funext fun g => (initial.padRefinement_order order i g).trans (current.padRefinement_order order i g).symm
+  exact hInput.trans (congrArg (fun x => amplitudeDensity (G *ᵥ x))
+    (key.initialColumn_eq_of_cczOrders hOut π split tracks (initial.padRefinement order)
+      (current.padRefinement order) hOrder 1 ξ))
 
 /-- On an original positive factored row, the literal accepted target
 histogram has the normalized compiled component and the original
@@ -49,12 +70,7 @@ theorem protocolNativeLiteralTargetMass_decompose
       let selected (k : Secrets) (z : Qubits C.outW.length) (d : TargetStrictGateTape lam C) :=
         targetCCZOrderSelectorsEquiv lam C ((d.withOutput z).padRefinement (fun _ => false)).ccz k.2.1
       let placed (k : Secrets) (z : Qubits C.outW.length) (d : TargetStrictGateTape lam C) :=
-        let b := book k z d
-        let pads := targetChronologicalPad hOut k.1 split tracks b (1 : Matrix Unit Unit ℂ)
-        let orders (j : ℕ) := if h : j < (compiledTargetWord lam C).length then b.order ⟨j,h⟩ else fun _ => false
-        let χ : B 0 → ℂ := targetClearLoadedGate orders 0 (targetClearInitialCore ξ) ∘
-          Equiv.cast (targetChronologicalBasis_boundary v lam C Unit hOut split tracks 0 (Nat.zero_le _))
-        G (selected k z d) *ᵥ (pads (k.2.2.tape k.1 split tracks b) 0 *ᵥ χ)
+        G (selected k z d) *ᵥ k.2.2.initialCipherColumn hOut k.1 split tracks (book k z d) 1 ξ
       let guard (k : Secrets) (z : Qubits C.outW.length) (d : TargetStrictGateTape lam C) (a : Path P start count) :=
         let b := book k z d
         let mask := (targetOriginalNativeReadPadTapeEquiv hOut k.1 split tracks b (k.2.2.tape k.1 split tracks b)).1

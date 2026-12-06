@@ -9,7 +9,7 @@ set_option synthInstance.maxSize 512
 namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity RealCompilerLayout TrapCode CCZInjection Distillation NativeFixedTranscript
-open scoped Classical Matrix Kronecker
+open scoped Classical Matrix MatrixOrder ComplexOrder Kronecker
 
 /-- Insert a clear physical register into the full prover basis with
 an arbitrary correlated reference amplitude. The same position map
@@ -122,6 +122,28 @@ theorem targetPlacedReference_uniformTrace_le {A B R : Type*}
   simp only [mass,Finset.sum_const,Finset.card_univ,nsmul_eq_mul]
   have hCard : (Fintype.card A : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
   rw [← mul_assoc,show weight = (Fintype.card A : ℝ)⁻¹ from rfl,inv_mul_cancel₀ hCard,one_mul]
+
+/-- Every retained earlier instrument branch uses the same placed
+chronological reference. Summing its refined records costs at most the
+norm of the original carried amplitude. -/
+theorem targetPlacedReference_uniformFamilyMass_le {A B R C S : Type*}
+    [Fintype A] [Nonempty A] [DecidableEq A] [Fintype B] [DecidableEq B]
+    [Fintype R] [Fintype C] [Fintype S]
+    (read : B → A) (outside : B → R) (reference : R → ℂ)
+    (hChart : Function.Injective (fun x => (read x,outside x)))
+    (K : S → Matrix C B ℂ) (hK : (∑ s, (K s)ᴴ * K s) ≤ 1) :
+    let E := targetPlacedReferenceOperator read (reference ∘ outside)
+    (∑ s, refMass (nativePacketUniformReference A) (K s * E)) ≤ ∑ r, ‖reference r‖^2 := by
+  intro E
+  let Ω := nativePacketUniformReference A
+  let ρ := E * Ω * Eᴴ
+  have hρ : ρ.PosSemidef := (nativePacketUniformReference_posSemidef A).mul_mul_conjTranspose_same E
+  have hMass (s : S) : refMass Ω (K s * E) = refMass ρ (K s) :=
+    (targetPlacedReference_afterOperator read (reference ∘ outside) (K s) (0 : A → ℂ) Ω).2
+  calc
+    _ = ∑ s, refMass ρ (K s) := Finset.sum_congr rfl fun s _ => hMass s
+    _ ≤ _ := (referenceMass_family_le ρ hρ K hK).trans
+      (targetPlacedReference_uniformTrace_le read outside reference hChart)
 
 /-- The positive ideal prepared product supplies one common zero-step
 operator for the original target column. It can retain every prior

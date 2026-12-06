@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_ProtocolTargetPhysicalFreshCipher
 import Theorems.Lem_QSampVerif_ProtocolTargetPhysicalFutureCipher
 import Theorems.Lem_QSampVerif_ProtocolTargetPlacementContraction
 import Theorems.Lem_QSampVerif_ProtocolTargetJointInput
+import Theorems.Lem_QSampVerif_ProtocolTargetInitialPadMass
 
 set_option autoImplicit false
 set_option maxHeartbeats 5100000
@@ -13,11 +14,65 @@ namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval RealCompilerLayout TrapCode CCZInjection Distillation TriorthogonalCCZ
 open NativeFixedTranscript
-open scoped Classical Matrix
+open scoped Classical Matrix MatrixOrder ComplexOrder Kronecker
 attribute [local irreducible] protocolScale
 
 private abbrev Last (lam : ℕ) (C : TargetCircuit) := (compiledTargetWord lam C).length
 private abbrev Width (lam : ℕ) (C : TargetCircuit) := ambientWidth C.n (targetTicketBits lam C)
+
+/-- After uniform original target pads, the physical register and
+carried reference retain the exact joint prepared covariance under any
+common earlier matrix. -/
+theorem targetPhysicalInitialClear_placedAverageDensity {v lam ambient : ℕ} {C : TargetCircuit} {Outer : Type*}
+    (input : TargetSelectedPhysicalInput v lam C ambient) (η : TargetInitialOutside input → ℂ)
+    (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4)
+    (tracks : Fin 4 ≃ Bool × Fin 2) (b : TargetPadRefinement lam C) (K : Matrix Outer (Qubits ambient) ℂ) :
+    let B := targetChronologicalBasis v lam C Unit hOut split tracks 0
+    let e := Equiv.cast (targetChronologicalBasis_boundary v lam C Unit hOut split tracks 0 (Nat.zero_le _))
+    let read (x : Qubits ambient) : B := e.symm (targetPhysicalInitialRead input x)
+    let outside (x : Qubits ambient) : TargetInitialOutside input := fun w => x w.val
+    let placed := targetPlacedReferenceOperator read (η ∘ outside)
+    let order (j : ℕ) := if h : j < Last lam C then b.order ⟨j,h⟩ else fun _ => false
+    let clear : B → ℂ := targetClearLoadedGate order 0 (targetClearInitialCore (fun _ : Unit => 1)) ∘ e
+    let pad (p : TargetPhysicalPadInput v lam C) :=
+      targetChronologicalPad hOut π split tracks b (1 : Matrix Unit Unit ℂ) (p.tape π split tracks b) 0
+    let joint (x : Qubits ambient) := (read x,outside x)
+    (Fintype.card (TargetPhysicalPadInput v lam C) : ℂ)⁻¹ •
+      (∑ p : TargetPhysicalPadInput v lam C, amplitudeDensity ((K * placed) *ᵥ (pad p *ᵥ clear))) =
+    physicalConjugation K ((nativePacketUniformReference B ⊗ₖ amplitudeDensity η).submatrix joint joint) := by
+  intro B e read outside placed order clear pad joint
+  have h := targetPhysicalInitialClear_averageDensity hOut π split tracks b (K * placed)
+  refine h.trans ?_
+  have hCov := targetPlacedReference_uniformDensity read outside η
+  change placed * nativePacketUniformReference B * placedᴴ =
+    (nativePacketUniformReference B ⊗ₖ amplitudeDensity η).submatrix joint joint at hCov
+  change (K * placed) * nativePacketUniformReference B * (K * placed)ᴴ =
+    K * (nativePacketUniformReference B ⊗ₖ amplitudeDensity η).submatrix joint joint * Kᴴ
+  rw [← hCov,Matrix.conjTranspose_mul]
+  simp only [Matrix.mul_assoc]
+
+/-- A trace-nonincreasing family at the original target boundary has a
+common budget on the genuine outside wires, summed over its refined
+records. -/
+theorem targetPhysicalInitialPlaced_familyMass_le {v lam ambient : ℕ} {C : TargetCircuit}
+    {Outer S : Type*} [Fintype Outer] [Fintype S]
+    (input : TargetSelectedPhysicalInput v lam C ambient) (η : TargetInitialOutside input → ℂ)
+    (hOut : C.outW.Nodup) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (K : S → Matrix Outer (Qubits ambient) ℂ) (hK : (∑ s, (K s)ᴴ * K s) ≤ 1) :
+    let B := targetChronologicalBasis v lam C Unit hOut split tracks 0
+    let e := Equiv.cast (targetChronologicalBasis_boundary v lam C Unit hOut split tracks 0 (Nat.zero_le _))
+    let read (x : Qubits ambient) : B := e.symm (targetPhysicalInitialRead input x)
+    let outside (x : Qubits ambient) : TargetInitialOutside input := fun w => x w.val
+    let placed := targetPlacedReferenceOperator read (η ∘ outside)
+    (∑ s, refMass (nativePacketUniformReference B) (K s * placed)) ≤ targetInitialOutsideMass input η := by
+  intro B e read outside placed
+  let _ : Nonempty B := ⟨read (fun _ => false)⟩
+  have hInjective : Function.Injective (fun x => (read x,outside x)) := by
+    intro x y h
+    have hCore : read x = read y := congrArg Prod.fst h
+    have hRest : outside x = outside y := congrArg Prod.snd h
+    exact targetPhysicalInitialRead_joint_injective input (Prod.ext (e.symm.injective hCore) hRest)
+  exact targetPlacedReference_uniformFamilyMass_le read outside η hInjective K hK
 
 /-- The initial read's packet coordinates are exactly the initialized
 live bank and the supports of all actual frozen original resources. -/

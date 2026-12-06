@@ -163,6 +163,19 @@ private theorem targetClearGateFuture_eq_of_cczOrders (v lam : ℕ) (C : TargetC
     funext x
     simp only [targetClearGateFuture,targetClearGateFresh_eq_of_cczOrders v lam C left right h i,ih (i+1)]
 
+/-- The loaded target ket at the first original read, before applying
+the common ciphertext operator. -/
+noncomputable def TargetPhysicalPadInput.initialCipherColumn {v lam : ℕ} {C : TargetCircuit}
+    {R : Type} [Fintype R] (input : TargetPhysicalPadInput v lam C)
+    (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : TargetPadRefinement lam C) (T : Matrix R R ℂ) (ξ : R → ℂ) :
+    targetChronologicalBasis v lam C R hOut split tracks 0 → ℂ :=
+  let e := Equiv.cast (targetChronologicalBasis_boundary v lam C R hOut split tracks 0 (Nat.zero_le _))
+  let order (j : ℕ) := if h : j < Last lam C then b.order ⟨j,h⟩ else fun _ => false
+  targetChronologicalPad hOut π split tracks b T (input.tape π split tracks b) 0 *ᵥ
+    (targetClearLoadedGate order 0 (targetClearInitialCore ξ) ∘ e)
+
 /-- The exact padded initial target column depends on the physically
 indexed keys and the original CCZ order. Later strict readouts produce
 the same column for every refinement of those original inputs. -/
@@ -173,14 +186,9 @@ theorem TargetPhysicalPadInput.initialColumn_eq_of_cczOrders {v lam : ℕ} {C : 
     (left right : TargetPadRefinement lam C)
     (hOrders : ∀ i : TargetCCZIndex lam C, left.order i.val = right.order i.val)
     (T : Matrix R R ℂ) (ξ : R → ℂ) :
-    let B := targetChronologicalBasis v lam C R hOut split tracks
-    let E := Equiv.cast (targetChronologicalBasis_boundary v lam C R hOut split tracks 0 (Nat.zero_le _))
-    let column (b : TargetPadRefinement lam C) : B 0 → ℂ :=
-      let orders (j : ℕ) := if h : j < Last lam C then b.order ⟨j,h⟩ else fun _ => false
-      targetChronologicalPad hOut π split tracks b T (input.tape π split tracks b) 0 *ᵥ
-        (targetClearLoadedGate orders 0 (targetClearInitialCore ξ) ∘ E)
-    column left = column right := by
-  intro B E column
+    input.initialCipherColumn hOut π split tracks left T ξ =
+      input.initialCipherColumn hOut π split tracks right T ξ := by
+  let E := Equiv.cast (targetChronologicalBasis_boundary v lam C R hOut split tracks 0 (Nat.zero_le _))
   let orders (b : TargetPadRefinement lam C) (j : ℕ) := if h : j < Last lam C then b.order ⟨j,h⟩ else fun _ => false
   have hOrders' (i : TargetCCZIndex lam C) : orders left i.val.val = orders right i.val.val := by
     simp only [orders,dif_pos i.val.isLt]
