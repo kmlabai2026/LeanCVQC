@@ -52,9 +52,68 @@ theorem protocolRosterPlansFromTape_eq_of_drop (lam : ℕ) (C : TargetCircuit)
   unfold protocolRosterPlansFromTape
   rw [hPermutation,hRuns]
 
+/-- The private graph instructions use these decoded plans and the
+original pad and sweep mask intervals. -/
+structure ProtocolGraphCoinsEq (lam : ℕ) (C : TargetCircuit) (boundary sourceBits : ℕ)
+    (leftTape rightTape : Str) : Prop where
+  plans : protocolRosterPlansFromTape lam C boundary leftTape = protocolRosterPlansFromTape lam C boundary rightTape
+  keys : let n := mbqcPlanVertices (protocolRosterPlansFromTape lam C boundary leftTape)
+    mbqcKeyTape leftTape sourceBits n = mbqcKeyTape rightTape sourceBits n
+  masks : let n := mbqcPlanVertices (protocolRosterPlansFromTape lam C boundary leftTape)
+    mbqcMaskTape leftTape sourceBits n = mbqcMaskTape rightTape sourceBits n
+
+theorem ProtocolGraphCoinsEq.of_drop (lam : ℕ) (C : TargetCircuit) (boundary sourceBits : ℕ)
+    (leftTape rightTape : Str) (hBoundary : sourceBits ≤ boundary)
+    (hTape : leftTape.drop sourceBits = rightTape.drop sourceBits) :
+    ProtocolGraphCoinsEq lam C boundary sourceBits leftTape rightTape := by
+  refine ⟨protocolRosterPlansFromTape_eq_of_drop lam C sourceBits boundary leftTape rightTape hBoundary hTape,?_,?_⟩
+  all_goals
+    dsimp only
+    apply congrArg List.ofFn
+    funext j
+    exact privateTape_getD_eq_of_drop leftTape rightTape sourceBits hTape _ (by omega)
+
 /-- The literal original terminal key bank depends on the source prefix
 through its retained axes and labels. The remaining private tape and raw sweep
 records determine every terminal pad and its location. -/
+theorem protocolCCZRecordedKeys_eq_of_graphCoins (S : QFHEScheme) (V : ClassicalVerifier)
+    (lam : ℕ) (C : TargetCircuit) (boundary : ℕ) (leftTape rightTape : Str)
+    (left right : Transcript) (p : RSPPublicSetup) :
+    let x := commonInput lam C
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let sourceBits := N*rspAttemptCoinWidth S p.security p.depth p.bits
+    let sourceRounds := 2*N+1
+    let log (tape : Str) (tr : Transcript) :=
+      rspVerifierPrefixLog S p.security p.depth p.bits p.calibration p.defect p.modes
+        (sourceFirstDecoder p.evalCode) tape ((tr.take sourceRounds).map fun row => row.2.take (V.msgBound x))
+    ProtocolGraphCoinsEq lam C boundary sourceBits leftTape rightTape →
+    (log leftTape left).computationLabels = (log rightTape right).computationLabels →
+    (∀ j, sourceRounds ≤ j → ((left.getD j ([],[])).2.take (V.msgBound x)).getD 0 false =
+      ((right.getD j ([],[])).2.take (V.msgBound x)).getD 0 false) →
+    protocolCCZRecordedKeys S V lam C boundary leftTape left p =
+      protocolCCZRecordedKeys S V lam C boundary rightTape right p := by
+  intro x N sourceBits sourceRounds log hCoins hLog hRaw
+  let plans := protocolRosterPlansFromTape lam C boundary leftTape
+  let m := mbqcPlanVertices plans
+  have hPlan : protocolRosterPlansFromTape lam C boundary rightTape = plans := hCoins.plans.symm
+  have hKeys : mbqcKeyTape leftTape sourceBits m = mbqcKeyTape rightTape sourceBits m := hCoins.keys
+  have hMasks : mbqcMaskTape leftTape sourceBits m = mbqcMaskTape rightTape sourceBits m := hCoins.masks
+  unfold protocolCCZRecordedKeys
+  change _ = _
+  simp only [hPlan]
+  change ((List.range _).map (mbqcTerminalKeyAt _ _
+          (rspMBQCKeyList (log leftTape left) m (mbqcKeyTape leftTape sourceBits m))
+          (mbqcMaskTape leftTape sourceBits m) V x left)) =
+    ((List.range _).map (mbqcTerminalKeyAt _ _
+          (rspMBQCKeyList (log rightTape right) m (mbqcKeyTape rightTape sourceBits m))
+          (mbqcMaskTape rightTape sourceBits m) V x right))
+  rw [← hKeys,← hMasks]
+  rw [← rspMBQCKeyList_eq_of_computationLabels (log leftTape left) (log rightTape right) m
+    (mbqcKeyTape leftTape sourceBits m) hLog]
+  exact mbqcTerminalKeyLog_eq_of_sourceLog sourceRounds plans _ _ V x left right hRaw
+
+/-- Exact private tape equality supplies the same decoded graph coins
+for the original recorded key bank. -/
 theorem protocolCCZRecordedKeys_eq_of_computationLabels (S : QFHEScheme) (V : ClassicalVerifier)
     (lam : ℕ) (C : TargetCircuit) (boundary : ℕ) (leftTape rightTape : Str)
     (left right : Transcript) (p : RSPPublicSetup) :
@@ -72,32 +131,9 @@ theorem protocolCCZRecordedKeys_eq_of_computationLabels (S : QFHEScheme) (V : Cl
       ((right.getD j ([],[])).2.take (V.msgBound x)).getD 0 false) →
     protocolCCZRecordedKeys S V lam C boundary leftTape left p =
       protocolCCZRecordedKeys S V lam C boundary rightTape right p := by
-  intro x N sourceBits sourceRounds log hBoundary hTape hLog hRaw
-  let plans := protocolRosterPlansFromTape lam C boundary leftTape
-  let m := mbqcPlanVertices plans
-  have hPlan : protocolRosterPlansFromTape lam C boundary rightTape = plans :=
-    (protocolRosterPlansFromTape_eq_of_drop lam C sourceBits boundary leftTape rightTape hBoundary hTape).symm
-  have hKeys : mbqcKeyTape leftTape sourceBits m = mbqcKeyTape rightTape sourceBits m := by
-    apply congrArg List.ofFn
-    funext j
-    exact privateTape_getD_eq_of_drop leftTape rightTape sourceBits hTape _ (by omega)
-  have hMasks : mbqcMaskTape leftTape sourceBits m = mbqcMaskTape rightTape sourceBits m := by
-    apply congrArg List.ofFn
-    funext j
-    exact privateTape_getD_eq_of_drop leftTape rightTape sourceBits hTape _ (by omega)
-  unfold protocolCCZRecordedKeys
-  change _ = _
-  simp only [hPlan]
-  change ((List.range _).map (mbqcTerminalKeyAt _ _
-          (rspMBQCKeyList (log leftTape left) m (mbqcKeyTape leftTape sourceBits m))
-          (mbqcMaskTape leftTape sourceBits m) V x left)) =
-    ((List.range _).map (mbqcTerminalKeyAt _ _
-          (rspMBQCKeyList (log rightTape right) m (mbqcKeyTape rightTape sourceBits m))
-          (mbqcMaskTape rightTape sourceBits m) V x right))
-  rw [← hKeys,← hMasks]
-  rw [← rspMBQCKeyList_eq_of_computationLabels (log leftTape left) (log rightTape right) m
-    (mbqcKeyTape leftTape sourceBits m) hLog]
-  exact mbqcTerminalKeyLog_eq_of_sourceLog sourceRounds plans _ _ V x left right hRaw
+  intro x N sourceBits sourceRounds log hBoundary hTape
+  exact protocolCCZRecordedKeys_eq_of_graphCoins S V lam C boundary leftTape rightTape left right p
+    (ProtocolGraphCoinsEq.of_drop lam C boundary sourceBits leftTape rightTape hBoundary hTape)
 
 /-- Equality of all original retained labels implies the same recorded key bank. -/
 theorem protocolCCZRecordedKeys_eq_of_retainedLabels (S : QFHEScheme) (V : ClassicalVerifier)

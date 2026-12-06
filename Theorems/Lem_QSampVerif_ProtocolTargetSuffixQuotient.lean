@@ -21,7 +21,8 @@ def ProtocolTargetSuffixQuotient (beforeCCZ prior V : ClassicalVerifier) (offset
     let acceptedL := (prior.output (prior.view x leftTape (left.take start))).isSome
     let acceptedR := (prior.output (prior.view x rightTape (right.take start))).isSome
     start ≤ left.length → left.length = right.length → acceptedL = acceptedR →
-    leftTape.drop (offset x).length = rightTape.drop (offset x).length →
+    protocolDistillationOrderTable lam C (offset x).length leftTape =
+      protocolDistillationOrderTable lam C (offset x).length rightTape →
     (acceptedL = true → bank viewL = bank viewR ∧ retained viewL = retained viewR) →
     (∀ j, beforeCCZ.rounds x ≤ j → (left.getD j ([],[])).2.take (V.msgBound x) = (right.getD j ([],[])).2.take (V.msgBound x)) →
     (V.rounds x ≤ left.length → V.output viewL = V.output viewR) ∧
@@ -102,7 +103,7 @@ theorem protocolTargetSuffixQuotient_of_replay
               V.output view = if accepted then targetTerminalOutput answers else none)) :
     ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained := by
   intro lam C leftTape rightTape left right x start viewL viewR acceptedL acceptedR
-    hClock hLen hAccepted hTape hSaved hRaw
+    hClock hLen hAccepted hOrder hSaved hRaw
   by_cases hPass : acceptedL = true
   · have hPassR : acceptedR = true := hAccepted.symm.trans hPass
     have hStart : start = front.rounds x+1+protocolThroughCCZRounds lam C := (hClocks lam C).1
@@ -167,8 +168,6 @@ theorem protocolTargetSuffixQuotient_of_replay
       have hBefore : beforeCCZ.rounds x = front.rounds x+1+protocolFourAndGadgetRounds lam C := hRun.2.2.2.1 lam C
       have hBound : beforeCCZ.rounds x ≤ start := by rw [hBefore,hStart,protocolThroughCCZRounds]; omega
       exact hRaw j (hBound.trans hj)
-    obtain ⟨_,_,_,hOrder⟩ := protocolPreparationPrivateData_eq_of_drop lam C (offset x).length (offset x).length
-      leftTape rightTape le_rfl hTape
     obtain ⟨hOut,hNext⟩ := targetCallbacks_eq_of_pairedReplay hContext hSeed hHadamard hHStep hRoots hPrepare split tracks hCCZ hCStep
       hHadamardSend hTerminal hSendContext hCmd hSend hWrap V lam C leftTape rightTape left right ambient (beforeCCZ.rounds x)
       (offset x).length gates reports B R s hPerm hRoster hJobs hDepth hStateL hStateR hRetainedL hRetainedR hBankL hBankR

@@ -58,8 +58,8 @@ theorem ProtocolFourGadgetActivePathSpec.toPath {front V : ClassicalVerifier} {P
   exact ⟨cmd,hRead,hSend⟩
 
 /-- Once preparation completes, the disclosure, four-ary distillation,
-and gadget decoration callbacks use only the accepted bank, the later
-private tape, and the clipped raw reports of their own rounds. -/
+and gadget decoration callbacks use the accepted bank, decoded reveal
+and order data, and clipped raw reports of their own rounds. -/
 def ProtocolFourGadgetSuffixQuotient (front V : ClassicalVerifier) (offset bank : Str → Str) : Prop :=
   ∀ lam C leftTape rightTape (left right : List (Str × Str)),
     let x := commonInput lam C
@@ -68,7 +68,9 @@ def ProtocolFourGadgetSuffixQuotient (front V : ClassicalVerifier) (offset bank 
     let acceptL := (front.output (front.view x leftTape (left.take cut))).isSome
     let acceptR := (front.output (front.view x rightTape (right.take cut))).isSome
     cut ≤ left.length → left.length = right.length →
-    leftTape.drop boundary = rightTape.drop boundary → acceptL = acceptR →
+    (protocolPreparationReveal lam C boundary leftTape = protocolPreparationReveal lam C boundary rightTape ∧
+      protocolDistillationOrderTable lam C boundary leftTape = protocolDistillationOrderTable lam C boundary rightTape) →
+    acceptL = acceptR →
     (acceptL = true → ∃ perm roster, roster.length = (protocolPreparationJobs lam C).length ∧
       bank (V.view x leftTape left) = tup [perm,tup roster] ∧
       bank (V.view x rightTape right) = tup [perm,tup roster]) →
@@ -425,7 +427,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
     obtain ⟨cmd,hRead,hActual,hPlaced⟩ := hCert
     exact ⟨cmd,hRead,by rw [hActual]; exact hFitsV.takeProgram lam C cmd.circuit cmd.dataFits, hWires,hPlaced⟩
 
-  · intro lam C leftTape rightTape left right x cut boundary acceptL acceptR hCut hLen hTape hAccepted hBanks hRaw
+  · intro lam C leftTape rightTape left right x cut boundary acceptL acceptR hCut hLen hPrivate hAccepted hBanks hRaw
     let viewL := V.view x leftTape left
     let viewR := V.view x rightTape right
     let root := cut+1
@@ -467,8 +469,7 @@ theorem protocolFourAndGadgetPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ) 
         dsimp only [boundary]
         rw [h]
         simp [unary]
-      obtain ⟨_,_,hRevealEq,hOrderEq⟩ := protocolPreparationPrivateData_eq_of_drop lam C boundary boundary
-        leftTape rightTape le_rfl hTape
+      obtain ⟨hRevealEq,hOrderEq⟩ := hPrivate
       have hCtxL : context viewL = ctx := hCtx V lam C leftTape left perm roster hOffset hBankL
       have hCtxR : context viewR = ctx := by
         have h := hCtx V lam C rightTape right perm roster hOffset hBankR

@@ -1,5 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolPreparationCoinLaw
-import Theorems.Lem_QSampVerif_ProtocolSelectedRosterFacts
+import Theorems.Lem_QSampVerif_ProtocolSelectedResourceHandoff
 import Theorems.Lem_QSampVerif_ProtocolDistillationOrderTable
 
 set_option autoImplicit false
@@ -26,6 +26,7 @@ theorem protocolPreparationRoster_of_sameCoins (lam : ℕ) (C : TargetCircuit) (
       let right := earlier++List.ofFn w
       protocolPrivatePermutation lam C earlier.length left = protocolPrivatePermutation lam C earlier.length right ∧
       protocolRosterPlansFromTape lam C earlier.length left = protocolRosterPlansFromTape lam C earlier.length right ∧
+      protocolPreparationRevealRows lam C earlier.length left = protocolPreparationRevealRows lam C earlier.length right ∧
       protocolPreparationReveal lam C earlier.length left = protocolPreparationReveal lam C earlier.length right ∧
       protocolDistillationOrderTable lam C earlier.length left = protocolDistillationOrderTable lam C earlier.length right := by
   intro bits slots u w hDecode left right
@@ -95,12 +96,18 @@ theorem protocolPreparationRoster_of_sameCoins (lam : ℕ) (C : TargetCircuit) (
       have h := (hAt ⟨i,hJob⟩).2
       rw [List.getD_eq_getElem _ _ hLi,List.getD_eq_getElem _ _ hRi] at h
       exact congrArg (jobs[i], ·) h
-  refine ⟨hπ,?_,?_,?_⟩
+  refine ⟨hπ,?_,?_,?_,?_⟩
   · change preparationRosterPlans v depth bits π jobs L =
       preparationRosterPlans v depth bits (protocolPrivatePermutation lam C start right) jobs R
     rw [← hπ]
     have h := congrArg (List.flatMap Prod.snd) hPlans
     simpa only [plans,List.flatMap_map,Function.comp_def,preparationRosterPlans] using h
+  · change preparationRosterRevealRows v depth bits π jobs L =
+      preparationRosterRevealRows v depth bits (protocolPrivatePermutation lam C start right) jobs R
+    rw [← hπ]
+    have h := congrArg (fun p : List (PreparationTreeKind × List MBQCCopyPlan) =>
+      p.map (fun (_,ps) => (mbqcRealMask ps,mbqcRealPositions ps))) hPlans
+    simpa only [plans,List.map_map,Function.comp_def,preparationRosterRevealRows] using h
   · change tup (preparationRosterReveals v depth bits π jobs L) =
       tup (preparationRosterReveals v depth bits (protocolPrivatePermutation lam C start right) jobs R)
     rw [← hπ]

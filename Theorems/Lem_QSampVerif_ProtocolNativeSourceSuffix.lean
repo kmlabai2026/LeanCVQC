@@ -34,11 +34,27 @@ def ProtocolNativeSourceSuffixCallbacks (S : QFHEScheme) (b : ℕ) (V : Classica
       (∃ extra : Transcript, (tail++extra).length = after ∧ (V.output (V.view x leftTape (left++tail++extra))).isSome = true) →
       V.next (V.view x leftTape (left++tail)) = V.next (V.view x rightTape (right++tail)))
 
+/-- The exact private data used by the physical continuation beyond the source. -/
+structure ProtocolDecodedPreparationCoinsEq (lam : ℕ) (C : TargetCircuit) (boundary sourceBits : ℕ)
+    (left right : Str) : Prop where
+  graph : ProtocolGraphCoinsEq lam C boundary sourceBits left right
+  permutation : protocolPrivatePermutation lam C boundary left = protocolPrivatePermutation lam C boundary right
+  revealRows : protocolPreparationRevealRows lam C boundary left = protocolPreparationRevealRows lam C boundary right
+  reveal : protocolPreparationReveal lam C boundary left = protocolPreparationReveal lam C boundary right
+  orders : protocolDistillationOrderTable lam C boundary left = protocolDistillationOrderTable lam C boundary right
+
+theorem ProtocolDecodedPreparationCoinsEq.of_drop (lam : ℕ) (C : TargetCircuit) (boundary sourceBits : ℕ)
+    (left right : Str) (hBoundary : sourceBits ≤ boundary) (hTape : left.drop sourceBits = right.drop sourceBits) :
+    ProtocolDecodedPreparationCoinsEq lam C boundary sourceBits left right := by
+  obtain ⟨hPerm,hRows,hReveal,hOrder⟩ := protocolPreparationPrivateData_eq_of_drop lam C sourceBits boundary left right hBoundary hTape
+  exact ⟨ProtocolGraphCoinsEq.of_drop lam C boundary sourceBits left right hBoundary hTape,hPerm,hRows,hReveal,hOrder⟩
+
 /-- Source prefixes may vary the checked tag labels while retaining
 the same computation labels. Within a common Bell verdict the original
 later verifier has the same commands and accepted output. -/
-def ProtocolNativeSourceProjectedCallbacks (S : QFHEScheme) (b : ℕ) (V : ClassicalVerifier)
-    (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) : Prop :=
+def ProtocolNativeSourceProjectedCallbacksWith (S : QFHEScheme) (b : ℕ) (V : ClassicalVerifier)
+    (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource)
+    (same : ℕ → TargetCircuit → ℕ → Str → Str → Prop) : Prop :=
   ∀ (lam : ℕ) (C : TargetCircuit) (leftTape rightTape : Str) (left right : Transcript),
     let x := commonInput lam C
     let boundary := (offset x).length
@@ -55,7 +71,7 @@ def ProtocolNativeSourceProjectedCallbacks (S : QFHEScheme) (b : ℕ) (V : Class
     (∀ tail extra, allowed tail → allowed (tail++extra)) →
     (∀ tail cut, allowed tail → 0 < cut → allowed (tail.take cut)) →
     left.length = 2*N → right.length = 2*N →
-    leftTape.drop sourceBits = rightTape.drop sourceBits →
+    same lam C sourceBits leftTape rightTape →
     (allowed [] → log leftTape left = log rightTape right) →
     (log leftTape left).computationLabels = (log rightTape right).computationLabels →
     (∀ (tail : Transcript) (side : NeZero p.side), allowed tail → tail ≠ [] →
@@ -69,9 +85,21 @@ def ProtocolNativeSourceProjectedCallbacks (S : QFHEScheme) (b : ℕ) (V : Class
       (∃ extra : Transcript, (tail++extra).length = after ∧ (V.output (V.view x leftTape (left++tail++extra))).isSome = true) →
       V.next (V.view x leftTape (left++tail)) = V.next (V.view x rightTape (right++tail)))
 
+/-- The original source comparison keeps every later private tape bit. -/
+abbrev ProtocolNativeSourceProjectedCallbacks (S : QFHEScheme) (b : ℕ) (V : ClassicalVerifier)
+    (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) : Prop :=
+  ProtocolNativeSourceProjectedCallbacksWith S b V suffix offset family (fun _ _ start l r => l.drop start = r.drop start)
+
+/-- The physical continuation can also be compared by its decoded plan,
+graph pads, mask, reveal and order data. -/
+abbrev ProtocolNativeSourceDecodedCallbacks (S : QFHEScheme) (b : ℕ) (V : ClassicalVerifier)
+    (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource) : Prop :=
+  ProtocolNativeSourceProjectedCallbacksWith S b V suffix offset family
+    (fun lam C start l r => ProtocolDecodedPreparationCoinsEq lam C (offset (commonInput lam C)).length start l r)
+
 /-- The original adaptive continuation preserves the computation-label
 projection on tails whose Bell verdict agrees. -/
-theorem protocolNativeSource_projected_callbacks
+theorem protocolNativeSource_decoded_callbacks
     {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}
     {Pprep : ℕ → TargetCircuit → Prover}
     {suffix setup offset config encodeSource geometry physicalBase bank retained : Str → Str}
@@ -94,8 +122,8 @@ theorem protocolNativeSource_projected_callbacks
     (hAcceptPrior : ∀ lam C tape tr, let x := commonInput lam C
       (V.output (V.view x tape tr)).isSome = true →
       (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true)
-    : ProtocolNativeSourceProjectedCallbacks S b V suffix offset family := by
-  intro lam C leftTape rightTape left right x boundary plans p N sourceBits log after raw allowed hAppend hTake hLeft hRight hTape hEmpty hLabels hAccept
+    : ProtocolNativeSourceDecodedCallbacks S b V suffix offset family := by
+  intro lam C leftTape rightTape left right x boundary plans p N sourceBits log after raw allowed hAppend hTake hLeft hRight hPrivate hEmpty hLabels hAccept
   let pre := front.rounds x
   let middle := beforeCCZ.rounds x
   let target := prior.rounds x
@@ -111,10 +139,7 @@ theorem protocolNativeSource_projected_callbacks
   have hMiddle : pre ≤ middle := by omega
   have hCCZClock : middle ≤ target := by rw [hBefore,hTargetClock,protocolThroughCCZRounds]; omega
   have hEnd : target ≤ finish := by rw [hTargetClock,hFinishClock,protocolThroughTargetRounds]; omega
-  have hBoundary : sourceBits ≤ boundary := hFront.sourceCoins_le_preparationOffset lam C leftTape
-  have hLaterTape : leftTape.drop boundary = rightTape.drop boundary := by
-    have he := congrArg (List.drop (boundary-sourceBits)) hTape
-    simpa only [List.drop_drop,show sourceBits+(boundary-sourceBits) = boundary by omega] using he
+  obtain ⟨hCoins,hPerm,hRows,hReveal,hOrder⟩ := hPrivate
   have hMidMsg := hMsg.trans hRun.2.2.2.2.2
   have hPrepLeft (tail : Transcript) : (left++tail).length = 2*N+tail.length := by simp only [List.length_append,hLeft]
   have hPrepRight (tail : Transcript) : (right++tail).length = (left++tail).length := by simp only [List.length_append,hLeft,hRight]
@@ -132,7 +157,7 @@ theorem protocolNativeSource_projected_callbacks
     rw [hCap,← hFrontMsg]
     exact hLabels
   have hFrontReplay (tail : Transcript) (hAllowed : allowed tail) :=
-    hFront.paired_computation_replay_checks lam C leftTape rightTape left right tail hLeft hRight hBoundary hTape
+    hFront.paired_computation_replay_checks_of_graphCoins lam C leftTape rightTape left right tail hLeft hRight hCoins
       (fun he => by rw [← hFrontMsg]; exact hEmpty (he ▸ hAllowed)) (hLabelsAt front rfl)
       (fun side hTail => by simp only [← hFrontMsg]; exact hAccept tail side hAllowed hTail)
   let frontPass (tape : Str) (tr : Transcript) := (front.output (front.view x tape (tr.take pre))).isSome
@@ -162,8 +187,8 @@ theorem protocolNativeSource_projected_callbacks
     let ambient := (Pprep lam C).n
     obtain ⟨_,hLeftBank⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C leftTape (left++tail) base ambient
       hGeo hBase (hFit leftTape) hLen hPass
-    have hBankEq := protocolCCZBank_eq_of_computationLabels hFront hAuth hCap lam C leftTape rightTape (left++tail) (right++tail) base ambient
-      hGeo hBase (hFit leftTape) hLen hLenR hPass hPassR hBoundary hTape (hEditedLog W hCap tail)
+    have hBankEq := protocolCCZBank_eq_of_graphCoins hFront hAuth hCap lam C leftTape rightTape (left++tail) (right++tail) base ambient
+      hGeo hBase (hFit leftTape) hLen hLenR hPass hPassR hCoins hPerm hRows (hEditedLog W hCap tail)
       (fun j hj => by
         change 2*N+1 ≤ j at hj
         exact congrArg (fun s : Str => s.getD 0 false) (hRaw W tail j ((Nat.le_succ _).trans hj)))
@@ -173,7 +198,7 @@ theorem protocolNativeSource_projected_callbacks
       beforeCCZ.next (beforeCCZ.view x leftTape (left++tail)) = beforeCCZ.next (beforeCCZ.view x rightTape (right++tail)) ∧
       beforeCCZ.output (beforeCCZ.view x leftTape (left++tail)) = beforeCCZ.output (beforeCCZ.view x rightTape (right++tail)) := by
     have hCap : beforeCCZ.msgBound = front.msgBound := hMidMsg.symm.trans hFrontMsg
-    exact hFour lam C leftTape rightTape (left++tail) (right++tail) hLen (hPrepRight tail).symm hLaterTape
+    exact hFour lam C leftTape rightTape (left++tail) (right++tail) hLen (hPrepRight tail).symm ⟨hReveal,hOrder⟩
       (congrArg Option.isSome ((hFrontReplay tail hAllowed).2 hLen).1) (hBank beforeCCZ hCap tail hAllowed hLen)
       (fun j hj => by
         change pre+1 ≤ j at hj
@@ -195,7 +220,7 @@ theorem protocolNativeSource_projected_callbacks
     have hFourPass := (hFourAt (tail.take (middle-2*N)) (hTake tail _ hAllowed (by omega)) hPast).2
     rw [← hClipAt.1,← hClipAt.2] at hFourPass
     have hCap : prior.msgBound = front.msgBound := hMsg.symm.trans hFrontMsg
-    exact hCCZ lam C leftTape rightTape (left++tail) (right++tail) hLen (hPrepRight tail).symm hLaterTape
+    exact hCCZ lam C leftTape rightTape (left++tail) (right++tail) hLen (hPrepRight tail).symm hOrder
       (congrArg Option.isSome ((hFrontReplay tail hAllowed).2 (hMiddle.trans hLen)).1) hFourPass
       (fun hp => by
         obtain ⟨perm,rows,_,hl,hr⟩ := hBank prior hCap tail hAllowed (hMiddle.trans hLen) hp
@@ -215,7 +240,7 @@ theorem protocolNativeSource_projected_callbacks
     have hPriorOut := (hCCZAt (tail.take (target-2*N)) (hTake tail _ hAllowed (by omega)) hPast).2.1
     rw [← hClipAt.1,← hClipAt.2] at hPriorOut
     apply hTarget lam C leftTape rightTape (left++tail) (right++tail) hLen (hPrepRight tail).symm
-      (congrArg Option.isSome hPriorOut) hLaterTape
+      (congrArg Option.isSome hPriorOut) hOrder
     · intro hPass
       have hFrontAt : frontPass leftTape (left++tail) = true := by
         cases hg : front.output (front.view x leftTape ((left++tail).take pre)) with
@@ -295,6 +320,38 @@ theorem protocolNativeSource_projected_callbacks
             unfold priorPassL at hPassFull ⊢
             rwa [hSame] at hPassFull
           exact (hTargetAt tail hAllowed ht').2 hAccepted hLen
+
+/-- The original adaptive continuation preserves the computation-label
+projection on tails whose Bell verdict agrees. -/
+theorem protocolNativeSource_projected_callbacks
+    {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}
+    {Pprep : ℕ → TargetCircuit → Prover}
+    {suffix setup offset config encodeSource geometry physicalBase bank retained : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
+    (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
+    (hRun : ProtocolCCZContinuationSpec front beforeCCZ prior Pprep bank retained split tracks)
+    (hFour : ProtocolFourGadgetSuffixQuotient front beforeCCZ offset bank)
+    (hCCZ : ProtocolCCZSuffixQuotient front beforeCCZ prior offset bank retained)
+    (hTarget : ProtocolTargetSuffixQuotient beforeCCZ prior V offset bank retained)
+    (hMsg : V.msgBound = prior.msgBound) (hFrontMsg : V.msgBound = front.msgBound)
+    (hClocks : ∀ lam C, let x := commonInput lam C
+      prior.rounds x = front.rounds x+1+protocolThroughCCZRounds lam C ∧
+      V.rounds x = front.rounds x+1+protocolThroughTargetRounds lam C)
+    (hNextPrior : ∀ lam C tape tr, let x := commonInput lam C
+      tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr))
+    (hNextFront : ∀ lam C tape tr, let x := commonInput lam C
+      tr.length < front.rounds x → V.next (V.view x tape tr) = front.next (front.view x tape tr))
+    (hAcceptPrior : ∀ lam C tape tr, let x := commonInput lam C
+      (V.output (V.view x tape tr)).isSome = true →
+      (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true)
+    : ProtocolNativeSourceProjectedCallbacks S b V suffix offset family := by
+  intro lam C leftTape rightTape left right x boundary plans p N sourceBits log after raw allowed hAppend hTake hLeft hRight hTape
+  have hBoundary : sourceBits ≤ boundary := hFront.sourceCoins_le_preparationOffset lam C leftTape
+  exact protocolNativeSource_decoded_callbacks hFront hAuth hLayout hRun hFour hCCZ hTarget hMsg hFrontMsg hClocks
+    hNextPrior hNextFront hAcceptPrior lam C leftTape rightTape left right allowed hAppend hTake hLeft hRight
+    (ProtocolDecodedPreparationCoinsEq.of_drop lam C boundary sourceBits leftTape rightTape hBoundary hTape)
 
 /-- Exact original continuation after the source clock. Its accepted
 observables depend on the source attempt log and the later private tape.

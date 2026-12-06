@@ -99,6 +99,8 @@ theorem protocolPreparedComputationSuffixCallbacksWith_of_pair
   have hLater : leftTape.drop boundary = rightTape.drop boundary := by
     have he := congrArg (List.drop (boundary-sourceBits)) hTape
     simpa only [List.drop_drop,show sourceBits+(boundary-sourceBits) = boundary by omega] using he
+  obtain ⟨_,_,hReveal,hOrder⟩ := protocolPreparationPrivateData_eq_of_drop lam C boundary boundary
+    leftTape rightTape le_rfl hLater
   have hEqualLen (tail : Transcript) : (left++tail).length = (right++replayTail omitOutgoing tail).length := by
     simp only [List.length_append,hLeft,hRight,replayTail_length]
   have hAtLen (tail : Transcript) : (left++tail).length = cut+tail.length := by simp [hLeft]
@@ -159,7 +161,7 @@ theorem protocolPreparedComputationSuffixCallbacksWith_of_pair
     have hLen : prep ≤ (left++tail).length := by
       rw [hAtLen]
       exact (Nat.le_add_right prep 1).trans (Nat.le_add_right ..)
-    exact hFour lam C leftTape rightTape (left++tail) (right++replayTail omitOutgoing tail) hLen (hEqualLen tail) hLater
+    exact hFour lam C leftTape rightTape (left++tail) (right++replayTail omitOutgoing tail) hLen (hEqualLen tail) ⟨hReveal,hOrder⟩
       ((hPrepL tail).trans (hPrepR tail).symm) (fun _ => hBank beforeCCZ hBeforeCap tail)
       (fun j hj => hRaw beforeCCZ hBeforeCap tail j (by change prep+1 ≤ j at hj; omega))
   have hCCZAt (tail : Transcript) (hLen : middle ≤ (left++tail).length) :
@@ -171,7 +173,7 @@ theorem protocolPreparedComputationSuffixCallbacksWith_of_pair
     have hAccepted := (hFourAt (tail.take (middle-cut))).2
     rw [← hPair.1,← hPair.2] at hAccepted
     obtain ⟨hNext,hOut,hRetained⟩ := hCCZ lam C leftTape rightTape (left++tail) (right++replayTail omitOutgoing tail) hLen (hEqualLen tail)
-      hLater ((hPrepL tail).trans (hPrepR tail).symm) hAccepted
+      hOrder ((hPrepL tail).trans (hPrepR tail).symm) hAccepted
       (fun _ => by obtain ⟨perm,roster,_,hL,hR⟩ := hBank prior hMsg.symm tail; exact hL.trans hR.symm)
       (fun j hj => hRaw prior hMsg.symm tail j (by change middle ≤ j at hj; omega))
     exact ⟨hNext,hOut,hRetained (hPrepL tail)⟩
@@ -185,7 +187,7 @@ theorem protocolPreparedComputationSuffixCallbacksWith_of_pair
       exact hMidPrior)).2.1
     rw [← hPair.1,← hPair.2] at hAccepted
     apply hTarget lam C leftTape rightTape (left++tail) (right++replayTail omitOutgoing tail) hLen (hEqualLen tail)
-      (congrArg Option.isSome hAccepted) hLater
+      (congrArg Option.isSome hAccepted) hOrder
     · intro _
       obtain ⟨perm,roster,_,hL,hR⟩ := hBank V rfl tail
       have hRetained := (hCCZAt tail (hMidPrior.trans hLen)).2.2

@@ -77,8 +77,8 @@ theorem ProtocolPreparationFrontSpec.preparationOffset_eq_coinLen_sub {S : QFHES
   have hLength : (offset x).length = boundary := (congrArg List.length hOffset).trans List.length_replicate
   exact (congrArg (·-rest) hCoins).trans ((Nat.add_sub_cancel boundary rest).trans hLength.symm)
 
-/-- The CCZ replay is determined by the typed preparation bank, the
-later private order tape, and the clipped raw reports after its start. -/
+/-- The CCZ replay is determined by the typed preparation bank, decoded
+private order bits, and clipped raw reports after its start. -/
 def ProtocolCCZSuffixQuotient (front beforeCCZ V : ClassicalVerifier) (offset bank state : Str → Str) : Prop :=
   ∀ lam C leftTape rightTape (left right : List (Str × Str)),
     let x := commonInput lam C
@@ -88,7 +88,8 @@ def ProtocolCCZSuffixQuotient (front beforeCCZ V : ClassicalVerifier) (offset ba
     let acceptL := (front.output (front.view x leftTape (left.take cut))).isSome
     let acceptR := (front.output (front.view x rightTape (right.take cut))).isSome
     start ≤ left.length → left.length = right.length →
-    leftTape.drop boundary = rightTape.drop boundary → acceptL = acceptR →
+    protocolDistillationOrderTable lam C boundary leftTape = protocolDistillationOrderTable lam C boundary rightTape →
+    acceptL = acceptR →
     beforeCCZ.output (beforeCCZ.view x leftTape (left.take start)) =
       beforeCCZ.output (beforeCCZ.view x rightTape (right.take start)) →
     (acceptL = true → bank (V.view x leftTape left) = bank (V.view x rightTape right)) →
@@ -298,7 +299,7 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
       have h := hBankAt tr htr
       exact ⟨h,hReplayAt lam C tape tr R hJobs hHorizon hOrder hOffset h⟩
 
-  · intro lam C leftTape rightTape left right x cut start boundary acceptL acceptR hStart hLen hTape hAccepted
+  · intro lam C leftTape rightTape left right x cut start boundary acceptL acceptR hStart hLen hOrder hAccepted
       hBefore hBank hRaw
     let μ := protocolScale lam C.encode.length
     let v := Nat.clog 3 (μ^3)
@@ -321,7 +322,6 @@ theorem protocolNativeCCZPair {S : QFHEScheme} (hS : S.Efficient) (b : ℕ)
         rw [hBankL,hPiL,hRosterL]
       have hSerializedR : bank (V.view x rightTape right) = tup [wireList (List.ofFn (flatTrapPermutation T.π)),tup T.roster] := by
         rw [hBankR,hPiR,hRosterR]
-      obtain ⟨_,_,_,hOrder⟩ := protocolPreparationPrivateData_eq_of_drop lam C boundary boundary leftTape rightTape le_rfl hTape
       have hRun : R = T := R.eq_of_serialized_bank T (hJobsL.trans hJobsR.symm)
         (hOrderL.trans (hOrder.trans hOrderR.symm)) (hSerializedL.symm.trans ((hBank hPass).trans hSerializedR))
       obtain ⟨hStateL,hOutL,hNextL⟩ := hReplayAt lam C leftTape left R hJobsL hHorizonL hOrderL hOffsetL hSerializedL

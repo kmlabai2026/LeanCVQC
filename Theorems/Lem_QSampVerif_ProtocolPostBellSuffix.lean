@@ -105,6 +105,8 @@ theorem protocolPostBellSuffixCallbacksUsing_of_pair
   have hLater : leftTape.drop (offset x).length = rightTape.drop (offset x).length := by
     have he := congrArg (List.drop ((offset x).length-sourceBits)) hTape
     simpa only [List.drop_drop,show sourceBits+((offset x).length-sourceBits) = (offset x).length by omega] using he
+  obtain ⟨_,_,hReveal,hOrder⟩ := protocolPreparationPrivateData_eq_of_drop lam C (offset x).length (offset x).length
+    leftTape rightTape le_rfl hLater
   have hReplay (tail : Transcript) :=
     hFront.paired_postBell_replay_computationLabels lam C leftTape rightTape left right tail omitOutgoing hLeft hRight hBoundary hTape
       (by simpa only [← hFrontMsg] using hComp) (by simpa only [← hFrontMsg] using hAccept)
@@ -229,7 +231,7 @@ theorem protocolPostBellSuffixCallbacksUsing_of_pair
         hRun.2.2.2.2.1 x leftTape _ hLeftMid,hRun.2.2.2.2.1 x rightTape _ ((hLenR _).trans_lt hLeftMid)]
       let W := beforeCCZ
       have hW : W.msgBound = front.msgBound := hRun.2.2.2.2.2.symm.trans (hMsg.symm.trans hFrontMsg)
-      apply (hFour lam C leftTape rightTape (left++tail) (right++replayTail omitOutgoing tail) hLength (hLenR _).symm hLater
+      apply (hFour lam C leftTape rightTape (left++tail) (right++replayTail omitOutgoing tail) hLength (hLenR _).symm ⟨hReveal,hOrder⟩
         (hp.trans hr.symm) ?_ (fun j hj => hRaw W _ j (by change pre+1 ≤ j at hj; omega))).1
       intro _
       obtain ⟨hGeo,hBase,hFit⟩ := hLayout lam C
