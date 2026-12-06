@@ -25,6 +25,27 @@ private abbrev AuxKey (v : ℕ) := SyndromeRegisters (Pad (Positions v))
 private abbrev Word (v : ℕ) := NativeMeasuredWord (36*(3*7^v))
 private abbrev Lower (v : ℕ) := Fin 14 → UseDiscardedPads (Report v × Report v)
 
+/-- The original grouped clear density after the syndrome and decoder
+averages, at fixed original retained decoder keys. -/
+noncomputable def originalNodeArbitraryTailClearDensity {n : ℕ}
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
+    (o : OriginalDecoderOutsidePads v)
+    (D : RegisterBasis v 42 → P.OriginalDecoderExternalReference node member → ℂ)
+    (K : Word v × Word v → Matrix (Qubits n) (RegisterBasis v 42 × P.Ref node member) ℂ) :
+    Matrix (Qubits n) (Qubits n) ℂ :=
+  let W := P.originalDecoderFullSyndromePrepare node member
+  let J := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
+  let T := originalDecoderRetainedPad π o (1 : Matrix (P.OriginalDecoderExternalReference node member) _ ℂ)
+  let BF := originalNodeFieldSuffix F 143
+  if 36*(3*7^v) ≤ ((List.ofFn (F.raw 141)).take cap).length then
+    ∑ s : Word v × Word v, ∑ z ∈ nativeOriginalSyndromeAccept v π,
+      let φ := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π (z+s.1) D)
+      let B := J * K s * Wᴴ
+      ∑ d : OriginalDecoderPauliTape v,
+        originalDecoderLiteralClearDensity π cap BF decoded (originalDecoderAbsolutePauliTape d) φ
+          (originalDecoderDirectOuter cap BF π decoded d B * T)
+  else 0
+
 /-- For every actual arbitrary-use clear row, average both remaining
 consumed pad fibers of the original node. Every response is the full
 original native response, and the original remaining decoder pads
@@ -68,23 +89,17 @@ theorem originalNodeArbitraryTail_density {n : ℕ}
     let C := nativeUseLayerTerminalEquiv v split tr (P.Passive node member)
     let row w t := nativeUseLayerPhysicalClearRead v split tr π rawUse b qUse y ξ (C.symm (w,t))
     let D := P.originalNodeArbitraryDecoderData node member split tr row
-    let W := P.originalDecoderFullSyndromePrepare node member
-    let J := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
-    let P₀ := originalDecoderRetainedPad π o (1 : Matrix (P.OriginalDecoderExternalReference node member) _ ℂ)
-    let BF := originalNodeFieldSuffix F 143
     (Fintype.card (OriginalDecoderPauliTape v) : ℂ)⁻¹ • ∑ d : OriginalDecoderPauliTape v,
       (Fintype.card (AuxKey v) : ℂ)⁻¹ • ∑ q : AuxKey v,
         originalNodePhysicalAfterUse π cap F (p d q) decoded d
           (amplitudeDensity (G *ᵥ (T d q *ᵥ X d q))) =
-    if 36*(3*7^v) ≤ ((List.ofFn (F.raw 141)).take cap).length then
-      ∑ s : Word v × Word v, ∑ z ∈ nativeOriginalSyndromeAccept v π,
-        let φ := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π (z+s.1) D)
-        let B := J * K s * Wᴴ
-        ∑ d : OriginalDecoderPauliTape v,
-          originalDecoderLiteralClearDensity π cap BF decoded (originalDecoderAbsolutePauliTape d) φ
-            (originalDecoderDirectOuter cap BF π decoded d B * P₀)
-    else 0 := by
-  intro place S e m key p s T A aux g passive h bare X L Syn K C row D W J P₀ BF
+      P.originalNodeArbitraryTailClearDensity node member π cap F decoded o D K := by
+  intro place S e m key p s T A aux g passive h bare X L Syn K C row D
+  unfold originalNodeArbitraryTailClearDensity
+  let W := P.originalDecoderFullSyndromePrepare node member
+  let J := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
+  let P₀ := originalDecoderRetainedPad π o (1 : Matrix (P.OriginalDecoderExternalReference node member) _ ℂ)
+  let BF := originalNodeFieldSuffix F 143
   let Tail (d : OriginalDecoderPauliTape v) := originalNodePhysicalAfterSyndrome π cap F decoded d
   let Z (r : P.Ref node member) := P.originalDecoderFullInputBasis node member (0,r)
   let dec (d : OriginalDecoderPauliTape v) (a : RegisterBasis v 42) (r : P.Ref node member) :=
