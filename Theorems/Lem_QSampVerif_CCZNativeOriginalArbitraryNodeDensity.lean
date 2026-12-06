@@ -36,19 +36,20 @@ private theorem clearUseRows_finiteInstances (m : ℕ → ℕ) (C : ℕ → Type
   cases Subsingleton.elim d e
   rfl
 
-/-- The factored accepted clear histories of all 153 rounds after
-the original encoder, with the original retired pad banks retained. -/
-noncomputable def originalNodeAfterEncoderClearDensity {n : ℕ}
+/-- The exact accepted clear histories of the original 140-use layer,
+with its original terminal ciphertext operator at the syndrome input. -/
+noncomputable def originalNodeAfterEncoderUseSum {n : ℕ} {A : Type*} [AddCommMonoid A]
     [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
     [Fintype (P.Passive node member)] [DecidableEq (P.Passive node member)]
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (π : Equiv.Perm (Positions v)) (b : Fin 14 → UseDecodedRecord)
     (records : Fin 14 → UseBankReports v) (lower : Lower v)
-    (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
+    (cap : ℕ) (F : NativePacketPathFields n)
     (G : Matrix (Qubits n) (NativeUseLayerRegister v split tr 0 (P.Load node member)) ℂ)
-    (o : OriginalDecoderOutsidePads v)
-    (ξ : NativeUseLayerBareRegister v 0 (P.Passive node member) → ℂ) :
-    Matrix (Qubits n) (Qubits n) ℂ :=
+    (ξ : NativeUseLayerBareRegister v 0 (P.Passive node member) → ℂ)
+    (tail : Mask v →
+      (RegisterBasis v 42 → P.OriginalDecoderExternalReference node member → ℂ) →
+      (Word v × Word v → Matrix (Qubits n) (RegisterBasis v 42 × P.Ref node member) ℂ) → A) : A :=
   let place := P.syndromePlace node member
   let use := nativeCCZOriginalLayerReadPath cap (originalNodeFieldSuffix F 1) π split tr b
   let rawUse := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)
@@ -65,8 +66,23 @@ noncomputable def originalNodeAfterEncoderClearDensity {n : ℕ}
     (nativeUseLayerOriginalAcceptAt v split tr π rawUse b) 0 N
   let row (qUse : Mask v) (y : Y) w t := nativeUseLayerPhysicalClearRead v split tr π rawUse b qUse y ξ (B.symm (w,t))
   let D (qUse : Mask v) (y : Y) := P.originalNodeArbitraryDecoderData node member split tr (row qUse y)
-  ∑ qUse : Mask v, ∑ y : Y,
-    P.originalNodeArbitraryTailClearDensity node member π cap F decoded o (D qUse y) (K qUse)
+  ∑ qUse : Mask v, ∑ y : Y, tail qUse (D qUse y) (K qUse)
+
+/-- The factored accepted clear histories of all 153 rounds after
+the original encoder, with the original retired pad banks retained. -/
+noncomputable def originalNodeAfterEncoderClearDensity {n : ℕ}
+    [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
+    [Fintype (P.Passive node member)] [DecidableEq (P.Passive node member)]
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (b : Fin 14 → UseDecodedRecord)
+    (records : Fin 14 → UseBankReports v) (lower : Lower v)
+    (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
+    (G : Matrix (Qubits n) (NativeUseLayerRegister v split tr 0 (P.Load node member)) ℂ)
+    (o : OriginalDecoderOutsidePads v)
+    (ξ : NativeUseLayerBareRegister v 0 (P.Passive node member) → ℂ) :
+    Matrix (Qubits n) (Qubits n) ℂ :=
+  P.originalNodeAfterEncoderUseSum node member split tr π b records lower cap F G ξ
+    (fun _ => P.originalNodeArbitraryTailClearDensity node member π cap F decoded o)
 
 /-- The original post-encoder node averages all three consumed key
 fibers at once. It gives the full original arbitrary clear use,
@@ -113,7 +129,7 @@ theorem originalNodeArbitraryAfterEncoder_density {n : ℕ}
               (amplitudeDensity (G *ᵥ (pad d q qUse *ᵥ initial d q)))) =
     P.originalNodeAfterEncoderClearDensity node member split tr π b records lower cap F decoded G o ξ := by
   intro S e m key p s U use A aux g passive h bare initial pad
-  unfold originalNodeAfterEncoderClearDensity
+  unfold originalNodeAfterEncoderClearDensity originalNodeAfterEncoderUseSum
   let rawUse := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)
   let C := fun k => NativeUseLayerRegister v split tr k (P.Load node member)
   let WUse := nativeUseLayerPrepareAt (Ref := P.Load node member) v split tr

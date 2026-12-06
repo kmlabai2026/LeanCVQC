@@ -58,6 +58,38 @@ private theorem decoderActiveDensity_conjInstances {v : ℕ} {R O : Type*}
   cases Subsingleton.elim d e
   rfl
 
+/-- The active arbitrary output of the original syndrome and decoder,
+with the discarded ciphertext word and the original native live pad. -/
+noncomputable def originalNodeArbitraryTailActiveDensity {n : ℕ}
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
+    (k : RegisterKeys v 3)
+    (D : RegisterBasis v 42 → P.Ext node member → ℂ)
+    (K : Word v × Word v → Matrix (Qubits n) (RegisterBasis v 42 × P.Ref node member) ℂ) :
+    Matrix (Qubits n) (Qubits n) ℂ :=
+  let W := P.originalDecoderFullSyndromePrepare node member
+  let J := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
+  let BF := originalNodeFieldSuffix F 143
+  let m : ℕ → ℕ := fun _ => BellWidth v
+  let path := originalDecoderLiteralReadPath cap BF π decoded
+  let w i := path.select i (path.raw i)
+  let test (i : ℕ) (_ : NativeMeasuredWord (BellWidth v)) := path.accept i
+  let Y := FutureUseOutcomes m w test 0 11
+  let E := originalDecoderActiveBasis v (P.Ext node member)
+  let F₀ := originalDecoderReceiverFrame (R := P.Ext node member) (v := v) decoded
+  let live := packetBankPadMatrix π k ⊗ₖ (1 : Matrix (P.Ext node member) _ ℂ)
+  if 36*(3*7^v) ≤ ((List.ofFn (F.raw 141)).take cap).length then
+    ∑ s : Word v × Word v, ∑ z ∈ nativeOriginalSyndromeAccept v π,
+      let φ := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π (z+s.1) D)
+      let B := J * K s * Wᴴ
+      ∑ d : OriginalDecoderPauliTape v,
+        let G := originalDecoderDirectOuter cap BF π decoded d B
+        let H (i : InactiveReports v) := discardedResourceResidual (G.submatrix id E.symm) i
+        ∑ y : Y,
+          let a := originalDecoderLiteralClearRow π cap BF decoded (originalDecoderAbsolutePauliTape d) φ y
+          let σ := live * traceExtracted ((amplitudeDensity (F₀ᴴ *ᵥ a)).submatrix E.symm E.symm) * liveᴴ
+          ∑ i : InactiveReports v, H i * σ * (H i)ᴴ
+  else 0
+
 /-- Retiring the original inactive decoder keys in the actual node
 clear expansion leaves the arbitrary coherent parent on its original
 three-packet chart. The outer operator depends on the retired native
@@ -67,33 +99,15 @@ theorem originalNodeArbitraryTailClearDensity_active {n : ℕ}
     (k : RegisterKeys v 3)
     (D : RegisterBasis v 42 → P.Ext node member → ℂ)
     (K : Word v × Word v → Matrix (Qubits n) (RegisterBasis v 42 × P.Ref node member) ℂ) :
-    let W := P.originalDecoderFullSyndromePrepare node member
-    let J := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
-    let BF := originalNodeFieldSuffix F 143
-    let m : ℕ → ℕ := fun _ => BellWidth v
-    let path := originalDecoderLiteralReadPath cap BF π decoded
-    let w i := path.select i (path.raw i)
-    let test (i : ℕ) (_ : NativeMeasuredWord (BellWidth v)) := path.accept i
-    let Y := FutureUseOutcomes m w test 0 11
-    let E := originalDecoderActiveBasis v (P.Ext node member)
-    let F₀ := originalDecoderReceiverFrame (R := P.Ext node member) (v := v) decoded
-    let live := packetBankPadMatrix π k ⊗ₖ (1 : Matrix (P.Ext node member) _ ℂ)
     let old (i : InactiveKeys v) := (originalDecoderFinalActivePadTape π decoded).symm (i,k)
     (Fintype.card (InactiveKeys v) : ℂ)⁻¹ • ∑ i : InactiveKeys v,
       P.originalNodeArbitraryTailClearDensity node member π cap F decoded (old i) D K =
-    if 36*(3*7^v) ≤ ((List.ofFn (F.raw 141)).take cap).length then
-      ∑ s : Word v × Word v, ∑ z ∈ nativeOriginalSyndromeAccept v π,
-        let φ := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π (z+s.1) D)
-        let B := J * K s * Wᴴ
-        ∑ d : OriginalDecoderPauliTape v,
-          let G := originalDecoderDirectOuter cap BF π decoded d B
-          let H (i : InactiveReports v) := discardedResourceResidual (G.submatrix id E.symm) i
-          ∑ y : Y,
-            let a := originalDecoderLiteralClearRow π cap BF decoded (originalDecoderAbsolutePauliTape d) φ y
-            let σ := live * traceExtracted ((amplitudeDensity (F₀ᴴ *ᵥ a)).submatrix E.symm E.symm) * liveᴴ
-            ∑ i : InactiveReports v, H i * σ * (H i)ᴴ
-    else 0 := by
-  intro W J BF m path w test Y E F₀ live old
+    P.originalNodeArbitraryTailActiveDensity node member π cap F decoded k D K := by
+  intro old
+  unfold originalNodeArbitraryTailActiveDensity
+  let W := P.originalDecoderFullSyndromePrepare node member
+  let J := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
+  let BF := originalNodeFieldSuffix F 143
   by_cases hw : 36*(3*7^v) ≤ ((List.ofFn (F.raw 141)).take cap).length
   · simp only [originalNodeArbitraryTailClearDensity,hw,if_true]
     rw [Finset.sum_comm,Finset.smul_sum]
@@ -108,7 +122,7 @@ theorem originalNodeArbitraryTailClearDensity_active {n : ℕ}
     let φ := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π (z+s.1) D)
     let G := originalDecoderDirectOuter cap BF π decoded d (J * K s * Wᴴ)
     have H := originalDecoderLiteralClearDensity_inactiveAverage π cap BF decoded (originalDecoderAbsolutePauliTape d) k φ G
-    dsimp only [φ,G,BF,J,W,old,Y,m,w,test,path,E,F₀,live] at H ⊢
+    dsimp only [φ,G,BF,J,W,old] at H ⊢
     refine Eq.trans ?_ (Eq.trans H ?_)
     · let mult := (Fintype.card (InactiveKeys v) : ℂ)⁻¹
       change mult • _ = mult • _
