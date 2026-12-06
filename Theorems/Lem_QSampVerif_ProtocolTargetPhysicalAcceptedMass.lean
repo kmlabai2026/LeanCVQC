@@ -16,7 +16,7 @@ private abbrev Secrets (v lam : ℕ) (C : TargetCircuit) := Equiv.Perm (Position
 
 /-- A literal accepted histogram written as its selected strict path
 sum has the original private-pad and permutation decomposition. -/
-theorem targetPhysicalAcceptedMass_decompose_of_guardedBorn {v lam : ℕ} {C : TargetCircuit}
+theorem targetPhysicalAcceptedMass_decompose_of_guardedBorn_mean {v lam : ℕ} {C : TargetCircuit}
     (hOut : C.outW.Nodup) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (cap : ℕ)
     (P : Prover) (next : Orders lam C → Transcript → Str) (start : ℕ) (past : Transcript)
     (born : Secrets v lam C → Qubits C.outW.length → ℝ)
@@ -24,7 +24,8 @@ theorem targetPhysicalAcceptedMass_decompose_of_guardedBorn {v lam : ℕ} {C : T
     (G : Orders lam C → Matrix (Qubits P.n) (targetChronologicalBasis v lam C Unit hOut split tracks 0) ℂ)
     (aux : Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v)))
     (ξ : targetGatePastBasis v lam C Unit 0 → ℂ) (hξ : nativePlainMass ξ ≤ 1) (budget : ℝ)
-    (hBudget : ∀ s, refMass (nativePacketUniformReference (targetChronologicalBasis v lam C Unit hOut split tracks 0)) (G s) ≤ budget) :
+    (hBudget : (Fintype.card (Orders lam C) : ℝ)⁻¹ *
+      (∑ s, refMass (nativePacketUniformReference (targetChronologicalBasis v lam C Unit hOut split tracks 0)) (G s)) ≤ budget) :
     let B := targetChronologicalBasis v lam C Unit hOut split tracks
     let count := (targetReadRounds lam C).length
     let book (o : Orders lam C) (z : Qubits C.outW.length) (d : TargetStrictGateTape lam C) := (d.withOutput z).padRefinement o
@@ -84,7 +85,7 @@ theorem targetPhysicalAcceptedMass_decompose_of_guardedBorn {v lam : ℕ} {C : T
     rw [Finset.sum_comm,Finset.mul_sum]
     conv_rhs => rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun d _ => hUniform o π z d
-  obtain ⟨coeff,hCoeff,high,hDecompose,hHigh⟩ := targetChronologicalOrderedAccepted_decompose Unit hOut split tracks cap step next past G aux ξ hξ
+  obtain ⟨coeff,hCoeff,high,hDecompose,hHigh⟩ := targetChronologicalOrderedAccepted_decompose_mean Unit hOut split tracks cap step next past G aux ξ hξ
     budget hBudget
   refine ⟨coeff,hCoeff,high,fun z => ⟨(hDecompose z).1,?_⟩,hHigh⟩
   have hMass := (hDecompose z).2
@@ -97,6 +98,48 @@ theorem targetPhysicalAcceptedMass_decompose_of_guardedBorn {v lam : ℕ} {C : T
     unfold uniform
     simp_rw [hAverage]
   exact hCheck.trans hMass
+
+theorem targetPhysicalAcceptedMass_decompose_of_guardedBorn {v lam : ℕ} {C : TargetCircuit}
+    (hOut : C.outW.Nodup) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (cap : ℕ)
+    (P : Prover) (next : Orders lam C → Transcript → Str) (start : ℕ) (past : Transcript)
+    (born : Secrets v lam C → Qubits C.outW.length → ℝ)
+    (hLen : start+(targetReadRounds lam C).length ≤ P.steps.length)
+    (G : Orders lam C → Matrix (Qubits P.n) (targetChronologicalBasis v lam C Unit hOut split tracks 0) ℂ)
+    (aux : Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v)))
+    (ξ : targetGatePastBasis v lam C Unit 0 → ℂ) (hξ : nativePlainMass ξ ≤ 1) (budget : ℝ)
+    (hBudget : ∀ s, refMass (nativePacketUniformReference (targetChronologicalBasis v lam C Unit hOut split tracks 0)) (G s) ≤ budget) :
+    let B := targetChronologicalBasis v lam C Unit hOut split tracks
+    let count := (targetReadRounds lam C).length
+    let book (o : Orders lam C) (z : Qubits C.outW.length) (d : TargetStrictGateTape lam C) := (d.withOutput z).padRefinement o
+    let selected (o : Orders lam C) (z : Qubits C.outW.length) (d : TargetStrictGateTape lam C) :=
+      targetCCZOrderSelectorsEquiv lam C ((d.withOutput z).padRefinement (fun _ => false)).ccz o
+    let tape (key : Secrets v lam C) (z : Qubits C.outW.length) (d : TargetStrictGateTape lam C) :=
+      key.2.2.tape key.1 split tracks (book key.2.1 z d)
+    let guard (key : Secrets v lam C) (cb : Transcript → Str) (z : Qubits C.outW.length)
+        (d : TargetStrictGateTape lam C) (a : Path P start count) :=
+      let b := book key.2.1 z d
+      let mask := (targetOriginalNativeReadPadTapeEquiv hOut key.1 split tracks b (tape key z d)).1
+      (targetNativePauliPath_adaptive key.1 cap b z P cb start a past).passes 0 count mask
+    let placed (key : Secrets v lam C) (z : Qubits C.outW.length) (d : TargetStrictGateTape lam C) :=
+      let b := book key.2.1 z d
+      let pads := targetChronologicalPad hOut key.1 split tracks b (1 : Matrix Unit Unit ℂ)
+      let orders (j : ℕ) := if h : j < Last lam C then b.order ⟨j,h⟩ else fun _ => false
+      let χ : B 0 → ℂ := targetClearLoadedGate orders 0 (targetClearInitialCore ξ) ∘
+        Equiv.cast (targetChronologicalBasis_boundary v lam C Unit hOut split tracks 0 (Nat.zero_le _))
+      G (selected key.2.1 z d) *ᵥ (pads (tape key z d) 0 *ᵥ χ)
+    let uniform (z : Qubits C.outW.length) :=
+      (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ * ((Fintype.card (Orders lam C) : ℝ)⁻¹ * ∑ o : Orders lam C,
+        ∑ π : Equiv.Perm (Positions v), (Fintype.card (TargetPhysicalPadInput v lam C) : ℝ)⁻¹ *
+          ∑ p : TargetPhysicalPadInput v lam C, born (π,o,p) z)
+    (∀ key z, born key z = ∑ d : TargetStrictGateTape lam C, ∑ a : Path P start count,
+      let cb := next (selected key.2.1 z d)
+      if guard key cb z d a then bornWeight (adaptivePath P cb start count a past (placed key z d)).2 else 0) →
+    ∃ coeff : ℝ, 0 ≤ coeff ∧ ∃ high : Qubits C.outW.length → ℝ,
+      (∀ z, 0 ≤ high z ∧ uniform z = coeff * compiledTargetLaw lam C (some (List.ofFn z)) + high z) ∧
+      (∑ z : Qubits C.outW.length, high z) ≤ (2/3 : ℝ)^(3^v)*budget :=
+  targetPhysicalAcceptedMass_decompose_of_guardedBorn_mean hOut split tracks cap P next start past born hLen G aux ξ hξ budget
+    (targetCCZPhysicalSelectorMean_le _ budget hBudget)
+
 
 /-- The original physical target Born law, averaged over its private
 permutation, order and prepared-packet keys, splits into the common

@@ -191,18 +191,34 @@ theorem targetCCZOrderSelectorsEquiv_read (lam : ℕ) (C : TargetCircuit) (earli
     xor (useDecodedBit (b i.val).2.2 g) ((targetCCZOrderTapeEquiv lam C seed).1 (i,g))
   rw [targetCCZOrderTapeEquiv_read]
 
+/-- A pointwise budget bounds the average over the physical selectors
+of the original target. -/
+theorem targetCCZPhysicalSelectorMean_le {lam : ℕ} {C : TargetCircuit}
+    (mass : ((TargetCCZIndex lam C × Fin 3) → Bool) → ℝ) (budget : ℝ)
+    (hMass : ∀ s, mass s ≤ budget) :
+    (Fintype.card ((TargetCCZIndex lam C × Fin 3) → Bool) : ℝ)⁻¹ * (∑ s, mass s) ≤ budget := by
+  let Orders := (TargetCCZIndex lam C × Fin 3) → Bool
+  have hCard : (Fintype.card Orders : ℝ) ≠ 0 := by
+    exact Nat.cast_ne_zero.mpr (Nat.ne_of_gt (Fintype.card_pos_iff.mpr ⟨fun _ => false⟩))
+  calc
+    _ ≤ (Fintype.card Orders : ℝ)⁻¹ * (∑ _ : Orders, budget) :=
+      mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun s _ => hMass s) (by positivity)
+    _ = budget := by
+      simp only [Finset.sum_const,Finset.card_univ,nsmul_eq_mul,← mul_assoc,inv_mul_cancel₀ hCard,one_mul]
+
 /-- Reindex the original uniform target orders separately inside each
 strict trajectory. In fixed physical selector coordinates the outer
 operator has one weight per raw Pauli history, and all strict rows share
 its one normalized plaintext budget. -/
-theorem targetCCZOrderSelectors_reference_le {H D : Type*} [Fintype H] [Fintype D]
+theorem targetCCZOrderSelectors_reference_le_mean {H D : Type*} [Fintype H] [Fintype D]
     (lam : ℕ) (C : TargetCircuit)
     (decoded : D → Fin (compiledTargetWord lam C).length → UseDecodedRecord)
     (mass : ((TargetCCZIndex lam C × Fin 3) → Bool) → H → ℝ)
     (weight : ((TargetCCZIndex lam C × Fin 3) → Bool) → H → D → ℝ)
     (hMass : ∀ s h, 0 ≤ mass s h)
     (hPlain : ∀ s h, (∑ d, weight ((targetCCZOrderSelectorsEquiv lam C (decoded d)).symm s) h d) ≤ 1)
-    (B : ℝ) (hBudget : ∀ s, (∑ h, mass s h) ≤ B) :
+    (B : ℝ) (hBudget : (Fintype.card ((TargetCCZIndex lam C × Fin 3) → Bool) : ℝ)⁻¹ *
+      (∑ s, ∑ h, mass s h) ≤ B) :
     let Orders := (TargetCCZIndex lam C × Fin 3) → Bool
     (Fintype.card Orders : ℝ)⁻¹ * (∑ o : Orders, ∑ h, ∑ d,
       mass (targetCCZOrderSelectorsEquiv lam C (decoded d) o) h * weight o h d) ≤ B := by
@@ -224,18 +240,29 @@ theorem targetCCZOrderSelectors_reference_le {H D : Type*} [Fintype H] [Fintype 
       _ = ∑ h, ∑ s : Orders, ∑ d, a s h d := Finset.sum_congr rfl (fun _ _ => Finset.sum_comm)
       _ = _ := Finset.sum_comm
   rw [hSum]
-  have hCard : (Fintype.card Orders : ℝ) ≠ 0 := by
-    exact Nat.cast_ne_zero.mpr (Nat.ne_of_gt (Fintype.card_pos_iff.mpr ⟨fun _ => false⟩))
   calc
-    _ ≤ (Fintype.card Orders : ℝ)⁻¹ * ∑ s : Orders, B := by
+    _ ≤ (Fintype.card Orders : ℝ)⁻¹ * ∑ s : Orders, ∑ h, mass s h := by
       apply mul_le_mul_of_nonneg_left _ (by positivity)
       apply Finset.sum_le_sum
       intro s _
-      refine (Finset.sum_le_sum fun h _ => ?_).trans (hBudget s)
+      refine Finset.sum_le_sum fun h _ => ?_
       change (∑ d, mass s h * weight ((e d).symm s) h d) ≤ mass s h
       rw [← Finset.mul_sum]
       exact mul_le_of_le_one_right (hMass s h) (hPlain s h)
-    _ = B := by
-      simp only [Finset.sum_const,Finset.card_univ,nsmul_eq_mul,← mul_assoc,inv_mul_cancel₀ hCard,one_mul]
+    _ ≤ B := hBudget
+
+theorem targetCCZOrderSelectors_reference_le {H D : Type*} [Fintype H] [Fintype D]
+    (lam : ℕ) (C : TargetCircuit)
+    (decoded : D → Fin (compiledTargetWord lam C).length → UseDecodedRecord)
+    (mass : ((TargetCCZIndex lam C × Fin 3) → Bool) → H → ℝ)
+    (weight : ((TargetCCZIndex lam C × Fin 3) → Bool) → H → D → ℝ)
+    (hMass : ∀ s h, 0 ≤ mass s h)
+    (hPlain : ∀ s h, (∑ d, weight ((targetCCZOrderSelectorsEquiv lam C (decoded d)).symm s) h d) ≤ 1)
+    (B : ℝ) (hBudget : ∀ s, (∑ h, mass s h) ≤ B) :
+    let Orders := (TargetCCZIndex lam C × Fin 3) → Bool
+    (Fintype.card Orders : ℝ)⁻¹ * (∑ o : Orders, ∑ h, ∑ d,
+      mass (targetCCZOrderSelectorsEquiv lam C (decoded d) o) h * weight o h d) ≤ B :=
+  targetCCZOrderSelectors_reference_le_mean lam C decoded mass weight hMass hPlain B
+    (targetCCZPhysicalSelectorMean_le _ B hBudget)
 
 end QSampVerif

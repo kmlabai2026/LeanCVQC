@@ -22,7 +22,7 @@ first-high trap budget. The ciphertext announcements can depend on
 the common physical selected-member table and the complete public
 prover history. The hidden clear refinements use the original order
 bits and every actual compatible strict decoder row. -/
-theorem targetChronologicalOrderedHighMass_le {n v lam : ℕ} {C : TargetCircuit}
+theorem targetChronologicalOrderedHighMass_le_mean {n v lam : ℕ} {C : TargetCircuit}
     (R : Type) [Fintype R] (hOut : C.outW.Nodup)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (cap : ℕ) (step : ℕ → RoundStep n) (next : Orders lam C → Transcript → Str) (initial : Transcript)
@@ -30,8 +30,8 @@ theorem targetChronologicalOrderedHighMass_le {n v lam : ℕ} {C : TargetCircuit
     (aux : Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v)))
     (ξ : targetGatePastBasis v lam C R 0 → ℂ) (hξ : nativePlainMass ξ ≤ 1)
     (budget : ℝ)
-    (hBudget : ∀ s, refMass (nativePacketUniformReference
-      (targetChronologicalBasis v lam C R hOut split tracks 0)) (G s) ≤ budget) :
+    (hBudget : (Fintype.card (Orders lam C) : ℝ)⁻¹ * (∑ s, refMass (nativePacketUniformReference
+      (targetChronologicalBasis v lam C R hOut split tracks 0)) (G s)) ≤ budget) :
     let B := targetChronologicalBasis v lam C R hOut split tracks
     let m := targetReadPadWidth v lam C
     let count := (targetReadRounds lam C).length
@@ -74,9 +74,47 @@ theorem targetChronologicalOrderedHighMass_le {n v lam : ℕ} {C : TargetCircuit
       clear o π history d = 0 :=
     targetChronologicalClearHistoryWeight_firstHighZero R hOut π split tracks cap step history
       (d.padRefinement o) d.2.2 aux ξ fault hFirst hit
-  have hTotal (s : Orders lam C) : (∑ history : Hist, weight s history) ≤ budget :=
-    (targetChronologicalHistory_reference hOut split tracks (targetPhysicalCCZTable s) step read (next s) initial (G s)).trans_le
-      (hBudget s)
-  exact targetCCZOrderSelectors_firstHigh_le lam C step decoded weight clear hWeight hPlain hTrap budget hTotal
+  have hTotal (s : Orders lam C) : (∑ history : Hist, weight s history) =
+      refMass (nativePacketUniformReference (B 0)) (G s) :=
+    targetChronologicalHistory_reference hOut split tracks (targetPhysicalCCZTable s) step read (next s) initial (G s)
+  have hAverage : (Fintype.card (Orders lam C) : ℝ)⁻¹ * (∑ s, ∑ q : Hist, weight s q) ≤ budget := by
+    simp only [hTotal]
+    exact hBudget
+  exact targetCCZOrderSelectors_firstHigh_le_mean lam C step decoded weight clear hWeight hPlain hTrap budget hAverage
+
+theorem targetChronologicalOrderedHighMass_le {n v lam : ℕ} {C : TargetCircuit}
+    (R : Type) [Fintype R] (hOut : C.outW.Nodup)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (step : ℕ → RoundStep n) (next : Orders lam C → Transcript → Str) (initial : Transcript)
+    (G : Orders lam C → Matrix (Qubits n) (targetChronologicalBasis v lam C R hOut split tracks 0) ℂ)
+    (aux : Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v)))
+    (ξ : targetGatePastBasis v lam C R 0 → ℂ) (hξ : nativePlainMass ξ ≤ 1)
+    (budget : ℝ)
+    (hBudget : ∀ s, refMass (nativePacketUniformReference
+      (targetChronologicalBasis v lam C R hOut split tracks 0)) (G s) ≤ budget) :
+    let B := targetChronologicalBasis v lam C R hOut split tracks
+    let m := targetReadPadWidth v lam C
+    let count := (targetReadRounds lam C).length
+    let Hist := NativePacketPauliHistory m step count
+    let read (j : ℕ) (_ : Transcript) := targetRoundNativeSelector v cap ((targetReadRounds lam C)[j]?)
+    let D := TargetStrictDecodedTape lam C
+    let decoded (d : D) := (d.padRefinement (fun _ => false)).ccz
+    let physical (s : Orders lam C) := targetChronologicalPrepare (v := v) R hOut split tracks
+      (targetPhysicalCCZTable s) none
+    let weight (s : Orders lam C) (history : Hist) :=
+      refMass (nativePacketUniformReference (B count))
+        (nativePreparedPacketDirectHistoryOperator m step read (next s) initial (fun j _ => physical s j) (G s) count history)
+    let clear (o : Orders lam C) (π : Equiv.Perm (Positions v)) (history : Hist) (d : D) :=
+      targetChronologicalClearHistoryWeight R hOut π split tracks cap step history (d.padRefinement o) d.2.2
+        (targetClearInitialCore ξ)
+    (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
+      ((Fintype.card (Orders lam C) : ℝ)⁻¹ * ∑ o : Orders lam C, ∑ π : Equiv.Perm (Positions v),
+        ∑ history : NativePacketPauliHistory (targetReadPadWidth v lam C) step (targetReadRounds lam C).length,
+        if (targetNativeHistoryFirstHigh v lam C step history).isSome then
+          ∑ d : TargetStrictDecodedTape lam C, weight (targetCCZOrderSelectorsEquiv lam C (decoded d) o) history * clear o π history d
+        else 0) ≤ (2 / 3 : ℝ) ^ (3^v) * budget :=
+  targetChronologicalOrderedHighMass_le_mean R hOut split tracks cap step next initial G aux ξ hξ budget
+    (targetCCZPhysicalSelectorMean_le _ budget hBudget)
+
 
 end QSampVerif
