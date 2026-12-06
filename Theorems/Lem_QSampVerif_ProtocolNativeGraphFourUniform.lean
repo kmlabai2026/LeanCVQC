@@ -75,8 +75,9 @@ abbrev OriginalGraphFourUniformResult
     ∀ (_observe : Table → Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ]
         (Qubits (compiledTargetCircuit lam C).outW.length → ℂ))
       (_columns : ∀ j : Fin jobs.length, Fin (jobs[j].realCopies d) → Word (jobs[j].resourceRows v) → ℂ)
+      (_fault : FourJobs jobs → Fin (4^d) → Bool)
       (_η : Ref → ℂ) (_aux : Matrix Ref Ref ℂ) (_G : Matrix (Qubits P.n) ((Rows v d jobs → Bool) × Ref) ℂ), Prop := by
-  intro x μ v d jobs CCZ Ref' cut start N width pattern Roots D Raw Q Leaf Table basis observe columns η aux G
+  intro x μ v d jobs CCZ Ref' cut start N width pattern Roots D Raw Q Leaf Table basis observe columns fault η aux G
   exact
       let π := protocolPrivatePermutation lam C (offset x).length reference
       let tapes := protocolPreparationRunTapes lam C (offset x).length reference
@@ -102,6 +103,15 @@ abbrev OriginalGraphFourUniformResult
         (∀ i, let j := originalRosterJobIndex jobs i
           mixedSingleWalsh (publicFrameSplit (pattern i))
             (jobs[j].plainResourceColumn v ((secrets tapes).getD j.val false) π) = cssAmplitudes (css i) (s i)) ∧
+        (∀ i l, (F i).bad l = fault i l.val) ∧
+        (∀ c a r q,
+          let past := (w c (fun _ _ => 0)).2
+          let disclosed := fun _ : Transcript => disclosure
+          let after := adaptiveResourceHistory P disclosed cut 1 a past
+          let path := originalRosterReadPath P (pub c) start (beforeCCZ.msgBound x) after r css
+          let A := adaptivePathKraus P disclosed cut 1 a past
+          outer c a r q = (fourOriginalRosterFramedHistory path.step path.msg path.raw path.select
+            (A*G') F (fourOriginalRosterPauliRow q) N (fun _ => 0)).1) ∧
         (∀ c c' a r q, outer c a r q = outer c' a r q ∧ weight c a r q = weight c' a r q) ∧
         (∀ c a r q, 0 ≤ weight c a r q ∧ weight c a r q ≤ F.weight) ∧
         (∀ c, (∑ a : D, ∑ r : Raw, ∑ q : Q, weight c a r q *
@@ -156,7 +166,7 @@ def ProtocolNativeOriginalGraphFourUniformSpec
       ∀ (η : Ref → ℂ) (aux : Matrix Ref Ref ℂ) (G : Matrix (Qubits P.n) ((Rows v d jobs → Bool) × Ref) ℂ),
         OriginalGraphFourUniformResult (S := S) (b := b) (front := front) (beforeCCZ := beforeCCZ)
           (prior := prior) (V := V) (Pprep := Pprep) (suffix := suffix) (offset := offset) (physicalBase := physicalBase)
-          (family := family) lam C P reference observe columns η aux G
+          (family := family) lam C P reference observe columns fault η aux G
 
 /-- The uniform selected graph-pad observer reduces to the actual
 accepted Four histories on every fixed unopened CCZ pad table. The
@@ -198,7 +208,7 @@ theorem protocolNativeOriginalGraph_fourUniform
       z • jobs[j].plainResourceColumn v ((secrets tapes).getD j.val false) π) at h
     rw [hSecret j] at h
     exact h
-  obtain ⟨css,s,F,hScale,hUnit,hCSS,hSupport,hColumns,hFrame⟩ :=
+  obtain ⟨css,s,F,hScale,hUnit,hCSS,hSupport,hColumns,hFrame,hBad⟩ :=
     R.originalRosterInitialClear_of_graphColumns columns fault hClear
   have hCommonFrame (i : FourJobs jobs) :
       let j := originalRosterJobIndex jobs i
@@ -244,6 +254,14 @@ theorem protocolNativeOriginalGraph_fourUniform
         (wt : D → Raw → Q → ℝ),
         let rootColumn (root : Roots) :=
           (fourOriginalRosterIdealRoots d width pattern css s).padded (fun j _ => root j) (auxAt c)
+        (∀ a r q,
+          let past := (w c (fun _ _ => 0)).2
+          let disclosed := fun _ : Transcript => disclosure
+          let after := adaptiveResourceHistory P disclosed cut 1 a past
+          let path := originalRosterReadPath P (pub c) start (beforeCCZ.msgBound x) after r css
+          let A := adaptivePathKraus P disclosed cut 1 a past
+          out a r q = (fourOriginalRosterFramedHistory path.step path.msg path.raw path.select
+            (A*G') F (fourOriginalRosterPauliRow q) N (fun _ => 0)).1) ∧
         (∀ a r q, out a r q = out₀ a r q ∧ wt a r q = wt₀ a r q) ∧
         (∀ a r q, 0 ≤ wt a r q ∧ wt a r q ≤ F.weight) ∧
         (∑ a : D, ∑ r : Raw, ∑ q : Q, wt a r q *
@@ -279,7 +297,7 @@ theorem protocolNativeOriginalGraph_fourUniform
         (fourOriginalRosterFramedHistory p.step p.msg p.raw p.select
           (M * G') F (fourOriginalRosterPauliRow q) N (fun _ => 0)).1
       exact ⟨congrArg₂ fold hP hA,congrArg (fun p => originalRosterAcceptedPathWeight (beforeCCZ.msgBound x) p F q) hP⟩
-    refine ⟨out,wt,hCells,hWeight,hMass,?_⟩
+    refine ⟨out,wt,fun _ _ _ => rfl,hCells,hWeight,hMass,?_⟩
     refine (congrArg ((Fintype.card Leaf : ℂ)⁻¹ • ·) (Finset.sum_congr rfl (fun l _ => ?_))).trans hFormula
     have hPad : (E (p c l)).1 = (R' l).originalRosterLeafPads :=
       (congrArg Prod.fst (he c l)).trans (hFourPads c l).symm
@@ -291,11 +309,11 @@ theorem protocolNativeOriginalGraph_fourUniform
     let observeKet (read : Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ]
         (Qubits (compiledTargetCircuit lam C).outW.length → ℂ)) (ψ : QState P.n) := read (amplitudeDensity ψ)
     exact congrArg₂ observeKet (hObserve (p c l)) hColumn
-  choose outer weight hCells hWeight hMass hFormula using hLocal
+  choose outer weight hOuter hCells hWeight hMass hFormula using hLocal
   have hCommon (c c' : CCZ → Letter) (a : D) (r : Raw) (q : Q) :
       outer c a r q = outer c' a r q ∧ weight c a r q = weight c' a r q :=
     ⟨(hCells c a r q).1.trans (hCells c' a r q).1.symm,(hCells c a r q).2.trans (hCells c' a r q).2.symm⟩
-  refine ⟨css,s,F,outer,weight,w,pub,hLiteral,hColumns,hCommonFrame,hCommon,hWeight,hMass,?_⟩
+  refine ⟨css,s,F,outer,weight,w,pub,hLiteral,hColumns,hCommonFrame,hBad,hOuter,hCommon,hWeight,hMass,?_⟩
   refine (originalGraphFour_reindex E (originalRosterSelectedGraphPadSplit_average v d jobs) read).trans ?_
   apply congrArg ((Fintype.card (CCZ → Letter) : ℂ)⁻¹ • ·)
   exact Finset.sum_congr rfl fun c _ => hFormula c

@@ -60,7 +60,7 @@ theorem protocolNativeOriginalGraph_fourUniform_onLow
       ∃ c : ℂ, columns a.1 a.2 = c • jobs[a.1].plainResourceColumn v (R.originalJobSecret a.1) π) →
     OriginalGraphFourUniformResult (S := S) (b := b) (front := front) (beforeCCZ := beforeCCZ)
       (prior := prior) (V := V) (Pprep := Pprep) (suffix := suffix) (offset := offset) (physicalBase := physicalBase)
-      (family := family) lam C P reference observe columns η aux G := by
+      (family := family) lam C P reference observe columns (R.originalRosterGraphFourFault marks pauli) η aux G := by
   intro x μ v d jobs π tapes plans Ref' hFour hPrior hTarget observe hRep R marks pauli hMarks hLow columns η aux G hClean
   let fault := R.originalRosterGraphFourFault marks pauli
   have hPlain := R.originalRosterGraphFourFault_clean marks pauli columns hClean
