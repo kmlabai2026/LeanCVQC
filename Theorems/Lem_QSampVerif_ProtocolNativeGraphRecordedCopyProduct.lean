@@ -1,4 +1,5 @@
-import Theorems.Lem_QSampVerif_NativeMBQCOriginalRankedGraphRecord
+import Theorems.Lem_QSampVerif_ProtocolNativeGraphRecordedFourier
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalSelectedGauged
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalTerminalRecordedProduct
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalSourceFourierStart
 
@@ -119,6 +120,122 @@ theorem sourceCopyFactor_agrees {K e₁ z₁ e₂ z₂ : ℕ}
     (fun j => nativePacketProverStep P (start+j)) r.raw r.angle r.label b c
     (show 0+r.count ≤ mbqcPlanEdgeRounds p by simp only [Nat.zero_add,count,le_refl]) r.last_ge hCols
     (mbqcTouchedCopies p marksL) (mbqcTouchedCopies p marksR) a w hInitial hL hR
+
+/-- The physical ciphertext and final character for a fixed frame
+depend on the public row alone. Every private decoded graph record
+has this same ciphertext and character. -/
+theorem out_cipher_charge (r : MBQCOriginalRankedGraphRecord P p S cap start)
+    (u : MBQCOriginalRosterCoherentSide P.n p S 0) (d : NativeFramedOutcomes r.width r.accepts 0 r.count) :
+    (r.out u d).cipher = (r.fixed u).cipher ∧ (r.out u d).charge = (r.fixed u).charge := by
+  have hOut := nativeOriginalCoherentSidePath_eq_decodedWordsRun r.width r.accepts r.advance 0 r.count
+    r.masks d r.frames u
+  have hFixed := mbqcOriginalRosterDecodedWords_cipherFrame p cap (fun i => p[i].choice.mode)
+    (fun j => nativePacketProverStep P (start+j)) r.raw r.angle 0 r.count
+    (show 0+r.count ≤ mbqcPlanEdgeRounds p by simp only [Nat.zero_add,count,le_refl]) u u rfl rfl r.masks
+    (mbqcOriginalStrictRecordEquiv r.width r.accepts 0 r.count d).val
+    (MBQCOriginalCopyChoices.ofFunction (fun j => (0 : NativeMeasuredWord (r.width j))) 0 r.count) r.frames
+  change r.out u d = _ at hOut
+  rw [hOut]
+  exact hFixed
+
+private abbrev CopyRows (p : List MBQCCopyPlan) (i : I p) := Fin p[i].shape.rows → Bool
+
+/-- The exact selected output uses the canonical private copy factors
+and one private-record-independent rectangular ciphertext operator on
+each arm. The same completed private records are traced in both arms. -/
+theorem selectedPairedOutput_copyFactors {A O : Type*} [Fintype A]
+    (r : MBQCOriginalRankedGraphRecord P p S cap start) (hCols : ∀ i : I p, 0 < p[i].shape.columns)
+    (u v : MBQCOriginalRosterCoherentSide P.n p S 0) (l b : ℕ → Bool) (η ξ : S → ℂ)
+    (hLeft : u.clear = mbqcOriginalRosterClearProduct (mbqcOriginalGraphModeInput p) η)
+    (hRight : v.clear = mbqcOriginalRosterClearProduct (mbqcOriginalGraphModeInput p) ξ)
+    (selected : A ↪ Rows p) (aux : Matrix S S ℂ)
+    (observe : (A → ZMod 2 × ZMod 2) → Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] (O → ℂ)) :
+    let s := {r with frame := l}
+    let t := {r with frame := b}
+    let F := mbqcOriginalRosterTerminalFlatCharacters p r.last_ge hCols
+    let G := r.matrix hCols (s.fixed u)
+    let H := r.matrix hCols (t.fixed v)
+    let f := F (s.fixed u).charge
+    let g := F (t.fixed v).charge
+    let left := r.copyFactor hCols l u
+    let right := r.copyFactor hCols b v
+    let clear (a : ∀ i, r.CopyRecord i × CopyRows p i → ℂ) (c : S → ℂ)
+        (decoded : ∀ i, r.CopyRecord i) (x : (Rows p → Bool) × S) :=
+      (∏ i, a i (decoded i,fun j => x.1 ⟨i,j⟩)) * c x.2
+    r.selectedPairedOutput hCols u v s.frames t.frames selected aux observe =
+      (Fintype.card (A → ZMod 2 × ZMod 2) : ℂ)⁻¹ • ∑ pad : A → ZMod 2 × ZMod 2,
+        ∑ decoded : ∀ i, r.CopyRecord i,
+          observe pad (mbqcOriginalTerminalSelectedGauged selected (mbqcOriginalTerminalBankPauli pad aux)
+            (mbqcOriginalTerminalSelectedOperator selected r.correction G f)
+            (mbqcOriginalTerminalSelectedOperator selected r.correction H g)
+            (clear left η decoded) (clear right ξ decoded)) := by
+  intro s t F G H f g left right clear
+  let E := mbqcOriginalRosterTerminalFlatEquiv p S r.last_ge hCols
+  let w (pad : A → ZMod 2 × ZMod 2) (d : ∀ i, r.CopyRecord i) :=
+    observe pad (mbqcOriginalTerminalSelectedGauged selected (mbqcOriginalTerminalBankPauli pad aux)
+      (mbqcOriginalTerminalSelectedOperator selected r.correction G f)
+      (mbqcOriginalTerminalSelectedOperator selected r.correction H g) (clear left η d) (clear right ξ d))
+  let sub (d : NativeFramedOutcomes r.width r.accepts 0 r.count) := mbqcOriginalStrictRecordEquiv r.width r.accepts 0 r.count d
+  have hRow (pad : A → ZMod 2 × ZMod 2) (d : NativeFramedOutcomes r.width r.accepts 0 r.count) :
+      observe pad (mbqcOriginalTerminalSelectedCoherentAt selected r.correction pad aux
+        (r.matrix hCols (s.out u d)) (r.matrix hCols (t.out v d)) ((s.out u d).clear ∘ E.symm)
+        ((t.out v d).clear ∘ E.symm) (F (s.out u d).charge) (F (t.out v d).charge)) =
+      w pad (r.splitRecord (sub d).val) := by
+    rw [mbqcOriginalTerminalSelectedCoherentAt_gauged]
+    have hA := s.out_cipher_charge u d
+    have hB := t.out_cipher_charge v d
+    have hG : r.matrix hCols (s.out u d) = G := by
+      unfold G matrix
+      rw [hA.1]
+    have hH : r.matrix hCols (t.out v d) = H := by
+      unfold H matrix
+      rw [hB.1]
+    have hf : F (s.out u d).charge = f := congrArg F hA.2
+    have hg : F (t.out v d).charge = g := congrArg F hB.2
+    rw [hG,hH,hf,hg]
+    have hU := r.copyFactor_product hCols l u η hLeft d
+    have hV := r.copyFactor_product hCols b v ξ hRight d
+    change mbqcOriginalTerminalCharacterGauge (F (s.out u d).charge) *ᵥ ((s.out u d).clear ∘ E.symm) =
+      clear left η (r.splitRecord (sub d).val) at hU
+    change mbqcOriginalTerminalCharacterGauge (F (t.out v d).charge) *ᵥ ((t.out v d).clear ∘ E.symm) =
+      clear right ξ (r.splitRecord (sub d).val) at hV
+    rw [hf] at hU
+    rw [hg] at hV
+    rw [hU,hV]
+  have hRejected (pad : A → ZMod 2 × ZMod 2) (d : MBQCOriginalDecodedWords r.width 0 r.count)
+      (hNo : ¬ mbqcOriginalDecodedWordsPass r.width r.accepts 0 r.count d) : w pad (r.splitRecord d) = 0 := by
+    let init i : MBQCOriginalCopyFactor p 0 i := ⟨mbqcOriginalGraphModeInput p i,u.charge i⟩
+    have hTime : 0+r.count ≤ mbqcPlanEdgeRounds p := by simp only [Nat.zero_add,count,le_refl]
+    have h := mbqcOriginalRosterTerminalRecordedProduct p cap (fun i => p[i].choice.mode)
+      (fun j => nativePacketProverStep P (start+j)) r.raw r.angle r.label l hTime r.last_ge hCols u init η hLeft rfl d
+    dsimp only at h
+    rw [if_neg hNo] at h
+    change 0 = clear left η (r.splitRecord d) at h
+    unfold w
+    rw [← h,mbqcOriginalTerminalSelectedGauged_zero_left,map_zero]
+  calc
+    _ = (Fintype.card (A → ZMod 2 × ZMod 2) : ℂ)⁻¹ • ∑ pad : A → ZMod 2 × ZMod 2,
+        ∑ d : NativeFramedOutcomes r.width r.accepts 0 r.count, w pad (r.splitRecord (sub d).val) := by
+      unfold selectedPairedOutput
+      simp only [← Finset.smul_sum]
+      rw [Finset.sum_comm]
+      refine congrArg (_ • ·) (Finset.sum_congr rfl fun pad _ => ?_)
+      exact Finset.sum_congr rfl fun d _ => hRow pad d
+    _ = _ := by
+      refine congrArg (_ • ·) (Finset.sum_congr rfl fun pad _ => ?_)
+      change (∑ d : NativeFramedOutcomes r.width r.accepts 0 r.count,
+        (w pad ∘ r.splitRecord) (mbqcOriginalStrictRecordEquiv r.width r.accepts 0 r.count d).val) =
+        ∑ d : ∀ i, r.CopyRecord i, w pad d
+      rw [mbqcOriginalStrictRecord_sum r.width r.accepts 0 r.count (w pad ∘ r.splitRecord)]
+      have hNo (d : MBQCOriginalDecodedWords r.width 0 r.count) :
+          (if mbqcOriginalDecodedWordsPass r.width r.accepts 0 r.count d then (w pad ∘ r.splitRecord) d else 0) =
+            (w pad ∘ r.splitRecord) d := by
+        by_cases hPass : mbqcOriginalDecodedWordsPass r.width r.accepts 0 r.count d
+        · exact if_pos hPass
+        · exact (if_neg hPass).trans (hRejected pad d hPass).symm
+      simp only [hNo]
+      exact r.splitRecord.sum_comp (w pad)
+
 
 end
 
