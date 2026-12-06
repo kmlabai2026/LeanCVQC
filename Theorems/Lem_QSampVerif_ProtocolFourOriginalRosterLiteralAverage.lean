@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolFourOriginalRosterCleanDisclosure
 import Theorems.Lem_QSampVerif_ProtocolFourOriginalRosterTargetOutput
+import Theorems.Lem_QSampVerif_ProtocolFourOriginalKeptReadoutFiber
 
 set_option autoImplicit false
 set_option maxHeartbeats 4300000
@@ -87,9 +88,9 @@ noncomputable def OriginalRosterTargetLeafAverageResult {S O : Type*}
     let readout (a : D) (b : Raw) (p : Leaf) := nativeAcceptedOutput P (next p) (output p) endFour
       (Vfy.rounds x-endFour) (after a b p)
     let path (a : D) (b : Raw) := originalRosterReadPath P pub start (beforeCCZ.msgBound x) (past a) b V
-    let pad (p : Leaf) := fourOriginalRosterMeasuredEquiv width (book p).2
-    let keptReadout (a : D) := originalRosterKeptReadout (fun p : Leaf => (book p).1)
-      (fun b p => (path a b).passes 0 N (pad p)) (readout a)
+    let keptReadout (a : D) (b : Raw) (root : Roots) :=
+      let pass := ∃ measured, (path a b).passes 0 N (fourOriginalRosterMeasuredEquiv width measured)
+      @dite _ pass (Classical.propDecidable pass) (fun h => readout a b (book.symm (root,h.choose))) (fun _ => 0)
     ∀ (G : Matrix (Qubits P.n) (FourOriginalRosterWords d width 0 × S) ℂ)
       (F : FourOriginalRosterClear d width pattern V s 0) (aux : S → ℂ)
       (fault : FourJobs jobs → Fin (4^d) → Bool),
@@ -196,26 +197,38 @@ theorem originalRosterTargetOutput_leafAverage_clean {S O : Type*}
     pattern V s hScale P pub cut (beforeCCZ.msgBound x) history₀ disclosure hPub
     G F aux fault hSupport hLow hUnit actualPast readout hLen hPair
   refine ⟨hWeight,?_,hMass⟩
-  refine (congrArg ((Fintype.card Leaf : ℂ)⁻¹ • ·) (Finset.sum_congr rfl (fun p _ => ?_))).trans hFormula
-  let ψ := G *ᵥ F.padded (fun j l => p j l.val) aux
-  have hPoint := (roster p).originalRosterTargetOutput_eq_public reference hCB hState hRoute lam C (tape p)
-    (history p) P decode ψ V (hCSS p) (hSelection p) hClock
-      (hLength p) (hFront p) hPrior hFour hTarget hDecoration hCap (hNext p) (hContext p) hBounds hSize
-      (hFrontPass p) (hDecorationPass p) (hPriorPass p)
-  rw [hPoint]
-  refine Finset.sum_congr rfl (fun a _ => Finset.sum_congr rfl (fun b _ => ?_))
-  have hKraus : adaptivePathKraus P (next p) cut 1 a (history p) = A₁ a := by
-    have hd := (adaptiveDisclosure_eq_of_message P (next p) (fun _ => disclosure) cut (history p) a (hReveal p)).2
-    have he : adaptivePathKraus P (fun _ => disclosure) cut 1 a (history p) = A₁ a := by
-      obtain ⟨raw,tail⟩ := a
-      rfl
-    exact hd.trans he
-  have hTape : (roster p).originalRosterKeyTape = book p :=
-    congrArg (fourOriginalRosterKeyEquiv d width pattern) (hKeys p)
-  let packet := originalRosterReadPath P pub start (beforeCCZ.msgBound x) (actualPast a p) b V
-  change readout a b p (nativePacketPhysicalSuffix m packet.step packet.msg packet.raw packet.select packet.accept 0 N
-    (fourOriginalRosterMeasuredEquiv width (roster p).originalRosterKeyTape.2)
-    (amplitudeDensity (adaptivePathKraus P (next p) cut 1 a (history p) *ᵥ ψ))) = _
-  rw [hTape,hKraus]
+  refine (congrArg ((Fintype.card Leaf : ℂ)⁻¹ • ·) (Finset.sum_congr rfl (fun p _ => ?_))).trans (hFormula.trans ?_)
+  · let ψ := G *ᵥ F.padded (fun j l => p j l.val) aux
+    have hPoint := (roster p).originalRosterTargetOutput_eq_public reference hCB hState hRoute lam C (tape p)
+      (history p) P decode ψ V (hCSS p) (hSelection p) hClock
+        (hLength p) (hFront p) hPrior hFour hTarget hDecoration hCap (hNext p) (hContext p) hBounds hSize
+        (hFrontPass p) (hDecorationPass p) (hPriorPass p)
+    rw [hPoint]
+    refine Finset.sum_congr rfl (fun a _ => Finset.sum_congr rfl (fun b _ => ?_))
+    have hKraus : adaptivePathKraus P (next p) cut 1 a (history p) = A₁ a := by
+      have hd := (adaptiveDisclosure_eq_of_message P (next p) (fun _ => disclosure) cut (history p) a (hReveal p)).2
+      have he : adaptivePathKraus P (fun _ => disclosure) cut 1 a (history p) = A₁ a := by
+        obtain ⟨raw,tail⟩ := a
+        rfl
+      exact hd.trans he
+    have hTape : (roster p).originalRosterKeyTape = book p :=
+      congrArg (fourOriginalRosterKeyEquiv d width pattern) (hKeys p)
+    let packet := originalRosterReadPath P pub start (beforeCCZ.msgBound x) (actualPast a p) b V
+    change readout a b p (nativePacketPhysicalSuffix m packet.step packet.msg packet.raw packet.select packet.accept 0 N
+      (fourOriginalRosterMeasuredEquiv width (roster p).originalRosterKeyTape.2)
+      (amplitudeDensity (adaptivePathKraus P (next p) cut 1 a (history p) *ᵥ ψ))) = _
+    rw [hTape,hKraus]
+  · refine Finset.sum_congr rfl (fun a _ => Finset.sum_congr rfl (fun b _ => ?_))
+    apply congrArg ((Fintype.card (∀ j, Key (width j)) : ℂ)⁻¹ • ·)
+    refine Finset.sum_congr rfl (fun root _ => Finset.sum_congr rfl (fun q _ => ?_))
+    let packet (b : Raw) := originalRosterReadPath P pub start (beforeCCZ.msgBound x) (past a) b V
+    let K := (fourOriginalRosterFramedHistory (packet b).step (packet b).msg (packet b).raw (packet b).select
+      (A₁ a * G) F (fourOriginalRosterPauliRow q) N (fun _ => 0)).1
+    let clear := (fourOriginalRosterIdealRoots d width pattern V s).padded (fun j _ => root j) aux
+    let w := originalRosterAcceptedPathWeight (beforeCCZ.msgBound x) (packet b) F q
+    have hKept := originalRosterKeptReadout_measuredFiber book
+      (fun b m => (packet b).passes 0 N (fourOriginalRosterMeasuredEquiv width m))
+      (readout a) (hPair a) b root
+    exact congrArg (fun read => (w : ℂ) • read (amplitudeDensity (K *ᵥ clear))) hKept
 
 end QSampVerif.HNTest.NativeMeasurement.FourRosterReplay

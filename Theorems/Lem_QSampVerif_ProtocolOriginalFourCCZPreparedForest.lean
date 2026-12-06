@@ -1,0 +1,124 @@
+import Theorems.Lem_QSampVerif_ProtocolOriginalFourCCZDecoration
+import Theorems.Lem_QSampVerif_ProtocolTargetOriginalForestPartition
+
+set_option autoImplicit false
+set_option maxHeartbeats 2700000
+set_option maxRecDepth 12000
+
+namespace QSampVerif.HNTest.NativeMeasurement.FourRosterReplay
+
+open QAlgorithms QAlgorithms.Complexity HonestSourceEval Distillation TrapCode
+open scoped Classical Matrix
+
+noncomputable section
+
+private abbrev FourJobs (jobs : List PreparationTreeKind) := Fin (fourPreparationJobIndices jobs).length
+private abbrev Word (n : ℕ) := Fin n → ZMod 2
+private abbrev Columns (v d : ℕ) (jobs : List PreparationTreeKind) :=
+  ∀ j : Fin jobs.length, Fin (jobs[j].realCopies d) → Word (jobs[j].resourceRows v) → ℂ
+
+private def originalRosterFourRoots (jobs : List PreparationTreeKind) (d : ℕ) :
+    FourJobs jobs ≃ {a : PreparationRosterLeaf d jobs // jobs[a.1] ≠ .ccz ∧ a.2.val = 0} :=
+  Equiv.ofBijective (fun j => ⟨⟨originalRosterJobIndex jobs j,originalRosterRootLeaf d j⟩,
+    originalRosterJobIndex_four j,rfl⟩) (by
+    constructor
+    · intro i j h
+      have he := congrArg (fun a : {l : PreparationRosterLeaf d jobs // jobs[l.1] ≠ .ccz ∧ l.2.val = 0} =>
+        a.val.1) h
+      exact (originalRosterJobEquiv jobs).injective (Subtype.ext he)
+    · rintro ⟨⟨j,l⟩,hFour,hZero⟩
+      obtain ⟨i,hi⟩ := (originalRosterJobEquiv jobs).surjective ⟨j,hFour⟩
+      have hj : originalRosterJobIndex jobs i = j := congrArg Subtype.val hi
+      subst j
+      have hl : originalRosterRootLeaf d i = l := Fin.ext hZero.symm
+      exact ⟨i,Subtype.ext (congrArg (Sigma.mk (originalRosterJobIndex jobs i)) hl)⟩)
+
+variable {v d bits base ambient sourceRounds gates reports : ℕ}
+    {π : Equiv.Perm (Fin (3*7^v))} {jobs : List PreparationTreeKind} {tapes keys : List Str}
+    (R : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys)
+
+/-- Fill the selected surviving Four addresses with their original bare
+columns and keep the given arbitrary unopened CCZ columns. -/
+def originalRosterAfterFourColumns (columns : Columns v d jobs) : Columns v d jobs :=
+  fun j l => if jobs[j] = .ccz then columns j l else
+    wordPadMatrix (distillationReplayKey (jobs[j].distillationOrientation v) (R.originalLeafPads j) 0 d) *ᵥ
+      jobs[j].plainResourceColumn v (R.originalJobSecret j) π
+
+theorem originalRosterAfterFourColumns_root (columns : Columns v d jobs) (j : FourJobs jobs) :
+    R.originalRosterAfterFourColumns columns (originalRosterJobIndex jobs j) (originalRosterRootLeaf d j) =
+      R.originalRosterPaddedRoot j := by
+  unfold originalRosterAfterFourColumns originalRosterPaddedRoot
+  rw [if_neg (originalRosterJobIndex_four j),R.originalRosterKeyTape_kept]
+  rfl
+
+theorem originalRosterAfterFourColumns_ccz (columns : Columns v d jobs)
+    (j : Fin jobs.length) (l : Fin (jobs[j].realCopies d)) (h : jobs[j] = .ccz) :
+    R.originalRosterAfterFourColumns columns j l = columns j l := by
+  unfold originalRosterAfterFourColumns
+  rw [if_pos h]
+
+/-- The fixed outside basis ket refers only to wires outside the
+prepared Four roots and every unopened original CCZ leaf. -/
+def originalRosterAfterFourCCZBlank : QState ambient :=
+  fun x => if (R.originalRosterAfterFourCCZBasis x).2 = (fun _ => false) then 1 else 0
+
+theorem originalRosterAfterFourCCZBlank_away :
+    SupportedAwayFrom (forestSelectedWires R.originalWirePlacement isPreparedLeaf)
+      R.originalRosterAfterFourCCZBlank := by
+  intro x y h
+  unfold originalRosterAfterFourCCZBlank
+  have hOutside : (R.originalRosterAfterFourCCZBasis x).2 = (R.originalRosterAfterFourCCZBasis y).2 := by
+    funext w
+    rw [R.originalRosterAfterFourCCZBasis_outside,R.originalRosterAfterFourCCZBasis_outside]
+    apply h
+    rintro ⟨a,ha,hw⟩
+    by_cases hc : jobs[a.1] = .ccz
+    · let q : OriginalRosterCCZRows v d jobs := ⟨⟨⟨a.1,a.2.1⟩,a.2.2⟩,not_not_intro hc⟩
+      exact w.2 ⟨q,Subtype.ext hw⟩
+    · let wire := w.val.val
+      have hKeep : wire ∈ forestSelectedWires R.originalWirePlacement (fun a => jobs[a.1] ≠ .ccz ∧ a.2.val = 0) :=
+        ⟨a,⟨hc,ha.resolve_left hc⟩,hw⟩
+      exact w.val.2 ((congrArg (fun t : Set (Fin ambient) => wire ∈ t) R.originalRosterRootPlace_range).mpr hKeep)
+  rw [hOutside]
+
+/-- The physical clean cut is the original prepared roster, with the
+actual CNOT decoration on the Four roots, arbitrary CCZ leaves, and
+the unchanged outside amplitude. -/
+theorem originalRosterAfterFourCCZDecoratedCipher_forest (columns : Columns v d jobs) (x : Qubits ambient) :
+    R.originalRosterAfterFourCCZDecoratedCipher columns x =
+      forestSelectedProduct R.originalWirePlacement isPreparedLeaf
+        (decorateRoster (R.originalRosterAfterFourColumns columns)) x * R.originalRosterAfterFourCCZBlank x := by
+  let keep := fun (_ : PreparationRosterLeaf d jobs) => True
+  have hForest := R.originalRosterDecorated_jointProduct (R.originalRosterAfterFourColumns columns)
+    (R.originalRosterAfterFourColumns_root columns) keep x
+  have hRoots :
+      (∏ j : FourJobs jobs, R.preparedLeaf (originalRosterJobIndex jobs j) (originalRosterRootLeaf d j)
+        (R.originalRosterRootWord j x)) =
+        forestSelectedProduct R.originalWirePlacement
+          (fun a : PreparationRosterLeaf d jobs => jobs[a.1] ≠ .ccz ∧ a.2.val = 0) R.preparedLeaf x := by
+    let e := originalRosterFourRoots jobs d
+    unfold forestSelectedProduct
+    refine (Equiv.prod_comp e (fun a => forestColumn R.originalWirePlacement R.preparedLeaf a.val x)).trans ?_
+    exact (Finset.prod_subtype (p := fun a : PreparationRosterLeaf d jobs => jobs[a.1] ≠ .ccz ∧ a.2.val = 0)
+      _ (fun _ => by simp only [Finset.mem_filter,Finset.mem_univ,true_and])
+      (fun a => forestColumn R.originalWirePlacement R.preparedLeaf a x)).symm
+  have hCCZ :
+      forestSelectedProduct R.originalWirePlacement (fun a : PreparationRosterLeaf d jobs => jobs[a.1] = .ccz)
+        (R.originalRosterAfterFourColumns columns) x =
+        forestSelectedProduct R.originalWirePlacement (fun a : PreparationRosterLeaf d jobs => jobs[a.1] = .ccz)
+          columns x := by
+    unfold forestSelectedProduct
+    apply Finset.prod_congr rfl
+    intro a ha
+    have hc := (@Finset.mem_filter (PreparationRosterLeaf d jobs) (fun a => jobs[a.1] = .ccz)
+      (fun a => Classical.propDecidable (jobs[a.1] = .ccz)) Finset.univ a).mp ha |>.2
+    unfold forestColumn
+    rw [R.originalRosterAfterFourColumns_ccz columns a.1 a.2 hc]
+  simp only [keep,and_true,hCCZ] at hForest
+  unfold originalRosterAfterFourCCZDecoratedCipher originalRosterAfterFourCCZBlank
+  rw [hRoots,← hForest]
+  exact mul_comm _ _
+
+end
+
+end QSampVerif.HNTest.NativeMeasurement.FourRosterReplay
