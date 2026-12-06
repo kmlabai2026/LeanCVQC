@@ -18,7 +18,6 @@ variable (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
 private abbrev Word (v : ℕ) := NativeMeasuredWord (36*(3*7^v))
 private abbrev BellWidth (v : ℕ) := 1*(3*7^v+3*7^v)
 private abbrev Ref := AmbientPacketReference (P.syndromePlace node member)
-private abbrev Ext := P.OriginalDecoderExternalReference node member
 private abbrev InactiveKeys (v : ℕ) := OriginalDecoderInactiveSlot → Pad (Positions v)
 private abbrev InactiveReports (v : ℕ) := OriginalDecoderInactiveSlot → Report v
 
@@ -58,12 +57,23 @@ private theorem decoderActiveDensity_conjInstances {v : ℕ} {R O : Type*}
   cases Subsingleton.elim d e
   rfl
 
+/-- The original decoder's clear row, with the active original pad
+and the inactive decoder coordinates traced out. -/
+noncomputable def originalDecoderNativeActiveRow
+    (π : Equiv.Perm (Positions v)) (decoded : Fin 11 → BellLabel) (k : RegisterKeys v 3)
+    (a : P.OriginalDecoderRetainedBasis node member → ℂ) :
+    Matrix (RegisterBasis v 3 × P.OriginalDecoderExternalReference node member) (RegisterBasis v 3 × P.OriginalDecoderExternalReference node member) ℂ :=
+  let E := originalDecoderActiveBasis v (P.OriginalDecoderExternalReference node member)
+  let D := originalDecoderReceiverFrame (R := P.OriginalDecoderExternalReference node member) (v := v) decoded
+  let live := packetBankPadMatrix π k ⊗ₖ (1 : Matrix (P.OriginalDecoderExternalReference node member) (P.OriginalDecoderExternalReference node member) ℂ)
+  live * traceExtracted ((amplitudeDensity (Dᴴ *ᵥ a)).submatrix E.symm E.symm) * liveᴴ
+
 /-- The active arbitrary output of the original syndrome and decoder,
 with the discarded ciphertext word and the original native live pad. -/
 noncomputable def originalNodeArbitraryTailActiveDensity {n : ℕ}
     (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
     (k : RegisterKeys v 3)
-    (D : RegisterBasis v 42 → P.Ext node member → ℂ)
+    (D : RegisterBasis v 42 → P.OriginalDecoderExternalReference node member → ℂ)
     (K : Word v × Word v → Matrix (Qubits n) (RegisterBasis v 42 × P.Ref node member) ℂ) :
     Matrix (Qubits n) (Qubits n) ℂ :=
   let W := P.originalDecoderFullSyndromePrepare node member
@@ -74,9 +84,7 @@ noncomputable def originalNodeArbitraryTailActiveDensity {n : ℕ}
   let w i := path.select i (path.raw i)
   let test (i : ℕ) (_ : NativeMeasuredWord (BellWidth v)) := path.accept i
   let Y := FutureUseOutcomes m w test 0 11
-  let E := originalDecoderActiveBasis v (P.Ext node member)
-  let F₀ := originalDecoderReceiverFrame (R := P.Ext node member) (v := v) decoded
-  let live := packetBankPadMatrix π k ⊗ₖ (1 : Matrix (P.Ext node member) _ ℂ)
+  let E := originalDecoderActiveBasis v (P.OriginalDecoderExternalReference node member)
   if 36*(3*7^v) ≤ ((List.ofFn (F.raw 141)).take cap).length then
     ∑ s : Word v × Word v, ∑ z ∈ nativeOriginalSyndromeAccept v π,
       let φ := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π (z+s.1) D)
@@ -86,7 +94,7 @@ noncomputable def originalNodeArbitraryTailActiveDensity {n : ℕ}
         let H (i : InactiveReports v) := discardedResourceResidual (G.submatrix id E.symm) i
         ∑ y : Y,
           let a := originalDecoderLiteralClearRow π cap BF decoded (originalDecoderAbsolutePauliTape d) φ y
-          let σ := live * traceExtracted ((amplitudeDensity (F₀ᴴ *ᵥ a)).submatrix E.symm E.symm) * liveᴴ
+          let σ := P.originalDecoderNativeActiveRow node member π decoded k a
           ∑ i : InactiveReports v, H i * σ * (H i)ᴴ
   else 0
 
@@ -97,7 +105,7 @@ ciphertext word and every complete original response. -/
 theorem originalNodeArbitraryTailClearDensity_active {n : ℕ}
     (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
     (k : RegisterKeys v 3)
-    (D : RegisterBasis v 42 → P.Ext node member → ℂ)
+    (D : RegisterBasis v 42 → P.OriginalDecoderExternalReference node member → ℂ)
     (K : Word v × Word v → Matrix (Qubits n) (RegisterBasis v 42 × P.Ref node member) ℂ) :
     let old (i : InactiveKeys v) := (originalDecoderFinalActivePadTape π decoded).symm (i,k)
     (Fintype.card (InactiveKeys v) : ℂ)⁻¹ • ∑ i : InactiveKeys v,
@@ -134,6 +142,7 @@ theorem originalNodeArbitraryTailClearDensity_active {n : ℕ}
       intro y _
       apply Finset.sum_congr rfl
       intro r _
+      unfold originalDecoderNativeActiveRow
       apply decoderActiveDensity_conjInstances
   · simp only [originalNodeArbitraryTailClearDensity,hw,if_false,Finset.sum_const_zero,smul_zero]
 

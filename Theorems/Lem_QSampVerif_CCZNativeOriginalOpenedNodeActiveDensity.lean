@@ -51,7 +51,8 @@ theorem originalNodeOpenedPhysicalDensity_activeAverage {n : ℕ}
   · have h (i : Inactive v) := P.originalNodeOpenedPhysicalDensity_consumedAverage node member split tr π b decoded
       unused η records lower cap F hw G i live
     dsimp only at h
-    simp only [if_pos hw,h,originalNodeAfterEncoderClearDensity,originalNodeAfterEncoderUseSum]
+    simp only [if_pos hw,h,originalNodeAfterEncoderClearDensity,originalNodeAfterEncoderUseSum,
+      originalNodeAfterEncoderHistories]
     rw [Finset.sum_comm,Finset.smul_sum]
     apply Finset.sum_congr rfl
     intro u _
