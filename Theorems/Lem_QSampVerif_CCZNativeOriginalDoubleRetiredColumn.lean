@@ -48,6 +48,34 @@ noncomputable def originalNodeDoubleRetiredClearColumn
     packetBankPadMatrix π k ⊗ₖ (1 : Matrix (P.Ext node member) (P.Ext node member) ℂ)
   fun x => (V *ᵥ P.originalNodeInactiveClearColumn node member decoded ψ i) (L.symm (l,x))
 
+private theorem decoderRetiredClearColumn_on {w : ℕ} {R : Type*} [Fintype R] [DecidableEq R]
+    (I : Fintype (OriginalDecoderPadReference w R)) (b : Fin 11 → BellLabel)
+    (ψ : OriginalDecoderPadReference w R → ℂ) (i : Inactive w) (x : RegisterBasis w 3 × R) :
+    letI := I
+    ((originalDecoderReceiverFrame b)ᴴ *ᵥ ψ) ((originalDecoderActiveBasis w R).symm (i,x)) =
+      originalDecoderRetiredClearColumn b ψ i x := by
+  have hI : I = instFintypeProd (OriginalDecoderOutsideData → Report w) (RegisterBasis w 11 × R) :=
+    Subsingleton.elim _ _
+  cases hI
+  rfl
+
+/-- The physical double retirement applies the final pad after the
+same clear inverse frame on the original one-bank retirement chart. -/
+theorem originalNodeDoubleRetiredClearColumn_eq_retired
+    (π : Equiv.Perm (Positions v)) (decoded : Fin 11 → BellLabel) (k : RegisterKeys v 3)
+    (ψ : P.Ret node member → ℂ) (i : Inactive v) (l : SyndromeRetiredBank v)
+    (x : RegisterBasis v 3 × P.Rest node member) :
+    let V : Matrix (RegisterBasis v 3 × P.Ext node member) _ ℂ :=
+      packetBankPadMatrix π k ⊗ₖ (1 : Matrix (P.Ext node member) (P.Ext node member) ℂ)
+    P.originalNodeDoubleRetiredClearColumn node member π decoded k ψ i l x =
+      (V *ᵥ originalDecoderRetiredClearColumn decoded ψ i)
+        ((P.originalDecoderActiveLowerBasis node member).symm (l,x)) := by
+  intro V
+  unfold originalNodeDoubleRetiredClearColumn
+  congr 1
+  funext a
+  exact decoderRetiredClearColumn_on (P.originalDecoderRetainedBasis_fintype node member) decoded ψ i a
+
 /-- In the exact original decoder density, tracing the two retired clear
 packet banks gives the sum of these pure joint columns. -/
 theorem originalNodeDoubleRetiredClearColumn_marginal
