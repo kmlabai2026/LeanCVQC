@@ -1,0 +1,170 @@
+import Theorems.Lem_QSampVerif_NativeFactorizableAcceptance
+import Theorems.Lem_QSampVerif_SourcePhysicalCoefficientBudget
+
+set_option autoImplicit false
+
+namespace QSampVerif
+
+open QAlgorithms
+open scoped Classical
+
+private theorem centered_sum_le {O I : Type*} [Fintype O]
+    (target : O → ℂ) (indices : Finset I) (rows : I → O → ℂ) :
+    acceptedL1 (centerAccepted target (∑ i ∈ indices, rows i)) ≤
+      ∑ i ∈ indices, acceptedL1 (centerAccepted target (rows i)) := by
+  simp only [map_sum, acceptedL1, Finset.sum_apply]
+  rw [Finset.sum_comm]
+  exact Finset.sum_le_sum fun _ _ => norm_sum_le _ _
+
+/-- The two source families on a signed cross term can have different
+rectangular operators and Fourier labels. Sum over their common raw records
+while retaining both individual reference budgets. -/
+theorem nativePhysicalCenteredCrossSum_le {O I J R : Type*}
+    [Fintype O] [Fintype I] [Fintype J] [Fintype R]
+    (target : O → ℂ) (output : I → J → R → O → ℂ)
+    (left : I → R → ℝ) (right : J → R → ℝ)
+    (hLeft : ∀ i r, 0 ≤ left i r) (hRight : ∀ j r, 0 ≤ right j r)
+    (error : ℝ) (hError : 0 ≤ error)
+    (hCross : ∀ i j r, acceptedL1 (centerAccepted target (output i j r)) ≤
+      error * Real.sqrt (left i r * right j r)) :
+    acceptedL1 (centerAccepted target (∑ i, ∑ j, ∑ r, output i j r)) ≤
+      error * (∑ i, Real.sqrt (∑ r, left i r)) * (∑ j, Real.sqrt (∑ r, right j r)) := by
+  calc
+    _ ≤ ∑ i, ∑ j, ∑ r, acceptedL1 (centerAccepted target (output i j r)) := by
+      refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun i _ => ?_)
+      exact (centered_sum_le target _ _).trans (Finset.sum_le_sum fun j _ => centered_sum_le target _ _)
+    _ ≤ ∑ i, ∑ j, error * (Real.sqrt (∑ r, left i r) * Real.sqrt (∑ r, right j r)) := by
+      refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => ?_
+      refine (Finset.sum_le_sum fun r _ => hCross i j r).trans ?_
+      rw [← Finset.mul_sum]
+      apply mul_le_mul_of_nonneg_left _ hError
+      simpa only [Real.sqrt_mul (hLeft i _)] using
+        Real.sum_sqrt_mul_sqrt_le Finset.univ (hLeft i) (hRight j)
+    _ = _ := by
+      rw [Finset.mul_sum (s := (Finset.univ : Finset I)), Finset.sum_mul]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun j _ => by ring
+
+/-- Refining by a common raw sign keeps the product of the two Fourier
+reference budgets, even when their label types differ. -/
+theorem nativePhysicalCrossSignBudget {I J S : Type*} [Fintype I] [Fintype J] [Fintype S]
+    (left : S → I → ℝ) (right : S → J → ℝ)
+    (hLeft : ∀ s i, 0 ≤ left s i) (hRight : ∀ s j, 0 ≤ right s j) :
+    (∑ s, (∑ i, Real.sqrt (left s i)) * (∑ j, Real.sqrt (right s j))) ≤
+      (∑ i, Real.sqrt (∑ s, left s i)) * (∑ j, Real.sqrt (∑ s, right s j)) := by
+  calc
+    _ = ∑ i, ∑ j, ∑ s, Real.sqrt (left s i) * Real.sqrt (right s j) := by
+      simp only [Finset.sum_mul, Finset.mul_sum]
+      rw [Finset.sum_comm (s := (Finset.univ : Finset S)) (t := (Finset.univ : Finset J))]
+      calc
+        _ = ∑ j, ∑ i, ∑ s, Real.sqrt (left s i) * Real.sqrt (right s j) :=
+          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+        _ = _ := Finset.sum_comm
+    _ ≤ ∑ i, ∑ j, Real.sqrt (∑ s, left s i) * Real.sqrt (∑ s, right s j) := by
+      exact Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ =>
+        Real.sum_sqrt_mul_sqrt_le Finset.univ (fun s => hLeft s i) (fun s => hRight s j)
+    _ = _ := by rw [Finset.sum_mul]; simp only [Finset.mul_sum]
+
+abbrev SourcePhysicalFourierIndex (j : ℕ) :=
+  Σ a : Finset (Fin j), (Fin a.card → Bool) × SourcePhysicalTypeLabels a
+
+/-- The two normalized Fourier families share only the raw sign
+refinement. The complete type and character choices cost at most
+`50^j` in the signed cross term. -/
+theorem nativePhysicalFourierCrossSignBudget (j : ℕ)
+    (left right : Bool → SourcePhysicalFourierIndex j → ℝ)
+    (hLeft : ∀ s i, 0 ≤ left s i) (hRight : ∀ s i, 0 ≤ right s i)
+    (hLeftMass : ∀ (a : Finset (Fin j)) (v : Fin a.card → Bool),
+      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, left s ⟨a,v,χ⟩) ≤ 1)
+    (hRightMass : ∀ (a : Finset (Fin j)) (v : Fin a.card → Bool),
+      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, right s ⟨a,v,χ⟩) ≤ 1) :
+    (∑ s, (∑ i, Real.sqrt (left s i)) * (∑ i, Real.sqrt (right s i))) ≤ (50 : ℝ)^j := by
+  let length (mass : Bool → SourcePhysicalFourierIndex j → ℝ) := ∑ i, Real.sqrt (∑ s, mass s i)
+  have hSquare (mass : Bool → SourcePhysicalFourierIndex j → ℝ) (hNonneg : ∀ s i, 0 ≤ mass s i)
+      (hMass : ∀ (a : Finset (Fin j)) (v : Fin a.card → Bool),
+        (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, mass s ⟨a,v,χ⟩) ≤ 1) :
+      length mass ^ 2 ≤ (50 : ℝ)^j := by
+    unfold length
+    rw [Fintype.sum_sigma]
+    simp only [Fintype.sum_prod_type]
+    let ref (a : Finset (Fin j)) (v : Fin a.card → Bool) (χ : SourcePhysicalTypeLabels a) :=
+      ∑ s, mass s ⟨a,v,χ⟩
+    have hRef (a) (v) (χ) : 0 ≤ ref a v χ := Finset.sum_nonneg fun s _ => hNonneg s ⟨a,v,χ⟩
+    have hBudget := sourcePhysicalTypeCoefficientBudget ref hRef hMass
+    simpa only [Fintype.sum_prod_type, ref] using hBudget
+  refine (nativePhysicalCrossSignBudget left right hLeft hRight).trans ?_
+  change length left * length right ≤ _
+  nlinarith [hSquare left hLeft hLeftMass, hSquare right hRight hRightMass,
+    sq_nonneg (length left-length right)]
+
+private theorem centered_smul {O : Type*} [Fintype O] (target output : O → ℂ) (c : ℂ) :
+    acceptedL1 (centerAccepted target (c • output)) = ‖c‖ * acceptedL1 (centerAccepted target output) := by
+  simp only [map_smul, acceptedL1, Pi.smul_apply, norm_smul, Finset.mul_sum]
+
+/-- Sum the centered physical contributions of the canonical marked
+families, including the original truth choices, nine-bit answer words,
+majority choice and padded Pauli tape. The phase can depend on the
+raw orientation sign group. -/
+theorem nativePhysicalCanonicalCentered_le {O : Type*} [Fintype O]
+    (K d t J M distance : ℕ) (h : ℝ) (target : O → ℂ)
+    (output : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
+      (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → O → ℂ)
+    (phase : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
+      (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → ℂ)
+    (weight : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
+      (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → ℝ)
+    (hPhase : ∀ j T f b q truth answers sign, ‖phase j T f b q truth answers sign‖ ≤ 1)
+    (hWeight : ∀ j T f b q truth answers, (∑ sign : Bool, weight j T f b q truth answers sign) ≤ (50 : ℝ)^j)
+    (hOutput : ∀ j T f b q truth answers sign,
+      acceptedL1 (centerAccepted target (output j T f b q truth answers sign)) ≤
+        (4*(16 : ℝ)^d*nativeFactorizableError J M distance h)*weight j T f b q truth answers sign) :
+    let scale : ℝ := (2 : ℝ)^t/(4 : ℝ)^t
+    let Y := ∑ j ∈ Finset.range d, (scale : ℂ) •
+      ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j, ∑ b : Bool, ∑ q : Fin t → Fin 4,
+        ∑ truth : Fin j → Bool, ∑ answers : Fin j → Qubits 9, ∑ f : ↥T → SourceDefectFamily,
+          ((∏ i : ↥T, sourceDefectCoefficient (f i) : ℝ) : ℂ) •
+            ∑ sign : Bool, phase j T f b q truth answers sign • output j T f b q truth answers sign
+    acceptedL1 (centerAccepted target Y) ≤
+      4*(16 : ℝ)^d*((2 : ℝ)^(t+1)*∑ j ∈ Finset.range d, (K.choose j : ℝ)*2^(60*j)) *
+        nativeFactorizableError J M distance h := by
+  intro scale Y
+  let error := 4*(16 : ℝ)^d*nativeFactorizableError J M distance h
+  have hError : 0 ≤ error := by
+    exact mul_nonneg (by positivity) (nativeFactorizableError_nonneg J M distance h)
+  have hScale : 0 ≤ scale := by unfold scale; positivity
+  let total := ∑ j ∈ Finset.range d, scale *
+    ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j, ∑ b : Bool, ∑ q : Fin t → Fin 4,
+      ∑ truth : Fin j → Bool, ∑ answers : Fin j → Qubits 9, ∑ f : ↥T → SourceDefectFamily,
+        |∏ i : ↥T, sourceDefectCoefficient (f i)| * ∑ sign : Bool, weight j T f b q truth answers sign
+  have hTerm (j : ℕ) (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) (b : Bool)
+      (q : Fin t → Fin 4) (truth : Fin j → Bool) (answers : Fin j → Qubits 9) (sign : Bool) :
+      acceptedL1 (centerAccepted target (phase j T f b q truth answers sign • output j T f b q truth answers sign)) ≤
+        error * weight j T f b q truth answers sign := by
+    rw [centered_smul]
+    refine (mul_le_mul_of_nonneg_right (hPhase j T f b q truth answers sign) ?_).trans ?_
+    · unfold acceptedL1
+      exact Finset.sum_nonneg fun _ _ => norm_nonneg _
+    · simpa only [one_mul] using hOutput j T f b q truth answers sign
+  have hCombined : acceptedL1 (centerAccepted target Y) ≤ total * error := by
+    simp only [total, Finset.sum_mul, mul_assoc, Finset.sum_mul]
+    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun j _ => ?_)
+    rw [centered_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hScale]
+    apply mul_le_mul_of_nonneg_left _ hScale
+    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun T _ => ?_)
+    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun b _ => ?_)
+    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun q _ => ?_)
+    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun truth _ => ?_)
+    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun answers _ => ?_)
+    refine (centered_sum_le target _ _).trans (Finset.sum_le_sum fun f _ => ?_)
+    rw [centered_smul, Complex.norm_real, Real.norm_eq_abs]
+    apply mul_le_mul_of_nonneg_left _ (abs_nonneg _)
+    exact (centered_sum_le target _ _).trans (Finset.sum_le_sum fun sign _ =>
+      (hTerm j T f b q truth answers sign).trans_eq (mul_comm _ _))
+  have hTotal : total ≤ (2 : ℝ)^(t+1)*∑ j ∈ Finset.range d, (K.choose j : ℝ)*2^(60*j) :=
+    sourcePhysicalCanonicalFamilyCoefficientBudget K d t weight hWeight
+  refine hCombined.trans ((mul_le_mul_of_nonneg_right hTotal hError).trans_eq ?_)
+  unfold error
+  ring
+
+end QSampVerif

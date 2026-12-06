@@ -12,7 +12,7 @@ open scoped Classical
 
 noncomputable section
 
-private abbrev TypeLabels {j : ℕ} (equatorial : Finset (Fin j)) :=
+abbrev SourcePhysicalTypeLabels {j : ℕ} (equatorial : Finset (Fin j)) :=
   (Fin equatorial.card → ZMod 8) × (Fin (j - equatorial.card) → ZMod 2)
 
 private theorem sum_eachSourceType (j : ℕ) :
@@ -32,18 +32,18 @@ local Fourier component and the type of each defective preparation.
 Only equatorial sites have a two-way split, giving the square-root
 coefficient budget `50^j` from the actual component index sets. -/
 theorem sourcePhysicalTypeCoefficientBudget {j : ℕ}
-    (reference : (a : Finset (Fin j)) → (Fin a.card → Bool) → TypeLabels a → ℝ)
+    (reference : (a : Finset (Fin j)) → (Fin a.card → Bool) → SourcePhysicalTypeLabels a → ℝ)
     (hNonneg : ∀ a v χ, 0 ≤ reference a v χ)
-    (hBudget : ∀ a v, ∑ χ : TypeLabels a, reference a v χ ≤ 1) :
-    (∑ a : Finset (Fin j), ∑ v : Fin a.card → Bool, ∑ χ : TypeLabels a, Real.sqrt (reference a v χ))^2 ≤
+    (hBudget : ∀ a v, ∑ χ : SourcePhysicalTypeLabels a, reference a v χ ≤ 1) :
+    (∑ a : Finset (Fin j), ∑ v : Fin a.card → Bool, ∑ χ : SourcePhysicalTypeLabels a, Real.sqrt (reference a v χ))^2 ≤
       (50 : ℝ)^j := by
   have hOne (a : Finset (Fin j)) (v : Fin a.card → Bool) :
-      ∑ χ : TypeLabels a, Real.sqrt (reference a v χ) ≤
+      ∑ χ : SourcePhysicalTypeLabels a, Real.sqrt (reference a v χ) ≤
         Real.sqrt ((8 : ℝ)^a.card * (2 : ℝ)^(j-a.card)) := by
-    have hCauchy := Real.sum_sqrt_mul_sqrt_le (Finset.univ : Finset (TypeLabels a))
+    have hCauchy := Real.sum_sqrt_mul_sqrt_le (Finset.univ : Finset (SourcePhysicalTypeLabels a))
       (hNonneg a v) (fun _ => zero_le_one (α := ℝ))
     simp only [Real.sqrt_one,mul_one,Finset.sum_const,Finset.card_univ,nsmul_eq_mul] at hCauchy
-    have hCard : ((Fintype.card (TypeLabels a) : ℕ) : ℝ) = (8 : ℝ)^a.card * (2 : ℝ)^(j-a.card) := by
+    have hCard : ((Fintype.card (SourcePhysicalTypeLabels a) : ℕ) : ℝ) = (8 : ℝ)^a.card * (2 : ℝ)^(j-a.card) := by
       rw [sourcePhaseCharacter_card]
       push_cast
       rfl
@@ -51,7 +51,7 @@ theorem sourcePhysicalTypeCoefficientBudget {j : ℕ}
     refine hCauchy.trans ?_
     simpa only [Real.sqrt_one,one_mul] using
       mul_le_mul_of_nonneg_right (Real.sqrt_le_sqrt (hBudget a v)) (Real.sqrt_nonneg _)
-  have hTotal : (∑ a : Finset (Fin j), ∑ v : Fin a.card → Bool, ∑ χ : TypeLabels a, Real.sqrt (reference a v χ)) ≤
+  have hTotal : (∑ a : Finset (Fin j), ∑ v : Fin a.card → Bool, ∑ χ : SourcePhysicalTypeLabels a, Real.sqrt (reference a v χ)) ≤
       (2 * Real.sqrt 8 + Real.sqrt 2)^j := by
     rw [← sum_eachSourceType]
     apply Finset.sum_le_sum
@@ -61,7 +61,7 @@ theorem sourcePhysicalTypeCoefficientBudget {j : ℕ}
         Finset.sum_le_sum (fun v _ => hOne a v)
       _ = _ := by simp
   have hPos : 0 ≤ ∑ a : Finset (Fin j), ∑ v : Fin a.card → Bool,
-      ∑ χ : TypeLabels a, Real.sqrt (reference a v χ) := by positivity
+      ∑ χ : SourcePhysicalTypeLabels a, Real.sqrt (reference a v χ) := by positivity
   apply (pow_le_pow_left₀ hPos hTotal 2).trans_eq
   rw [← preparationTypeBudget_eq,preparationTypeBudget_sq]
 
