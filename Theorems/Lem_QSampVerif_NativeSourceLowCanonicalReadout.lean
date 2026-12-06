@@ -63,4 +63,35 @@ theorem nativeSourceLowWindowObservable_eq_canonical {rounds bits : ℕ}
       rw [dif_neg hFull]
     rw [hZero,mul_zero]
 
+/-- The canonical constant anchor is also constant on each retained
+position of the original source clock. -/
+theorem nativeSourceWindowKeptAnchor_zero {rounds : ℕ} (W : RSPKeepWindows) :
+    nativeSourceWindowKeptAnchor W (fun _ : Fin rounds => (0 : Fin 9)) = fun _ => 0 := by
+  funext j
+  unfold nativeSourceWindowKeptAnchor
+  split <;> rfl
+
+/-- Canonical pair payoff representation for the constant extraction
+anchor used by the original grouped verifier. -/
+theorem nativeSourceLowWindowObservable_zeroAnchor {rounds bits : ℕ}
+    (P : Prover) (S : QFHEScheme) (κ L C₀ d : ℕ) (modes : List RSPComputationMode) (hdK : d ≤ modes.length)
+    (code : Str) (reference : Question 9)
+    (setup : Fin rounds → RSPAttemptSetupCoins bits) (cipher : Fin rounds → RSPAttemptCipherCoins S κ L)
+    (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ)
+    (hReject : ∀ log, rspAttemptChecks C₀ d modes.length log = false → effect log = 0) :
+    let K := modes.length
+    let coins := rspSourceSectionCoins setup cipher
+    let request := rspIndexedRequest C₀ d modes coins
+    let windows := rspSourceKeepWindows (rspIndexedChoice C₀ K d coins) K rounds
+    let choose := nativeWindowChoice reference (sourceFirstDecoder code) (fun _ => 0) (nativeSourceWindowKeptAxes windows request)
+    let state := nativeSourceLowFamilyState P S κ L (Matrix.vecMulVec (zeroState P.n) (star (zeroState P.n))) windows
+      (fun _ => 0) (sourceFirstDecoder code) (fun j _ => request j) choose d
+    nativeSourceHistoryObservable P.n windows.before.length (fun h => effect (nativeSourceGroupedLog K request h)) state =
+      ∑ j ∈ Finset.range d, ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j,
+        ∑ f : ↥T → SourceDefectFamily, (∏ i : ↥T, sourceDefectCoefficient (f i)) *
+          (nativeSourceCanonicalLowPayoffs S reference P C₀ d κ L modes code (fun _ => 0) setup cipher T f effect).1 := by
+  have h := nativeSourceLowWindowObservable_eq_canonical P S κ L C₀ d modes hdK code reference
+    (fun _ => 0) setup cipher effect hReject
+  simpa only [nativeSourceWindowKeptAnchor_zero] using h
+
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
