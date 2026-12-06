@@ -65,6 +65,25 @@ theorem originalTerminalSelectedDyads_average_read {A I S O Y J : Type*}
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
 
+/-- The reference trace is the sum of the same pure entering
+graph-product weights used by the selected-pad observer. -/
+theorem originalTerminalSelectedDyads_average_trace {A I S O J : Type*}
+    [Fintype A] [Fintype I] [DecidableEq I] [Fintype S] [DecidableEq S] [Fintype O] [Fintype J]
+    (e : A ↪ I) (pad : J → Matrix ((A → Bool) × S) ((A → Bool) × S) ℂ)
+    (G : (Drop e → Bool) → Matrix O ((A → Bool) × S) ℂ)
+    (u : (Drop e → Bool) → (A → Bool) × S → ℂ) (enumerate : Fintype (Drop e → Bool)) (w : ℝ) :
+    let _ : Fintype (Drop e → Bool) := enumerate
+    w * ∑ p, (mbqcOriginalTerminalSelectedDyads e (pad p) G G u u).trace.re =
+      ∑ z : Drop e → Bool, ∑ a : Drop e → Bool, w * ∑ p, bornWeight (G z *ᵥ (pad p *ᵥ u a)) := by
+  intro _
+  have hBorn (x : O → ℂ) : (amplitudeDensity x).trace.re = bornWeight x := by
+    simpa only [refMass,Matrix.one_mul,Matrix.mul_one,Matrix.conjTranspose_one,Matrix.one_mulVec,amplitudeDensity,bornWeight] using
+      refMass_ket x (1 : Matrix O O ℂ)
+  have h := congrArg Complex.re (originalTerminalSelectedDyads_average_read e pad G u
+    (fun _ => Matrix.traceLinearMap O ℂ ℂ) enumerate (w : ℂ))
+  simpa only [Matrix.traceLinearMap_apply,smul_eq_mul,Complex.re_sum,Complex.mul_re,Complex.ofReal_re,
+    Complex.ofReal_im,zero_mul,sub_zero,hBorn] using h
+
 private theorem originalGraphPositiveRead_product {S O Y : Type*}
     [Fintype S] [DecidableEq S] [Fintype O] [AddCommMonoid Y] [Module ℂ Y] {K : ℕ}
     (marks : Finset (Fin K)) :
@@ -165,6 +184,55 @@ theorem originalRosterGraphFourierPositiveRecord {P : Prover} {S Y : Type*}
           c • jobs[a.1].plainResourceColumn v (R.originalJobSecret a.1) π at hArm
   refine R.originalGraphPositiveRead_product marks r.pauli r.correction aux G f (out.clear ∘ E.symm) η read ?_
   exact hArm.imp (fun hZero => by rw [hZero]; rfl) id
+
+/-- The same positive graph factorization holds before applying the
+observer, so its literal accepted output and its reference trace
+use the very same discarded words and graph resource columns. -/
+theorem originalRosterGraphFourierPositiveDensity {P : Prover} {S : Type*}
+    [Fintype S] [DecidableEq S] {K e z cap start : ℕ}
+    (hv : 1 ≤ v) (fit : mbqcPlanVertices (Plans v d bits π jobs tapes) ≤ K) (marks : Finset (Fin K))
+    (eq : Fin e ↪ Vertices (Plans v d bits π jobs tapes)) (co : Fin z ↪ Vertices (Plans v d bits π jobs tapes))
+    (hEq : ∀ j, let a := eq j; mbqcCopySourceSlot (Plans v d bits π jobs tapes) fit a.1 a.2.val.1 a.2.val.2 ∈ marks)
+    (hCo : ∀ j, let a := co j; mbqcCopySourceSlot (Plans v d bits π jobs tapes) fit a.1 a.2.val.1 a.2.val.2 ∈ marks)
+    (X : Label e z → Matrix (Qubits P.n) (MBQCOriginalRosterBasis (Plans v d bits π jobs tapes) S 0) ℂ)
+    (frequency : Label e z) (η : S → ℂ)
+    (r : MBQCOriginalRankedGraphRecord P (Plans v d bits π jobs tapes) S cap start)
+    (hCols : ∀ i : I (Plans v d bits π jobs tapes), 0 < (Plans v d bits π jobs tapes)[i].shape.columns)
+    (decoded : NativeFramedOutcomes r.width r.accepts 0 r.count) (aux : Matrix S S ℂ) :
+    let plans := Plans v d bits π jobs tapes
+    let selected := R.originalRosterTerminalByLeaf
+    let bad := R.originalRosterGraphRecordBad marks r.pauli
+    let input := mbqcOriginalRosterClearProduct (mbqcOriginalGraphModeInput plans) η
+    let u := mbqcOriginalRosterSourceFourierSide eq co X input frequency
+    let out := r.out u decoded
+    let _E := mbqcOriginalRosterTerminalFlatEquiv plans S r.last_ge hCols
+    let F := mbqcOriginalRosterTerminalFlatCharacters plans r.last_ge hCols
+    let G := r.matrix hCols out
+    let f := F out.charge
+    let q (p : SelectedRows v d jobs → ZMod 2 × ZMod 2) := r.selectedDiagonal hCols u selected aux decoded p
+    (∀ p, q p = 0) ∨ ∃ factor : ∀ i : I plans, (Fin plans[i].shape.rows → Bool) → ℂ,
+      (∀ (discarded : Drop selected → Bool) (a : Leaves d jobs), a ∉ bad →
+        ∃ c : ℂ, R.originalRosterGraphRecordColumns factor discarded a.1 a.2 =
+          c • jobs[a.1].plainResourceColumn v (R.originalJobSecret a.1) π) ∧
+      let op := mbqcOriginalTerminalSelectedOperator selected r.correction G f
+      let columns := R.originalRosterGraphRecordColumns factor
+      let ref := fun a => R.originalRosterGraphRecordSpectator factor a η
+      let vec a := originalRosterGraphColumnVector (columns a) (ref a)
+      ∀ p, q p = mbqcOriginalTerminalSelectedDyads selected (mbqcOriginalTerminalBankPauli p aux) op op vec vec := by
+  intro plans selected bad input u out E F G f q
+  have hArm := R.originalRosterGraphFourierTerminalArm hv fit marks eq co hEq hCo X frequency η hCols cap
+    (fun k => nativePacketProverStep P (start+k)) r.raw r.pauli r.angle r.frames decoded
+  change out.clear = 0 ∨ ∃ factor : ∀ i : I plans, (Fin plans[i].shape.rows → Bool) → ℂ,
+      mbqcOriginalTerminalCharacterGauge f *ᵥ (out.clear ∘ E.symm) =
+        (fun p : (Rows plans → Bool) × S => (∏ i, factor i (fun a => p.1 ⟨i,a⟩)) * η p.2) ∧
+      ∀ (discarded : Drop selected → Bool) (a : Leaves d jobs), a ∉ bad →
+        ∃ c : ℂ, R.originalRosterGraphRecordColumns factor discarded a.1 a.2 =
+          c • jobs[a.1].plainResourceColumn v (R.originalJobSecret a.1) π at hArm
+  rcases hArm with hZero | ⟨factor,hFactor,hClean⟩
+  · have hClear : out.clear ∘ E.symm = 0 := by rw [hZero]; rfl
+    exact Or.inl (fun p => mbqcOriginalGraphSelectedRead_zero_left selected r.correction p aux G G _ _ f f hClear LinearMap.id)
+  exact Or.inr ⟨factor,hClean,fun p => R.originalRosterGraphRecordedOutput r.correction p aux G G
+    (out.clear ∘ E.symm) (out.clear ∘ E.symm) f f factor factor η η hFactor hFactor LinearMap.id⟩
 
 end
 
