@@ -58,4 +58,30 @@ theorem originalNormalizedParent_factor {A : Type*} [Fintype A] (ψ : A → ℂ)
     · simp [h]
     · rw [inv_mul_cancel₀ h]
 
+/-- Keep every intermediate clear parent normalized. A zero branch
+may use a fixed normalized fallback because its carried weight is zero. -/
+noncomputable def originalUnitParent {A : Type*} [Fintype A] (ψ fallback : A → ℂ) : A → ℂ :=
+  if nativePlainMass ψ = 0 then fallback else originalNormalizedParent ψ
+
+theorem originalUnitParent_factor {A : Type*} [Fintype A] (ψ fallback : A → ℂ)
+    (hFallback : nativePlainMass fallback = 1) :
+    let w := nativePlainMass ψ
+    let c : ℂ := Real.sqrt w
+    let φ := originalUnitParent ψ fallback
+    ψ = c • φ ∧ ‖c‖^2 = w ∧ nativePlainMass φ = 1 := by
+  intro w c φ
+  obtain ⟨hψ,hc,_⟩ := originalNormalizedParent_factor ψ
+  refine ⟨?_,hc,?_⟩
+  · by_cases h : nativePlainMass ψ = 0
+    · have hZero : ψ = 0 := plainMass_eq_zero ψ h
+      have hC : c = 0 := by dsimp only [c,w]; rw [h,Real.sqrt_zero,Complex.ofReal_zero]
+      rw [hC,zero_smul,hZero]
+    · simpa only [φ,originalUnitParent,if_neg h] using hψ
+  · by_cases h : nativePlainMass ψ = 0
+    · simpa only [φ,originalUnitParent,if_pos h] using hFallback
+    · rw [show φ = originalNormalizedParent ψ from if_neg h]
+      unfold originalNormalizedParent
+      rw [plainMass_smul,norm_inv,inv_pow,hc]
+      exact inv_mul_cancel₀ h
+
 end QSampVerif.TriorthogonalCCZ

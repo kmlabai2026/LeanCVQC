@@ -74,7 +74,7 @@ theorem originalCCZFrontierReference_nextOutside_pos
   rw [hEq]
   exact (hΩ.submatrix f).mul_mul_conjTranspose_same D
 
-private theorem originalFrontierReference_reindex {w n k l m dim : ℕ} {I S : Type*}
+theorem originalFrontierReference_reindex {w n k l m dim : ℕ} {I S : Type*}
     (p : Fin k × Fin (3*7^w) ↪ Fin dim) (q : Fin l × Fin (3*7^w) ↪ Fin dim)
     (all : Fin n × Fin (3*7^w) ↪ Fin dim) (a : Fin 3 × Fin (3*7^w) ↪ Fin dim)
     (next : Fin m × Fin (3*7^w) ↪ Fin dim)
@@ -108,7 +108,7 @@ private theorem originalFrontierReference_reindex {w n k l m dim : ℕ} {I S : T
   by_cases h : (E x).2 = raw ∧ (E y).2 = raw <;>
     simp only [fixed,Matrix.of_apply,h,true_and,if_true,if_false,mul_one,mul_zero]
 
-private theorem oldOutside_unchanged {w n m dim : ℕ}
+theorem oldOutside_unchanged {w n m dim : ℕ}
     (old : Fin n × Fin (3*7^w) ↪ Fin dim) (next : Fin m × Fin (3*7^w) ↪ Fin dim)
     (hSubset : Set.range next ⊆ Set.range old) (x : Qubits dim) :
     (ambientPacketBasis old ((ambientPacketBasis next).symm (0,(ambientPacketBasis next x).2))).2 =
