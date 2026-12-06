@@ -1,6 +1,7 @@
-import Theorems.Lem_QSampVerif_CCZNativeOriginalReconstructedDecoderBudget
+import Theorems.Lem_QSampVerif_CCZNativeOriginalReconstructedRefinementBudget
 import Theorems.Lem_QSampVerif_CCZNativeOriginalCleanLowerAverage
 import Theorems.Lem_QSampVerif_CCZNativeOriginalReconstructedRetiredDensity
+import Theorems.Lem_QSampVerif_CCZNativeOriginalFixedUseRetirement
 
 set_option autoImplicit false
 set_option maxHeartbeats 650000
@@ -116,7 +117,8 @@ private theorem decoderNestedRef_sum {v : ℕ} {R B I : Type*}
     ← Finset.mul_sum]
   ring
 
-private noncomputable def decoderReferenceMass {v : ℕ} {R B : Type*}
+/-- Reference mass on the decoder's paired physical packet coordinates. -/
+noncomputable def originalDecoderReferenceMass {v : ℕ} {R B : Type*}
     [Fintype R] [Fintype B]
     (ρ : Matrix (OriginalDecoderPadReference v R) (OriginalDecoderPadReference v R) ℂ)
     (G : Matrix B (OriginalDecoderPadReference v R) ℂ) : ℝ :=
@@ -134,9 +136,9 @@ theorem originalDecoderLowerRetained_referenceMass {B : Type*} [Fintype B]
     let ξ (a : P.Ext node member) := f (L a).1 * η (L a).2
     let Ω := (liveReference (SyndromeRetiredBank v) (amplitudeDensity η)).submatrix L L
     (Fintype.card (Lower v) : ℝ)⁻¹ *
-      ∑ l : Lower v, decoderReferenceMass ((liveReference (Bank v) (amplitudeDensity ξ)).submatrix E E)
+      ∑ l : Lower v, originalDecoderReferenceMass ((liveReference (Bank v) (amplitudeDensity ξ)).submatrix E E)
         (originalDecoderWithExternalReference G (U l)) =
-      nativePlainMass f * decoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) Ω)) G := by
+      nativePlainMass f * originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) Ω)) G := by
   intro E L U ξ Ω
   let c := (Fintype.card (Lower v) : ℝ)⁻¹
   let ρ := amplitudeDensity ξ
@@ -145,18 +147,18 @@ theorem originalDecoderLowerRetained_referenceMass {B : Type*} [Fintype B]
   have hLower : (c : ℂ) • (∑ l : Lower v, U l * ρ * (U l)ᴴ) = ((nativePlainMass f : ℝ) : ℂ) • Ω := by
     simpa only [c,Complex.ofReal_inv,Complex.ofReal_natCast] using
       P.originalDecoderExternalLowerAmplitude_average node member π f η
-  change c * (∑ l : Lower v, decoderReferenceMass ((liveReference (Bank v) ρ).submatrix E E)
+  change c * (∑ l : Lower v, originalDecoderReferenceMass ((liveReference (Bank v) ρ).submatrix E E)
     (originalDecoderWithExternalReference G (U l))) = _
   rw [hRef]
-  have hPoint (l : Lower v) : decoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) ρ))
+  have hPoint (l : Lower v) : originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) ρ))
       (originalDecoderWithExternalReference G (U l)) =
-      decoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) (U l * ρ * (U l)ᴴ))) G :=
+      originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) (U l * ρ * (U l)ᴴ))) G :=
     decoderNestedRef_refMass (R := P.Ext node member) (U l) ρ G
-  rw [show (∑ l : Lower v, decoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) ρ))
+  rw [show (∑ l : Lower v, originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) ρ))
       (originalDecoderWithExternalReference G (U l))) =
-      ∑ l : Lower v, decoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) (U l * ρ * (U l)ᴴ))) G
+      ∑ l : Lower v, originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) (U l * ρ * (U l)ᴴ))) G
     from Finset.sum_congr rfl (fun l _ => hPoint l)]
-  unfold decoderReferenceMass
+  unfold originalDecoderReferenceMass
   rw [decoderNestedRef_sum]
   rw [hLower]
   simp only [← refMass_realScale,liveReference,Matrix.kronecker_smul]
@@ -165,15 +167,56 @@ private abbrev UseTape (v : ℕ) := ∀ k : Fin (14*10),
   (Fin ((nativeUseLayerGroup k).width v) → ZMod 2) ×
     (Fin ((nativeUseLayerGroup k).width v) → ZMod 2)
 
-private noncomputable def decoderTraceAt {v n : ℕ} {R : Type} {B : Type*}
+/-- The accepted original decoder trace for a prescribed retained key. -/
+noncomputable def originalDecoderRetainedTrace {v n : ℕ} {R : Type} {B : Type*}
     [Fintype R] [DecidableEq R] [Fintype B]
     (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n)
     (decoded : Fin 11 → BellLabel) (d : OriginalDecoderPauliTape v)
-    (bad : Fin 14) (syn : SyndromeRegisters (Pad (Positions v))) (ξ : R → ℂ)
+    (φ : (Fin 11 → BellRecord v) → OriginalDecoderPadReference v R → ℂ)
     (G : Matrix B (OriginalDecoderPadReference v R) ℂ) (o : OriginalDecoderOutsidePads v) : ℝ :=
   let W := G * originalDecoderRetainedPad π o (1 : Matrix R R ℂ)
   (originalDecoderLiteralClearDensity π cap F decoded (originalDecoderAbsolutePauliTape d)
-    (originalDecoderReconstructedRows π bad syn ξ) W).trace.re
+    φ W).trace.re
+
+private theorem originalDecoderLowerRetained_sum_le {B : Type*} [Fintype B]
+    (π : Equiv.Perm (Positions v)) (f : SyndromeRetiredBank v → ℂ) (η : P.Rest node member → ℂ)
+    (G : Matrix B (OriginalDecoderPadReference v (P.Ext node member)) ℂ)
+    (r : Lower v → OriginalDecoderOutsidePads v → ℝ) (test : Prop) [Decidable test]
+    (hPoint : ∀ l : Lower v,
+      let E := originalDecoderRetainedReportEquiv v (P.Ext node member)
+      let L := P.originalDecoderLowerBasis node member
+      let U := P.originalDecoderExternalLowerPad node member π l
+      let ξ (a : P.Ext node member) := f (L a).1 * η (L a).2
+      let C := (liveReference (Bank v) (amplitudeDensity ξ)).submatrix E E
+      (Fintype.card (OriginalDecoderOutsidePads v) : ℝ)⁻¹ * (∑ o, r l o) ≤
+        if test then originalDecoderReferenceMass C (originalDecoderWithExternalReference G U) else 0) :
+    let L := P.originalDecoderLowerBasis node member
+    let Ω := (liveReference (SyndromeRetiredBank v) (amplitudeDensity η)).submatrix L L
+    (Fintype.card (Lower v) : ℝ)⁻¹ *
+      ∑ l : Lower v, (Fintype.card (OriginalDecoderOutsidePads v) : ℝ)⁻¹ *
+        ∑ o : OriginalDecoderOutsidePads v, r l o ≤
+      if test then nativePlainMass f * originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) Ω)) G
+      else 0 := by
+  intro L Ω
+  let U (l : Lower v) := P.originalDecoderExternalLowerPad node member π l
+  let ξ (a : P.Ext node member) := f (L a).1 * η (L a).2
+  let E := originalDecoderRetainedReportEquiv v (P.Ext node member)
+  let C := (liveReference (Bank v) (amplitudeDensity ξ)).submatrix E E
+  let c := (Fintype.card (Lower v) : ℝ)⁻¹
+  let a := (Fintype.card (OriginalDecoderOutsidePads v) : ℝ)⁻¹
+  change c * (∑ l : Lower v, a * ∑ o, r l o) ≤ if test then _ else 0
+  have hc : 0 ≤ c := inv_nonneg.mpr (Nat.cast_nonneg _)
+  by_cases h : test
+  · rw [if_pos h]
+    have hSum : (∑ l : Lower v, a * ∑ o, r l o) ≤
+        ∑ l : Lower v, originalDecoderReferenceMass C (originalDecoderWithExternalReference G (U l)) :=
+      Finset.sum_le_sum fun l _ => by simpa only [if_pos h] using hPoint l
+    have he := P.originalDecoderLowerRetained_referenceMass node member π f η G
+    exact (mul_le_mul_of_nonneg_left hSum hc).trans_eq he
+  · rw [if_neg h,← mul_zero c]
+    apply mul_le_mul_of_nonneg_left _ hc
+    rw [← Finset.sum_const_zero]
+    exact Finset.sum_le_sum fun l _ => by simpa only [if_neg h] using hPoint l
 
 /-- Both independent original key averages at a reconstructed Bell cut
 give a trap-filtered charge to the precisely normalized surviving
@@ -191,37 +234,108 @@ theorem originalDecoderLowerRetained_uniformBound {n : ℕ} {B : Type*} [Fintype
     let ξ (a : P.Ext node member) := f (L a).1 * η (L a).2
     let Ω := (liveReference (SyndromeRetiredBank v) (amplitudeDensity η)).submatrix L L
     let r (l : Lower v) (o : OriginalDecoderOutsidePads v) :=
-      decoderTraceAt π cap F decoded d bad syn ξ (originalDecoderWithExternalReference G (U l)) o
+      originalDecoderRetainedTrace π cap F decoded d (originalDecoderReconstructedRows π bad syn ξ)
+        (originalDecoderWithExternalReference G (U l)) o
     (Fintype.card (Lower v) : ℝ)⁻¹ *
       ∑ l : Lower v, (Fintype.card (OriginalDecoderOutsidePads v) : ℝ)⁻¹ *
         ∑ o : OriginalDecoderOutsidePads v, r l o ≤
       if (oneBadReadSupport v split bad q syn (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d))
           (.inr j)).map π.symm.toEmbedding ⊆ (oneBadReadBasis (split := split) (bad := bad) (.inr j)).unchecked
-      then nativePlainMass f * decoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) Ω)) G
+      then nativePlainMass f * originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) Ω)) G
       else 0 := by
   intro L U ξ Ω r
-  let E := originalDecoderRetainedReportEquiv v (P.Ext node member)
-  let c := (Fintype.card (Lower v) : ℝ)⁻¹
-  let a := (Fintype.card (OriginalDecoderOutsidePads v) : ℝ)⁻¹
-  let C := (liveReference (Bank v) (amplitudeDensity ξ)).submatrix E E
-  let test := (oneBadReadSupport v split bad q syn (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d))
-    (.inr j)).map π.symm.toEmbedding ⊆ (oneBadReadBasis (split := split) (bad := bad) (.inr j)).unchecked
-  have hPoint (l : Lower v) : a * (∑ o : OriginalDecoderOutsidePads v, r l o) ≤
-      if test then decoderReferenceMass C (originalDecoderWithExternalReference G (U l)) else 0 :=
-    originalDecoderReconstructed_uniformBound (R := P.Ext node member) π cap F decoded d split bad q syn ξ
-      (originalDecoderWithExternalReference G (U l)) hWidth j
-  change c * (∑ l : Lower v, a * ∑ o, r l o) ≤ if test then _ else 0
-  have hc : 0 ≤ c := inv_nonneg.mpr (Nat.cast_nonneg _)
-  by_cases h : test
-  · rw [if_pos h]
-    have hSum : (∑ l : Lower v, a * ∑ o, r l o) ≤
-        ∑ l : Lower v, decoderReferenceMass C (originalDecoderWithExternalReference G (U l)) :=
-      Finset.sum_le_sum fun l _ => by simpa only [if_pos h] using hPoint l
-    have he := P.originalDecoderLowerRetained_referenceMass node member π f η G
-    exact (mul_le_mul_of_nonneg_left hSum hc).trans_eq he
-  · rw [if_neg h,← mul_zero c]
-    apply mul_le_mul_of_nonneg_left _ hc
-    rw [← Finset.sum_const_zero]
-    exact Finset.sum_le_sum fun l _ => by simpa only [if_neg h] using hPoint l
+  apply P.originalDecoderLowerRetained_sum_le node member π f η G r
+  intro l
+  exact originalDecoderReconstructed_uniformBound (R := P.Ext node member) π cap F decoded d split bad q syn ξ
+    (originalDecoderWithExternalReference G (U l)) hWidth j
+
+/-- The original lower and retained Bell key averages charge one joint
+ciphertext reference across every compatible decoded Bell label. -/
+theorem originalDecoderLowerRetained_allLabels_uniformBound {n : ℕ} {B : Type*} [Fintype B]
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n)
+    (d : OriginalDecoderPauliTape v)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (bad : Fin 14) (q : UseTape v)
+    (syn : SyndromeRegisters (Pad (Positions v))) (f : SyndromeRetiredBank v → ℂ)
+    (η : P.Rest node member → ℂ) (G : Matrix B (OriginalDecoderPadReference v (P.Ext node member)) ℂ)
+    (hWidth : ∀ j : Fin 11, 2*(3*7^v) ≤ ((List.ofFn (F.raw j)).take cap).length)
+    (j : Fin 11 × Fin 2) :
+    let L := P.originalDecoderLowerBasis node member
+    let U (l : Lower v) := P.originalDecoderExternalLowerPad node member π l
+    let ξ (a : P.Ext node member) := f (L a).1 * η (L a).2
+    let Ω := (liveReference (SyndromeRetiredBank v) (amplitudeDensity η)).submatrix L L
+    let r (l : Lower v) (o : OriginalDecoderOutsidePads v) :=
+      ∑ decoded : Fin 11 → BellLabel, originalDecoderRetainedTrace π cap F decoded d (originalDecoderReconstructedRows π bad syn ξ)
+        (originalDecoderWithExternalReference G (U l)) o
+    (Fintype.card (Lower v) : ℝ)⁻¹ *
+      ∑ l : Lower v, (Fintype.card (OriginalDecoderOutsidePads v) : ℝ)⁻¹ *
+        ∑ o : OriginalDecoderOutsidePads v, r l o ≤
+      if (oneBadReadSupport v split bad q syn (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d))
+          (.inr j)).map π.symm.toEmbedding ⊆ (oneBadReadBasis (split := split) (bad := bad) (.inr j)).unchecked
+      then nativePlainMass f * originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) Ω)) G
+      else 0 := by
+  intro L U ξ Ω r
+  apply P.originalDecoderLowerRetained_sum_le node member π f η G r
+  intro l
+  exact originalDecoderReconstructed_allLabels_uniformBound (R := P.Ext node member) π cap F d split bad q syn ξ
+    (originalDecoderWithExternalReference G (U l)) hWidth j
+
+private theorem liveReference_placedExternal_conjugate {A R S : Type*}
+    [Fintype A] [DecidableEq A] [Fintype R] [DecidableEq R] [Fintype S] [DecidableEq S]
+    (L : S ≃ A × R) (X ρ : Matrix R R ℂ) :
+    let V := ((1 : Matrix A A ℂ) ⊗ₖ X).submatrix L L
+    V * (liveReference A ρ).submatrix L L * Vᴴ = (liveReference A (X*ρ*Xᴴ)).submatrix L L := by
+  intro V
+  rw [Matrix.conjTranspose_submatrix]
+  calc
+    _ = (((1 : Matrix A A ℂ) ⊗ₖ X) * liveReference A ρ * ((1 : Matrix A A ℂ) ⊗ₖ X)ᴴ).submatrix L L := by
+      rw [Matrix.submatrix_mul_equiv,Matrix.submatrix_mul_equiv]
+    _ = _ := congrArg (fun M : Matrix (A × R) (A × R) ℂ => M.submatrix L L)
+      (decoderLiveReference_conjugateExternal X ρ)
+
+/-- The coherent remainder may be projected onto the one completed
+original native use reply already fixed in the outer ciphertext map.
+This inserts exactly the raw basis register in the node reference. -/
+theorem originalDecoderLowerRetained_fixedReference {B : Type*} [Fintype B]
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (raw : Fin 14 → UseBankReports v)
+    (η : P.OriginalNodePassiveSpectators node member → ℂ)
+    (G : Matrix B (OriginalDecoderPadReference v (P.Ext node member)) ℂ)
+    (hG : originalDecoderWithExternalReference G
+      (P.originalNodeDecoderFixedUseRecord node member split tr raw) = G) :
+    let L := P.originalDecoderLowerBasis node member
+    let D := P.originalNodeParentReferenceEquiv node member split tr
+    let ξ : P.Rest node member → ℂ := fun a => η (D a).2
+    let δ : Matrix (Fin 14 → UseBankReports v) (Fin 14 → UseBankReports v) ℂ :=
+      Matrix.of (fun a b => if a = raw ∧ b = raw then 1 else 0)
+    let Ω₀ := (liveReference (SyndromeRetiredBank v) (amplitudeDensity ξ)).submatrix L L
+    let Ω₁ := (liveReference (SyndromeRetiredBank v) ((δ ⊗ₖ amplitudeDensity η).submatrix D D)).submatrix L L
+    originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) Ω₀)) G =
+      originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) Ω₁)) G := by
+  intro L D ξ δ Ω₀ Ω₁
+  let V := P.originalNodeDecoderFixedUseRecord node member split tr raw
+  let U := P.originalNodeRetiredFixedUseRecord node member split tr raw
+  have hRet : U * amplitudeDensity ξ * Uᴴ = (δ ⊗ₖ amplitudeDensity η).submatrix D D := by
+    have hKet (a : P.Rest node member) : (U *ᵥ ξ) a = if (D a).1 = raw then ξ a else 0 := by
+      change (Matrix.diagonal (fun z : P.Rest node member => if (D z).1 = raw then (1 : ℂ) else 0) *ᵥ ξ) a = _
+      rw [Matrix.mulVec_diagonal]
+      split <;> simp
+    rw [← syndromeDecoderDensity_mulVec]
+    ext a b
+    simp only [amplitudeDensity,Matrix.vecMulVec_apply,Matrix.submatrix_apply,Matrix.kroneckerMap_apply,Pi.star_apply,
+      δ,Matrix.of_apply,hKet,ξ]
+    by_cases ha : (D a).1 = raw <;> by_cases hb : (D b).1 = raw <;>
+      simp [ha,hb]
+  have hV : V * Ω₀ * Vᴴ = Ω₁ := by
+    have he := P.originalNodeDecoderFixedUseRecord_lower node member split tr raw
+    dsimp only at he
+    rw [show V = ((1 : Matrix (SyndromeRetiredBank v) (SyndromeRetiredBank v) ℂ) ⊗ₖ U).submatrix L L from he]
+    exact (liveReference_placedExternal_conjugate L U (amplitudeDensity ξ)).trans
+      (congrArg (fun M => (liveReference (SyndromeRetiredBank v) M).submatrix L L) hRet)
+  have h := decoderNestedRef_refMass (R := P.Ext node member) V Ω₀ G
+  change originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) Ω₀))
+      (originalDecoderWithExternalReference G V) =
+    originalDecoderReferenceMass (liveReference (Old v) (liveReference (Fresh v) (V * Ω₀ * Vᴴ))) G at h
+  rw [show originalDecoderWithExternalReference G V = G from hG,hV] at h
+  exact h
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

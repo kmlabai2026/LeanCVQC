@@ -9,7 +9,7 @@ open scoped Matrix Kronecker MatrixOrder ComplexOrder
 private abbrev Word (m : ℕ) := Fin m → ZMod 2
 private abbrev Key (m : ℕ) := Word m × Word m
 
-private theorem liveReference_pos {L S : Type*} [Fintype L] [Finite S] [DecidableEq L]
+theorem liveReference_pos {L S : Type*} [Fintype L] [Finite S] [DecidableEq L]
     (Ω : Matrix S S ℂ) (hΩ : Ω.PosSemidef) : (liveReference L Ω).PosSemidef := by
   let d : ℝ := (Fintype.card L : ℝ)⁻¹
   have hd : (d : ℂ) = (Fintype.card L : ℂ)⁻¹ := by simp [d]

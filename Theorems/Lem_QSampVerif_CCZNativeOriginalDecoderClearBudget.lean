@@ -15,7 +15,8 @@ open scoped Classical Matrix MatrixOrder ComplexOrder
 private abbrev Width (v : ℕ) := 1*(3*7^v+3*7^v)
 private abbrev Word (v : ℕ) := NativeMeasuredWord (Width v)
 
-private theorem decoderClearBell_injective {v : ℕ} (π : Equiv.Perm (Positions v)) :
+/-- Unpacking and reordering an original physical Bell word preserves all its bits. -/
+theorem originalDecoderClearBell_injective {v : ℕ} (π : Equiv.Perm (Positions v)) :
     Function.Injective (originalDecoderClearBell (v := v) π) := by
   intro a b h
   apply (packBellWords v 1).symm.injective
@@ -73,7 +74,7 @@ theorem originalDecoderLiteralClearDensity_le_marginal {v ambient : ℕ} {Ref : 
     apply E.symm.injective
     funext j
     apply Subtype.ext
-    have e := decoderClearBell_injective π (congrFun h j)
+    have e := originalDecoderClearBell_injective π (congrFun h j)
     have equ := add_right_cancel e
     have hAt (x : Y) : nativePacketAbsoluteOutcomes w accept 11 x j = (E.symm x j).val := by
       have hWord := nativePacketAbsoluteOutcomes_fin w accept 11 x j
