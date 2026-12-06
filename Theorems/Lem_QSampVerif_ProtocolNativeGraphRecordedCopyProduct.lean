@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeGraphRecordedFourier
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalSelectedGauged
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalFrameSupport
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalTerminalRecordedProduct
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalSourceFourierStart
 
@@ -235,6 +236,85 @@ theorem selectedPairedOutput_copyFactors {A O : Type*} [Fintype A]
         · exact (if_neg hPass).trans (hRejected pad d hPass).symm
       simp only [hNo]
       exact r.splitRecord.sum_comp (w pad)
+
+
+/-- On the literal supported frame chart, every source-untouched copy
+enters the two arms with the same local private record vector. -/
+theorem sourceCopyFactor_agrees_of_supportedFrames {K e₁ z₁ e₂ z₂ : ℕ}
+    (r : MBQCOriginalRankedGraphRecord P p S cap start)
+    (hCols : ∀ i : I p, 0 < p[i].shape.columns) (b c : ℕ → Bool) (fit : mbqcPlanVertices p ≤ K)
+    (marksL marksR : Finset (Fin K))
+    (eqL : Fin e₁ ↪ Vertices p) (cpL : Fin z₁ ↪ Vertices p)
+    (eqR : Fin e₂ ↪ Vertices p) (cpR : Fin z₂ ↪ Vertices p)
+    (heL : ∀ j, let a := eqL j; mbqcCopySourceSlot p fit a.1 a.2.val.1 a.2.val.2 ∈ marksL)
+    (hcL : ∀ j, let a := cpL j; mbqcCopySourceSlot p fit a.1 a.2.val.1 a.2.val.2 ∈ marksL)
+    (heR : ∀ j, let a := eqR j; mbqcCopySourceSlot p fit a.1 a.2.val.1 a.2.val.2 ∈ marksR)
+    (hcR : ∀ j, let a := cpR j; mbqcCopySourceSlot p fit a.1 a.2.val.1 a.2.val.2 ∈ marksR)
+    (hBL : ∀ j < r.count, b j = true → j ∈ mbqcOriginalMarkedFrameClocks eqL)
+    (hBR : ∀ j < r.count, c j = true → j ∈ mbqcOriginalMarkedFrameClocks eqR)
+    (X : Label e₁ z₁ → Matrix (Qubits P.n) (MBQCOriginalRosterBasis p S 0) ℂ)
+    (Y : Label e₂ z₂ → Matrix (Qubits P.n) (MBQCOriginalRosterBasis p S 0) ℂ)
+    (ν : Label e₁ z₁) (ω : Label e₂ z₂) (ψ φ : MBQCOriginalRosterBasis p S 0 → ℂ) :
+    let u := mbqcOriginalRosterSourceFourierSide eqL cpL X ψ ν
+    let v := mbqcOriginalRosterSourceFourierSide eqR cpR Y φ ω
+    ∀ i ∉ mbqcTouchedCopies p marksL ∪ mbqcTouchedCopies p marksR,
+      r.copyFactor hCols b u i = r.copyFactor hCols c v i := by
+  intro u v
+  let a i : MBQCOriginalCopyFactor p 0 i := ⟨mbqcOriginalGraphModeInput p i,u.charge i⟩
+  let w i : MBQCOriginalCopyFactor p 0 i := ⟨mbqcOriginalGraphModeInput p i,v.charge i⟩
+  have hInitial i (hi : i ∉ mbqcTouchedCopies p marksL ∪ mbqcTouchedCopies p marksR) : a i = w i := by
+    have hL := mbqcOriginalRosterSourceCharge_zero_of_defects fit marksL eqL cpL ν heL hcL i
+      (fun h => hi (Finset.mem_union_left _ h))
+    have hR := mbqcOriginalRosterSourceCharge_zero_of_defects fit marksR eqR cpR ω heR hcR i
+      (fun h => hi (Finset.mem_union_right _ h))
+    exact congrArg (MBQCOriginalCopyFactor.mk (mbqcOriginalGraphModeInput p i)) (hL.trans hR.symm)
+  have hAway {e : ℕ} (E : Fin e ↪ Vertices p) (marks : Finset (Fin K))
+      (hE : ∀ j, let a := E j; mbqcCopySourceSlot p fit a.1 a.2.val.1 a.2.val.2 ∈ marks)
+      (i : I p) (hi : i ∉ mbqcTouchedCopies p marks) (j : ℕ)
+      (hOwner : mbqcOriginalGraphRecordOwner p j = some i) : j ∉ mbqcOriginalMarkedFrameClocks E := by
+    intro hj
+    obtain ⟨ht,k,hK⟩ := mbqcOriginalMarkedFrameClock_copy E hj
+    have hI := Option.some.inj ((mbqcOriginalGraphRecordOwner_of_lt p ht).symm.trans hOwner)
+    rcases hv : E k with ⟨copy,site⟩
+    rw [hv] at hK
+    have eq : copy = i := hK.symm.trans hI
+    have hMem := hE k
+    dsimp only at hMem
+    rw [hv] at hMem
+    subst copy
+    exact mbqcTouchedCopies_unaffected p marks i hi site.val.1.val site.val.2.val site.val.1.isLt site.val.2.isLt
+      _ rfl hMem
+  have hBits (i : I p) (hi : i ∉ mbqcTouchedCopies p marksL ∪ mbqcTouchedCopies p marksR)
+      (j : ℕ) (_ : 0 ≤ j) (hj : j < 0+r.count) (hOwner : mbqcOriginalGraphRecordOwner p j = some i) : b j = c j := by
+    have ht : j < r.count := by simpa only [Nat.zero_add] using hj
+    have hb : b j = false := Bool.eq_false_of_not_eq_true (fun h =>
+      hAway eqL marksL heL i (fun hk => hi (Finset.mem_union_left _ hk)) j hOwner (hBL j ht h))
+    have hc : c j = false := Bool.eq_false_of_not_eq_true (fun h =>
+      hAway eqR marksR heR i (fun hk => hi (Finset.mem_union_right _ hk)) j hOwner (hBR j ht h))
+    exact hb.trans hc.symm
+  exact mbqcOriginalRosterRecordedTerminalFactor_agrees p cap (fun i => p[i].choice.mode)
+    (fun j => nativePacketProverStep P (start+j)) r.raw r.angle r.label b c
+    (show 0+r.count ≤ mbqcPlanEdgeRounds p by simp only [Nat.zero_add,count,le_refl]) r.last_ge hCols
+    (mbqcTouchedCopies p marksL) (mbqcTouchedCopies p marksR) a w hInitial hBits
+
+/-- Basis of a single original copy with its independently retained
+decoded graph record and true terminal clear rows. -/
+abbrev RecordedCopyBasis (r : MBQCOriginalRankedGraphRecord P p S cap start) (i : I p) :=
+  r.CopyRecord i × CopyRows p i
+
+/-- The literal private copy vector used in the copy-wise polarization. -/
+def copyVector (r : MBQCOriginalRankedGraphRecord P p S cap start)
+    (hCols : ∀ i : I p, 0 < p[i].shape.columns) (b : ℕ → Bool)
+    (u : MBQCOriginalRosterCoherentSide P.n p S 0) (i : I p) : EuclideanSpace ℂ (r.RecordedCopyBasis i) :=
+  WithLp.toLp 2 (r.copyFactor hCols b u i)
+
+theorem copyVector_norm_le (r : MBQCOriginalRankedGraphRecord P p S cap start)
+    (hCols : ∀ i : I p, 0 < p[i].shape.columns) (b : ℕ → Bool)
+    (u : MBQCOriginalRosterCoherentSide P.n p S 0) (i : I p) : ‖r.copyVector hCols b u i‖ ≤ 1 := by
+  have hSq : ‖r.copyVector hCols b u i‖^2 = bornWeight (r.copyFactor hCols b u i) :=
+    PiLp.norm_sq_eq_of_L2 (fun _ : r.RecordedCopyBasis i => ℂ) (r.copyVector hCols b u i)
+  have hBound := r.copyFactor_mass_le hCols b u i
+  nlinarith [norm_nonneg (r.copyVector hCols b u i)]
 
 
 end

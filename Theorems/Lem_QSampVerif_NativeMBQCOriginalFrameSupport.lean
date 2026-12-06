@@ -43,6 +43,19 @@ def mbqcOriginalMarkedFrameClocks {p : List MBQCCopyPlan} {e : ℕ} (E : Fin e �
   (Finset.univ.filter (fun a => isMeasuredInput p (E a))).image
     (mbqcOriginalInputMeasuredClock p ∘ E)
 
+/-- A supported odd frame is owned by the original copy of its
+marked measured input. -/
+theorem mbqcOriginalMarkedFrameClock_copy {p : List MBQCCopyPlan} {e j : ℕ} (E : Fin e ↪ Inputs p)
+    (hj : j ∈ mbqcOriginalMarkedFrameClocks E) :
+    ∃ (h : j < mbqcPlanEdgeRounds p) (a : Fin e), mbqcOriginalEdgeCopy p h = (E a).1 := by
+  obtain ⟨a,ha,rfl⟩ := Finset.mem_image.mp hj
+  let i := (E a).1
+  let r := (E a).2.val.1
+  let c := (E a).2.val.2
+  have hCol : c.val+1 < p[i].shape.columns := (Finset.mem_filter.mp ha).2
+  obtain ⟨hClock,hCopy,_⟩ := mbqcOriginalRosterHorizontal_address_at p i r.val c.val r.isLt hCol
+  exact ⟨hClock,a,hCopy⟩
+
 theorem mbqcOriginalMarkedFrameClocks_card_le {p : List MBQCCopyPlan} {e : ℕ} (E : Fin e ↪ Inputs p) :
     (mbqcOriginalMarkedFrameClocks E).card ≤ e := by
   exact Finset.card_image_le.trans ((Finset.card_filter_le _ _).trans (by simp))
