@@ -12,7 +12,7 @@ namespace QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
 open QAlgorithms QAlgorithms.Complexity TrapCode CCZInjection Distillation NativeFixedTranscript GardenHose
 open scoped Classical Matrix Kronecker
 
-private noncomputable def normalizedBasisColumn {I : Type*} [Fintype I] [DecidableEq I] (i j : I) : ℂ :=
+noncomputable def normalizedBasisForFrontier {I : Type*} [Fintype I] [DecidableEq I] (i j : I) : ℂ :=
   if j = i then (Real.sqrt (Fintype.card I) : ℂ)⁻¹ else 0
 
 private theorem inactiveCoordinate_basis_mulVec {I L R O : Type*}
@@ -21,16 +21,16 @@ private theorem inactiveCoordinate_basis_mulVec {I L R O : Type*}
     let E : L × I × R ≃ I × L × R := (Equiv.prodAssoc L I R).symm.trans
       (((Equiv.prodComm L I).prodCongr (Equiv.refl R)).trans (Equiv.prodAssoc I L R))
     discardedResourceResidual (G.submatrix id E.symm) i *ᵥ φ =
-      G *ᵥ (fun x : L × I × R => normalizedBasisColumn i x.2.1 * φ (x.1,x.2.2)) := by
+      G *ᵥ (fun x : L × I × R => normalizedBasisForFrontier i x.2.1 * φ (x.1,x.2.2)) := by
   intro E
   let H := G.submatrix id E.symm
   let scale := (Real.sqrt (Fintype.card I) : ℂ)⁻¹
   let J := discardedBasisInclusion (R := L × R) i
-  let w (x : I × L × R) := normalizedBasisColumn i x.1 * φ x.2
+  let w (x : I × L × R) := normalizedBasisForFrontier i x.1 * φ x.2
   have hJ : scale • (J *ᵥ φ) = w := by
     funext x
     change scale * (J *ᵥ φ) x = _
-    unfold J discardedBasisInclusion w normalizedBasisColumn
+    unfold J discardedBasisInclusion w normalizedBasisForFrontier
     dsimp only [scale]
     by_cases h : x.1 = i <;>
       simp only [h,Matrix.mulVec,dotProduct,Matrix.of_apply,true_and,false_and,
@@ -67,7 +67,7 @@ theorem originalArbitraryFrontier_unopenedParent_mean {n : ℕ}
     let out := P.originalArbitraryFrontierOutside member gates reports hDigits hSlots column done future node ρ external
     let next := Function.update column (.inr node) parent
     let M := P.originalNodeRetiredParentAmbient node member split tr raw G
-    let D (i : Inactive v) := P.originalNodeRetiredParentInactiveDiagonal node member split tr raw (normalizedBasisColumn i)
+    let D (i : Inactive v) := P.originalNodeRetiredParentInactiveDiagonal node member split tr raw (normalizedBasisForFrontier i)
     let state := P.originalArbitraryFrontier member gates reports hDigits hSlots next (done ++ [node]) future ρ external
     let z (k : OriginalNodeUnopenedKeys v) (a : RegisterBasis v 3 × P.Passive node member) :=
       parent a.1 * (P.originalNodePreparedInactiveColumn node member π (E.symm (opened,k)).1 order a.2 * out (B.symm (0,a.2.2)))
@@ -78,7 +78,7 @@ theorem originalArbitraryFrontier_unopenedParent_mean {n : ℕ}
   let χ (x : AmbientPacketReference (P.fullBankPlace node member)) := out (B.symm (0,x))
   have hAvg := P.originalNodePreparedInactive_parentAverage node member tr π opened order parent χ G
   have step (i : Inactive v) := P.originalArbitraryFrontier_absorbParent node member gates reports hDigits hSlots
-    split tr raw G (normalizedBasisColumn i) column parent hOrder ρ external hρ hExt
+    split tr raw G (normalizedBasisForFrontier i) column parent hOrder ρ external hρ hExt
   have hPast : P.TreeResidueSupported member (done ++ [node]) ρ := (step 0).1
   refine ⟨hPast,hAvg.trans ?_⟩
   apply Finset.sum_congr rfl
