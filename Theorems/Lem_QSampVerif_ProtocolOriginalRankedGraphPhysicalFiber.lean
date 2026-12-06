@@ -18,6 +18,19 @@ private abbrev Rows (p : List MBQCCopyPlan) := Σ i : Fin p.length, Fin p[i].sha
 private abbrev Live (p : List MBQCCopyPlan) := ∀ i : Fin p.length, MBQCOriginalRosterCopyWords p 0 i
 private abbrev Den (P : Prover) := Matrix (Qubits P.n) (Qubits P.n) ℂ
 
+/-- Evaluate the authenticated selected diagonal on a common literal
+physical path, transported to the roster on which its source arm lives. -/
+def originalRankedGraphPhysicalDiagonal {A O S : Type*} [Fintype A] [Fintype S] [DecidableEq S]
+    {P : Prover} {cap start : ℕ} {p q : List MBQCCopyPlan}
+    (master : MBQCOriginalRankedGraphRecord P p S cap start)
+    (geom : p.map MBQCCopyPlan.dimensions = q.map MBQCCopyPlan.dimensions)
+    (columns : ∀ i : Fin q.length, 0 < q[i].shape.columns)
+    (side : MBQCOriginalRosterCoherentSide P.n q S 0) (selected : A ↪ Rows q) (aux : Matrix S S ℂ)
+    (observe : (A → ZMod 2 × ZMod 2) → Den P →ₗ[ℂ] (O → ℂ))
+    (f : master.LiteralPhysicalPath) : O → ℂ :=
+  let r := (master.onPath f.1 f.2.1 f.2.2).transport geom
+  r.selectedPairedOutput columns side side r.frames r.frames selected aux observe
+
 /-- The high accepted mass of a positive original graph arm on a
 common physical record, evaluated at one actual ranked job. The raw
 summation stays on the common physical edge, terminal and Pauli
@@ -56,9 +69,8 @@ theorem originalRankedGraphPhysicalHigh_fiber {A O S : Type*}
         ((master.onPath f.1 f.2.1 master.terminal).transport hBase).pauli
     let output (f : master.LiteralPhysicalPath) (k : Equiv.Perm (Fin m)) (c : Qubits m) :=
       if active k c then
-        let q := (master.onPath f.1 f.2.1 f.2.2).transport (hBase.trans (geom k c))
-        q.selectedPairedOutput (columns k c) (w k c) (w k c) q.frames q.frames
-          (selected k c) aux (observe f k c) else 0
+        originalRankedGraphPhysicalDiagonal master (hBase.trans (geom k c)) (columns k c)
+          (w k c) (selected k c) aux (observe f k c) f else 0
     acceptedL1 (∑ f : master.LiteralPhysicalPath, (m.factorial : ℂ)⁻¹ • ∑ k : Equiv.Perm (Fin m),
       ((2 : ℂ)^m)⁻¹ • ∑ c : Qubits m,
         if cutoff+1 ≤ (support f).card then (weight : ℂ) • output f k c else 0) ≤
@@ -80,7 +92,7 @@ theorem originalRankedGraphPhysicalHigh_fiber {A O S : Type*}
         let q := (R.onPath (E f).1 (E f).2.1 (E f).2.2).transport (geom k c)
         q.selectedPairedOutput (columns k c) (w k c) (w k c) q.frames q.frames (selected k c) aux (observe f k c)
       else 0 := by
-    unfold output
+    unfold output originalRankedGraphPhysicalDiagonal
     rw [← hPath f,MBQCOriginalRankedGraphRecord.transport_trans]
   let high (f : master.LiteralPhysicalPath) (_ : Equiv.Perm (Fin m)) (_ : Qubits m) :=
     decide (cutoff+1 ≤ (support f).card)
