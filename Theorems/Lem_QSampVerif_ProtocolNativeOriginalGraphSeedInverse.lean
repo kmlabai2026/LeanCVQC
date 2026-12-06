@@ -32,6 +32,12 @@ theorem originalRSPGraphSeedTickets_key {m : ℕ} (mode : Fin m → Bool) (key :
   have hTable : (E q).1 = key := congrArg Prod.fst h
   exact congrFun ((nativeSourceComputationKeyTableRegroup_key mode q).symm.trans hTable) j
 
+theorem originalRSPGraphSeedTickets_axisReply {m : ℕ} (mode : Fin m → Bool) (key : Fin m → Key) (j : Fin m) :
+    let t := originalRSPGraphSeedTickets mode key j
+    let slot : RSPComputationMode := if mode j then .computational else .equatorial
+    (slot.axis (bitsEquivFin 2 t.1.1),t.1.2) = nativeSourceComputationKeyAxisReply (mode j) (key j) :=
+  nativeSourceComputationKeyTableRegroup_inverseAxisReply mode key (Classical.choice inferInstance) j
+
 private def graphSeedBitIndex (m : ℕ) : Fin m × Fin 4 ≃ Fin (4*m) :=
   finProdFinEquiv.trans (finCongr (Nat.mul_comm m 4))
 
@@ -75,30 +81,27 @@ theorem originalRSPGraphSeedLater_drop (plans : List MBQCCopyPlan) (mode : Fin (
     simp only [prefixWord,List.length_append,List.length_ofFn]
   rw [← hLen,List.drop_append_length]
 
-/-- A protected source log with the inverse retained computation labels
-and the original later bits decodes to exactly the prescribed long
-keys and masks. The rest of the original private tape is arbitrary. -/
-theorem originalRSPGraphSeed_inverse (plans : List MBQCCopyPlan) (mode : Fin (mbqcPlanVertices plans) → Bool)
-    (seed : Seed plans) (pre after : Str) (log : RSPAttemptLog) :
-    let tickets := originalRSPGraphSeedTickets mode seed.1
+/-- Decode the actual private graph seed using the original source
+first labels, raw graph seed bits, and original edge masks. -/
+theorem originalRSPGraphSeed_of_tickets (plans : List MBQCCopyPlan) (mode : Fin (mbqcPlanVertices plans) → Bool)
+    (tickets : Fin (mbqcPlanVertices plans) → Ticket) (mask : Fin (mbqcPlanVertices plans) → Bool)
+    (pre after : Str) (log : RSPAttemptLog) :
     (∀ j : Fin (mbqcPlanVertices plans), (log.retained.reverse.map rspComputationLabel).getD j.val (.computational false) =
       nativeSourceComputationTicketLabel (mode j) (tickets j)) →
-    originalRSPGraphSeed plans log (pre++originalRSPGraphSeedLater plans mode seed after) pre.length = seed := by
-  intro tickets hLabels
+    originalRSPGraphSeed plans log (pre++List.ofFn (originalRSPGraphSeedWord (fun j => (tickets j).2))++
+      List.ofFn mask++after) pre.length = ((nativeSourceComputationKeyTableRegroup mode tickets).1,mask) := by
+  intro hLabels
   let m := mbqcPlanVertices plans
   let key := originalRSPGraphSeedWord (fun j : Fin m => (tickets j).2)
-  let tape := pre++originalRSPGraphSeedLater plans mode seed after
-  have hTape : tape = (pre++List.ofFn key)++List.ofFn seed.2++after := by
-    simp only [tape,originalRSPGraphSeedLater,key,tickets,List.append_assoc]; rfl
+  let tape := pre++List.ofFn key++List.ofFn mask++after
   have hKey : mbqcKeyTape tape pre.length m = List.ofFn key := by
     unfold mbqcKeyTape
     apply congrArg List.ofFn
     funext j
-    rw [hTape,List.append_assoc (pre++List.ofFn key)]
-    exact originalGraphTapeBit pre (List.ofFn seed.2++after) key j
-  have hMask (j : Fin m) : tape.getD (pre.length+4*m+j.val) false = seed.2 j := by
-    rw [hTape]
-    simpa only [List.length_append,List.length_ofFn] using originalGraphTapeBit (pre++List.ofFn key) after seed.2 j
+    rw [show tape = pre++List.ofFn key++(List.ofFn mask++after) from List.append_assoc _ _ _]
+    exact originalGraphTapeBit pre (List.ofFn mask++after) key j
+  have hMask (j : Fin m) : tape.getD (pre.length+4*m+j.val) false = mask j := by
+    simpa only [tape,List.length_append,List.length_ofFn] using originalGraphTapeBit (pre++List.ofFn key) after mask j
   apply Prod.ext
   · funext j
     unfold originalRSPGraphSeed
@@ -111,8 +114,24 @@ theorem originalRSPGraphSeed_inverse (plans : List MBQCCopyPlan) (mode : Fin (mb
     rw [List.getD_eq_getElem _ _ hj,List.getElem_map,List.getElem_range,hLabels]
     have hWord : rspInitialPadSeedAt (List.ofFn key) j.val = (tickets j).2 := originalRSPGraphSeedWord_field _ j
     rw [hWord]
-    exact originalRSPGraphSeedTickets_key mode seed.1 j
+    exact (congrFun (nativeSourceComputationKeyTableRegroup_key mode tickets) j).symm
   · exact funext hMask
+
+/-- A protected source log with the inverse retained computation labels
+and the original later bits decodes to exactly the prescribed long
+keys and masks. The rest of the original private tape is arbitrary. -/
+theorem originalRSPGraphSeed_inverse (plans : List MBQCCopyPlan) (mode : Fin (mbqcPlanVertices plans) → Bool)
+    (seed : Seed plans) (pre after : Str) (log : RSPAttemptLog) :
+    let tickets := originalRSPGraphSeedTickets mode seed.1
+    (∀ j : Fin (mbqcPlanVertices plans), (log.retained.reverse.map rspComputationLabel).getD j.val (.computational false) =
+      nativeSourceComputationTicketLabel (mode j) (tickets j)) →
+    originalRSPGraphSeed plans log (pre++originalRSPGraphSeedLater plans mode seed after) pre.length = seed := by
+  intro tickets hLabels
+  have hKey := congrArg Prod.fst ((nativeSourceComputationKeyTableRegroup mode).apply_symm_apply
+    (seed.1,Classical.choice inferInstance))
+  change (nativeSourceComputationKeyTableRegroup mode tickets).1 = seed.1 at hKey
+  simpa only [originalRSPGraphSeedLater,← List.append_assoc,hKey,Prod.eta] using
+    originalRSPGraphSeed_of_tickets plans mode tickets seed.2 pre after log hLabels
 
 end
 

@@ -78,4 +78,70 @@ theorem nativeSourcePristineLowFold_computationLast {r N : ℕ} [NeZero r]
   exact Finset.sum_congr rfl fun unchecked _ =>
     Finset.sum_comm (f := fun (c : Comp) (t : Tail) => pay raw other c unchecked t)
 
+/-- The actual first-axis average for the original graph prefix can
+be taken in the same fixed raw source cell as the independent pristine
+computation replies, with all tag and trailing coordinates outside it. -/
+theorem nativeSourcePristineLowFold_axisAndComputationLast {r N : ℕ} [NeZero r]
+    {A B : Type*} [Fintype A] [AddCommMonoid B] [Module ℝ B]
+    (P : Prover) (S : QFHEScheme) (κ L : ℕ) (pick : ℕ → Bool) (reference : Question 9)
+    (marks : Finset (RSPTagVertex r)) (hLen : (rspSourceKeepWindows pick (r*r) N).before.length = r*r)
+    (decode : RSPFirstDecoder) (anchor : ℕ → Fin 9)
+    (request : A → (Fin N → Fin 8 → Axis) → ℕ → RSPAttemptRequest)
+    (hRequest : ∀ x axes, sourceRequestPrepares (request x axes) = pick) :
+    let windows := rspSourceKeepWindows pick (r*r) N
+    let order := nativeSourcePristineRetainedOrder pick hLen
+    let e := nativeSourcePristineAttemptEmbedding marks pick N hLen
+    ∀ (family : Fin windows.before.length → Option SourceDefectFamily)
+      (hMarked : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks)
+      (checked : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+      (f : A → ∀ p : NativeSourceLowFixedPath P S κ L windows family, r*r ≤ (p.log (r*r)).retained.length → B),
+    let Background (i : Fin windows.before.length) := NativeSourceLowWindowBackgroundRaw P S κ L i.val
+      (nativeOriginalRetainedStep P windows false i.val) (nativeOriginalRetainedStep P windows true i.val)
+      reference (windows.before.get i).1 (family i)
+    let Tail := NativeSourceRawWindow (fun j => NativeUnretainedAttemptRecord S κ L
+      (nativeOriginalSourceStep P windows.before.length j false) (nativeOriginalSourceStep P windows.before.length j true)) windows.after
+    let Other := {j : Fin N // j ∉ Set.range e} → Fin 8 → Axis
+    let Unchecked := NativeSourcePristineUncheckedPort r marks → Axis × Bool
+    let Comp := NativeSourcePristineSite r marks → Bool
+    let w := ((1 : ℝ)/Fintype.card (Fin 8 → Axis))^N
+    let aWeight := (Fintype.card A : ℝ)⁻¹
+    aWeight • (∑ x : A, nativeSourcePristineLowFold P S κ L pick reference marks hLen decode anchor (request x)
+      (hRequest x) family hMarked checked (f x)) =
+      w • ∑ raw : ∀ i, Background i, ∑ other : Other, ∑ unchecked : Unchecked, ∑ tail : Tail,
+        aWeight • ∑ x : A, ∑ comp : Comp,
+          let p := nativeSourcePristineComputationCell P pick reference marks hLen decode anchor (request x)
+            family hMarked raw tail other unchecked checked comp
+          have hPrep : sourceRequestPrepares p.request = pick := hRequest x _
+          have hSchedule : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares p.request) (r*r) N := by
+            rw [hPrep]
+            exact (rspSourceKeepWindows_spec pick (r*r) N).1
+          let hKeep := (((p.retained_length (r*r) N (rspSourceKeepWindows_spec pick (r*r) N).2 hSchedule).trans hLen)).ge
+          f x p hKeep := by
+  intro windows order e family hMarked checked f Background Tail Other Unchecked Comp w aWeight
+  let pay (x : A) (raw : ∀ i, Background i) (other : Other) (unchecked : Unchecked) (tail : Tail) (comp : Comp) :=
+    let p := nativeSourcePristineComputationCell P pick reference marks hLen decode anchor (request x)
+      family hMarked raw tail other unchecked checked comp
+    have hPrep : sourceRequestPrepares p.request = pick := hRequest x _
+    have hSchedule : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares p.request) (r*r) N := by
+      rw [hPrep]
+      exact (rspSourceKeepWindows_spec pick (r*r) N).1
+    f x p (((p.retained_length (r*r) N (rspSourceKeepWindows_spec pick (r*r) N).2 hSchedule).trans hLen).ge)
+  have hEach (x : A) : nativeSourcePristineLowFold P S κ L pick reference marks hLen decode anchor (request x)
+      (hRequest x) family hMarked checked (f x) =
+      w • ∑ raw : ∀ i, Background i, ∑ other : Other, ∑ unchecked : Unchecked, ∑ tail : Tail, ∑ comp : Comp,
+        pay x raw other unchecked tail comp :=
+    nativeSourcePristineLowFold_computationLast P S κ L pick reference marks hLen decode anchor (request x)
+      (hRequest x) family hMarked checked (f x)
+  simp only [hEach,← Finset.smul_sum]
+  rw [smul_comm aWeight w]
+  apply congrArg (w • ·)
+  rw [Finset.sum_comm (s := (Finset.univ : Finset A))]
+  simp only [Finset.smul_sum]
+  refine Finset.sum_congr rfl fun raw _ => ?_
+  rw [Finset.sum_comm (s := (Finset.univ : Finset A))]
+  refine Finset.sum_congr rfl fun other _ => ?_
+  rw [Finset.sum_comm (s := (Finset.univ : Finset A))]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  exact Finset.sum_comm
+
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass

@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalSourceFourierStart
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalCopyAverage
 import Theorems.Lem_QSampVerif_NativeSourceOriginalComputationPadRegroup
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalMarkedSlotEmbeddings
 
 set_option autoImplicit false
 set_option maxHeartbeats 3000000
@@ -120,6 +121,61 @@ theorem mbqcOriginalRosterSourceDescriptions_factor {plans : List MBQCCopyPlan} 
       change (a v.1 v.2).1 = (b v.1 v.2).1 at hBit
       simp only [nativeSourceComputationKeyAxisReply,if_true,hBit]
   exact ⟨Function.extend describe family (fun _ => Classical.arbitrary Y),hThrough.extend_apply _⟩
+
+/-- Read a marked source profile at original chronological graph ranks
+using their matching physical per-copy embeddings. Any operator that
+depends only on the marked first axes and replies has this exact
+Fourier description, including a prescribed marked-reply guard. -/
+theorem mbqcOriginalRosterSourceDescriptions_rankFactor {Y : Type*} [Nonempty Y]
+    (plans : List MBQCCopyPlan) (marked : Finset (Fin (mbqcPlanVertices plans)))
+    (mode : Fin (mbqcPlanVertices plans) → Bool) (family : (Fin (mbqcPlanVertices plans) → Key) → Y)
+    (same : ∀ a b : Fin (mbqcPlanVertices plans) → Key,
+      (∀ j ∈ marked, nativeSourceComputationKeyAxisReply (mode j) (a j) =
+        nativeSourceComputationKeyAxisReply (mode j) (b j)) → family a = family b) :
+    let equator := marked.filter fun j => mode j = false
+    let comp := marked.filter fun j => mode j = true
+    let describe := mbqcOriginalRosterSourceDescriptions (mbqcOriginalGraphMarkedEmbedding plans equator)
+      (mbqcOriginalGraphMarkedEmbedding plans comp)
+    ∃ K : Labels equator.card comp.card → Y, ∀ key : MBQCOriginalRosterKeys plans 0,
+      K (describe key) = family (mbqcOriginalRosterInputKeysEquiv plans key) := by
+  intro equator comp describe
+  let E := mbqcOriginalRosterInputKeysEquiv plans
+  let e (s : Finset (Fin (mbqcPlanVertices plans))) := mbqcOriginalGraphMarkedEmbedding plans s
+  have hKey (book : MBQCOriginalRosterKeys plans 0) (s : Finset (Fin (mbqcPlanVertices plans))) (i : Fin s.card) :
+      let v := e s i
+      book v.1 v.2 = E book (s.orderEmbOfFin rfl i) := by
+    intro v
+    have hv : mbqcOriginalRosterVertexOrder plans v = s.orderEmbOfFin rfl i :=
+      (mbqcOriginalRosterVertexOrder plans).apply_symm_apply _
+    calc
+      book v.1 v.2 = (E.symm (E book)) v.1 v.2 := by rw [Equiv.symm_apply_apply]
+      _ = E book (mbqcOriginalRosterVertexOrder plans v) := rfl
+      _ = _ := congrArg (E book) hv
+  apply mbqcOriginalRosterSourceDescriptions_factor (e equator) (e comp)
+  intro a b ha hb
+  apply same
+  intro j hj
+  cases hm : mode j with
+  | false =>
+    have hE : j ∈ equator := Finset.mem_filter.mpr ⟨hj,hm⟩
+    have hRange : j ∈ Set.range (equator.orderEmbOfFin rfl) := by
+      rw [Finset.range_orderEmbOfFin]
+      exact hE
+    obtain ⟨i,hi⟩ := hRange
+    have h := ha i
+    dsimp only at h
+    rw [hKey a equator i,hKey b equator i,hi] at h
+    exact h
+  | true =>
+    have hC : j ∈ comp := Finset.mem_filter.mpr ⟨hj,hm⟩
+    have hRange : j ∈ Set.range (comp.orderEmbOfFin rfl) := by
+      rw [Finset.range_orderEmbOfFin]
+      exact hC
+    obtain ⟨i,hi⟩ := hRange
+    have h := hb i
+    dsimp only at h
+    rw [hKey a comp i,hKey b comp i,hi] at h
+    exact h
 
 end
 
