@@ -51,6 +51,13 @@ theorem originalDecoderFullInputPull_reference (x : P.Output node member) :
       ((P.originalDecoderFullInputBasis node member).symm x).2 :=
   P.originalDecoderSyndromeInputPull_reference node member ((P.decoderFullReferenceChange node member).symm x)
 
+theorem originalDecoderFullInputPull_symm (a : P.Input node member) :
+    (P.originalDecoderFullInputPull node member).symm a =
+      P.originalDecoderFullInputBasis node member ((originalDecoderDataPullback v).symm a.1,a.2) := by
+  unfold originalDecoderFullInputPull originalDecoderFullInputBasis
+  rw [Equiv.symm_trans_apply,Equiv.symm_symm,originalDecoderSyndromeInputPull_symm]
+  rfl
+
 /-- Pull back any joint reference exactly through the original inverse
 CNOT on the concrete decoder chart. -/
 private theorem basisPermutation_reference {A B : Type*} [Fintype A] [Fintype B] [DecidableEq A]

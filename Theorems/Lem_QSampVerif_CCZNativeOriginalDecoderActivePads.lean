@@ -76,6 +76,40 @@ noncomputable def originalDecoderActiveBasis (v : ℕ) (Ref : Type*) :
   (originalDecoderRetainedReportEquiv v Ref).trans
     (((originalDecoderSplitSlots (Report v)).prodCongr (Equiv.refl Ref)).trans (Equiv.prodAssoc _ _ _))
 
+/-- The original retained-row chart keeps an external operator in
+the reference while separating the three live magic packets. -/
+theorem originalDecoderActiveBasis_externalReference {R : Type*} [DecidableEq R]
+    (v : ℕ) (Ω : Matrix R R ℂ) :
+    let E := originalDecoderActiveBasis v R
+    let U : Matrix (OriginalDecoderPadReference v R) _ ℂ :=
+      (1 : Matrix (OriginalDecoderOutsideData → Report v) _ ℂ) ⊗ₖ
+        ((1 : Matrix (RegisterBasis v 11) _ ℂ) ⊗ₖ Ω)
+    U.submatrix E.symm E.symm =
+      (1 : Matrix (OriginalDecoderInactiveSlot → Report v) _ ℂ) ⊗ₖ
+        ((1 : Matrix (RegisterBasis v 3) _ ℂ) ⊗ₖ Ω) := by
+  intro E U
+  let B := (Equiv.sumArrowEquivProdArrow OriginalDecoderOutsideData (Fin 11) (Report v)).symm.trans
+    (originalDecoderSplitSlots (Report v))
+  have hE (x : (OriginalDecoderInactiveSlot → Report v) × RegisterBasis v 3 × R) :
+      E.symm x = ((B.symm (x.1,x.2.1)).1,(B.symm (x.1,x.2.1)).2,x.2.2) := rfl
+  ext x y
+  simp only [U,Matrix.submatrix_apply,Matrix.kroneckerMap_apply,hE,Matrix.one_apply]
+  let a := B.symm (x.1,x.2.1)
+  let b := B.symm (y.1,y.2.1)
+  have h : (a.1 = b.1 ∧ a.2 = b.2) ↔ x.1 = y.1 ∧ x.2.1 = y.2.1 :=
+    Prod.ext_iff.symm.trans (B.symm.injective.eq_iff.trans Prod.ext_iff)
+  change (if a.1 = b.1 then 1 else 0) * ((if a.2 = b.2 then 1 else 0) * Ω x.2.2 y.2.2) =
+    (if x.1 = y.1 then 1 else 0) * ((if x.2.1 = y.2.1 then 1 else 0) * Ω x.2.2 y.2.2)
+  by_cases hxy : x.1 = y.1 ∧ x.2.1 = y.2.1
+  · obtain ⟨h₁,h₂⟩ := h.mpr hxy
+    simp only [hxy.1,hxy.2,h₁,h₂,if_true,one_mul]
+  · have hab := fun z : a.1 = b.1 ∧ a.2 = b.2 => hxy (h.mp z)
+    have h₁ : (if a.1 = b.1 then 1 else 0) * ((if a.2 = b.2 then 1 else 0) * Ω x.2.2 y.2.2) = 0 := by
+      by_cases ha : a.1 = b.1 <;> by_cases hb : a.2 = b.2 <;> simp_all
+    have h₂ : (if x.1 = y.1 then 1 else 0) * ((if x.2.1 = y.2.1 then 1 else 0) * Ω x.2.2 y.2.2) = 0 := by
+      by_cases hx : x.1 = y.1 <;> by_cases hy : x.2.1 = y.2.1 <;> simp_all
+    exact h₁.trans h₂.symm
+
 private noncomputable def originalDecoderFinalSlotKeyEquiv {v : ℕ}
     (π : Equiv.Perm (Positions v)) (b : Fin 11 → BellLabel) :
     (OriginalDecoderRetainedPacket → Pad (Positions v)) ≃ (OriginalDecoderRetainedPacket → Pad (Positions v)) :=

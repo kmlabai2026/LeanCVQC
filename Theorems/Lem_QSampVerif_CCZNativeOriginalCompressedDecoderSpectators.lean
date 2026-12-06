@@ -24,13 +24,15 @@ private abbrev Spectator := P.OriginalNodeSyndromeSpectators node member
 private abbrev Passive := (Fin 14 → Fin 3 → GadgetMemberEndpoint 2 → Report v) ×
   AmbientPacketReference (P.fullBankPlace node member)
 
-private noncomputable def originalNodeSyndromeDecoderExternalBasis :
+/-- Separate both original decoder resource endpoints from the
+unchanged external wires of the syndrome reference. -/
+noncomputable def originalNodeSyndromeDecoderExternalBasis :
     P.Ref node member ≃ (RegisterBasis v 11 × RegisterBasis v 11) × P.Ext node member :=
   (relativePacketBasis (P.originalDecoderFirstFreshPlace node member)).trans
     (((Equiv.refl _).prodCongr (relativePacketBasis (P.originalDecoderSecondFreshPlace node member))).trans
       (Equiv.prodAssoc _ _ _).symm)
 
-private theorem originalNodeSyndromeDecoderExternalBasis_at
+theorem originalNodeSyndromeDecoderExternalBasis_at
     (r : P.Ref node member) (j : {u : Fin ambient // u ∉ Set.range (P.syndromePlace node member)})
     (h₁ : j ∉ Set.range (P.originalDecoderFirstFreshPlace node member))
     (h₂ : (⟨j,h₁⟩ : {j // j ∉ Set.range (P.originalDecoderFirstFreshPlace node member)}) ∉

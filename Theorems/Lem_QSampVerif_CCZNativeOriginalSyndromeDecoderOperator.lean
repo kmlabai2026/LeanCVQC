@@ -41,6 +41,11 @@ private theorem cnotPacketWordPullEquiv_apply {v n : ℕ} {Ref : Type*} (gs : Li
     rw [ih]
     rfl
 
+/-- The bare 42-packet basis permutation of the original inverse CNOT
+decoder, independent of any packet in its carried reference. -/
+def originalDecoderDataPullback (v : ℕ) : Equiv.Perm (RegisterBasis v 42) :=
+  cnotPacketWordPullEquiv (threeBlockCNOTWord outerDecoderGates)
+
 namespace CCZGlobalPreparationLayout
 
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
@@ -73,6 +78,10 @@ theorem originalDecoderSyndromePrepare_eq_submatrix :
 theorem originalDecoderSyndromeInputPull_reference (x : P.After node member) :
     (P.originalDecoderSyndromeInputPull node member x).2 =
       ((P.originalDecoderSyndromeBasis node member).symm x).2 := rfl
+
+theorem originalDecoderSyndromeInputPull_symm (a : P.Before node member) :
+    (P.originalDecoderSyndromeInputPull node member).symm a =
+      P.originalDecoderSyndromeBasis node member ((originalDecoderDataPullback v).symm a.1,a.2) := rfl
 
 theorem originalDecoderSyndromePrepare_isometry :
     (P.originalDecoderSyndromePrepare node member)ᴴ * P.originalDecoderSyndromePrepare node member = 1 := by

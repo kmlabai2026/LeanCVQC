@@ -24,7 +24,9 @@ variable (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
 
 private abbrev LowerWires (v : ℕ) := Fin (14*6) × Fin (3*7^v)
 
-private theorem originalUseLowerWire_ne_decoderFresh (p : LowerWires v)
+/-- Each carried lower endpoint is disjoint from both endpoints of
+every original decoder H resource. -/
+theorem originalUseLowerWire_ne_decoderFresh (p : LowerWires v)
     (g : Fin 11) (s : Fin 2) (j : Fin (3*7^v)) :
     (P.originalUseLowerPlace node member p).val ≠ P.place (.inr (node,CCZNodeAuxPacket.decoderH g s),j) := by
   intro h
