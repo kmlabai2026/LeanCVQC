@@ -87,7 +87,8 @@ theorem nativeSourcePristineLowCell_computationReference {S : QFHEScheme} {κ L 
     let X (w : C) : NativeSourceOrientationHistory S κ L P.n r I :=
       copiedSourceCellOrientation (path w) hLen (hKeep w) input hInput copied side
     let T (w : C) : Density P.n (r*r) := cast (congrArg (Density P.n) hLen) (path w).trailing.2
-    nativeSourcePristineAnswerReferenceEq marks checked X T := by
+    nativeSourcePristineAnswerReferenceEq marks checked X T ∧
+      ∀ calibration defect, nativeSourcePristineScoredReferenceEq marks checked X T calibration defect := by
   intro windows first next e order family hMarked raw tail outside unchecked checked C path base hPrepares
     hKeep input hInput copied side I X T
   have hSame (w : C) := nativeSourcePristineLowCell_sameComputationOperators (S := S) (κ := κ) (L := L)
@@ -104,28 +105,33 @@ theorem nativeSourcePristineLowCell_computationReference {S : QFHEScheme} {κ L 
   have hOrient (w : C) : (X w).orientation marks = (X base).orientation marks :=
     (copiedSourceCellOrientation_orientation (path w) hLen (hKeep w) input hInput copied side marks).trans
       (copiedSourceCellOrientation_orientation (path base) hLen (hKeep base) input hInput copied side marks).symm
-  refine nativeSourceOrientationReference_averageRetainedAnswers marks checked X T ?_ ?_ hOrient ?_
-  · intro w
-    have hOp := (hSame w).2.1 copied side
-    apply funext
-    intro p
-    exact congrArg (fun f => (f p).submatrix id (nativeSourceMajorityOperatorBasis P.n r)) hOp.symm
-  · intro w
-    have hLeft : (X w).input = input :=
-      copiedSourceCellOrientation_input (path w) hLen (hKeep w) input hInput copied side
-    have hRight : (X base).input = input :=
-      copiedSourceCellOrientation_input (path base) hLen (hKeep base) input hInput copied side
-    exact (X w).computationReferenceAux_eq (X base) marks checked (hLeft.trans hRight.symm) (hOrient w) (hTags w)
-  · intro w v
-    have hBase := copiedSourceCellOrientation_row (path base) hLen (hKeep base) input hInput copied side v.val
-    have hWord := copiedSourceCellOrientation_row (path w) hLen (hKeep w) input hInput copied side v.val
-    change (keptAtTagVertex r (X base).log (X base).kept v.val).axes =
-      (keptAtTagVertex r (X w).log (X w).kept v.val).axes ∧
-      (keptAtTagVertex r (X w).log (X w).kept v.val).label 0 = w v
-    change keptAtTagVertex r (X base).log (X base).kept v.val = _ at hBase
-    change keptAtTagVertex r (X w).log (X w).kept v.val = _ at hWord
-    rw [hBase,hWord]
-    have h := (hRows w).1 v
-    exact ⟨h.1,h.2.2⟩
+  have hReference : nativeSourcePristineAnswerReferenceEq marks checked X T := by
+    refine nativeSourceOrientationReference_averageRetainedAnswers marks checked X T ?_ ?_ hOrient ?_
+    · intro w
+      have hOp := (hSame w).2.1 copied side
+      apply funext
+      intro p
+      exact congrArg (fun f => (f p).submatrix id (nativeSourceMajorityOperatorBasis P.n r)) hOp.symm
+    · intro w
+      have hLeft : (X w).input = input :=
+        copiedSourceCellOrientation_input (path w) hLen (hKeep w) input hInput copied side
+      have hRight : (X base).input = input :=
+        copiedSourceCellOrientation_input (path base) hLen (hKeep base) input hInput copied side
+      exact (X w).computationReferenceAux_eq (X base) marks checked (hLeft.trans hRight.symm) (hOrient w) (hTags w)
+    · intro w v
+      have hBase := copiedSourceCellOrientation_row (path base) hLen (hKeep base) input hInput copied side v.val
+      have hWord := copiedSourceCellOrientation_row (path w) hLen (hKeep w) input hInput copied side v.val
+      change (keptAtTagVertex r (X base).log (X base).kept v.val).axes =
+        (keptAtTagVertex r (X w).log (X w).kept v.val).axes ∧
+        (keptAtTagVertex r (X w).log (X w).kept v.val).label 0 = w v
+      change keptAtTagVertex r (X base).log (X base).kept v.val = _ at hBase
+      change keptAtTagVertex r (X w).log (X w).kept v.val = _ at hWord
+      rw [hBase,hWord]
+      have h := (hRows w).1 v
+      exact ⟨h.1,h.2.2⟩
+  refine ⟨hReference,fun calibration defect => ?_⟩
+  refine nativeSourcePristineScoredReferenceEq_of_scoreIndependent marks checked X T calibration defect hReference ?_
+  intro w
+  exact ((hRows w).2.2.1 calibration defect).symm
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass

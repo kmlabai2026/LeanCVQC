@@ -118,6 +118,42 @@ def nativeSourcePristineAnswerReferenceEq
   (Fintype.card C : ℝ)⁻¹ * ∑ w : C, ((X w).signedCoreDensity marks a (X w).defect (trailing w)).trace.re =
     ∑ p, refMass (liveReference (RSPTagVertex r → Bool) Ω) (K p)
 
+/-- The score-weighted source mass on the same common computation
+reference, before the Bell response. -/
+def nativeSourcePristineScoredReferenceEq
+    {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
+    (marks : Finset (RSPTagVertex r)) (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (X : ({v : RSPTagVertex r // v ∉ marks} → Bool) → NativeSourceOrientationHistory S κ L n r I)
+    (trailing : ({v : RSPTagVertex r // v ∉ marks} → Bool) →
+      Matrix (Qubits (nativeSourceWidth n (r*r))) (Qubits (nativeSourceWidth n (r*r))) ℂ)
+    (calibration defect : ℕ) : Prop :=
+  let C := {v : RSPTagVertex r // v ∉ marks} → Bool
+  let base : C := fun _ => false
+  let passed (w : C) := rspAttemptChecks calibration defect (r*r) ((X w).log.withCheckedTags r marks a)
+  let K := (X base).computationReferenceOperator marks (trailing base)
+  let Ω := (X base).computationReferenceAux marks a
+  (Fintype.card C : ℝ)⁻¹ * ∑ w : C, (if passed w then ((X w).signedCoreDensity marks a (X w).defect (trailing w)).trace.re else 0) =
+    if passed base then ∑ p, refMass (liveReference (RSPTagVertex r → Bool) Ω) (K p) else 0
+
+theorem nativeSourcePristineScoredReferenceEq_of_scoreIndependent
+    {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
+    (marks : Finset (RSPTagVertex r)) (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (X : ({v : RSPTagVertex r // v ∉ marks} → Bool) → NativeSourceOrientationHistory S κ L n r I)
+    (trailing : ({v : RSPTagVertex r // v ∉ marks} → Bool) →
+      Matrix (Qubits (nativeSourceWidth n (r*r))) (Qubits (nativeSourceWidth n (r*r))) ℂ)
+    (calibration defect : ℕ) (h : nativeSourcePristineAnswerReferenceEq marks a X trailing) :
+    let base : {v : RSPTagVertex r // v ∉ marks} → Bool := fun _ => false
+    (∀ w, rspAttemptChecks calibration defect (r*r) ((X w).log.withCheckedTags r marks a) =
+      rspAttemptChecks calibration defect (r*r) ((X base).log.withCheckedTags r marks a)) →
+    nativeSourcePristineScoredReferenceEq marks a X trailing calibration defect := by
+  intro base hScore
+  unfold nativeSourcePristineScoredReferenceEq
+  dsimp only
+  simp_rw [hScore]
+  cases hPass : rspAttemptChecks calibration defect (r*r) ((X base).log.withCheckedTags r marks a)
+  · simp only [Bool.false_eq_true,if_false,Finset.sum_const_zero,mul_zero]
+  · simpa only [nativeSourcePristineAnswerReferenceEq,hPass,if_true] using h
+
 /-- Average the independent actual first answers on the same original
 source operators, carrying the common source tag reference. -/
 theorem nativeSourceOrientationReference_averagePristineAnswers
