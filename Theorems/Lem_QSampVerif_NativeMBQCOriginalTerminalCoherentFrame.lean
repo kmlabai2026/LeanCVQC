@@ -51,6 +51,32 @@ private theorem terminal_coherentFrame {I S O : Type*} [Fintype I] [DecidableEq 
   exact terminalGauge_mulVec (mbqcOriginalLiveCharacters f key) G K P Q J ψ
     (Matrix.mul_one (G*P)) (Matrix.mul_one Q) h
 
+/-- Removing the terminal Fourier character from the original private
+pad is a unit-norm phase, so it preserves the physical Born weight at
+every fixed public correction and surviving pad. -/
+theorem mbqcOriginalTerminalCoherentFrame_bornWeight {I S O : Type*} [Fintype I] [DecidableEq I]
+    [Fintype S] [DecidableEq S] [Fintype O]
+    (f : I → MBQCOriginalKeyCharacter) (τ : Correction I) (p : RowPads I) (aux : Matrix S S ℂ)
+    (G : Matrix O ((I → Bool) × S) ℂ) (ψ : ((I → Bool) × S) → ℂ) :
+    bornWeight (mbqcOriginalTerminalCoherentFrame f τ p aux G ψ) =
+      bornWeight (G *ᵥ (mbqcOriginalTerminalBankPauli p aux *ᵥ ψ)) := by
+  let E := mbqcOriginalTerminalKeyCut I
+  let q := E.symm (p,τ)
+  have hp : (fun i => ((q i).1,downgradePhase (q i).1 (q i).2)) = p :=
+    congrArg Prod.fst (E.apply_symm_apply (p,τ))
+  have hτ : (fun i => downgradeCommand (q i).1 (q i).2) = τ :=
+    congrArg Prod.snd (E.apply_symm_apply (p,τ))
+  have h := terminal_coherentFrame f q aux G ψ
+  dsimp only at h
+  rw [hp,hτ] at h
+  rw [← h]
+  have hSign (a : ZMod 2) : ‖PauliBinary.sign a‖ = 1 := by
+    rcases (by decide : ∀ b : ZMod 2, b = 0 ∨ b = 1) a with rfl | rfl <;> norm_num [PauliBinary.sign]
+  have hPhase : ‖mbqcOriginalLiveCharacters f q‖ = 1 := by
+    simp only [mbqcOriginalLiveCharacters,norm_prod,mbqcOriginalKeyCharacter,norm_mul,norm_equatorCharacter,hSign,
+      mul_one,Finset.prod_const_one]
+  simp only [bornWeight,Pi.smul_apply,norm_smul,hPhase,one_mul]
+
 private theorem terminalDyad_scalar {A : Type*} (c d : ℂ) (u v : A → ℂ) :
     Matrix.vecMulVec (c • u) (star (d • v)) = (c * star d) • Matrix.vecMulVec u (star v) := by
   ext i j
