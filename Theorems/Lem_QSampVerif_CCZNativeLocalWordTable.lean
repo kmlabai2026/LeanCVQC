@@ -131,6 +131,25 @@ noncomputable def nativeUseLocalOutcomeTable (v : ℕ)
       (nativeUseLayerWordEquiv v j z.val)) = some (nativeUseLabel (b i) (nativeUseLayerGroup s))
   exact local_decode_cast v π b (congrArg Prod.fst e) (congrArg Prod.snd e) _ hd
 
+/-- The selected original local outcome keeps the whole native word
+at its unique global clock. -/
+theorem nativeUseLocalOutcomeTable_word_injective (v : ℕ)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (i : Fin 14) (s : Fin 10)
+    (y z : FutureUseOutcomes (nativeUseLayerGroupWidth v) (nativeUseLayerOriginalRawAt v split tr π raw b)
+      (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 N)
+    (h : nativeUseLocalOutcomeTable v split tr π raw b i y s = nativeUseLocalOutcomeTable v split tr π raw b i z s) :
+    let j := nativeUseLocalCut i s
+    let R := nativeUseLayerOriginalRawAt v split tr π raw b
+    let A := nativeUseLayerOriginalAcceptAt v split tr π raw b
+    futureUseOutcomeAt v R A 0 N y j (by omega) j.isLt =
+      futureUseOutcomeAt v R A 0 N z j (by omega) j.isLt := by
+  intro j R A
+  apply Subtype.ext
+  apply (localWordEquiv v i s).injective
+  exact congrArg Subtype.val h
+
 private theorem cast_dep_word (v : ℕ) (f : ∀ s : Fin 10, W v s) {s t : Fin 10} (e : s = t) :
     (Equiv.cast (congrArg (fun l : Fin 10 => W v l) e)) (f s) = f t := by
   cases e
