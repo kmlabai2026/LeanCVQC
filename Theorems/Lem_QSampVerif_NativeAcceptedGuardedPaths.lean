@@ -55,6 +55,24 @@ theorem adaptivePathKraus_eq_of_prefixCommand (P : Prover) (left right : Transcr
     (adaptivePathKraus P left start count a history).col j =
     (adaptivePathKraus P right start count a history).col j) i
 
+/-- A clock-indexed callback induces the same Kraus map from any two
+prefixes at that clock, including on a completely unused raw suffix. -/
+theorem adaptivePathKraus_eq_of_clock (P : Prover) (send : ℕ → Str)
+    (start count : ℕ) (a : Path P start count) (left right : Transcript) (hLen : left.length = right.length) :
+    adaptivePathKraus P (send ∘ List.length) start count a left =
+      adaptivePathKraus P (send ∘ List.length) start count a right := by
+  induction count generalizing start left right with
+  | zero => rfl
+  | succ k ih =>
+    obtain ⟨raw,tail⟩ := a
+    let msg := send left.length
+    let row := (msg,reply P.steps[start]? raw)
+    have hMessage : send right.length = msg := congrArg send hLen.symm
+    have hLater : (left++[row]).length = (right++[row]).length := by simp only [List.length_append,hLen]
+    simp only [adaptivePathKraus,Function.comp_apply,hMessage]
+    exact congrArg (fun K => K * responseKraus P.steps[start]? msg raw)
+      (ih (start+1) tail (left++[row]) (right++[row]) hLater)
+
 /-- Refine an actual output by its unique admitted guard row and use
 the selected physically equivalent callback on those raw paths. The
 matrix trace identity also applies to signed and cross densities. -/

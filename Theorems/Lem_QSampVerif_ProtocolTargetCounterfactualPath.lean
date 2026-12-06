@@ -32,7 +32,41 @@ private theorem NativePacketReadPath.passes_of_selected {n : ℕ} {m : ℕ → �
       (fun j hj hk => hAccepted j (by omega) (by omega)))
 
 /-- Fixing the actual native outcomes fixes every strict target pad
-test, independently of how the messages were computed. -/
+test, even when the earlier raw prefix and subsequent callbacks vary. -/
+theorem targetNativePauliPath_adaptive_passes_prefix_congr {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
+    (P : Prover) (left right : Transcript → Str) (start : ℕ)
+    (a : Path P start (targetReadRounds lam C).length) (past past' : Transcript)
+    (p : FutureUseMasks (targetReadPadWidth v lam C) 0 (targetReadRounds lam C).length) :
+    let L := targetNativePauliPath_adaptive π cap b output P left start a past
+    let R := targetNativePauliPath_adaptive π cap b output P right start a past'
+    L.passes 0 (targetReadRounds lam C).length p ↔ R.passes 0 (targetReadRounds lam C).length p := by
+  intro L R
+  let count := (targetReadRounds lam C).length
+  have hRaw := adaptiveRecords_raw_eq P left right start count a past past'
+  have hGet (old : Transcript) (rows : List (RoundRecord P.n)) (j : ℕ) :
+      ((old++rows.map Prod.snd).getD (old.length+j) ([],[])).2 = (rows.map (Prod.snd ∘ Prod.snd)).getD j [] := by
+    rw [List.getD_eq_getElem?_getD,List.getElem?_append_right (Nat.le_add_right ..),Nat.add_sub_cancel_left,
+      List.getD_eq_getElem?_getD,List.getElem?_map,List.getElem?_map]
+    cases rows[j]? <;> rfl
+  have hTable (j : ℕ) (hj : j < count) : List.ofFn (L.raw j) = List.ofFn (R.raw j) := by
+    calc
+      _ = ((past++(adaptiveRecords P left start count a past).map Prod.snd).getD (past.length+j) ([],[])).2 :=
+        NativePacketPathFields.adaptive_raw_at P left start count a past j hj
+      _ = ((adaptiveRecords P left start count a past).map (Prod.snd ∘ Prod.snd)).getD j [] := hGet _ _ _
+      _ = ((adaptiveRecords P right start count a past').map (Prod.snd ∘ Prod.snd)).getD j [] :=
+        congrArg (fun words : List Str => words.getD j []) hRaw
+      _ = ((past'++(adaptiveRecords P right start count a past').map Prod.snd).getD (past'.length+j) ([],[])).2 :=
+        (hGet _ _ _).symm
+      _ = _ := (NativePacketPathFields.adaptive_raw_at P right start count a past' j hj).symm
+  apply NativePacketReadPath.passes_of_selected L R
+  · intro j _ hj
+    have he := hTable j (by simpa only [Nat.zero_add] using hj)
+    exact targetRoundNativeSelector_eq_of_reports v cap ((targetReadRounds lam C)[j]?) (L.raw j) (R.raw j) he
+  · intro j _ _
+    rfl
+
+/-- Strict tests on the same raw path agree under a change of callback. -/
 theorem targetNativePauliPath_adaptive_passes_replay {v lam : ℕ} {C : TargetCircuit}
     (π : Equiv.Perm (Positions v)) (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
     (P : Prover) (left right : Transcript → Str) (start : ℕ)
@@ -40,28 +74,8 @@ theorem targetNativePauliPath_adaptive_passes_replay {v lam : ℕ} {C : TargetCi
     (p : FutureUseMasks (targetReadPadWidth v lam C) 0 (targetReadRounds lam C).length) :
     let L := targetNativePauliPath_adaptive π cap b output P left start a past
     let R := targetNativePauliPath_adaptive π cap b output P right start a past
-    L.passes 0 (targetReadRounds lam C).length p ↔ R.passes 0 (targetReadRounds lam C).length p := by
-  intro L R
-  let count := (targetReadRounds lam C).length
-  have hRaw := adaptiveRecords_raw_eq P left right start count a past past
-  let pastL := past++(adaptiveRecords P left start count a past).map Prod.snd
-  let pastR := past++(adaptiveRecords P right start count a past).map Prod.snd
-  have hFull : pastL.map Prod.snd = pastR.map Prod.snd := by
-    simp only [pastL,pastR,List.map_append,List.map_map,hRaw]
-  have hTable (j : ℕ) (hj : j < count) : List.ofFn (L.raw j) = List.ofFn (R.raw j) := by
-    have hReply := congrArg (fun rows : List Str => rows.getD (past.length+j) []) hFull
-    let blank : Str × Str := ([],[])
-    change (pastL.map Prod.snd).getD (past.length+j) blank.2 =
-      (pastR.map Prod.snd).getD (past.length+j) blank.2 at hReply
-    simp only [List.getD_map] at hReply
-    exact (NativePacketPathFields.adaptive_raw_at P left start count a past j hj).trans
-      (hReply.trans (NativePacketPathFields.adaptive_raw_at P right start count a past j hj).symm)
-  apply NativePacketReadPath.passes_of_selected L R
-  · intro j _ hj
-    have he := hTable j (by simpa only [Nat.zero_add] using hj)
-    exact targetRoundNativeSelector_eq_of_reports v cap ((targetReadRounds lam C)[j]?) (L.raw j) (R.raw j) he
-  · intro j _ _
-    rfl
+    L.passes 0 (targetReadRounds lam C).length p ↔ R.passes 0 (targetReadRounds lam C).length p :=
+  targetNativePauliPath_adaptive_passes_prefix_congr π cap b output P left right start a past past p
 
 /-- Compatibility with the full-horizon target pad comparison. -/
 theorem targetNativePauliPath_adaptive_passes_eq {v lam : ℕ} {C : TargetCircuit}

@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolTargetNativePauliPath
 import Theorems.Lem_QSampVerif_NativePacketOriginalPadReplay
+import Theorems.Lem_QSampVerif_NativePacketPauliPathHistory
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -43,6 +44,27 @@ private theorem targetReadPadWidth_pos {v lam : ℕ} {C : TargetCircuit} {k : �
     simp only [targetRoundPadWidth]
     unfold NativeUseGroup.width
     split <;> positivity
+
+/-- Complete clipped replies in a nonempty target suffix force the
+actual prover schedule to reach the end of that suffix. -/
+theorem targetNativeReadClock_complete_of_reportWidth {v lam : ℕ} {C : TargetCircuit}
+    (P : Prover) (start cap : ℕ) (hCount : 0 < (targetReadRounds lam C).length)
+    (hWidth : ∀ j < (targetReadRounds lam C).length,
+      targetReadPadWidth v lam C j ≤ min cap (nativePacketProverStep P (start+j)).outW.length) :
+    start+(targetReadRounds lam C).length ≤ P.steps.length := by
+  by_contra hLen
+  let j := P.steps.length-start
+  have hj : j < (targetReadRounds lam C).length := by
+    dsimp only [j]
+    omega
+  have hMissing : P.steps[start+j]? = none := List.getElem?_eq_none_iff.mpr (by
+    dsimp only [j]
+    omega)
+  have hw := hWidth j hj
+  have hPos := targetReadPadWidth_pos (v := v) hj
+  rw [nativePacketProverStep,hMissing] at hw
+  change targetReadPadWidth v lam C j ≤ min cap 0 at hw
+  omega
 
 /-- A branch with all its original clipped reports wide enough contains
 every scheduled prover step in the target suffix. -/
