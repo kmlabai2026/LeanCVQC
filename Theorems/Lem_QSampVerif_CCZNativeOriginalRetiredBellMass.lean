@@ -123,4 +123,28 @@ theorem originalNodeRetiredBellCell_averageActive_trace {n : ℕ}
       rw [Finset.sum_comm,mul_left_comm a b]
     _ = _ := by simp only [hVal,← Finset.mul_sum,mul_left_comm h b]
 
+/-- The kernel of the arbitrary original accepted tail is the sum of
+its exact Bell cells, indexed by the same syndrome and Bell Fourier
+labels as the first-high classifier. -/
+theorem originalNodeArbitraryTailRetiredDensity_bellCells {n : ℕ}
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
+    (k : RegisterKeys v 3) (D : RegisterBasis v 42 → P.Ext node member → ℂ)
+    (G : Matrix (Qubits n) (Qubits ambient) ℂ) :
+    let S := nativeOriginalSyndromePrepare (P.syndromePlace node member)
+    let W := P.originalDecoderFullSyndromePrepare node member
+    let J := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
+    let BF := originalNodeFieldSuffix F 143
+    let K := nativePacketResponsePauli (F.step 141) (nativeOriginalSyndromeSelector v cap) (F.msg 141)
+      (G * Sᴴ) (F.raw 141)
+    P.originalNodeArbitraryTailRetiredDensity node member π cap F decoded k D G =
+      if 36*(3*7^v) ≤ ((List.ofFn (F.raw 141)).take cap).length then
+        ∑ s : NativeMeasuredWord (36*(3*7^v)) × NativeMeasuredWord (36*(3*7^v)),
+          ∑ z ∈ nativeOriginalSyndromeAccept v π, ∑ d : OriginalDecoderPauliTape v,
+            let φ := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π (z+s.1) D)
+            let Q := originalDecoderDirectOuter cap BF π decoded d ((J * K s) * Wᴴ)
+            P.originalNodeRetiredBellCell node member π cap BF decoded d k φ Q
+      else 0 := by
+  intros
+  rfl
+
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

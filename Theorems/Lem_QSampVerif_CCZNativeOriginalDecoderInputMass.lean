@@ -49,7 +49,8 @@ private noncomputable def decoderClearData {v : ℕ} {R : Type*} (ψ : Qubits 42
 private noncomputable def decoderClearFresh (v : ℕ) (x : ReadBank v) :=
   ∏ j, encryptedHadamardResource v (Equiv.refl _) ⟨0,0⟩ ⟨0,0⟩ (x j).1 (x j).2
 
-private noncomputable def decoderClearBell {v : ℕ} {R : Type*} (ψ : Qubits 42 → R → ℂ)
+/-- The jointly encoded clear Bell input on the original measured and retained chart. -/
+noncomputable def originalDecoderCleanBellInput {v : ℕ} {R : Type*} (ψ : Qubits 42 → R → ℂ)
     (x : ReadBank v × OriginalDecoderPadReference v R) :=
   encodeBellPairs v 11 (Equiv.refl _) (fun _ => ⟨0,0⟩) (fun _ => ⟨0,0⟩)
     (originalDecoderEncodedLogicalInput (v := v) ψ) x.1 x.2
@@ -57,7 +58,7 @@ private noncomputable def decoderClearBell {v : ℕ} {R : Type*} (ψ : Qubits 42
 private theorem decoderInputEncoded_entry {v : ℕ} {R : Type*}
     (ψ : Qubits 42 → R → ℂ) (x : ReadBank v × OriginalDecoderPadReference v R) :
     let z := decoderInputMassBasis v R x
-    decoderClearBell ψ x = decoderClearData (v := v) ψ z.1 z.2.2 * decoderClearFresh v z.2.1 :=
+    originalDecoderCleanBellInput ψ x = decoderClearData (v := v) ψ z.1 z.2.2 * decoderClearFresh v z.2.1 :=
   (congrFun (originalDecoderPackedInput_encoded (v := v) ψ) (x.1 ∘ Subtype.val,x.2)).symm
 
 private theorem decoderInputProduct_sum {A B R : Type*} [Fintype A] [Fintype B] [Fintype R]
@@ -119,10 +120,20 @@ theorem originalDecoderClearPacked_weight {v : ℕ} {R : Type*} [Fintype R]
 
 private theorem cleanDecoderEncodedInput_weight {v : ℕ} {R : Type*} [Fintype R]
     (ψ : Qubits 42 → R → ℂ) :
-    (∑ x : ReadBank v × OriginalDecoderPadReference v R, ‖decoderClearBell ψ x‖ ^ 2) =
+    (∑ x : ReadBank v × OriginalDecoderPadReference v R, ‖originalDecoderCleanBellInput ψ x‖ ^ 2) =
       ∑ r : R, ∑ a : RegisterBasis v 42, ‖decoderClearData ψ a r‖ ^ 2 :=
-  decoderPhysicalInput_weight (decoderInputMassBasis v R) (decoderClearBell ψ) (decoderClearData ψ)
+  decoderPhysicalInput_weight (decoderInputMassBasis v R) (originalDecoderCleanBellInput ψ) (decoderClearData ψ)
     (decoderClearFresh v) (decoderInputEncoded_entry ψ) (clearHadamardBank_amplitude_weight v)
+
+/-- The original clean Bell input includes normalized data and eleven
+normalized H pairs, with the complete arbitrary reference preserved. -/
+theorem originalDecoderCleanBellInput_weight {v : ℕ} {R : Type*} [Fintype R] (η : R → ℂ) :
+    (∑ x : ReadBank v × OriginalDecoderPadReference v R,
+      ‖originalDecoderCleanBellInput (decodedPhaseInput η) x‖ ^ 2) = ∑ r : R, ‖η r‖ ^ 2 := by
+  rw [cleanDecoderEncodedInput_weight]
+  apply Finset.sum_congr rfl
+  intro r _
+  exact (encodeRegister_total_weight v 42 (Equiv.refl _) _ (decodedPhaseInput η) r).trans (decodedPhaseInput_weight η r)
 
 private theorem bellPairBankDataFault_weight {v : ℕ} {R : Type*} [Fintype R]
     (d : Fin 11 → Pad (Positions v)) (ψ : ReadBank v → R → ℂ) :
@@ -178,7 +189,7 @@ theorem originalDecoderReconstructedRows_weight {v : ℕ} {R : Type*} [Fintype R
     _ = ∑ x : ReadBank v × OriginalDecoderPadReference v R, ‖φ x.1 x.2‖ ^ 2 :=
       bellPairBankDataFault_weight d φ
     _ = _ := by
-      change (∑ x : ReadBank v × OriginalDecoderPadReference v R, ‖decoderClearBell ψ x‖ ^ 2) = _
+      change (∑ x : ReadBank v × OriginalDecoderPadReference v R, ‖originalDecoderCleanBellInput ψ x‖ ^ 2) = _
       rw [cleanDecoderEncodedInput_weight]
       apply Finset.sum_congr rfl
       intro r _
