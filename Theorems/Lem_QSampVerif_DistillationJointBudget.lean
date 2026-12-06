@@ -179,6 +179,38 @@ private theorem kronecker_effect_le_one {A B : Type*} [Fintype A] [Fintype B]
   rw [he]
   exact ((Matrix.le_iff.mp hP).kronecker hE₀).add (Matrix.PosSemidef.one.kronecker (Matrix.le_iff.mp hE))
 
+/-- A bound on refined branch weights is the joint Kraus bound for
+their rank-one replacements on the live parent and the unchanged
+operators on all other bad registers. -/
+theorem retainRankOne_joint_budget {D S R J Y : Type*}
+    [Fintype D] [Fintype S] [Fintype R] [Fintype J] [Fintype Y] [DecidableEq D] [DecidableEq S]
+    (parent : D → ℂ) (hParent : (∑ d, ‖parent d‖ ^ 2) = 1)
+    (branch : J → Y → D → ℂ) (C : J → Matrix R S ℂ)
+    (hMass : (∑ j, (∑ y, ∑ d, ‖branch j y d‖ ^ 2) • ((C j)ᴴ * C j)) ≤ 1) :
+    (∑ j, ∑ y, (((retainRankOne parent (branch j y))ᴴ * retainRankOne parent (branch j y)) ⊗ₖ
+      ((C j)ᴴ * C j))) ≤ 1 := by
+  let P := vecColumn parent * (vecColumn parent)ᴴ
+  let w := fun j y => ∑ d, ‖branch j y d‖ ^ 2
+  let E := ∑ j, (∑ y, w j y) • ((C j)ᴴ * C j)
+  have hE₀ : E.PosSemidef := by
+    apply Matrix.posSemidef_sum
+    intro j _
+    exact (Matrix.posSemidef_conjTranspose_mul_self (C j)).smul (by dsimp [w]; positivity)
+  have hRewrite :
+      (∑ j, ∑ y, (w j y • P) ⊗ₖ ((C j)ᴴ * C j)) = P ⊗ₖ E := by
+    ext a b
+    simp only [Matrix.sum_apply, Matrix.kroneckerMap_apply, Matrix.smul_apply, E, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro j _
+    simp only [Complex.real_smul, Complex.ofReal_sum, Finset.mul_sum, Finset.sum_mul]
+    apply Finset.sum_congr rfl
+    intro y _
+    ring
+  simp only [retainRankOne_effect]
+  change (∑ j, ∑ y, (w j y • P) ⊗ₖ ((C j)ᴴ * C j)) ≤ _
+  rw [hRewrite]
+  exact kronecker_effect_le_one P E (rankOneProjection_le_one parent hParent) hMass hE₀
+
 /-- The multi-bad local refinement preserves the full joint Kraus bound after all measured
 outcomes are appended to the plaintext refinement index. -/
 theorem multiBad_rankOne_joint_budget {A B D S R J Y : Type*} [Fintype A] [Fintype B] [Fintype D]
@@ -195,33 +227,12 @@ theorem multiBad_rankOne_joint_budget {A B D S R J Y : Type*} [Fintype A] [Finty
   constructor
   · intro j y
     exact retainRankOne_apply parent _ hParent
-  · let P := vecColumn parent * (vecColumn parent)ᴴ
-    let w := fun j y => ∑ d, ‖(F y *ᵥ (K j *ᵥ input)) d‖ ^ 2
-    let E := ∑ j, (∑ y, w j y) • ((C j)ᴴ * C j)
+  · apply retainRankOne_joint_budget parent hParent
     have hPartial := jointKraus_partial_mass_bound input hInput K C hJoint
-    have hE : E ≤ 1 := by
-      refine (Finset.sum_le_sum fun j _ => ?_).trans hPartial
-      apply Matrix.le_iff.mpr
-      rw [← sub_smul]
-      exact (Matrix.posSemidef_conjTranspose_mul_self (C j)).smul
-        (sub_nonneg.mpr (kraus_Born_contract F hF (K j *ᵥ input)))
-    have hE₀ : E.PosSemidef := by
-      apply Matrix.posSemidef_sum
-      intro j _
-      exact (Matrix.posSemidef_conjTranspose_mul_self (C j)).smul (by dsimp [w]; positivity)
-    have hRewrite :
-        (∑ j, ∑ y, (w j y • P) ⊗ₖ ((C j)ᴴ * C j)) = P ⊗ₖ E := by
-      ext a b
-      simp only [Matrix.sum_apply, Matrix.kroneckerMap_apply, Matrix.smul_apply, E, Finset.mul_sum]
-      apply Finset.sum_congr rfl
-      intro j _
-      simp only [Complex.real_smul, Complex.ofReal_sum, Finset.mul_sum, Finset.sum_mul]
-      apply Finset.sum_congr rfl
-      intro y _
-      ring
-    simp only [retainRankOne_effect]
-    change (∑ j, ∑ y, (w j y • P) ⊗ₖ ((C j)ᴴ * C j)) ≤ _
-    rw [hRewrite]
-    exact kronecker_effect_le_one P E (rankOneProjection_le_one parent hParent) hE hE₀
+    refine (Finset.sum_le_sum fun j _ => ?_).trans hPartial
+    apply Matrix.le_iff.mpr
+    rw [← sub_smul]
+    exact (Matrix.posSemidef_conjTranspose_mul_self (C j)).smul
+      (sub_nonneg.mpr (kraus_Born_contract F hF (K j *ᵥ input)))
 
 end QSampVerif.Distillation

@@ -117,4 +117,46 @@ theorem originalNodeRefinedPhysicalDensity_average {v : ℕ}
       rw [Finset.sum_comm,Finset.smul_sum]
     _ = _ := Finset.sum_congr rfl fun b _ => originalNodeRetainedTape_average π split tr b.1 b.2 (fun keys => D keys b)
 
+/-- Reverse the actual six-fiber split in the guarded physical node.
+Once the syndrome, decoder and retained keys are fixed, the complete
+physical thirteen-round continuation is independent of the use mask. -/
+theorem originalNodeRefinedPhysicalDensity_recovered {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (F : NativePacketPathFields n) (b : Labels)
+    (u : Use v) (s : SynWord v × SynWord v) (d : OriginalDecoderPauliTape v)
+    (r : Lower v) (i : Inactive v) (k : RegisterKeys v 3) (ψ : OriginalKeys v → QState n) :
+    let E := originalNodeRetainedTapeEquiv π split tr b.1 b.2
+    let last := (originalDecoderFinalActivePadTape π b.2).symm (i,k)
+    let pair := (originalDecoderInputPadTape v).symm (d,last)
+    let syn := (nativeOriginalSyndromePadTape v).symm (s,pair.1)
+    let prior := (nodeSyndromeInputKeyEquiv v).symm syn
+    let old := (nativeCCZOriginalLayerTapeEquiv π split tr b.1).symm (u,prior.1,r)
+    let use := nativeCCZOriginalLayerReadPath cap (originalNodeFieldSuffix F 1) π split tr b.1
+    let K := answerOperator (F.step 0) (F.msg 0) (F.raw 0)
+    originalNodeRefinedPhysicalDensity π split tr cap F (E.symm (u,s,d,r,i,k)) b (ψ (E.symm (u,s,d,r,i,k))) =
+      originalNodePhysicalAfterUse π cap F syn b.2 d
+        (nativePacketPhysicalSuffix (nativeUseLayerGroupWidth v) use.step use.msg use.raw use.select use.accept 0 Cuts u
+          (amplitudeDensity (K *ᵥ ψ (old,prior.2,pair.2)))) := by
+  intro E last pair syn prior old use K
+  let p := E.symm (u,s,d,r,i,k)
+  let M := nativeCCZOriginalLayerTapeEquiv π split tr b.1
+  have hE : E p = (u,s,d,r,i,k) := E.apply_symm_apply _
+  have hRecovered := originalNodeRetainedTapeEquiv_symm π split tr b.1 b.2 u s d r i k
+  dsimp only at hRecovered
+  have hp : p = (old,prior.2,pair.2) := by
+    dsimp only [p,E,old,prior,syn,pair,last]
+    exact hRecovered
+  have hM : M old = (u,prior.1,r) := M.apply_symm_apply _
+  have hSyn : nodeSyndromeInputKeyEquiv v ((M p.1).2.1,p.2.1) = syn := by
+    rw [hp]
+    change nodeSyndromeInputKeyEquiv v ((M old).2.1,prior.2) = syn
+    rw [hM]
+    change nodeSyndromeInputKeyEquiv v prior = syn
+    exact (nodeSyndromeInputKeyEquiv v).apply_symm_apply syn
+  unfold originalNodeRefinedPhysicalDensity
+  change originalNodePhysicalAfterUse π cap F (nodeSyndromeInputKeyEquiv v ((M p.1).2.1,p.2.1)) b.2 (E p).2.2.1
+    (nativePacketPhysicalSuffix (nativeUseLayerGroupWidth v) use.step use.msg use.raw use.select use.accept 0 Cuts (E p).1
+      (amplitudeDensity (K *ᵥ ψ p))) = _
+  rw [hSyn,hE,hp]
+
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
