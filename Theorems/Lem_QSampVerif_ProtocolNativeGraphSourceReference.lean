@@ -39,22 +39,35 @@ def protocolNativeGraphSourceArm {S : Type*} [Fintype S] {n r : ℕ} [NeZero r]
   let M := responseKraus step msg a * (c • (K * P))
   (if conjugate then M.map star else M).submatrix id (mbqcOriginalSourcePrefixBasis plans hSize S)
 
-/-- The Bell Kraus on the original prover wires acts on the left of
-the same normalized rectangular coefficient used at graph entry. -/
+/-- The normalized source coefficient on the original graph input,
+with the minority Pauli on the ciphertext columns. -/
+def protocolNativeGraphSourceEntryCipher {S : Type*} [Fintype S] {n r : ℕ} [NeZero r]
+    (plans : List MBQCCopyPlan) (hSize : mbqcPlanVertices plans ≤ r*r)
+    (conjugate : Bool) (q : RSPTagVertex r → Fin 4) (count bound : ℕ)
+    (K : Matrix (Qubits n) (SourceCoordinates r S) ℂ) :
+    Matrix (Qubits n) (MBQCOriginalRosterBasis plans (Qubits (r*r-mbqcPlanVertices plans) × S) 0) ℂ :=
+  let Q := orientationPauliProduct q ⊗ₖ (1 : Matrix S S ℂ)
+  let c := (Real.sqrt ((2 : ℝ)^count / (2 : ℝ)^bound) : ℂ)
+  let G := c • (K * Q)
+  (if conjugate then G.map star else G).submatrix id (mbqcOriginalSourcePrefixBasis plans hSize S)
+
+/-- The Bell Kraus acts on the original prover wires to the left of
+the normalized source coefficient. -/
 theorem protocolNativeGraphSourceArm_leftMul {S : Type*} [Fintype S] {n r : ℕ} [NeZero r]
     (plans : List MBQCCopyPlan) (hSize : mbqcPlanVertices plans ≤ r*r)
     (step : Option (RoundStep n)) (cap : ℕ) (log : RSPAttemptLog)
     (conjugate : Bool) (q : RSPTagVertex r → Fin 4) (count bound : ℕ)
     (K : Matrix (Qubits n) (SourceCoordinates r S) ℂ) (a : Outcome step) :
     let H := responseKraus step ((rspVerifierTagMessage r log).take cap) a
-    let F := mbqcOriginalSourcePrefixBasis plans hSize S
-    let Q := orientationPauliProduct q ⊗ₖ (1 : Matrix S S ℂ)
-    let c := (Real.sqrt ((2 : ℝ)^count / (2 : ℝ)^bound) : ℂ)
-    let G := c • (K * Q)
     protocolNativeGraphSourceArm plans hSize step cap log conjugate q count bound K a =
-      (if conjugate then H.map star else H) * (if conjugate then G.map star else G).submatrix id F := by
-  intro H F Q c G
-  change (if conjugate then (H * G).map star else H * G).submatrix id F = _
+      (if conjugate then H.map star else H) * protocolNativeGraphSourceEntryCipher plans hSize conjugate q count bound K := by
+  intro H
+  let F := mbqcOriginalSourcePrefixBasis plans hSize S
+  let Q := orientationPauliProduct q ⊗ₖ (1 : Matrix S S ℂ)
+  let c := (Real.sqrt ((2 : ℝ)^count / (2 : ℝ)^bound) : ℂ)
+  let G := c • (K * Q)
+  change (if conjugate then (H * G).map star else H * G).submatrix id F =
+    (if conjugate then H.map star else H) * (if conjugate then G.map star else G).submatrix id F
   cases conjugate
   · exact (Matrix.submatrix_mul H G id id F Function.bijective_id).trans
       (congrArg (· * G.submatrix id F) (Matrix.submatrix_id_id H))

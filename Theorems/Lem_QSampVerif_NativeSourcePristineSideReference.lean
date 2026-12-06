@@ -40,6 +40,28 @@ noncomputable def NativeSourceLowFixedPath.scoredSourceReferenceMass
     hLen) p.trailing.2
   nativeSourceScoredCopiedReferenceMass Y marks C₀ d K T
 
+/-- Both score-weighted source endpoints use the literal orientation
+history of the selected arm. The pristine call is the same in the two
+original branches, and the marked response is selected by the arm. -/
+theorem NativeSourceLowFixedPath.scoredSourceReferenceMass_orientationHistory
+    {S : QFHEScheme} {κ L r : ℕ} [NeZero r] {P : Prover} {windows : RSPKeepWindows}
+    {family : Fin windows.before.length → Option SourceDefectFamily}
+    (p : NativeSourceLowFixedPath P S κ L windows family)
+    (hLen : windows.before.length = r*r) (hKeep : r*r ≤ (p.log (r*r)).retained.length)
+    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input)
+    (marks : Finset (RSPTagVertex r)) (C₀ d K : ℕ) (right : Bool) :
+    let T := cast (congrArg (fun n => Matrix (Qubits (nativeSourceWidth P.n n)) (Qubits (nativeSourceWidth P.n n)) ℂ)
+      hLen) p.trailing.2
+    p.scoredSourceReferenceMass hLen hKeep input hInput marks C₀ d K right =
+      nativeSourceScoredCopiedReferenceMass (p.orientationHistory hLen hKeep input hInput right) marks C₀ d K T := by
+  intro T
+  cases right
+  · rfl
+  · have hCalls : (fun i : Fin (r*r) => (p.retained (Fin.cast hLen.symm i) false).ideal) =
+        (fun i : Fin (r*r) => (p.retained (Fin.cast hLen.symm i) true).ideal) :=
+      funext (fun i => (p.retained_ideal_side (Fin.cast hLen.symm i)).symm)
+    simp only [scoredSourceReferenceMass,orientationHistory,hCalls,T]
+
 /-- Summing the positive endpoint over actual source paths for the same
 original cell gives its resolved reference mass. The same source score
 is enforced on the original grouped log of each path. -/

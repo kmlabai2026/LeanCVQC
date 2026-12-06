@@ -87,9 +87,10 @@ theorem nativeSourcePristineLowCell_sameComputationOperators {S : QFHEScheme} {�
       let l := keptAtTagVertex r L hLeft v.val
       let r := keptAtTagVertex r R hRight v.val
       l.axes = r.axes ∧ l.label 0 = left v ∧ r.label 0 = right v) ∧
-    (∀ p : RSPTagVertex r × Fin 8, p.1 ∉ marks →
-      rspTagPrivateLabel r (L.withCheckedTags r marks checked) p =
-        rspTagPrivateLabel r (R.withCheckedTags r marks checked) p) ∧
+    (∀ (assignment : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+      (p : RSPTagVertex r × Fin 8), p.1 ∉ marks →
+      rspTagPrivateLabel r (L.withCheckedTags r marks assignment) p =
+        rspTagPrivateLabel r (R.withCheckedTags r marks assignment) p) ∧
     (∀ C₀ d, rspAttemptChecks C₀ d (r*r) (L.withCheckedTags r marks checked) =
         rspAttemptChecks C₀ d (r*r) (R.withCheckedTags r marks checked)) ∧
     rspVerifierTagMessage r (L.withCheckedTags r marks checked) = rspVerifierTagMessage r (R.withCheckedTags r marks checked) ∧
@@ -164,13 +165,13 @@ theorem nativeSourcePristineLowCell_sameComputationOperators {S : QFHEScheme} {�
     refine ⟨fun v => ?_,?_,?_,?_,?_⟩
     · rw [hL v,hR v]
       exact ⟨congrArg (fun req => sourceRequestAxes (req (clock v.val))) hReq,hExact.2.2.1 v,hExact.2.2.2 v⟩
-    · rintro ⟨v,j⟩ hv
+    · rintro assignment ⟨v,j⟩ hv
       have hTag : rspTagPrivateLabel r leftLog (v,j) = rspTagPrivateLabel r rightLog (v,j) := by
         rw [rspTagPrivateLabel_kept r leftLog hLeft,rspTagPrivateLabel_kept r rightLog hRight,hL ⟨v,hv⟩,hR ⟨v,hv⟩]
         exact Prod.ext (congrFun (congrArg (fun req => sourceRequestAxes (req (clock v))) hReq) j.succ)
           (hExact.2.1 ⟨v,hv⟩ j)
-      rw [RSPAttemptLog.withCheckedTags_tag r marks leftLog checked hLeft,
-        RSPAttemptLog.withCheckedTags_tag r marks rightLog checked hRight,hTag]
+      rw [RSPAttemptLog.withCheckedTags_tag r marks leftLog assignment hLeft,
+        RSPAttemptLog.withCheckedTags_tag r marks rightLog assignment hRight,hTag]
     · intro C₀ d
       have h := (path left).withFreshLabels_score_bellQuestion C₀ d (r*r) N r hClock hSchedule
         (path right).request (fresh right) hReq
