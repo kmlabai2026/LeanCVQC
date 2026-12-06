@@ -9,7 +9,8 @@ namespace QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
 open QAlgorithms QAlgorithms.Complexity
 open scoped Classical BigOperators
 
-private theorem nativeSourceTagProduct_probabilities (rounds bits : ℕ) :
+/-- Both original private tag laws have unit mass over their full tapes. -/
+theorem nativeSourceTagProduct_probabilities (rounds bits : ℕ) :
     (∑ a : Fin rounds → Fin 8 → Axis, ∏ i, sourceDiagnosticExactLaw (a i)) = 1 ∧
       (∑ a : Fin rounds → Fin 8 → Axis, ∏ i, sourceDiagnosticRoundedLaw bits (a i)) = 1 := by
   have hExact : ∑ a : Fin 8 → Axis, sourceDiagnosticExactLaw a = 1 := by

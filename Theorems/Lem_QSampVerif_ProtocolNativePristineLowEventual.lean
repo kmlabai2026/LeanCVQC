@@ -202,7 +202,7 @@ theorem protocolNativePristineLowWindow_eventually
     hDifference.trans_le (hBound.1.trans hErrorScale)
   refine ⟨hCompare,?_⟩
   have hAve : |averaged| ≤ (1+63*(K : ℝ))^p.defect :=
-    (congrArg (fun x : ℝ => |(Fintype.card Setup : ℝ)⁻¹*x|) hReadAverage).trans_le hBound.2
+    (congrArg (fun x : ℝ => |(Fintype.card Setup : ℝ)⁻¹*x|) hReadAverage).trans_le hBound.2.1
   have hConstant : 0 ≤ constant := by
     dsimp only [constant]
     linarith only [hC]

@@ -65,7 +65,7 @@ theorem protocolNativePristineLowAverage
       (nativeOriginalSourceStep P count j false) (nativeOriginalSourceStep P count j true)) windows.after
     let Cell := (∀ i, Background i) × ({j : Fin N // j ∉ Set.range e} → Fin 8 → Axis) ×
       (NativeSourcePristineSite p.side marks → Bool) × (NativeSourcePristineUncheckedPort p.side marks → Axis × Bool) × Tail
-    let cells : Finset Cell := (Finset.univ : Finset (∀ i, Background i)).product
+    let _cells : Finset Cell := (Finset.univ : Finset (∀ i, Background i)).product
       ((Finset.univ : Finset ({j : Fin N // j ∉ Set.range e} → Fin 8 → Axis)).product
         ((Finset.univ : Finset (NativeSourcePristineSite p.side marks → Bool)).product
           ((Finset.univ : Finset (NativeSourcePristineUncheckedPort p.side marks → Axis × Bool)).product (Finset.univ : Finset Tail))))
@@ -73,7 +73,7 @@ theorem protocolNativePristineLowAverage
       (rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N setupCoins axes) cipher)
     let pristine := nativeSourceLowFreshLabelsPristineOfOrder marks order modes hMarked
     let split := nativeSourceLowWindowLabelsSplit P S p.security p.depth windows reference modes
-    let baseline (f : Cell) : NativeSourceLowFixedPath P S p.security p.depth windows modes :=
+    let _baseline (f : Cell) : NativeSourceLowFixedPath P S p.security p.depth windows modes :=
       let z := chart.symm ((initial,f.2.2.2.1),f.2.2.1)
       ⟨request (tag.symm ((fun v => (z v).1),f.2.1)),sourceFirstDecoder p.evalCode,anchor,reference,
         split.symm (f.1,pristine.symm (fun v => (z v).2)),f.2.2.2.2⟩
@@ -90,19 +90,24 @@ theorem protocolNativePristineLowAverage
       nativeSourcePairedSideMass (nativeSourcePassEffect P.n K p.calibration p.defect (request axes)) (pairs axes) right
     let law (axes : Fin N → Fin 8 → Axis) := ∏ i, sourceDiagnosticExactLaw (axes i)
     let endpoint (right : Bool) := ∑ axes : Fin N → Fin 8 → Axis, law axes * side right axes
-    let cellWeight := ((1 : ℝ)/Fintype.card (Fin 8 → Axis))^N
+    let _cellWeight := ((1 : ℝ)/Fintype.card (Fin 8 → Axis))^N
     let hRequests (a : Fin N → Fin 8 → Axis) : sourceRequestPrepares (request a) = pick :=
       (nativeSourceIndexedRequest_prepares p.calibration p.defect p.modes _).trans
         ((nativeSourceOriginalTagSetup_controls setupCoins a (fun _ _ => Z) cipher p.calibration p.defect p.modes).1.trans hPick)
     let parts := nativeSourcePristineLowParts P S p.security p.depth pick reference marks hLen
       (sourceFirstDecoder p.evalCode) anchor request hRequests (Matrix.vecMulVec ψ (star ψ)) hψ t effect modes hMarked initial
+    let referenceMass (right : Bool) := nativeSourcePristineLowFold P S p.security p.depth pick reference marks hLen
+      (sourceFirstDecoder p.evalCode) anchor request hRequests modes hMarked initial
+      (fun path hKeep => path.scoredSourceReferenceMass hLen hKeep (Matrix.vecMulVec ψ (star ψ)) hψ marks
+        p.calibration p.defect K right)
     (∑ axes : Fin N → Fin 8 → Axis, law axes * payoff axes) = parts.1+parts.2 ∧
       (∀ right, 0 ≤ endpoint right) ∧
       |parts.1| ≤ (24 / 25 : ℝ)^(((8-5*Real.sqrt 2)/2)*t - 8*marks.card) *
-        Real.sqrt (endpoint false) * Real.sqrt (endpoint true) := by
+        Real.sqrt (endpoint false) * Real.sqrt (endpoint true) ∧
+      ∀ right, endpoint right = referenceMass right := by
   intro x K N cap later sideInstance advice packetSize data gates reports hPackets hReports hNine hStop hRounds
     setupCoins cipher pick hK hPick windows hLen marks anchor reference t e chart tag order count A modes hMarked initial ψ hψ
-    Background Tail Cell cells request pristine split baseline effect mode pairs payoff side law endpoint cellWeight hRequests parts
+    Background Tail Cell cells request pristine split baseline effect mode pairs payoff side law endpoint cellWeight hRequests parts referenceMass
   let R (i : Fin count) := NativeSourceLowActiveWindowRaw P S p.security p.depth i.val
     (nativeOriginalRetainedStep P windows false i.val) (nativeOriginalRetainedStep P windows true i.val)
     reference (windows.before.get i).1 (modes i)
@@ -140,15 +145,23 @@ theorem protocolNativePristineLowAverage
   let loss := (24 / 25 : ℝ)^(((8-5*Real.sqrt 2)/2)*t - 8*marks.card)
   have hTerm (f : Cell) : mass signed f = (part f).1+(part f).2 ∧
       (∀ right, 0 ≤ mass (positive right) f) ∧
-      |(part f).1| ≤ loss * Real.sqrt (mass (positive false) f) * Real.sqrt (mass (positive true) f) :=
+      |(part f).1| ≤ loss * Real.sqrt (mass (positive false) f) * Real.sqrt (mass (positive true) f) ∧
+      ∀ right, mass (positive right) f = (baseline f).scoredSourceReferenceMass hLen (hKeep f) input hψ marks
+        p.calibration p.defect K right :=
     Classical.choose_spec (hCells f)
   have hEnd (right : Bool) : endpoint right = ∑ f ∈ cells, cellWeight * mass (positive right) f := by
     unfold endpoint
     simp only [hSide]
     exact hSplit _
   have hParts : parts = (∑ f ∈ cells, cellWeight * (part f).1, ∑ f ∈ cells, cellWeight * (part f).2) := rfl
+  have hReference (right : Bool) : endpoint right = referenceMass right := by
+    rw [hEnd]
+    change (∑ f ∈ cells, cellWeight * mass (positive right) f) =
+      ∑ f ∈ cells, cellWeight * (baseline f).scoredSourceReferenceMass hLen (hKeep f) input hψ marks
+        p.calibration p.defect K right
+    exact Finset.sum_congr rfl fun f _ => congrArg (cellWeight * ·) ((hTerm f).2.2.2 right)
   rw [hParts]
-  refine ⟨?_,?_,?_⟩
+  refine ⟨?_,?_,?_,hReference⟩
   · simp only [hPayoff]
     rw [hSplit signed,← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun f _ => by rw [(hTerm f).1,mul_add]
@@ -158,6 +171,6 @@ theorem protocolNativePristineLowAverage
   · rw [hEnd,hEnd]
     exact nativeSourceWeightedSignedBound cells (fun _ => cellWeight) (mass (positive false)) (mass (positive true))
       (fun f => (part f).1) loss (by unfold loss; positivity) (fun _ => by unfold cellWeight; positivity)
-      (fun f => (hTerm f).2.1 false) (fun f => (hTerm f).2.1 true) (fun f _ => (hTerm f).2.2)
+      (fun f => (hTerm f).2.1 false) (fun f => (hTerm f).2.1 true) (fun f _ => (hTerm f).2.2.1)
 
 end QSampVerif.HNTest.NativeMeasurement

@@ -1,3 +1,4 @@
+import Theorems.Lem_QSampVerif_NativeSourcePristineSideReference
 import Theorems.Lem_QSampVerif_ProtocolNativeMinorityPathGroup
 
 set_option autoImplicit false
@@ -82,7 +83,9 @@ theorem protocolNativePristineLowCell
     let payoffs := (path initial).checkedOrientationPayoffs hLen hKeep input hInput marks t effect
     total = payoffs.1+payoffs.2 ∧ (∀ dir, 0 ≤ side dir) ∧
       |payoffs.1| ≤ (24 / 25 : ℝ)^(((8-5*Real.sqrt 2)/2)*t - 8*marks.card) *
-        Real.sqrt (side false) * Real.sqrt (side true) := by
+        Real.sqrt (side false) * Real.sqrt (side true) ∧
+      ∀ dir, side dir = (path initial).scoredSourceReferenceMass hLen hKeep input hInput marks
+        p.calibration p.defect K dir := by
   intro x K N cap later sideInstance advice packetSize data gates reports hPackets hReports hNine hStop hRounds
     setupCoins cipher pick hK hPick windows hLen marks anchor reference t e chart tag order count A modes hMarked
     raw tail other comp unchecked initial input hInput privateLabels sampledSetup request pristine split path effect total side
@@ -129,10 +132,14 @@ theorem protocolNativePristineLowCell
   have hRead := X.groupedMinorityMass_readPaths marks t right T effect p.calibration p.defect K hBound
     (fun a => (path a).log K) (fun a => (path a).positiveCore input false) (fun a => (path a).positiveCore input true)
     (fun a => (path a).signedCore input) hLogs hLeft hRight hSigned
-  refine ⟨hKeep,hRead.1,?_,hRead.2.2.2⟩
-  intro dir
-  cases dir
-  · exact hRead.2.1
-  · exact hRead.2.2.1
+  refine ⟨hKeep,hRead.1,?_,hRead.2.2.2,?_⟩
+  · intro dir
+    cases dir
+    · exact hRead.2.1
+    · exact hRead.2.2.1
+  · intro dir
+    cases dir
+    · exact nativeSourcePristineSideMass_eq_scoredCopiedReference X marks p.calibration p.defect K T path false hLogs hLeft
+    · exact nativeSourcePristineSideMass_eq_scoredCopiedReference X₂ marks p.calibration p.defect K T path true hLogs hRight
 
 end QSampVerif.HNTest.NativeMeasurement

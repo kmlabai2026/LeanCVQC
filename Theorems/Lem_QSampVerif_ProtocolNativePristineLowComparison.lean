@@ -145,7 +145,10 @@ theorem protocolNativePristineLowComparison
         ∑ f : ↥T → SourceDefectFamily, (∏ i : ↥T, sourceDefectCoefficient (f i)) * (value θ T f).1)
     |rounded-protocolNativePristineLowValue P p N hK reference anchor cipher effect| ≤
       Real.exp (-(315/100 : ℝ)*d)+error+roundingPos+roundingSigned ∧
-      |rounded| ≤ (1+63*(K : ℝ))^d := by
+      |rounded| ≤ (1+63*(K : ℝ))^d ∧
+      ∀ (b : Fin N → NativeSourceSetupWithoutTags p.bits) (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily),
+        T.card < d → ∀ right,
+          nativeSourceCanonicalPristineReferenceMass P p N hK b cipher reference anchor T f right ∈ Set.Icc 0 1 := by
   intro x K d N cap later sideInstance advice packetSize data gates reports hPackets hReports hNine hStop hRounds
     hK hd hdK reference anchor baseline Setup hFit hTrial error roundingPos roundingSigned hError hRoundPos
     s pay hMoment hRoundBound hSignedBound effect cipher value rounded
@@ -199,17 +202,32 @@ theorem protocolNativePristineLowComparison
   let high (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) := w*∑ b : B, (parts b T f).1
   let low (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) := w*∑ b : B, (parts b T f).2
   let loss (T : Finset (Fin K)) := (24/25 : ℝ)^(((8-5*Real.sqrt 2)/2)*t-8*T.card)
+  have hMarkedTerm (setupCoins : B) (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) (ht : T.card < d) :=
+    protocolNativePristineLowMarkedTerm hFront hProj hSuffix hPrior hCap hNext P decode weight hWeight
+      lam C base p hP advice packetSize data gates reports hPackets hReports hNine hStop hRounds hK
+      setupCoins cipher reference anchor t T f ht
+  have hReference (setupCoins : B) (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) (ht : T.card < d) (right : Bool) :
+      nativeSourceCanonicalPristineReferenceMass P p N hK setupCoins cipher reference anchor T f right ∈ Set.Icc 0 1 := by
+    have h := hMarkedTerm setupCoins T f ht
+    rw [← h.2.2.2 right]
+    refine ⟨h.2.1 right,?_⟩
+    let law (a : A) := ∏ i, sourceDiagnosticExactLaw (a i)
+    change (∑ a : A, law a * endpoint right setupCoins a T f) ≤ 1
+    calc
+      _ ≤ ∑ a : A, law a :=
+        Finset.sum_le_sum fun a _ => mul_le_of_le_one_right (Finset.prod_nonneg fun i _ => by
+          unfold sourceDiagnosticExactLaw
+          positivity) ((hRanges (nativeSourceSetupFromTagAxes p.bits N setupCoins a) T f ht).2.1 right).2
+      _ = 1 := (nativeSourceTagProduct_probabilities N p.bits).1
   have hPart (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) (ht : T.card < d) :
       measure (fun b a => signed b a T f) = high T f+low T f ∧
       0 ≤ m false T f ∧ 0 ≤ m true T f ∧ |high T f| ≤ loss T * Real.sqrt (m false T f) * Real.sqrt (m true T f) := by
-    have hb (b : B) := protocolNativePristineLowMarkedTerm hFront hProj hSuffix hPrior hCap hNext P decode weight hWeight
-      lam C base p hP advice packetSize data gates reports hPackets hReports hNine hStop hRounds hK
-      b cipher reference anchor t T f ht
+    let hb (b : B) := hMarkedTerm b T f ht
     simp only [m,if_pos ht]
     exact nativeSourceLowSetupPartition p.bits N (fun b a => signed b a T f)
       (fun b a => endpoint false b a T f) (fun b a => endpoint true b a T f) (fun b => (parts b T f).1)
       (fun b => (parts b T f).2) (loss T) (by unfold loss; positivity) (fun b => (hb b).1)
-      (fun b => (hb b).2.1 false) (fun b => (hb b).2.1 true) (fun b => (hb b).2.2)
+      (fun b => (hb b).2.1 false) (fun b => (hb b).2.1 true) (fun b => (hb b).2.2.1)
   have hm (right : Bool) (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) : 0 ≤ m right T f := by
     by_cases ht : T.card < d
     · cases right
@@ -313,7 +331,7 @@ theorem protocolNativePristineLowComparison
     apply Finset.sum_congr rfl
     intro f _
     rw [(hPart T f ht).1,mul_add]
-  refine ⟨?_,hRoundedBound⟩
+  refine ⟨?_,hRoundedBound,hReference⟩
   change |rounded-Y| ≤ _
   rw [show rounded-Y = (rounded-measure F)+H by rw [hSplit]; ring]
   have hSize : |H| ≤ Real.exp (-(315/100 : ℝ)*d)+(error+roundingPos) := hMinority

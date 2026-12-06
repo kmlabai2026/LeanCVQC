@@ -269,6 +269,21 @@ theorem protocolNativeCanonicalPristineLowParts_weighted {S : QFHEScheme}
       rw [dif_neg hFull]
     simp only [hZero,mul_zero,Finset.sum_const_zero]
 
+/-- The copied reference on the original checked-label chart of a fixed
+canonical marked family and private setup. A source shortage contributes
+zero, as in the signed source amplitude. -/
+noncomputable def nativeSourceCanonicalPristineReferenceMass {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (T : Finset (Fin p.modes.length))
+    (f : ↥T → SourceDefectFamily) (right : Bool) : ℝ :=
+  withNativeSourceCanonicalPristineChart 0 P p N hK setupCoins cipher anchor T f
+    (fun pick marks hFull kept request hRequest input hInput modes hMarked initial =>
+      nativeSourcePristineLowFold P S p.security p.depth pick reference marks hFull (sourceFirstDecoder p.evalCode)
+        kept request hRequest modes hMarked initial
+        (fun path hKeep => path.scoredSourceReferenceMass hFull hKeep input hInput marks
+          p.calibration p.defect p.modes.length right))
+
 /-- The exact private tag law bounds the Bell minority contribution
 of a canonical marked family at each setting of the remaining original
 setup. The two endpoint payoffs use the physical source-only score. -/
@@ -307,12 +322,14 @@ theorem protocolNativePristineLowMarkedTerm
     let law (axes : Fin N → Fin 8 → Axis) := ∏ i, sourceDiagnosticExactLaw (axes i)
     let endpoint (right : Bool) := ∑ axes : Fin N → Fin 8 → Axis, law axes * (value axes).2 right
     let parts := nativeSourceCanonicalPristineLowParts P p N hK setupCoins cipher reference anchor t T f effect
+    let copiedReference := nativeSourceCanonicalPristineReferenceMass P p N hK setupCoins cipher reference anchor T f
     (∑ axes : Fin N → Fin 8 → Axis, law axes * (value axes).1) = parts.1+parts.2 ∧
       (∀ right, 0 ≤ endpoint right) ∧
       |parts.1| ≤ (24 / 25 : ℝ)^(((8-5*Real.sqrt 2)/2)*t - 8*T.card) *
-        Real.sqrt (endpoint false) * Real.sqrt (endpoint true) := by
+        Real.sqrt (endpoint false) * Real.sqrt (endpoint true) ∧
+      ∀ right, endpoint right = copiedReference right := by
   intro x K N cap later sideInstance advice packetSize data gates reports hPackets hReports hNine hStop hRounds hK
-    setupCoins cipher reference anchor t T f hT effect value law endpoint parts
+    setupCoins cipher reference anchor t T f hT effect value law endpoint parts copiedReference
   let coins (axes : Fin N → Fin 8 → Axis) := rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N setupCoins axes) cipher
   let pick := rspIndexedChoice p.calibration K p.defect (coins (fun _ _ => Z))
   let windows := rspSourceKeepWindows pick (p.side*p.side) N
@@ -364,9 +381,17 @@ theorem protocolNativePristineLowMarkedTerm
       unfold parts nativeSourceCanonicalPristineLowParts withNativeSourceCanonicalPristineChart
       dsimp only
       rw [dif_pos hFull]
+    have hCopied (right : Bool) : copiedReference right =
+        nativeSourcePristineLowFold P S p.security p.depth pick reference marks hFull (sourceFirstDecoder p.evalCode)
+          keptAnchor request hRequests modes hMarked initial
+          (fun path hKeep => path.scoredSourceReferenceMass hFull hKeep (Matrix.vecMulVec ψ (star ψ)) hψ marks
+            p.calibration p.defect K right) := by
+      unfold copiedReference nativeSourceCanonicalPristineReferenceMass withNativeSourceCanonicalPristineChart
+      dsimp only
+      rw [dif_pos hFull]
     rw [hParts]
     simp only [endpoint,hValue,← hCard]
-    exact hAvg
+    exact ⟨hAvg.1,hAvg.2.1,hAvg.2.2.1,fun right => (hAvg.2.2.2 right).trans (hCopied right).symm⟩
   · have hZero (axes : Fin N → Fin 8 → Axis) : value axes = (0,fun _ => 0) := by
       have hShort : windows.before.length ≠ K := fun he => hFull (he.trans hK)
       change nativeSourceCanonicalLowPayoffs S reference P p.calibration p.defect p.security p.depth p.modes p.evalCode anchor
@@ -377,11 +402,17 @@ theorem protocolNativePristineLowMarkedTerm
       unfold parts nativeSourceCanonicalPristineLowParts withNativeSourceCanonicalPristineChart
       dsimp only
       rw [dif_neg hFull]
+    have hCopied (right : Bool) : copiedReference right = 0 := by
+      unfold copiedReference nativeSourceCanonicalPristineReferenceMass withNativeSourceCanonicalPristineChart
+      dsimp only
+      rw [dif_neg hFull]
     rw [hParts]
-    refine ⟨?_,?_,?_⟩
+    refine ⟨?_,?_,?_,?_⟩
     · simp only [hZero,mul_zero,Finset.sum_const_zero,add_zero]
     · intro right
       simp only [endpoint,hZero,mul_zero,Finset.sum_const_zero,le_refl]
     · simp only [endpoint,hZero,mul_zero,Finset.sum_const_zero,abs_zero,Real.sqrt_zero,le_refl]
+    · intro right
+      simp only [endpoint,hZero,hCopied,mul_zero,Finset.sum_const_zero]
 
 end QSampVerif.HNTest.NativeMeasurement
