@@ -17,7 +17,9 @@ attribute [local irreducible] protocolPreparationFrontSetup protocolRosterPlansF
 
 private abbrev SourceFamily (K : ℕ) := Σ marks : Finset (Fin K), ↥marks → SourceDefectFamily
 
-private def castSourceFamilyReply {K K' : ℕ} (h : K = K') (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) :
+/-- Carry the proposed raw reply word along the original marked grid
+transport. -/
+def nativeSourceCastFamilyReply {K K' : ℕ} (h : K = K') (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) :
     (↥T → Qubits 9) ≃ (↥(nativeSourceCastFamily h T f).1 → Qubits 9) := by
   subst K'
   exact Equiv.refl _
@@ -66,7 +68,7 @@ noncomputable def protocolNativePristineMarkedSectorForPlans (S : QFHEScheme) (b
   let B := Fin N → NativeSourceSetupWithoutTags p.bits
   let decode (s : Str) := nativeOutputWord width (some s)
   let physical := protocolNativePristinePhysicalSourceBranch (S := S) front prior V P lam C p N plans hSize later decode weight t
-  let actualWord : ↥marks.1 → Qubits 9 := castSourceFamilyReply (K := K) (K' := p.modes.length) hK T f word
+  let actualWord : ↥marks.1 → Qubits 9 := nativeSourceCastFamilyReply (K := K) (K' := p.modes.length) hK T f word
   let read := nativeSourcePristineMarkedSectorBranch (S := S) P p N h.2.2.2.2 marks.1 q (physical q) majority actualWord neg
   (Fintype.card B : ℝ)⁻¹ • ∑ setup : B,
     nativeSourceCanonicalPristineLowReadout P p N h.2.2.2.2 setup (fun _ => default) reference (fun _ => 0)
@@ -162,7 +164,7 @@ theorem protocolNativePristineTailMarkedAmplitude_re_sectors
   let B := Fin N → NativeSourceSetupWithoutTags p.bits
   let Tapes := Fin (256*p.defect) → Fin 4
   let Words := ↥marks.1 → Qubits 9
-  let wordEquiv : (↥T → Qubits 9) ≃ Words := castSourceFamilyReply hK T f
+  let wordEquiv : (↥T → Qubits 9) ≃ Words := nativeSourceCastFamilyReply hK T f
   have hPauli := protocolNativePristineTailMarkedAmplitude_pauliReadout hFront hSuffix hCap hAcceptFront hNext
     lam C P reference width later weight T f hTime hClock hPrior
   rw [hPauli]

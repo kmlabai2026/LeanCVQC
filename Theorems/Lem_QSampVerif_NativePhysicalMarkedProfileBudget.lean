@@ -84,4 +84,65 @@ theorem nativePhysicalCenteredMarkedProfile_le {O R : Type*} [Fintype O] [Fintyp
         _ = error * (Real.sqrt ((16 : ℝ)^j))^2 * (Real.sqrt lBudget * Real.sqrt rBudget) := by ring
         _ = _ := by rw [Real.sq_sqrt (by positivity)]
 
+/-- Sum the actual graph-mode profiles at the marked sites. The
+reference of each profile is shared by its two raw sign classes. -/
+theorem nativePhysicalCenteredMarkedRosterProfiles {O H : Type*} [Fintype O] [Fintype H]
+    {Raw : H → Type*} [∀ i, Fintype (Raw i)] (j : ℕ) (hProfiles : Fintype.card H ≤ 2^j)
+    (e z e' z' : H → ℕ)
+    (hLeftCount : ∀ i, e i+z i ≤ j) (hRightCount : ∀ i, e' i+z' i ≤ j)
+    (target : O → ℂ)
+    (output : Bool → (i : H) → Labels (e i) (z i) → Labels (e' i) (z' i) → Raw i → O → ℂ)
+    (left : Bool → (i : H) → Labels (e i) (z i) → Raw i → ℝ)
+    (right : Bool → (i : H) → Labels (e' i) (z' i) → Raw i → ℝ)
+    (hLeft : ∀ s i a r, 0 ≤ left s i a r) (hRight : ∀ s i a r, 0 ≤ right s i a r)
+    (hLeftMass : ∀ i, ∑ a, ∑ s, ∑ r, left s i a r ≤ (2 : ℝ)^j)
+    (hRightMass : ∀ i, ∑ a, ∑ s, ∑ r, right s i a r ≤ (2 : ℝ)^j)
+    (error : ℝ) (hError : 0 ≤ error)
+    (hCross : ∀ s i a b r, acceptedL1 (centerAccepted target (output s i a b r)) ≤
+      error * Real.sqrt (left s i a r * right s i b r)) :
+    let weight (s : Bool) :=
+      ∑ i : H, (∑ a, Real.sqrt (∑ r, left s i a r)) * ∑ b, Real.sqrt (∑ r, right s i b r)
+    (∑ s : Bool, weight s) ≤ (100 : ℝ)^j ∧
+      ∀ s : Bool, acceptedL1 (centerAccepted target (∑ i : H, ∑ a, ∑ b, ∑ r, output s i a b r)) ≤
+        error * weight s := by
+  intro weight
+  constructor
+  · unfold weight
+    rw [Finset.sum_comm]
+    calc
+      _ ≤ ∑ _ : H, (16 : ℝ)^j := by
+        refine Finset.sum_le_sum fun i _ => ?_
+        have hL (s : Bool) (a : Labels (e i) (z i)) : 0 ≤ ∑ r, left s i a r :=
+          Finset.sum_nonneg (fun r _ => hLeft s i a r)
+        have hR (s : Bool) (b : Labels (e' i) (z' i)) : 0 ≤ ∑ r, right s i b r :=
+          Finset.sum_nonneg (fun r _ => hRight s i b r)
+        have h := nativePhysicalMarkedProfile_signBudget (hLeftCount i) (hRightCount i)
+          (fun s a => ∑ r, left s i a r) (fun s b => ∑ r, right s i b r) hL hR
+          1 1 zero_le_one (by simpa only [mul_one] using hLeftMass i)
+          (by simpa only [mul_one] using hRightMass i)
+        simpa only [mul_one,Real.sqrt_one] using h
+      _ = (Fintype.card H : ℝ)*(16 : ℝ)^j := by simp
+      _ ≤ (2 : ℝ)^j*(16 : ℝ)^j := by
+        apply mul_le_mul_of_nonneg_right _ (by positivity)
+        exact_mod_cast hProfiles
+      _ ≤ _ := by
+        rw [← mul_pow]
+        exact pow_le_pow_left₀ (by positivity) (by norm_num) j
+  · intro s
+    let rows (i : H) : O → ℂ := ∑ a, ∑ b, ∑ r, output s i a b r
+    calc
+      _ ≤ ∑ i : H, acceptedL1 (centerAccepted target (rows i)) := by
+        change acceptedL1 (centerAccepted target (∑ i : H, rows i)) ≤ _
+        simp only [map_sum,acceptedL1,Finset.sum_apply]
+        rw [Finset.sum_comm]
+        exact Finset.sum_le_sum fun _ _ => norm_sum_le _ _
+      _ ≤ ∑ i : H, error * (∑ a, Real.sqrt (∑ r, left s i a r)) *
+          (∑ b, Real.sqrt (∑ r, right s i b r)) := by
+        exact Finset.sum_le_sum fun i _ => nativePhysicalCenteredCrossSum_le target (output s i)
+          (left s i) (right s i) (hLeft s i) (hRight s i) error hError (hCross s i)
+      _ = _ := by
+        unfold weight
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun _ _ => mul_assoc _ _ _
+
 end QSampVerif

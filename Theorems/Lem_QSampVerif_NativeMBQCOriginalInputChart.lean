@@ -161,6 +161,16 @@ theorem mbqcOriginalRosterInputEquiv_vertex (plans : List MBQCCopyPlan) {S : Typ
       ((mbqcOriginalInputAddress plans).symm (mbqcOriginalInputAddress plans v)) = _
   rw [Equiv.symm_apply_apply]
 
+/-- The initial input chart at the original flattened retained position
+reads the same live physical vertex. -/
+theorem mbqcOriginalRosterInputEquiv_live_vertex (plans : List MBQCCopyPlan) {S : Type*}
+    (x : MBQCOriginalRosterBasis plans S 0) (i : Fin plans.length) (v : MBQCOriginalRosterVertex plans 0 i) :
+    (mbqcOriginalRosterInputEquiv plans S x).1 (mbqcOriginalRosterVertexOrder plans ⟨i,v⟩) = x.1 i v := by
+  let F := originalCopyInitialVertex plans i
+  have h := mbqcOriginalRosterInputEquiv_vertex plans x ⟨i,F v⟩
+  change (mbqcOriginalRosterInputEquiv plans S x).1 (mbqcOriginalInputAddress plans ⟨i,F v⟩) = x.1 i v
+  simpa only [F,Equiv.symm_apply_apply] using h
+
 /-- The product of original retained source amplitudes is the product
 over the original copy inputs on precisely the same joint register. -/
 theorem mbqcOriginalRosterInputEquiv_product (plans : List MBQCCopyPlan) {S : Type*}
