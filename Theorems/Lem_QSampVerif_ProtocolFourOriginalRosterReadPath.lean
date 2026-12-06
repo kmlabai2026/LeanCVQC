@@ -1,6 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolFourOriginalRosterReplayKeys
-import Theorems.Lem_QSampVerif_NativePacketLiteralRecordedPath
-import Theorems.Lem_QSampVerif_NativeAdaptiveResourceCut
+import Theorems.Lem_QSampVerif_NativePacketOriginalPathRows
+import Theorems.Lem_QSampVerif_NativeFourOriginalRosterAdaptiveRows
 
 set_option autoImplicit false
 set_option maxRecDepth 9900
@@ -24,11 +24,11 @@ noncomputable def originalRosterReadPath {jobs : List PreparationTreeKind} {v d 
     (P : Prover) (next : Transcript → Str) (start cap : ℕ) (initial : Transcript)
     (a : Path P start (Cuts jobs d)) (V : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j))) :
     NativePacketReadPath P.n (fun k => 3*width jobs v d k) :=
-  let t := adaptiveResourceHistory P next start (Cuts jobs d) a initial
+  let step k := nativePacketProverStep P (start+k)
   let records := adaptiveRecords P next start (Cuts jobs d) a initial
   let raw := nativePacketLiteralRaw P start records
   let ready (k : ℕ) := decide (3*width jobs v d k ≤ ((List.ofFn (raw k)).take cap).length)
-  ⟨fun k => nativePacketProverStep P (start+k),fun k => next (t.take (initial.length+k)),raw,
+  ⟨step,fun k => next (nativePacketTranscriptFromRows step next initial raw k),raw,
     fun k b => originalRosterReplyWord (width jobs v d k) ((List.ofFn b).take cap),fourOriginalRosterAccept V ready⟩
 
 variable {v d bits base sourceRounds gates reports : ℕ} {π : Equiv.Perm (Fin (3*7^v))}
@@ -42,9 +42,37 @@ theorem originalRosterReadPath_records
     (next : Transcript → Str) (start cap : ℕ) (initial : Transcript) (a : Path P start (Cuts jobs d))
     (V : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j))) :
     (originalRosterReadPath P next start cap initial a V).records 0 (Cuts jobs d) =
-      (adaptiveRecords P next start (Cuts jobs d) a initial).map nativePacketNormalizeRecord :=
-  NativePacketReadPath.records_eq_normalized_adaptive P next start (Cuts jobs d) initial a
-    (originalRosterReadPath P next start cap initial a V) rfl (fun _ _ => rfl) (fun _ _ => rfl)
+      (adaptiveRecords P next start (Cuts jobs d) a initial).map nativePacketNormalizeRecord := by
+  let N := Cuts jobs d
+  let Q := originalRosterReadPath P next start cap initial a V
+  let raw := nativePacketLiteralRaw P start (adaptiveRecords P next start N a initial)
+  let step k := nativePacketProverStep P (start+k)
+  have hTranscript : nativePacketTranscriptFromRows step next initial raw N =
+      adaptiveResourceHistory P next start N a initial :=
+    nativePacketTranscriptFromRows_eq_actual P next start N initial a raw
+      (nativePacketLiteralRaw_eq_proverPathArray P next start N initial a)
+  refine NativePacketReadPath.records_eq_normalized_adaptive P next start N initial a Q rfl (fun _ _ => rfl) ?_
+  intro k hk
+  change next (nativePacketTranscriptFromRows step next initial raw k) =
+    next ((adaptiveResourceHistory P next start N a initial).take (initial.length+k))
+  rw [← hTranscript,nativePacketTranscriptFromRows_take step next initial raw k N hk.le]
+
+/-- The original packet chart uses exactly the chronological raw rows
+that index the full adaptive Four reference. -/
+theorem originalRosterReadPath_rawRows
+    (next : Transcript → Str) (start cap : ℕ) (initial : Transcript) (a : Path P start (Cuts jobs d))
+    (V : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j))) :
+    let Q := originalRosterReadPath P next start cap initial a V
+    Q.raw = fourOriginalRosterRawRow (nativePacketProverPathArray P start (Cuts jobs d) a) := by
+  intro Q
+  funext k
+  change nativePacketLiteralRaw P start (adaptiveRecords P next start (Cuts jobs d) a initial) k =
+    if hk : k < Cuts jobs d then nativePacketProverPathArray P start (Cuts jobs d) a ⟨k,hk⟩ else fun _ => false
+  by_cases hk : k < Cuts jobs d
+  · rw [dif_pos hk]
+    exact nativePacketLiteralRaw_eq_proverPathArray P next start (Cuts jobs d) initial a ⟨k,hk⟩
+  · rw [dif_neg hk]
+    exact nativePacketLiteralRaw_eq_zero_of_ge P next start (Cuts jobs d) initial a k (Nat.le_of_not_gt hk)
 
 /-- The complete Four read path with the original measured pad tape
 passes exactly when every actual clipped verifier verdict passes. -/

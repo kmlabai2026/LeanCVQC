@@ -94,12 +94,12 @@ theorem originalRosterReadPath_apply_public {A : Type*} [AddCommMonoid A] [Modul
         supportedCSSReport (V j) y)
     (hSelection : ∀ r : Fin (rounds jobs d), (R.leaves r).selected = (R'.leaves r).selected)
     (hClock : rounds jobs d = protocolFourDistillationRounds lam C) (ψ : QState P.n)
+    (actual : Transcript → Str)
     (readout : Transcript → Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] A) :
     let x := commonInput lam C
     let cut := front.rounds x
     let start := cut+1
     let N := Cuts jobs d
-    let actual (tr : Transcript) := (Vfy.next (Vfy.view x tape tr)).take (Vfy.msgBound x)
     let fixedNext := R'.originalRosterPublicNext start
     let Q := originalRosterReadPath P fixedNext start (Vfy.msgBound x) initial a V
     let t := adaptiveResourceHistory P actual start N a initial
@@ -108,6 +108,8 @@ theorem originalRosterReadPath_apply_public {A : Type*} [AddCommMonoid A] [Modul
     (front.output (front.view x tape (initial.take cut))).isSome = true →
     (∀ tr, tr.take start = initial →
       context (Vfy.view x tape tr) = contextWord v d bits base sourceRounds π jobs tapes keys) →
+    (∀ tr, start ≤ tr.length → tr.length < start+N →
+      actual tr = (Vfy.next (Vfy.view x tape tr)).take (Vfy.msgBound x)) →
     bounds x = tup [unary ambient,unary gates,unary reports] →
     sharedEvalInputSize ambient gates reports ≤ Vfy.msgBound x →
     readout (adaptiveResourceHistory P fixedNext start N a initial)
@@ -117,7 +119,7 @@ theorem originalRosterReadPath_apply_public {A : Type*} [AddCommMonoid A] [Modul
       readout t (if ∀ i : Fin N, R.literalVerdicts (front := front) (V := Vfy) x t i.val = true
         then amplitudeDensity (K *ᵥ ψ) else 0) := by
   subst ambient
-  intro x cut start N actual fixedNext Q t K hInitial hFront hContext hBounds hCap
+  intro x cut start N fixedNext Q t K hInitial hFront hContext hActual hBounds hCap
   rw [R.originalRosterReadPath_density P fixedNext x initial a V hCSS hInitial ψ]
   let accept (tr : Transcript) := ∀ i : Fin N, R.literalVerdicts (front := front) (V := Vfy) x tr i.val = true
   have hAgree (next : Transcript → Str) :
@@ -142,6 +144,9 @@ theorem originalRosterReadPath_apply_public {A : Type*} [AddCommMonoid A] [Modul
       have hTake : (tr.take start).take cut = tr.take cut := by
         rw [List.take_take,Nat.min_eq_left (Nat.le_succ cut)]
       exact hTake.symm.trans (congrArg (List.take cut) hPrefix)
+    change actual tr = fixedNext tr
+    rw [hActual tr (by rw [hTrLen]; exact Nat.le_add_right _ _)
+      (by rw [hTrLen]; exact Nat.add_lt_add_left hj _)]
     apply R.originalRosterPublicNext_eq R' hCB hState hRoute lam C tape tr r (hSelection r) hClock
       hTrLen (by rwa [hTrFront]) (hContext tr hPrefix) hBounds hCap
     intro i

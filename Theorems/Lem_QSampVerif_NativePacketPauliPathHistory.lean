@@ -31,7 +31,9 @@ private theorem nativePacketOutcomeEquiv_reply {n : ℕ} (s : Option (RoundStep 
 private def emptyTableEquiv (α : Fin 0 → Type) : Unit ≃ (∀ i, α i) :=
   ⟨fun _ i => i.elim0,fun _ => (),fun _ => rfl,fun _ => funext fun i => i.elim0⟩
 
-private def nativePacketProverPathArray (P : Prover) :
+/-- The complete original outcome path as a chronological table of
+native raw replies, with the unique empty word at missing rounds. -/
+def nativePacketProverPathArray (P : Prover) :
     (start h : ℕ) → Path P start h ≃ (∀ i : Fin h, Qubits (nativePacketProverStep P (start+i.val)).outW.length)
   | _,0 => emptyTableEquiv _
   | start,h+1 =>
@@ -68,7 +70,8 @@ def nativePacketProverPauliPathEquiv (P : Prover) (m : ℕ → ℕ) (start h : �
     ((pairingTables (fun i : Fin h => Qubits (step i.val).outW.length) (fun i : Fin h => Label m i.val)).trans
       (nativePacketPauliHistoryArray m step h).symm)
 
-private theorem nativePacketProverPathArray_replies (P : Prover) (start h : ℕ) (a : Path P start h)
+/-- This reindexing keeps the full original raw reply in every row. -/
+theorem nativePacketProverPathArray_replies (P : Prover) (start h : ℕ) (a : Path P start h)
     (next : Transcript → Str) (initial : Transcript) :
     (adaptiveRecords P next start h a initial).map (fun r => r.2.2) =
       List.ofFn (fun i => List.ofFn (nativePacketProverPathArray P start h a i)) := by
@@ -107,7 +110,9 @@ private theorem nativePacketPauliTranscript_eq_foldl {n : ℕ} (m : ℕ → ℕ)
     rw [hAt,List.ofFn_succ_last,List.foldl_append,List.foldl_cons,List.foldl_nil]
     simp only [Fin.snoc_castSucc,Fin.snoc_last]
 
-private theorem adaptiveRecords_replies_foldl (P : Prover) (next : Transcript → Str)
+/-- Append the original raw replies using the same adaptive callback
+to obtain the original complete transcript. -/
+theorem adaptiveRecords_replies_foldl (P : Prover) (next : Transcript → Str)
     (start h : ℕ) (a : Path P start h) (initial : Transcript) :
     ((adaptiveRecords P next start h a initial).map (fun r => r.2.2)).foldl
       (fun tr raw => tr ++ [(next tr,raw)]) initial = initial ++ (adaptiveRecords P next start h a initial).map Prod.snd := by

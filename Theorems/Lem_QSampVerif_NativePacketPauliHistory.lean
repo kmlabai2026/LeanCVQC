@@ -146,6 +146,43 @@ def nativePacketTranscriptFromRows {n : ℕ} (step : ℕ → RoundStep n) (next 
     let tr := nativePacketTranscriptFromRows step next initial raw k
     tr ++ [(next tr,List.ofFn (raw k))]
 
+theorem nativePacketTranscriptFromRows_length {n : ℕ} (step : ℕ → RoundStep n)
+    (next : Transcript → Str) (initial : Transcript) (raw : ∀ k, Qubits (step k).outW.length) (k : ℕ) :
+    (nativePacketTranscriptFromRows step next initial raw k).length = initial.length+k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [nativePacketTranscriptFromRows,List.length_append,ih,List.length_singleton,Nat.add_assoc]
+
+/-- The snoc history and its chronological raw table replay the same
+original verifier messages. -/
+theorem nativePacketTranscriptFromRows_foldl {n : ℕ} (step : ℕ → RoundStep n)
+    (next : Transcript → Str) (initial : Transcript) (raw : ∀ k, Qubits (step k).outW.length) (k : ℕ) :
+    nativePacketTranscriptFromRows step next initial raw k =
+      (List.ofFn (fun i : Fin k => List.ofFn (raw i.val))).foldl (fun tr r => tr ++ [(next tr,r)]) initial := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [nativePacketTranscriptFromRows,ih,List.ofFn_succ_last,List.foldl_append]
+    rfl
+
+theorem nativePacketTranscriptFromRows_take {n : ℕ} (step : ℕ → RoundStep n)
+    (next : Transcript → Str) (initial : Transcript) (raw : ∀ k, Qubits (step k).outW.length)
+    (k h : ℕ) (hk : k ≤ h) :
+    (nativePacketTranscriptFromRows step next initial raw h).take (initial.length+k) =
+      nativePacketTranscriptFromRows step next initial raw k := by
+  induction h with
+  | zero =>
+    have he : k = 0 := Nat.eq_zero_of_le_zero hk
+    subst k
+    simp only [nativePacketTranscriptFromRows,Nat.add_zero,List.take_length]
+  | succ h ih =>
+    by_cases he : k = h+1
+    · subst k
+      rw [← nativePacketTranscriptFromRows_length step next initial raw (h+1),List.take_length]
+    · rw [nativePacketTranscriptFromRows,List.take_append_of_le_length,ih (by omega)]
+      rw [nativePacketTranscriptFromRows_length]
+      exact Nat.add_le_add_left (by omega) _
+
 theorem nativePacketPauliTranscript_fromRows {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n)
     (next : Transcript → Str) (initial : Transcript) (raw : ∀ k, Qubits (step k).outW.length)
     (q : ∀ k, NativeMeasuredWord (width k) × NativeMeasuredWord (width k)) (k : ℕ) :
