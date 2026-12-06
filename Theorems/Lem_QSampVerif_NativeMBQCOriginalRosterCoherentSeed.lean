@@ -49,7 +49,7 @@ private theorem originalCoherentReplayKeys_ofSeed (plans : List MBQCCopyPlan) (V
   funext i
   rw [List.getD_eq_getElem _ _ (by simpa only [List.length_ofFn] using i.isLt),List.getElem_ofFn]
 
-private theorem mbqcOriginalRosterSeedCoherentDensity_reindexed (P : Prover) (plans : List MBQCCopyPlan)
+theorem mbqcOriginalRosterSeedCoherentDensity_reindexed (P : Prover) (plans : List MBQCCopyPlan)
     (S : Type*) [Fintype S] [DecidableEq S] (V : ClassicalVerifier) (x : Str) (start : ℕ)
     (hCols : ∀ j : Fin plans.length, 0 < plans[j].shape.columns)
     (a : Path P start (mbqcPlanEdgeRounds plans))
