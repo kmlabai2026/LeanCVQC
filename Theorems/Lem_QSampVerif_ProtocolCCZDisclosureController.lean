@@ -13,7 +13,7 @@ attribute [local irreducible] protocolScale
 /-- One controller runs all original Section 10 branches extending the
 certified Four history. Its order table, retained bank, commands and
 acceptance are read from the same original verifier and private tape. -/
-theorem protocolOriginalCCZController_afterFour {S : QFHEScheme} {b : ℕ}
+theorem protocolOriginalCCZController_afterFour_of_accepted {S : QFHEScheme} {b : ℕ}
     {front beforeCCZ prior V : ClassicalVerifier} {Pprep : ℕ → TargetCircuit → Prover}
     {suffix setup offset config encodeSource bank retained : Str → Str}
     {family : ℕ → TargetCircuit → PublicSource} {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
@@ -32,7 +32,7 @@ theorem protocolOriginalCCZController_afterFour {S : QFHEScheme} {b : ℕ}
     done = begin+count →
     (∀ q : Transcript, q.length < done → V.next (V.view x tape q) = prior.next (prior.view x tape q)) →
     past.length = cut+1 → (front.output (front.view x tape (past.take cut))).isSome = true →
-    past <+: tr → tr.length = begin → beforeCCZ.output (beforeCCZ.view x tape tr) = some [] →
+    past <+: tr → tr.length = begin → (beforeCCZ.output (beforeCCZ.view x tape tr)).isSome = true →
     ∃ R : NativeCCZRun v depth (Pprep lam C).n,
       R.jobs = protocolPreparationJobs lam C ∧ R.horizon = count ∧
       R.orders = protocolDistillationOrderTable lam C (offset x).length tape ∧
@@ -70,11 +70,50 @@ theorem protocolOriginalCCZController_afterFour {S : QFHEScheme} {b : ℕ}
   rw [hPriorView] at hBank hState
   rw [hStateCap] at hState hVerdict hSend
   rw [hBefore,hPassFour] at hVerdict hSend
-  simp only [Option.isSome_some] at hVerdict hSend
   refine ⟨hBank,hState,hVerdict,?_⟩
   intro hRelative
   have hBeginLe : begin ≤ q.length := hBegin.symm.le.trans hq.length_le
   have hShort : q.length < done := by rw [hDone]; omega
   exact (hNext q hShort).trans (hSend hBeginLe hRelative)
+
+/-- The original empty acceptance word is sufficient to enter the
+same Section 10 controller and keep all its actual callbacks. -/
+theorem protocolOriginalCCZController_afterFour {S : QFHEScheme} {b : ℕ}
+    {front beforeCCZ prior V : ClassicalVerifier} {Pprep : ℕ → TargetCircuit → Prover}
+    {suffix setup offset config encodeSource bank retained : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hCCZ : ProtocolCCZContinuationSpec front beforeCCZ prior Pprep bank retained split tracks)
+    (hCap : V.msgBound = prior.msgBound)
+    (lam : ℕ) (C : TargetCircuit) (tape : Str) (past tr : Transcript) :
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let depth := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let cut := front.rounds x
+    let begin := beforeCCZ.rounds x
+    let count := protocolCCZDistillationRounds lam C
+    let done := prior.rounds x
+    done = begin+count →
+    (∀ q : Transcript, q.length < done → V.next (V.view x tape q) = prior.next (prior.view x tape q)) →
+    past.length = cut+1 → (front.output (front.view x tape (past.take cut))).isSome = true →
+    past <+: tr → tr.length = begin → beforeCCZ.output (beforeCCZ.view x tape tr) = some [] →
+    ∃ R : NativeCCZRun v depth (Pprep lam C).n,
+      R.jobs = protocolPreparationJobs lam C ∧ R.horizon = count ∧
+      R.orders = protocolDistillationOrderTable lam C (offset x).length tape ∧
+      ∀ q : Transcript, tr <+: q →
+        let view := V.view x tape q
+        let current := R.stateAt split tracks begin (V.msgBound x) q
+        bank view = tup [wireList (List.ofFn (flatTrapPermutation R.π)),tup R.roster] ∧
+        retained view = encOpt (current.map (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState)) ∧
+        prior.output (prior.view x tape q) = current.map (fun _ => []) ∧
+        ∀ h : q.length-begin < R.horizon, V.next view = (current.map (R.command split tracks (q.length-begin)
+          (protocolFourGateSlots lam C) (protocolFourReportSlots lam C) h)).getD [] := by
+  intro x μ v depth cut begin count done hDone hNext hPast hPass hPrefix hBegin hFour
+  have hAdmit : (beforeCCZ.output (beforeCCZ.view x tape tr)).isSome = true := by
+    rw [hFour]
+    rfl
+  exact protocolOriginalCCZController_afterFour_of_accepted hFront hCCZ hCap lam C tape past tr
+    hDone hNext hPast hPass hPrefix hBegin hAdmit
 
 end QSampVerif.HNTest.NativeMeasurement
