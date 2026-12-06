@@ -20,13 +20,15 @@ private abbrev RawArm (n r : ℕ) (I : Fin (r*r) → Type) :=
   (∀ i : Fin (r*r), Qubits 9 ⊕ (I i × Qubits 9)) ×
     ({j : Fin (nativeSourceWidth n (r*r)) // j ∉ Set.range (nativeSourceLiveCore n (r*r))} → Bool)
 
-private noncomputable def sourcePauliWord {r t : ℕ} (U : Finset (RSPTagVertex r)) (hU : U.card ≤ t)
+/-- The sampled minority Paulis on the original source grid, with
+identity on all remaining source ciphertext columns. -/
+noncomputable def nativeSourcePauliReadoutWord {r t : ℕ} (U : Finset (RSPTagVertex r)) (hU : U.card ≤ t)
     (q : Fin t → Fin 4) (v : RSPTagVertex r) : Fin 4 :=
   if h : v ∈ U then (minorityOrientationTape U hU q).1 ⟨v,h⟩ else 0
 
-private theorem sourcePauliWord_congr {r t : ℕ} {U V : Finset (RSPTagVertex r)}
+theorem nativeSourcePauliReadoutWord_congr {r t : ℕ} {U V : Finset (RSPTagVertex r)}
     (hU : U.card ≤ t) (hV : V.card ≤ t) (q : Fin t → Fin 4) (h : U = V) :
-    sourcePauliWord U hU q = sourcePauliWord V hV q := by
+    nativeSourcePauliReadoutWord U hU q = nativeSourcePauliReadoutWord V hV q := by
   subst V
   rfl
 
@@ -76,7 +78,7 @@ noncomputable def protocolNativeGraphSourcePauliOnSeed {O : Type*} [Fintype O] [
       · exact (nativeSourceMinoritySites_card r marks (X.orientation marks)).trans_le hSmall
       · exact (nativeSourceMinoritySites_card r marks (X.graphBankOrientation marks true)).trans_le
           ((X.graphBankOrientation_minority marks true).trans_le hSmall)
-    let Q := sourcePauliWord U hU q
+    let Q := nativeSourcePauliReadoutWord U hU q
     let cipher op (z : A) := (nativeSourceOrientationPathOperator X.calls D I op X.copied trailing z).submatrix id E
     let arm op z := protocolNativeGraphSourceEntryCipher plans hSize conjugate Q U.card t (cipher op z)
     let labels := X.graphLabels marks a
@@ -121,7 +123,7 @@ theorem protocolNativeGraphSourcePhysicalPauliReadout_representative {O : Type*}
   have hEntry := protocolNativeGraphSourcePhysicalPauliReadout_entry front prior V P lam C tape stop bits history decode o
     plans hSize X marks a right trailing hSmall ψ₀ conjugate q
   refine hEntry.trans ?_
-  unfold protocolNativeGraphSourcePauliOnSeed sourcePauliWord
+  unfold protocolNativeGraphSourcePauliOnSeed nativeSourcePauliReadoutWord
   cases conjugate
   · exact hRead P _ _ _ _
   · exact hRead P.conjugated _ _ _ _
@@ -162,12 +164,12 @@ theorem protocolNativeGraphSourcePauliOnSeed_congr {O : Type*} [Fintype O] [Deci
     rw [hOrient]
   have hPauli (hX : (nativeSourceMinoritySites r marks (X.orientation marks)).card ≤ t)
       (hY : (nativeSourceMinoritySites r marks (Y.orientation marks)).card ≤ t) :
-      sourcePauliWord _ hX q = sourcePauliWord _ hY q :=
-    sourcePauliWord_congr hX hY q (congrArg (nativeSourceMinoritySites r marks) hOrient)
+      nativeSourcePauliReadoutWord _ hX q = nativeSourcePauliReadoutWord _ hY q :=
+    nativeSourcePauliReadoutWord_congr hX hY q (congrArg (nativeSourceMinoritySites r marks) hOrient)
   have hGraphPauli (hX : (nativeSourceMinoritySites r marks (X.graphBankOrientation marks true)).card ≤ t)
       (hY : (nativeSourceMinoritySites r marks (Y.graphBankOrientation marks true)).card ≤ t) :
-      sourcePauliWord _ hX q = sourcePauliWord _ hY q :=
-    sourcePauliWord_congr hX hY q (congrArg (nativeSourceMinoritySites r marks) hGraph)
+      nativeSourcePauliReadoutWord _ hX q = nativeSourcePauliReadoutWord _ hY q :=
+    nativeSourcePauliReadoutWord_congr hX hY q (congrArg (nativeSourceMinoritySites r marks) hGraph)
   let D := marks.map (rspTagVertexOrder r).toEmbedding
   let E := nativeSourceMajorityOperatorBasis P.n r
   have hLeft (z : RawArm P.n r I) :

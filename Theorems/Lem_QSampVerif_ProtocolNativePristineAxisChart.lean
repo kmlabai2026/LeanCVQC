@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolNativePristineLowMarkedTerm
 import Theorems.Lem_QSampVerif_NativeSourceOriginalGraphAxisAverage
 import Theorems.Lem_QSampVerif_NativeSourcePristineComputationFold
+import Theorems.Lem_QSampVerif_NativeSourceOriginalGraphFullClock
 
 set_option autoImplicit false
 set_option maxHeartbeats 5400000
@@ -126,6 +127,61 @@ theorem nativeSourceCanonicalPristineLowReadout_graphAxes {S : QFHEScheme} {Y : 
   refine congrArg (c • ·) (Finset.sum_congr rfl fun a _ => ?_)
   exact nativeSourceCanonicalPristineLowReadout_axisChart P p N hK bg ((E bg).symm (a,b)) (fun _ _ => false)
     cipher reference anchor t T f read
+
+/-- Only full retained original schedules contribute to the pristine
+graph readout. Each contributing schedule uses the actual graph
+vertex ordinals for its independent first axis mean. -/
+theorem nativeSourceCanonicalPristineLowReadout_graphAxesOnFull {S : QFHEScheme} {Y : Type*}
+    [AddCommMonoid Y] [Module ℂ Y] [Module ℝ Y] [IsScalarTower ℝ ℂ Y]
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N m : ℕ) (hK : p.modes.length = p.side*p.side)
+    (hSize : m ≤ p.side*p.side)
+    (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth) (reference : Question 9) (anchor : Fin N → Fin 9)
+    (t : ℝ) (T : Finset (Fin p.modes.length)) (f : ↥T → SourceDefectFamily)
+    (read : NativeSourceCanonicalBranchReader (S := S) P p N Y) :
+    let B := Fin N → Qubits p.bits × Qubits (p.bits+120)
+    let pick (bg : B) := rspIndexedChoice p.calibration p.modes.length p.defect
+      (rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N (fun i => (bg i,fun _ => false)) (fun _ _ => Z)) cipher)
+    let request (bg : B) (axis : Fin N → Qubits 2) (tags : Fin N → Fin 8 → Axis) :=
+      rspIndexedRequest p.calibration p.defect p.modes
+        (rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N (fun i => (bg i,axis i)) tags) cipher)
+    let hRequest (bg : B) (axis : Fin N → Qubits 2) : ∀ tags, sourceRequestPrepares (request bg axis tags) = pick bg :=
+      fun tags => (nativeSourceIndexedRequest_prepares p.calibration p.defect p.modes _).trans
+        ((nativeSourceOriginalComputationSetup_controls bg axis (fun _ _ => false) tags cipher p.calibration p.defect p.modes).1.trans
+          (nativeSourceOriginalTagSetup_controls (fun i => (bg i,fun _ => false)) tags (fun _ _ => Z) cipher p.calibration p.defect p.modes).1)
+    (Fintype.card (Fin N → NativeSourceSetupWithoutTags p.bits) : ℂ)⁻¹ • ∑ setup,
+      nativeSourceCanonicalPristineLowReadout P p N hK setup cipher reference anchor t T f read =
+    (Fintype.card B : ℂ)⁻¹ • ∑ bg : B,
+      if hFull : (rspSourceKeepWindows (pick bg) (p.side*p.side) N).before.length = p.side*p.side then
+        let hSlot : m ≤ (rspSourceKeepWindows (pick bg) p.modes.length N).before.length := by rw [hK,hFull]; exact hSize
+        let old := nativeSourceOriginalGraphAxisClock (pick bg) p.modes.length N m
+        let relabel := finCongr (Nat.min_eq_left hSlot).symm
+        let clock := relabel.toEmbedding.trans old
+        let Other := {j : Fin N // j ∉ Set.range clock}
+        (Fintype.card (Other → Qubits 2) : ℝ)⁻¹ • ∑ outside : Other → Qubits 2,
+          (Fintype.card (Fin m → Qubits 2) : ℝ)⁻¹ • ∑ active : Fin m → Qubits 2,
+            let axis := (nativeSourceComputationTicketSplit clock).symm (active,outside)
+            nativeSourceCanonicalPristineLowReadoutOnSchedule P p N hK (pick bg) (request bg axis) (hRequest bg axis)
+              reference anchor t T f read
+      else 0 := by
+  intro B pick request hRequest
+  refine (nativeSourceCanonicalPristineLowReadout_graphAxes P p N m hK cipher reference anchor t T f read).trans ?_
+  apply congrArg ((Fintype.card B : ℂ)⁻¹ • ·)
+  refine Finset.sum_congr rfl fun bg _ => ?_
+  let val (axis : Fin N → Qubits 2) := nativeSourceCanonicalPristineLowReadoutOnSchedule P p N hK (pick bg)
+    (request bg axis) (hRequest bg axis) reference anchor t T f read
+  by_cases hFull : (rspSourceKeepWindows (pick bg) (p.side*p.side) N).before.length = p.side*p.side
+  · rw [dif_pos hFull]
+    have hSlot : m ≤ (rspSourceKeepWindows (pick bg) p.modes.length N).before.length := by rw [hK,hFull]; exact hSize
+    have h := nativeSourceOriginalGraphAxisAverage_full (pick bg) p.modes.length N m hSlot val
+    have hMean (n : ℕ) (y : Y) : ((n : ℂ)⁻¹) • y = ((n : ℝ)⁻¹) • y := by
+      rw [← Complex.ofReal_natCast,← Complex.ofReal_inv]
+      have hUnit : Complex.ofReal ((n : ℝ)⁻¹) = ((n : ℝ)⁻¹) • (1 : ℂ) := by rw [Complex.real_smul,mul_one]
+      rw [hUnit,smul_assoc,one_smul]
+    simpa only [hMean] using h
+  · rw [dif_neg hFull]
+    have hFail := hFull
+    dsimp only [pick] at hFail
+    simp only [nativeSourceCanonicalPristineLowReadoutOnSchedule,dif_neg hFail,Finset.sum_const_zero,smul_zero]
 
 /-- Resolve the canonical source term on a full original schedule
 into common raw cells, with the original first-axis and pristine

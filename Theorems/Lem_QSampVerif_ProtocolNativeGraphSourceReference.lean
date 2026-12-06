@@ -51,6 +51,12 @@ def protocolNativeGraphSourceEntryCipher {S : Type*} [Fintype S] {n r : ℕ} [Ne
   let G := c • (K * Q)
   (if conjugate then G.map star else G).submatrix id (mbqcOriginalSourcePrefixBasis plans hSize S)
 
+theorem protocolNativeGraphSourceEntryCipher_zero {S : Type*} [Fintype S] {n r : ℕ} [NeZero r]
+    (plans : List MBQCCopyPlan) (hSize : mbqcPlanVertices plans ≤ r*r)
+    (conjugate : Bool) (q : RSPTagVertex r → Fin 4) (count bound : ℕ) :
+    protocolNativeGraphSourceEntryCipher (S := S) (n := n) plans hSize conjugate q count bound 0 = 0 := by
+  cases conjugate <;> simp [protocolNativeGraphSourceEntryCipher]
+
 /-- The Bell Kraus acts on the original prover wires to the left of
 the normalized source coefficient. -/
 theorem protocolNativeGraphSourceArm_leftMul {S : Type*} [Fintype S] {n r : ℕ} [NeZero r]
