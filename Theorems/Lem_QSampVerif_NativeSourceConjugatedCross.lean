@@ -44,6 +44,18 @@ theorem nativeSourceMinorityWeight_mapStar {X : Type*} [Fintype X]
   unfold orientationPauliSign
   split <;> simp
 
+theorem nativeSourceMinorityWeight_norm_le {X : Type*} [Fintype X]
+    (q : X → Fin 4) {m t : ℕ} (h : m ≤ t) :
+    ‖((2 : ℂ)^m / (2 : ℂ)^t) • ∏ i, orientationPauliSign (q i)‖ ≤ 1 := by
+  have hSigns : ‖∏ i, orientationPauliSign (q i)‖ = 1 := by
+    rw [norm_prod]
+    apply Finset.prod_eq_one
+    intro i _
+    unfold orientationPauliSign
+    split <;> simp
+  simp only [norm_smul, hSigns, mul_one, norm_div, norm_pow, Complex.norm_two]
+  exact (div_le_one (by positivity)).mpr (pow_le_pow_right₀ (by norm_num) h)
+
 end
 
 end QSampVerif.HNTest.NativeLabel

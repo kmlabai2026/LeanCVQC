@@ -119,6 +119,22 @@ theorem nativePhysicalCentered_conjugation {O : Type*} [Fintype O] (target : O �
     _ = ‖star (Y o-(target o : ℂ)*(∑ i, Y i))‖ := by rw [star_sub,star_mul,hReal]
     _ = _ := by rw [norm_star,mul_comm (target o : ℂ)]
 
+/-- The padded minority weight can be applied inside a raw-record sum
+in either orientation sector without increasing its centered error. -/
+theorem nativePhysicalCentered_phase_le {O : Type*} [Fintype O] (target : O → ℝ) (Y : O → ℂ)
+    (b : Bool) (p : ℂ) (hp : ‖p‖ ≤ 1) :
+    let Z := if b then fun o => star (Y o) else Y
+    acceptedL1 (centerAccepted (fun o => (target o : ℂ)) (p • Z)) ≤
+      acceptedL1 (centerAccepted (fun o => (target o : ℂ)) Y) := by
+  intro Z
+  have hZ : acceptedL1 (centerAccepted (fun o => (target o : ℂ)) Z) =
+      acceptedL1 (centerAccepted (fun o => (target o : ℂ)) Y) := by
+    cases b
+    · rfl
+    · exact nativePhysicalCentered_conjugation target Y
+  rw [centered_smul, hZ]
+  exact mul_le_of_le_one_left (Finset.sum_nonneg fun _ _ => norm_nonneg _) hp
+
 /-- Sum the centered physical contributions of the canonical marked
 families, including the original truth choices, nine-bit answer words,
 majority choice and padded Pauli tape. The phase can depend on the
