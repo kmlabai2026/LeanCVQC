@@ -48,7 +48,7 @@ theorem RSPCopyShape.modes_at (shape : RSPCopyShape) (r : Fin shape.rows) (c : F
   rw [List.getD_eq_getElem?_getD,sourceMode_at shape r.isLt c.isLt]
   rfl
 
-private theorem copyModes_length (plans : List MBQCCopyPlan) :
+theorem rspCopyModes_planLength (plans : List MBQCCopyPlan) :
     (rspCopyModes (plans.map MBQCCopyPlan.shape)).length = mbqcPlanVertices plans := by
   rw [rspCopyModes_length]
   simp only [mbqcPlanVertices, List.map_map, Function.comp_def, MBQCCopyPlan.dimensions, MBQCDimensions.vertices]
@@ -75,7 +75,7 @@ theorem rspCopyModes_at_plan (plans : List MBQCCopyPlan) (i : Fin plans.length)
     conv_lhs => rw [hSplit]
     simp only [rspCopyModes,List.map_append,List.map_cons,List.flatMap_append,List.flatMap_cons,
       mode,tail,shape,List.append_assoc]
-  have hLen : mode.length = mbqcPlanVertices pre := copyModes_length pre
+  have hLen : mode.length = mbqcPlanVertices pre := rspCopyModes_planLength pre
   have hMode := sourceMode_at shape r.isLt c.isLt
   have hLocal := (List.getElem?_eq_some_iff.mp hMode).1
   change (rspCopyModes (plans.map MBQCCopyPlan.shape)).getD

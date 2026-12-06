@@ -176,6 +176,23 @@ theorem mbqcOriginalRosterInputEquiv_product (plans : List MBQCCopyPlan) {S : Ty
   simp only [mbqcOriginalRosterInputEquiv_vertex] at hProd
   exact congrArg (fun z => z * aux x.2) hProd.symm
 
+/-- Express the same original retained product directly in the live
+vertex chart of each scheduled copy. -/
+theorem mbqcOriginalRosterInputEquiv_product_live (plans : List MBQCCopyPlan) {S : Type*}
+    (amp : Fin (mbqcPlanVertices plans) → Bool → ℂ) (aux : S → ℂ)
+    (x : MBQCOriginalRosterBasis plans S 0) :
+    (∏ j : Fin (mbqcPlanVertices plans), amp j ((mbqcOriginalRosterInputEquiv plans S x).1 j)) *
+      aux (mbqcOriginalRosterInputEquiv plans S x).2 =
+    (∏ j : Fin plans.length, ∏ v : MBQCOriginalRosterVertex plans 0 j,
+      amp (mbqcCopySourceSlot plans le_rfl j v.val.1 v.val.2) (x.1 j v)) * aux x.2 := by
+  rw [mbqcOriginalRosterInputEquiv_product]
+  apply congrArg (fun z => z * aux x.2)
+  refine Finset.prod_congr rfl (fun j _ => ?_)
+  let f (v : MBQCOriginalRosterVertex plans 0 j) :=
+    amp (mbqcCopySourceSlot plans le_rfl j v.val.1 v.val.2) (x.1 j v)
+  have h := (originalCopyInitialVertex plans j).symm.prod_comp f
+  simpa only [f,originalCopyInitialVertex_address] using h
+
 private theorem initialReplayKey_at_progress {rows cols p : ℕ} (h : p = 0) (B : MBQCCopyReplay)
     (v : MBQCOriginalLiveVertex rows cols ((brickworkEdges rows cols).take p)) :
     mbqcOriginalCopyReplayKeys rows cols p B v = B.initial v.val.1.val v.val.2.val := by
