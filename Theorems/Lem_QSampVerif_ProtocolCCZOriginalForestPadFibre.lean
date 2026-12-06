@@ -175,7 +175,8 @@ def ReplaysNode (after : OriginalCCZPhysicalBoundaryFamily R member (rank R j no
     (after.witness p).run = W.run ∧
     (after.witness p).layout = W.layout ∧
     (after.witness p).tape = W.tape ∧
-    (after.witness p).prior = W.nextTranscript
+    (after.witness p).prior = W.nextTranscript ∧
+    after.fresh p = L.fresh old
 
 set_option maxRecDepth 18000 in
 /-- Every retained physical pad table admits a next original verifier
@@ -300,7 +301,7 @@ theorem next (raw : Path P (start+rank R j node*cczDistillationNodeRounds) cczDi
       generalize congrArg (·+1) (hRank p) = η
       cases η
       exact ⟨rfl,rfl,rfl,rfl⟩
-    exact h
+    exact ⟨h.1,h.2.1,h.2.2.1,h.2.2.2,rfl⟩
 
 end
 
