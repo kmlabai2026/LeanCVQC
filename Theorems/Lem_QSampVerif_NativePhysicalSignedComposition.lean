@@ -102,6 +102,22 @@ private theorem centered_smul {O : Type*} [Fintype O] (target output : O → ℂ
     acceptedL1 (centerAccepted target (c • output)) = ‖c‖ * acceptedL1 (centerAccepted target output) := by
   simp only [map_smul, acceptedL1, Pi.smul_apply, norm_smul, Finset.mul_sum]
 
+/-- The conjugated source sector has the same centered error for the
+real compiled output law. -/
+theorem nativePhysicalCentered_conjugation {O : Type*} [Fintype O] (target : O → ℝ) (Y : O → ℂ) :
+    acceptedL1 (centerAccepted (fun o => (target o : ℂ)) (fun o => star (Y o))) =
+      acceptedL1 (centerAccepted (fun o => (target o : ℂ)) Y) := by
+  have hSum : (∑ o, star (Y o)) = star (∑ o, Y o) :=
+    (map_sum (starRingEnd ℂ) Y Finset.univ).symm
+  unfold acceptedL1 centerAccepted
+  simp only [LinearMap.coe_mk,AddHom.coe_mk,hSum]
+  apply Finset.sum_congr rfl
+  intro o _
+  have hReal : star (target o : ℂ) = (target o : ℂ) := Complex.conj_ofReal _
+  calc
+    _ = ‖star (Y o-(target o : ℂ)*(∑ i, Y i))‖ := by rw [star_sub,star_mul,hReal]
+    _ = _ := by rw [norm_star,mul_comm (target o : ℂ)]
+
 /-- Sum the centered physical contributions of the canonical marked
 families, including the original truth choices, nine-bit answer words,
 majority choice and padded Pauli tape. The phase can depend on the
