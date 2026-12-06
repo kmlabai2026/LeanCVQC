@@ -47,6 +47,42 @@ theorem nativeUseLayerFutureTensor_mulRef {R S : Type*} (v : ℕ)
     nativeUseLayerForgetFuture]
   exact mul_left_comm _ _ _
 
+/-- The complete physical clear row for a fixed original use history
+and a jointly loaded bare input. -/
+noncomputable def nativeUseLayerPhysicalClearRead {R : Type*} [Fintype R] [DecidableEq R]
+    (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (q : FutureUseMasks (nativeUseLayerGroupWidth v) 0 (14*10))
+    (y : FutureUseOutcomes (nativeUseLayerGroupWidth v) (nativeUseLayerOriginalRawAt v split tr π raw b)
+      (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 (14*10))
+    (φ : NativeUseLayerBareRegister v 0 R → ℂ) : NativeUseLayerRegister v split tr (14*10) R → ℂ :=
+  loadedSuffixPlain (nativeUseLayerGroupWidth v) (fun k => NativeUseLayerRegister v split tr k R)
+    (nativeUseLayerDecodedPrepareAt v split tr π b) (nativeUseLayerOriginalRawAt v split tr π raw b)
+    (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 (14*10) q y (nativeUseLayerFutureTensor v split tr b 0 φ)
+
+/-- The same physical histories carry any jointly loaded clear input,
+including multi-bad inputs, while the fresh syndrome and decoder
+amplitudes stay on their own original reference coordinates. -/
+theorem nativeUseLayerPhysical_futureTensor_mulRef {R S : Type*}
+    [Fintype R] [Fintype S] [DecidableEq R] [DecidableEq S]
+    (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (q : FutureUseMasks (nativeUseLayerGroupWidth v) 0 (14*10))
+    (p : R → S) (f : R → ℂ) (φ : NativeUseLayerBareRegister v 0 S → ℂ)
+    (y : FutureUseOutcomes (nativeUseLayerGroupWidth v) (nativeUseLayerOriginalRawAt v split tr π raw b)
+      (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 (14*10)) :
+    nativeUseLayerPhysicalClearRead v split tr π raw b q y (fun x => f x.2 * φ (nativeUseLayerBareMapRef v 0 p x)) =
+      fun x => f x.2 * nativeUseLayerPhysicalClearRead v split tr π raw b q y φ
+        (nativeUseLayerMapRef v split tr (14*10) p x) := by
+  unfold nativeUseLayerPhysicalClearRead
+  let mask := nativeUseLayerTapeMask v q
+  have hMask : nativeUseLayerTapeFlipMatches v mask 0 (14*10) q := nativeUseLayerTapeMask_matches v q
+  rw [nativeUseLayerPlain_futureTensor v split tr π raw b mask 0 (14*10) (by decide) q hMask,
+    nativeUseLayerPlain_futureTensor v split tr π raw b mask 0 (14*10) (by decide) q hMask]
+  rw [nativeUseLayerBareSuffix_mulRef]
+  funext x
+  exact nativeUseLayerFutureTensor_mulRef v split tr b T p f _ x
+
 /-- Physical accepted histories preserve arbitrary spectator amplitudes
 beyond the logical data, for every Fourier tape and accepted hidden word. -/
 theorem nativeUseLayerPhysical_canonical_mulRef {R S : Type*}
@@ -68,13 +104,9 @@ theorem nativeUseLayerPhysical_canonical_mulRef {R S : Type*}
       (nativeUseClearLayerEncode v split tr b 0 (nativeUseLayerLoadMagic (fun a r => f r * φ a (p r)))) =
       fun x => f x.2 * ψ (nativeUseLayerMapRef v split tr T p x) := by
   dsimp only
-  let mask := nativeUseLayerTapeMask v q
-  have hMask : nativeUseLayerTapeFlipMatches v mask 0 (14*10) q := nativeUseLayerTapeMask_matches v q
   rw [nativeUseClearLayerEncode_futureTensor, nativeUseClearLayerEncode_futureTensor]
-  rw [nativeUseLayerPlain_futureTensor v split tr π raw b mask 0 (14*10) (by decide) q hMask,
-    nativeUseLayerPlain_futureTensor v split tr π raw b mask 0 (14*10) (by decide) q hMask]
-  rw [bare_magic_mulRef, nativeUseLayerBareSuffix_mulRef]
-  funext x
-  exact nativeUseLayerFutureTensor_mulRef v split tr b T p f _ x
+  rw [bare_magic_mulRef]
+  exact nativeUseLayerPhysical_futureTensor_mulRef v split tr π raw b q p f
+    (nativeUseLayerBareEncode v tr 0 (nativeUseLayerLoadMagic φ)) y
 
 end QSampVerif.CCZInjection
