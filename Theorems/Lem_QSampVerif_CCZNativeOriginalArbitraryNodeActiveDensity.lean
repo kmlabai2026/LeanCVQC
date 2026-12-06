@@ -35,7 +35,7 @@ private theorem decoderClearDensity_conjInstances {v n : ℕ} {R O : Type*}
   cases Subsingleton.elim d e
   rfl
 
-private theorem decoderActiveDensity_conjInstances {v : ℕ} {R O : Type*}
+theorem decoderActiveDensity_conjInstances {v : ℕ} {R O : Type*}
     [Fintype R]
     (f g : Fintype (OriginalDecoderPadReference v R))
     (d e : DecidableEq (RegisterBasis v 3 × R))
