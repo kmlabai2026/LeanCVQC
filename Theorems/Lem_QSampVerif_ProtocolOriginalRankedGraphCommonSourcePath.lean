@@ -38,40 +38,39 @@ noncomputable def defects (cell : NativeSourcePristineGraphRawCell P p N K m hK 
 abbrev marked (_cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f) :=
   T.map ((rspTagVertexOrder p.side).trans (finCongr hK.symm)).symm.toEmbedding
 
+private def axisCoins (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f)
+    (active : Fin m → Qubits 2) (tags : Fin N → Fin 8 → Axis) :
+    ℕ → RSPAttemptCoins S p.security p.depth p.bits :=
+  let clock := nativeSourcePristineGraphClock p N K m cell.pick hK hSize cell.2.1
+  let axes := (nativeSourceComputationTicketSplit clock).symm (active,cell.2.2.1)
+  rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N (fun j => (cell.1 j,axes j)) tags) cipher
+
 /-- The canonical baseline request uses zero graph axis tickets and
 keeps the actual outside axes and tag preparation tickets. -/
 def baselineCoins (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f) :
     ℕ → RSPAttemptCoins S p.security p.depth p.bits :=
-  let clock := nativeSourcePristineGraphClock p N K m cell.pick hK hSize cell.2.1
   let data := cell.2.2
-  let outside := data.1
   let outTags := data.2.2.1
   let unchecked := data.2.2.2.1
   let e := nativeSourcePristineAttemptEmbedding cell.marked cell.pick N cell.2.1
-  let axes := (nativeSourceComputationTicketSplit clock).symm ((fun _ _ => false),outside)
   let chart := nativeSourcePristineLabelEquiv p.side cell.marked
   let tags := (nativeSourceExactTagTicketSplit e).symm
     ((fun v => (chart.symm (((fun _ => ((Z,false),(Z,false))),unchecked),fun _ => false) v).1),outTags)
-  rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N (fun j => (cell.1 j,axes j)) tags) cipher
+  cell.axisCoins (fun _ _ => false) tags
 
 /-- The source path before reticketing is read once from the original
 packed raw coordinates. Only its request field uses the roster's
 private mode book. -/
 def originalBase (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f)
     (modes : List RSPComputationMode) : NativeSourceLowFixedPath P S p.security p.depth cell.windows cell.defects :=
-  let request := rspIndexedRequest p.calibration p.defect modes (cell.baselineCoins (S := S))
   let data := cell.2.2
   let tail := data.2.2.2.2.1
   let unchecked := data.2.2.2.1
-  let split := nativeSourceLowWindowLabelsSplit P S p.security p.depth cell.windows reference cell.defects
   let hMarked := (nativeSourceLowCanonicalGraphFamily (d := T.card+1) cell.pick hK cell.2.1 T (Nat.lt_succ_self _) f).2.1
-  let pristine := nativeSourceLowFreshLabelsPristineOfOrder cell.marked (nativeSourcePristineRetainedOrder cell.pick cell.2.1)
-    cell.defects hMarked
-  let chart := nativeSourcePristineLabelEquiv p.side cell.marked
-  let values := chart.symm (((fun _ => ((Z,false),(Z,false))),unchecked),fun _ => false)
-  let fresh := pristine.symm (fun v => (values v).2)
-  ⟨request,sourceFirstDecoder p.evalCode,nativeSourceWindowKeptAnchor (N := N) cell.windows (fun _ => 0),reference,
-    split.symm (data.2.1,fresh),tail⟩
+  nativeSourcePristineComputationCell P cell.pick reference cell.marked cell.2.1 (sourceFirstDecoder p.evalCode)
+    (nativeSourceWindowKeptAnchor (N := N) cell.windows (fun _ => 0))
+    (fun tags => rspIndexedRequest p.calibration p.defect modes (cell.axisCoins (fun _ _ => false) tags))
+    cell.defects hMarked data.2.1 tail data.2.2.1 unchecked (fun _ => ((Z,false),(Z,false))) (fun _ => false)
 
 /-- Installing a second exact private mode book preserves the entire
 raw source path except its physical request field. -/
@@ -209,6 +208,34 @@ theorem originalSectorPass_modeBook (cell : NativeSourcePristineGraphRawCell P p
   simp only [RSPAttemptLog.withCheckedTags_score] at h
   dsimp only [originalSectorPass]
   rw [h]
+
+/-- The selected source sector determines a single minority sign on
+the whole packed raw cell. -/
+theorem originalSectorPass_sign (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f)
+    (modes : List RSPComputationMode) (majority : Bool) (word : ↥T → Qubits 9) (neg : Bool) {t : ℕ} (q : Fin t → Fin 4)
+    (h : cell.originalSectorPass modes majority word neg q) : (cell.originalSector q).2.2 = neg :=
+  congrArg (fun sector : Bool × (↥T → Qubits 9) × Bool => sector.2.2) h.1
+
+/-- The genuine active marked positions retain their original
+physical order when they are read on the common raw source chart. -/
+def originalActiveSlots (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f) : Finset (Fin m) :=
+  Finset.univ.filter fun i => nativeSourceGraphPrefixAddresses hSize (.inl i) ∈ cell.marked
+
+theorem originalActiveSlots_iff (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f)
+    (i : Fin m) :
+    i ∈ cell.originalActiveSlots ↔ (cell.defects (i.castLE (hSize.trans cell.2.1.symm.le))).isSome = true := by
+  have hAt : ((rspTagVertexOrder p.side).trans (finCongr hK.symm))
+      (nativeSourceGraphPrefixAddresses hSize (.inl i)) =
+      Fin.cast (cell.2.1.trans hK.symm) (i.castLE (hSize.trans cell.2.1.symm.le)) := by
+    rw [Equiv.trans_apply,nativeSourceGraphPrefixAddresses_active]
+    exact Fin.ext rfl
+  have hDefect (j : Fin cell.windows.before.length) :
+      (cell.defects j).isSome = true ↔ Fin.cast (cell.2.1.trans hK.symm) j ∈ T := by
+    unfold defects
+    split <;> simp_all
+  rw [hDefect]
+  simp only [originalActiveSlots,Finset.mem_filter,Finset.mem_univ,true_and,marked,
+    Finset.mem_map_equiv,Equiv.symm_symm,hAt]
 
 end NativeSourcePristineGraphRawCell
 

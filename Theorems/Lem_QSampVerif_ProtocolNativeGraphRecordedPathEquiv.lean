@@ -22,6 +22,30 @@ terminal replies is indexed by a bijection under the new private roster. -/
 abbrev LiteralPhysicalPath (r : MBQCOriginalRankedGraphRecord P p S cap start) :=
   Path P start r.count × FutureUseMasks r.width 0 r.count × r.Tail
 
+private def zeroOutcome {n : ℕ} (s : Option (RoundStep n)) : Outcome s :=
+  match s with
+  | none => ()
+  | some _ => fun _ => false
+
+private def zeroPath (P : Prover) : (start rounds : ℕ) → Path P start rounds
+  | _,0 => ()
+  | start,rounds+1 => (zeroOutcome P.steps[start]?,zeroPath P (start+1) rounds)
+
+/-- Fix the common public angles and terminal corrections for the
+complete sum over the original literal physical paths. -/
+def forPublicTapes (angles : MBQCOriginalCopyChoices (fun j => (mbqcOriginalRosterCuts p S cap
+      (fun i => p[i].choice.mode) (fun k => nativePacketProverStep P (start+k)) j).Angle) 0 (mbqcPlanEdgeRounds p))
+    (correction : Row p → ZMod 4) : MBQCOriginalRankedGraphRecord P p S cap start :=
+  ⟨fun _ _ => false,angles,fun _ => (0,0),fun _ => false,
+    zeroPath P (start+mbqcPlanEdgeRounds p) (mbqcOriginalTerminalSizes p).sum,correction⟩
+
+theorem forPublicTapes_onPath
+    (angles : MBQCOriginalCopyChoices (fun j => (mbqcOriginalRosterCuts p S cap
+      (fun i => p[i].choice.mode) (fun k => nativePacketProverStep P (start+k)) j).Angle) 0 (mbqcPlanEdgeRounds p))
+    (correction : Row p → ZMod 4) (f : (forPublicTapes angles correction).LiteralPhysicalPath) :
+    (forPublicTapes angles correction).onPath f.1 f.2.1 f.2.2 =
+      ofLiteralPath f.1 f.2.2 angles correction (fun _ => false) f.2.1 := rfl
+
 def literalPhysicalPathEquiv (r : MBQCOriginalRankedGraphRecord P p S cap start)
     (h : p.map MBQCCopyPlan.dimensions = q.map MBQCCopyPlan.dimensions) :
     r.LiteralPhysicalPath ≃ (r.transport h).LiteralPhysicalPath :=
