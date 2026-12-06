@@ -19,6 +19,43 @@ variable (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
 private abbrev Ref := P.OriginalNodeLoadedReference node member
 private abbrev Children (v : ℕ) := Fin 14 → RegisterBasis v 3
 
+/-- The originally supplied ambient input with the actual incoming
+child pads and arbitrary amplitude on the original loaded reference. -/
+noncomputable def originalNodeJointCipherColumn
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (K : CCZNodeAuxPacket → Pad (Positions v)) (child : Fin 14 → RegisterKeys v 3) (b : Fin 14 → UseDecodedRecord)
+    (η : Children v → P.Ref node member → ℂ) : QState ambient :=
+  let place := CCZTreeNode.placePackets (cczEncoderPacket node) P.place
+  let p := originalNodeUsePads node member tr K child
+  let E := P.originalNodeLoadedInputBasis node member split tr
+  let L := nativeUseLayerInitialEquiv v split tr (P.Ref node member)
+  let kids (x : Qubits ambient) (i : Fin 14) (j : Fin 3) := P.decoderPacketReport x (node.childPacket member i j)
+  let kidPhase (x : Qubits ambient) := ∏ i : Fin 14, ∏ j : Fin 3,
+    sign ((child i j).z ⬝ᵥ (kids x i j + (child i j).x))
+  let kidPull (x : Qubits ambient) (i : Fin 14) (j : Fin 3) := rawZIndex π (child i j) (kids x i j)
+  let fresh (x : Qubits ambient) (i : Fin 14) :=
+    nativeUseOriginalCipherResourceTail v split tr π (p i) (b i) 0 10 ((L (E x)).1 i).2
+  fun x => encodeRegister v 42 π (originalNodeOuterKeys K)
+    (fun a (_ : Unit) => initializeThreeOuterBlocks (fun _ : Unit => 1) (transversalBasis a) ())
+    (ambientPacketBasis place x).1 () * ((kidPhase x * η (kidPull x) (L (E x)).2) * ∏ i, fresh x i)
+
+noncomputable def originalNodeBareEncoderData (v : ℕ)
+    (a : Fin 14 → RegisterBasis v 6) : ℂ :=
+  encodeRegister v 42 (Equiv.refl _) (fun _ => ⟨0,0⟩) (fun a (_ : Unit) => outerEncodedPlus a)
+    (fun j => let f : Fin 3 × Fin 14 := finProdFinEquiv.symm j; a f.2 (f.1.natAdd 3)) ()
+
+/-- The zero-pad encoded data and fourteen arbitrary original child
+inputs, on the bare working carrier of the loaded use chronology. -/
+noncomputable def originalNodeBareWorkingColumn {R : Type*} (v : ℕ)
+    (η : Children v → R → ℂ) : NativeUseLayerBareRegister v 0 R → ℂ :=
+  fun a =>
+    let x := (nativeUseBareInitialEquiv v Unit (a.1,())).1
+    originalNodeBareEncoderData v x * η (fun i j => x i (j.castAdd 3)) a.2
+
+noncomputable def originalNodeJointLoadedBare
+    (η : Children v → P.Ref node member → ℂ) : NativeUseLayerBareRegister v 0 (P.Ref node member) → ℂ :=
+  originalNodeBareWorkingColumn v η
+
 /-- The complete original round-zero response on arbitrary jointly
 loaded children and the original fresh encoder and use resources.
 The same arbitrary native outer operator is applied to the actual
@@ -110,5 +147,20 @@ theorem originalNodeEncoderOuter_jointLoaded {n : ℕ}
   dsimp only at hResponse
   change _ = P.originalNodeEncoderOuter node member split tr F G *ᵥ (encoded ∘ E.symm) at hResponse
   rwa [hEq] at hResponse
+
+/-- The original encoder equality with the loaded input named on both sides. -/
+theorem originalNodeEncoderOuter_namedJointLoaded {n : ℕ}
+    [Fintype (P.Ref node member)] [DecidableEq (P.Ref node member)]
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (K : CCZNodeAuxPacket → Pad (Positions v)) (child : Fin 14 → RegisterKeys v 3) (b : Fin 14 → UseDecodedRecord)
+    (F : NativePacketPathFields n) (G : Matrix (Qubits n) (Qubits ambient) ℂ)
+    (η : Children v → P.Ref node member → ℂ) :
+    let p := originalNodeUsePads node member tr K child
+    let initial := P.originalNodeJointCipherColumn node member split tr π K child b η
+    let padded := nativeUseLayerOriginalPadMatrix v split tr π p b 0 *ᵥ
+      nativeUseLayerFutureTensor v split tr b 0 (P.originalNodeJointLoadedBare node member η)
+    answerOperator (F.step 0) (F.msg 0) (F.raw 0) *ᵥ (G *ᵥ initial) =
+      P.originalNodeEncoderOuter node member split tr F G *ᵥ padded :=
+  P.originalNodeEncoderOuter_jointLoaded node member split tr π K child b F G η
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

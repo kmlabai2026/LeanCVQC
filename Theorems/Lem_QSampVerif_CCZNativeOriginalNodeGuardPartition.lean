@@ -33,10 +33,11 @@ noncomputable def originalNodeTapeGuards {v n : ℕ}
     originalNodeSyndromePasses π cap F K ∧
     (originalDecoderLiteralReadPath cap (originalNodeFieldSuffix F 143) π labels.2).passes 0 11 t.2.2.1
 
-private theorem originalNodeTapeGuard_use {v n : ℕ}
+private theorem originalNodeTapeGuard_useResults {v n : ℕ}
     (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (cap : ℕ) (F : NativePacketPathFields n) (p : UseKeys v) (s : CheckKeys v) (d : DecoderPairKeys v)
     (labels : Labels) (guard : originalNodeTapeGuards π split tracks cap F p s d labels) :
+    (∀ k : Fin Cuts, nativeUseLayerGroupWidth v k ≤ ((List.ofFn ((originalNodeFieldSuffix F 1).raw k)).take cap).length) ∧
     ∀ i, decodeNativeUse split tracks π (originalNativeUseAux (p i)) (originalNativeUseKeys (p i))
       (nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1) i) = some (labels.1 i) := by
   let u := nativeCCZOriginalLayerTapeEquiv π split tracks labels.1 p
@@ -48,7 +49,16 @@ private theorem originalNodeTapeGuard_use {v n : ℕ}
   have hKey : t.1 = u.1 := ht.1.trans (congrArg Prod.fst hm)
   have h : (nativeCCZOriginalLayerReadPath cap F₁ π split tracks labels.1).passes 0 Cuts t.1 := guard.1
   rw [hKey] at h
-  exact ((nativeCCZOriginalLayerReadPath_passes_decoders cap F₁ π split tracks labels.1 p).1 h).2
+  exact (nativeCCZOriginalLayerReadPath_passes_decoders cap F₁ π split tracks labels.1 p).1 h
+
+/-- A strict accepted native node has a complete clipped reply at
+each original use cut. This condition follows from its physical guards. -/
+theorem originalNodeTapeGuards_useWidth {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (F : NativePacketPathFields n) (p : UseKeys v) (s : CheckKeys v) (d : DecoderPairKeys v)
+    (labels : Labels) (guard : originalNodeTapeGuards π split tracks cap F p s d labels) :
+    ∀ k : Fin Cuts, nativeUseLayerGroupWidth v k ≤ ((List.ofFn ((originalNodeFieldSuffix F 1).raw k)).take cap).length :=
+  (originalNodeTapeGuard_useResults π split tracks cap F p s d labels guard).1
 
 private theorem originalNodeTapeGuard_bell {v n : ℕ}
     (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
@@ -92,8 +102,8 @@ theorem originalNodeTapeGuards_unique {v n : ℕ}
   obtain ⟨a,α⟩ := a
   obtain ⟨b,β⟩ := b
   have h : a = b := funext fun i => Option.some.inj
-    ((originalNodeTapeGuard_use π split tracks cap F p s d (a,α) ha i).symm.trans
-      (originalNodeTapeGuard_use π split tracks cap F p s d (b,β) hb i))
+    (((originalNodeTapeGuard_useResults π split tracks cap F p s d (a,α) ha).2 i).symm.trans
+      ((originalNodeTapeGuard_useResults π split tracks cap F p s d (b,β) hb).2 i))
   subst b
   have h : α = β := funext fun j => Option.some.inj
     ((originalNodeTapeGuard_bell π split tracks cap F p s d a α ha j).symm.trans

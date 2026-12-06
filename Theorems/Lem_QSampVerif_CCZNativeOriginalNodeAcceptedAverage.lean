@@ -40,6 +40,33 @@ noncomputable def originalNodeRefinedPhysicalDensity {v n : ℕ}
     (nativePacketPhysicalSuffix m use.step use.msg use.raw use.select use.accept 0 Cuts t.1
       (amplitudeDensity (K *ᵥ ψ)))
 
+/-- A short clipped response in the 140 original use rounds gives
+zero accepted density regardless of the chosen refinement and keys. -/
+theorem originalNodeRefinedPhysicalDensity_zero_of_short {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (F : NativePacketPathFields n) (keys : OriginalKeys v) (b : Labels) (ψ : QState n)
+    (h : ¬ ∀ k : Fin Cuts,
+      nativeUseLayerGroupWidth v k ≤ ((List.ofFn ((originalNodeFieldSuffix F 1).raw k)).take cap).length) :
+    originalNodeRefinedPhysicalDensity π split tr cap F keys b ψ = 0 := by
+  let u := nativeCCZOriginalLayerTapeEquiv π split tr b.1 keys.1
+  let t := originalNodeRetainedTapeEquiv π split tr b.1 b.2 keys
+  let I := originalNodeFieldSuffix F 1
+  let R := nativeCCZOriginalLayerReadPath cap I π split tr b.1
+  have ht := originalNodeRetainedTape_readMasks π split tr b.1 b.2 keys
+  have hm := originalNodePauliTapeEquiv_apply π split tr b.1 keys.1 keys.2.1 keys.2.2
+  dsimp only at ht hm
+  have hKey : t.1 = u.1 := ht.1.trans (congrArg Prod.fst hm)
+  have hR : ¬ R.passes 0 Cuts t.1 := by
+    rw [hKey]
+    intro good
+    exact h ((nativeCCZOriginalLayerReadPath_passes_decoders cap I π split tr b.1 keys.1).1 good).1
+  let X := answerOperator (F.step 0) (F.msg 0) (F.raw 0) *ᵥ ψ
+  change (originalNodePhysicalAfterUse π cap F (nodeSyndromeInputKeyEquiv v (u.2.1,keys.2.1)) b.2 t.2.2.1)
+    (nativePacketPhysicalSuffix (nativeUseLayerGroupWidth v) R.step R.msg R.raw R.select R.accept 0 Cuts
+      t.1 (amplitudeDensity X)) = 0
+  unfold amplitudeDensity
+  rw [R.physicalSuffix_eq_replay,if_neg hR,map_zero]
+
 /-- One node's accepted physical density is the sum over its strict
 clear refinements on the identical adaptive transcript window. -/
 theorem originalNodeRefinedPhysicalDensity_sum {v : ℕ}
