@@ -33,11 +33,10 @@ private theorem NativePacketReadPath.passes_of_selected {n : ℕ} {m : ℕ → �
 
 /-- Fixing the actual native outcomes fixes every strict target pad
 test, independently of how the messages were computed. -/
-theorem targetNativePauliPath_adaptive_passes_eq {v lam : ℕ} {C : TargetCircuit}
+theorem targetNativePauliPath_adaptive_passes_replay {v lam : ℕ} {C : TargetCircuit}
     (π : Equiv.Perm (Positions v)) (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
     (P : Prover) (left right : Transcript → Str) (start : ℕ)
     (a : Path P start (targetReadRounds lam C).length) (past : Transcript)
-    (hLen : start+(targetReadRounds lam C).length ≤ P.steps.length)
     (p : FutureUseMasks (targetReadPadWidth v lam C) 0 (targetReadRounds lam C).length) :
     let L := targetNativePauliPath_adaptive π cap b output P left start a past
     let R := targetNativePauliPath_adaptive π cap b output P right start a past
@@ -45,22 +44,36 @@ theorem targetNativePauliPath_adaptive_passes_eq {v lam : ℕ} {C : TargetCircui
   intro L R
   let count := (targetReadRounds lam C).length
   have hRaw := adaptiveRecords_raw_eq P left right start count a past past
-  rw [← targetNativePauliPath_adaptive_records π cap b output P left start a past hLen,
-    ← targetNativePauliPath_adaptive_records π cap b output P right start a past hLen] at hRaw
-  change (L.records 0 count).map (Prod.snd ∘ Prod.snd) = (R.records 0 count).map (Prod.snd ∘ Prod.snd) at hRaw
-  have hTable : (fun j : Fin count => List.ofFn (L.raw j.val)) = fun j : Fin count => List.ofFn (R.raw j.val) := by
-    simp only [NativePacketReadPath.records_ofFn,List.map_ofFn,Function.comp_def] at hRaw
-    have hAbsolute := List.ofFn_injective hRaw
-    funext j
-    have hj : List.ofFn (L.raw (0+j.val)) = List.ofFn (R.raw (0+j.val)) := congrFun hAbsolute j
-    exact (congrArg (fun k => List.ofFn (L.raw k)) (Nat.zero_add j.val)).symm.trans
-      (hj.trans (congrArg (fun k => List.ofFn (R.raw k)) (Nat.zero_add j.val)))
+  let pastL := past++(adaptiveRecords P left start count a past).map Prod.snd
+  let pastR := past++(adaptiveRecords P right start count a past).map Prod.snd
+  have hFull : pastL.map Prod.snd = pastR.map Prod.snd := by
+    simp only [pastL,pastR,List.map_append,List.map_map,hRaw]
+  have hTable (j : ℕ) (hj : j < count) : List.ofFn (L.raw j) = List.ofFn (R.raw j) := by
+    have hReply := congrArg (fun rows : List Str => rows.getD (past.length+j) []) hFull
+    let blank : Str × Str := ([],[])
+    change (pastL.map Prod.snd).getD (past.length+j) blank.2 =
+      (pastR.map Prod.snd).getD (past.length+j) blank.2 at hReply
+    simp only [List.getD_map] at hReply
+    exact (NativePacketPathFields.adaptive_raw_at P left start count a past j hj).trans
+      (hReply.trans (NativePacketPathFields.adaptive_raw_at P right start count a past j hj).symm)
   apply NativePacketReadPath.passes_of_selected L R
   · intro j _ hj
-    have he := congrFun hTable ⟨j,by simpa only [Nat.zero_add] using hj⟩
+    have he := hTable j (by simpa only [Nat.zero_add] using hj)
     exact targetRoundNativeSelector_eq_of_reports v cap ((targetReadRounds lam C)[j]?) (L.raw j) (R.raw j) he
   · intro j _ _
     rfl
+
+/-- Compatibility with the full-horizon target pad comparison. -/
+theorem targetNativePauliPath_adaptive_passes_eq {v lam : ℕ} {C : TargetCircuit}
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (b : TargetPadRefinement lam C) (output : Qubits C.outW.length)
+    (P : Prover) (left right : Transcript → Str) (start : ℕ)
+    (a : Path P start (targetReadRounds lam C).length) (past : Transcript)
+    (_hLen : start+(targetReadRounds lam C).length ≤ P.steps.length)
+    (p : FutureUseMasks (targetReadPadWidth v lam C) 0 (targetReadRounds lam C).length) :
+    let L := targetNativePauliPath_adaptive π cap b output P left start a past
+    let R := targetNativePauliPath_adaptive π cap b output P right start a past
+    L.passes 0 (targetReadRounds lam C).length p ↔ R.passes 0 (targetReadRounds lam C).length p :=
+  targetNativePauliPath_adaptive_passes_replay π cap b output P left right start a past p
 
 /-- On one native raw history, replace the actual private callback with
 the same physical commands on strict support. Outside strict support
