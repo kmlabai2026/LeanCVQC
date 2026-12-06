@@ -120,6 +120,8 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
         (cast (congrArg (Density P.n) hFull) p.trailing.2) z).submatrix id (nativeSourceMajorityOperatorBasis P.n r)
     let E := mbqcOriginalRosterInputEquiv plans Ref
     let normalized : Src → Den := protocolNativeGraphSourceEntryCipher plans hSize conjugate pauli minority.card t
+    let graphProver : Prover := ⟨P.n,if conjugate then P.conjugated.steps else P.steps⟩
+    let spectator (u : Unused) := if conjugate then star (η u) else η u
     ∃ (left right : Letters → Raw → Src) (allowL allowR : Letters → Prop) (A B : (Fin m → Axis) → Raw → Src),
       (∀ book : MBQCOriginalRosterKeys plans 0,
         let key := mbqcOriginalRosterInputKeysEquiv plans book
@@ -137,13 +139,12 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
         protocolNativeGraphSourcePauliOnSeed (S := S) (κ := κ) (L := L) (r := r) (t := t) (I := Index)
           front prior V P lam C stop sourceBits decode o plans hSize (X seed.1 u) marks tags (other seed.1 u) (tail seed.1 u)
           hSmall ψ₀ conjugate q (witness seed) (logs seed) =
-        if conjugate then protocolNativeGraphSourcePauliSeedReadout front prior V P.conjugated lam C stop sourceBits r
-          decode o plans (witness seed) (logs seed) E ψ (star (η u)) leftArm rightArm
-        else protocolNativeGraphSourcePauliSeedReadout front prior V P lam C stop sourceBits r
-          decode o plans (witness seed) (logs seed) E ψ (η u) leftArm rightArm := by
+        protocolNativeGraphSourcePauliSeedReadout front prior V graphProver lam C stop sourceBits r
+          decode o plans (witness seed) (logs seed) E ψ (spectator u) leftArm rightArm := by
   intro m pick windows family path hSlot hFull D hD hRequest hSize hFit site mode marked equator comp Letters describe addr
     word Unused guard order ticket answer label request refill hKeep hRefill hSmall witness logs
     input hInput Index X₀ X other tail orientation minority hMinor pauli missing unusedMarked free completion ψ η Ref Raw Den Src sourceOp E normalized
+    graphProver spectator
   let referenceLabel (key : Fin m → Key) := label key (fun _ => false)
   have hLeft := path.reticketGraph_guardedFourierOperator P calibration defect modes coins plans (r*r) hModes.symm hSlot
     hFull D hD referenceLabel word copied false
@@ -223,7 +224,7 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
     (X seed.1 unused) marks tags (other seed.1 unused) (tail seed.1 unused) hSmallX ψ₀ conjugate q (witness seed) (logs seed) = _
   unfold protocolNativeGraphSourcePauliOnSeed
   dsimp only
-  cases conjugate <;> simp only [if_true,if_false,Bool.false_eq_true] at *
+  cases conjugate <;> simp only [graphProver,spectator,if_true,if_false,Bool.false_eq_true] at *
   all_goals
     first
     | have h : nativeSourceGraphSpectatorKet hSize marks ((X seed.1 unused).orientation marks) ((X seed.1 unused).graphLabels marks tags) ψ₀ = η unused := hKet

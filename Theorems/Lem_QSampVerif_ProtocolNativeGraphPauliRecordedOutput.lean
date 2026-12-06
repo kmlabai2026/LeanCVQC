@@ -22,6 +22,29 @@ private abbrev Inputs (p : List MBQCCopyPlan) := Σ i : Fin p.length, MBQCOrigin
 private abbrev SelectedRead (A : Type*) (P : Prover) (O : Type*) :=
   (A → ZMod 2 × ZMod 2) → Density P →ₗ[ℂ] (O → ℂ)
 
+/-- Every nonzero selected-pad reader is the literal cut of a source
+witness with that pad table and an accepted original graph record. -/
+def protocolNativeGraphOriginalRecordedObserverSupported {A O Ref : Type*}
+    [Fintype O] [DecidableEq O] [Fintype Ref] [DecidableEq Ref]
+    (front prior V : ClassicalVerifier) (P : Prover) (lam : ℕ) (C : TargetCircuit)
+    (stop r : ℕ) [NeZero r] (decode : Str → Option O) (plans : List MBQCCopyPlan)
+    (hCols : ∀ i : Fin plans.length, 0 < plans[i].shape.columns)
+    (w : Seed plans → Str × Transcript) (priorLog : RSPAttemptLog)
+    (selected : A ↪ (Σ i : Fin plans.length, Fin plans[i].shape.rows))
+    (observe : Outcome P.steps[stop]? → Path P (stop+1) (mbqcPlanEdgeRounds plans) →
+      Path P (stop+1+mbqcPlanEdgeRounds plans) (mbqcOriginalTerminalSizes plans).sum → SelectedRead A P O) : Prop :=
+  let x := commonInput lam C
+  let msg := (rspVerifierTagMessage r priorLog).take (V.msgBound x)
+  let start := stop+1
+  ∀ a edge terminal table,
+    observe a edge terminal table = 0 ∨ ∃ s : Seed plans,
+      let history := (w s).2++[(msg,reply P.steps[stop]? a)]++
+        originalGraphSeedHistory P plans front x start edge terminal (List.ofFn s.1) (List.ofFn s.2)
+      (front.output (front.view x (w s).1 history)).isSome = true ∧
+      mbqcOriginalRosterSeedTerminalPads P plans Ref front x start hCols edge s ∘ selected = table ∧
+      observe a edge terminal table =
+        protocolNativeTargetCutOutput front prior V P lam C (w s).1 (front.rounds x) history decode
+
 /-- A single authenticated family of selected-pad readers suffices for
 all guarded physical Pauli coefficients and all spectator columns. -/
 theorem protocolNativeGraphSourcePauliSeedReadout_originalRecords {A O Ref : Type*}
@@ -60,7 +83,8 @@ theorem protocolNativeGraphSourcePauliSeedReadout_originalRecords {A O Ref : Typ
         obs (pad edge s) = read a edge terminal s
     (∀ a edge terminal, passed a → ∃ obs, supported a edge terminal obs ∧ represents a edge terminal obs) →
     ∃ observe : Outcome bell → Row → End → SelectedRead A P O,
-      (∀ a edge terminal, supported a edge terminal (observe a edge terminal)) ∧
+      protocolNativeGraphOriginalRecordedObserverSupported (Ref := Ref) front prior V P lam C stop r decode
+        plans hCols w priorLog selected observe ∧
       ∀ {B I : Type*} [Fintype I] {e₁ z₁ e₂ z₂ : ℕ}
         (E : MBQCOriginalRosterBasis plans Ref 0 ≃ B × Ref) (ψ : B → ℂ) (η : Ref → ℂ)
         (equator₁ : Fin e₁ ↪ Inputs plans) (comp₁ : Fin z₁ ↪ Inputs plans)
