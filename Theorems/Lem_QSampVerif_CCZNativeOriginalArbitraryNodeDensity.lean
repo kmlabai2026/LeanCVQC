@@ -36,6 +36,38 @@ private theorem clearUseRows_finiteInstances (m : ℕ → ℕ) (C : ℕ → Type
   cases Subsingleton.elim d e
   rfl
 
+/-- The factored accepted clear histories of all 153 rounds after
+the original encoder, with the original retired pad banks retained. -/
+noncomputable def originalNodeAfterEncoderClearDensity {n : ℕ}
+    [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
+    [Fintype (P.Passive node member)] [DecidableEq (P.Passive node member)]
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (b : Fin 14 → UseDecodedRecord)
+    (records : Fin 14 → UseBankReports v) (lower : Lower v)
+    (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
+    (G : Matrix (Qubits n) (NativeUseLayerRegister v split tr 0 (P.Load node member)) ℂ)
+    (o : OriginalDecoderOutsidePads v)
+    (ξ : NativeUseLayerBareRegister v 0 (P.Passive node member) → ℂ) :
+    Matrix (Qubits n) (Qubits n) ℂ :=
+  let place := P.syndromePlace node member
+  let use := nativeCCZOriginalLayerReadPath cap (originalNodeFieldSuffix F 1) π split tr b
+  let rawUse := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)
+  let C := fun k => NativeUseLayerRegister v split tr k (P.Load node member)
+  let WUse := nativeUseLayerPrepareAt (Ref := P.Load node member) v split tr
+  let O (qUse : Mask v) := use.fixedDirectPauliOperator (C := C) WUse 0 N qUse G
+  let L := P.originalNodeCompressedAmbientLowerPad node member split tr π lower
+  let Syn (qUse : Mask v) := (P.originalNodeUseTerminalOuter node member split tr records (O qUse) * L) *
+    (nativeOriginalSyndromePrepare place)ᴴ
+  let K (qUse : Mask v) := nativePacketResponsePauli (F.step 141) (nativeOriginalSyndromeSelector v cap) (F.msg 141)
+    (Syn qUse) (F.raw 141)
+  let B := nativeUseLayerTerminalEquiv v split tr (P.Passive node member)
+  let Y := FutureUseOutcomes (nativeUseLayerGroupWidth v) (nativeUseLayerOriginalRawAt v split tr π rawUse b)
+    (nativeUseLayerOriginalAcceptAt v split tr π rawUse b) 0 N
+  let row (qUse : Mask v) (y : Y) w t := nativeUseLayerPhysicalClearRead v split tr π rawUse b qUse y ξ (B.symm (w,t))
+  let D (qUse : Mask v) (y : Y) := P.originalNodeArbitraryDecoderData node member split tr (row qUse y)
+  ∑ qUse : Mask v, ∑ y : Y,
+    P.originalNodeArbitraryTailClearDensity node member π cap F decoded o (D qUse y) (K qUse)
+
 /-- The original post-encoder node averages all three consumed key
 fibers at once. It gives the full original arbitrary clear use,
 syndrome and decoder histories on the same fixed complete ciphertext
@@ -52,7 +84,6 @@ theorem originalNodeArbitraryAfterEncoder_density {n : ℕ}
       nativeUseLayerGroupWidth v k ≤ ((List.ofFn ((originalNodeFieldSuffix F 1).raw k)).take cap).length)
     (G : Matrix (Qubits n) (NativeUseLayerRegister v split tr 0 (P.Load node member)) ℂ)
     (o : OriginalDecoderOutsidePads v) (ξ : NativeUseLayerBareRegister v 0 (P.Passive node member) → ℂ) :
-    let place := P.syndromePlace node member
     let S := nativeOriginalSyndromePadTape v
     let e := nodeSyndromeInputKeyEquiv v
     let m := nativeOriginalSyndromeMaskEquiv v
@@ -62,10 +93,6 @@ theorem originalNodeArbitraryAfterEncoder_density {n : ℕ}
     let s (d : OriginalDecoderPauliTape v) (q : AuxKey v) := e.symm (p d q)
     let U := nativeCCZOriginalLayerTapeEquiv π split tr b
     let use := nativeCCZOriginalLayerReadPath cap (originalNodeFieldSuffix F 1) π split tr b
-    let rawUse := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)
-    let C := fun k => NativeUseLayerRegister v split tr k (P.Load node member)
-    let WUse := nativeUseLayerPrepareAt (Ref := P.Load node member) v split tr
-    let O (qUse : Mask v) := use.fixedDirectPauliOperator (C := C) WUse 0 N qUse G
     let A := clearSyndromeAncillas v
     let aux (d : OriginalDecoderPauliTape v) (q : AuxKey v) := originalSyndromePaddedAux π (s d q).2 A
     let g := P.originalNodeLoadedSpectators node member
@@ -78,25 +105,21 @@ theorem originalNodeArbitraryAfterEncoder_density {n : ℕ}
     let initial (d : OriginalDecoderPauliTape v) (q : AuxKey v) := nativeUseLayerFutureTensor v split tr b 0 (bare d q)
     let pad (d : OriginalDecoderPauliTape v) (q : AuxKey v) (qUse : Mask v) :=
       nativeUseLayerOriginalPadMatrix v split tr π (U.symm (qUse,(s d q).1,lower)) b 0
-    let L := P.originalNodeCompressedAmbientLowerPad node member split tr π lower
-    let Syn (qUse : Mask v) := (P.originalNodeUseTerminalOuter node member split tr records (O qUse) * L) *
-      (nativeOriginalSyndromePrepare place)ᴴ
-    let K (qUse : Mask v) := nativePacketResponsePauli (F.step 141) (nativeOriginalSyndromeSelector v cap) (F.msg 141)
-      (Syn qUse) (F.raw 141)
-    let B := nativeUseLayerTerminalEquiv v split tr (P.Passive node member)
-    let Y := FutureUseOutcomes (nativeUseLayerGroupWidth v) (nativeUseLayerOriginalRawAt v split tr π rawUse b)
-      (nativeUseLayerOriginalAcceptAt v split tr π rawUse b) 0 N
-    let row (qUse : Mask v) (y : Y) w t := nativeUseLayerPhysicalClearRead v split tr π rawUse b qUse y ξ (B.symm (w,t))
-    let D (qUse : Mask v) (y : Y) := P.originalNodeArbitraryDecoderData node member split tr (row qUse y)
     (Fintype.card (OriginalDecoderPauliTape v) : ℂ)⁻¹ • ∑ d : OriginalDecoderPauliTape v,
       (Fintype.card (AuxKey v) : ℂ)⁻¹ • ∑ q : AuxKey v,
         (Fintype.card (Mask v) : ℂ)⁻¹ • ∑ qUse : Mask v,
           originalNodePhysicalAfterUse π cap F (p d q) decoded d
             (nativePacketPhysicalSuffix (nativeUseLayerGroupWidth v) use.step use.msg use.raw use.select use.accept 0 N qUse
               (amplitudeDensity (G *ᵥ (pad d q qUse *ᵥ initial d q)))) =
-    ∑ qUse : Mask v, ∑ y : Y,
-      P.originalNodeArbitraryTailClearDensity node member π cap F decoded o (D qUse y) (K qUse) := by
-  intro place S e m key p s U use rawUse C WUse O A aux g passive h bare initial pad L Syn K B Y row D
+    P.originalNodeAfterEncoderClearDensity node member split tr π b records lower cap F decoded G o ξ := by
+  intro S e m key p s U use A aux g passive h bare initial pad
+  unfold originalNodeAfterEncoderClearDensity
+  let rawUse := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)
+  let C := fun k => NativeUseLayerRegister v split tr k (P.Load node member)
+  let WUse := nativeUseLayerPrepareAt (Ref := P.Load node member) v split tr
+  let O (qUse : Mask v) := use.fixedDirectPauliOperator (C := C) WUse 0 N qUse G
+  let Y := FutureUseOutcomes (nativeUseLayerGroupWidth v) (nativeUseLayerOriginalRawAt v split tr π rawUse b)
+    (nativeUseLayerOriginalAcceptAt v split tr π rawUse b) 0 N
   let T (d : OriginalDecoderPauliTape v) (q : AuxKey v) :=
     nativeUseLayerTerminalPadMatrix (Ref := P.Load node member) v split tr π (s d q).1 lower
   let X (d : OriginalDecoderPauliTape v) (q : AuxKey v) (qUse : Mask v) (y : Y) :=
