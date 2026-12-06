@@ -9,7 +9,7 @@ set_option synthInstance.maxSize 512
 
 namespace QSampVerif.TriorthogonalCCZ
 
-open QAlgorithms TrapCode CCZInjection Distillation
+open QAlgorithms TrapCode CCZInjection Distillation PauliBinary
 open scoped Classical Matrix
 
 /-- Every original auxiliary packet belongs to exactly one of the 271
@@ -67,6 +67,22 @@ theorem originalCCZPacketProduct_weight {v : ℕ} {I : Type*} [Fintype I] [Decid
       ∑ x : ∀ i, J i → Report v, ∏ i, w i (x i) :=
     E.symm.sum_comp (fun x => ∏ i, w i (fun r => x ⟨i,r⟩)) |>.symm
   exact he.trans (Fintype.prod_sum w).symm
+
+/-- Relabeling all original packet coordinates preserves their joint
+pad action, including rows that are entangled across the chart. -/
+theorem packetBankPadMatrix_at_equiv {A B : Type*} [Fintype A] [Fintype B] [DecidableEq A] [DecidableEq B]
+    {v : ℕ} (E : A ≃ B) (π : Equiv.Perm (Positions v)) (k : B → Pad (Positions v))
+    (ψ : (B → Report v) → ℂ) (x : B → Report v) :
+    (packetBankPadMatrix π k *ᵥ ψ) x =
+      (packetBankPadMatrix π (k ∘ E) *ᵥ fun a => ψ (a ∘ E.symm)) (x ∘ E) := by
+  simp only [packetBankPadMatrix_mulVec,applyPacketPads,Function.comp_apply]
+  change (∏ j : B, sign ((k j).z ⬝ᵥ (x j + (k j).x))) * _ =
+    (∏ j : A, sign ((k (E j)).z ⬝ᵥ (x (E j) + (k (E j)).x))) * _
+  rw [E.prod_comp (fun j => sign ((k j).z ⬝ᵥ (x j + (k j).x)))]
+  apply congrArg (_ * ·)
+  apply congrArg ψ
+  funext j
+  simp only [Function.comp_apply,E.apply_symm_apply]
 
 /-- Independent original packet pads applied to the entire prepared
 frontier act on every original variable-width group at its own

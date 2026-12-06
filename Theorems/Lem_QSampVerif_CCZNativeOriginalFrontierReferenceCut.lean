@@ -13,7 +13,7 @@ open scoped Classical Matrix Kronecker
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
   (P : CCZGlobalPreparationLayout v depth ambient before after)
 
-private theorem fullNodeBankBasis_reference_eq (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+theorem fullNodeBankBasis_reference_eq (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
     (Ω : Matrix (AmbientPacketReference (P.fullBankPlace node member))
       (AmbientPacketReference (P.fullBankPlace node member)) ℂ) :
     (liveReference (NativeNodeFullBank → Report v) Ω).submatrix (P.fullNodeBankBasis node member)
@@ -29,6 +29,23 @@ private theorem fullNodeBankBasis_reference_eq (node : CCZTreeNode depth) (membe
     Matrix.one_apply,Equiv.trans_apply,Equiv.prodCongr_apply,Prod.map,Equiv.refl_apply,
     Equiv.apply_eq_iff_eq,Fintype.card_congr E]
   rfl
+
+/-- At a placed original node, the normalized bank reference is the
+reference on the union of its full bank and the outside live packets. -/
+theorem originalCCZFrontierReference_union {roles total : ℕ} (node : CCZTreeNode depth)
+    (member : CCZPublicMembers depth)
+    (outside : Fin roles × Fin (3*7^v) ↪ Fin ambient) (all : Fin total × Fin (3*7^v) ↪ Fin ambient)
+    (hApart : Disjoint (Set.range (P.fullBankPlace node member)) (Set.range outside))
+    (hAll : Set.range all = Set.range (P.fullBankPlace node member) ∪ Set.range outside)
+    (Ω : Matrix (AmbientPacketReference all) (AmbientPacketReference all) ℂ) :
+    let E := originalCCZOutsideReferenceChart (P.fullBankPlace node member) outside all
+    let X := (liveReference (RegisterBasis v roles) Ω).submatrix E E
+    (liveReference (NativeNodeFullBank → Report v) X).submatrix
+      (P.fullNodeBankBasis node member) (P.fullNodeBankBasis node member) =
+    (liveReference (RegisterBasis v total) Ω).submatrix (ambientPacketBasis all) (ambientPacketBasis all) := by
+  intro E X
+  rw [P.fullNodeBankBasis_reference_eq]
+  exact originalCCZPlacedLiveReference_split (P.fullBankPlace node member) outside all hApart hAll Ω
 
 /-- The complete original frontier reference is exactly the normalized
 reference used at its next original encoder. All future live packets
@@ -56,7 +73,6 @@ theorem originalCCZFrontierReference_cut (member : CCZPublicMembers depth)
   have hChart : Set.range all = Set.range (P.fullBankPlace node member) ∪ Set.range outside := by
     rw [hOut]
     exact hUnion
-  rw [P.fullNodeBankBasis_reference_eq node member X]
-  exact originalCCZPlacedLiveReference_split (P.fullBankPlace node member) outside all hGood hChart Ω
+  exact P.originalCCZFrontierReference_union node member outside all hGood hChart Ω
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

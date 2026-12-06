@@ -33,7 +33,7 @@ def auxOriginalOrder (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length
     (node : CCZTreeNode depth) (a : CCZPreparedAuxJob) : Bool :=
   (P.fourRosterReplay gates reports hDigits hSlots).originalJobSecret (auxJob (before := before) (after := after) node a)
 
-private theorem auxRootColumn_basic (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
+theorem auxRootColumn_basic (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
     (hSlots : ∀ k : PreparationTreeKind, 6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
     (node : CCZTreeNode depth) (a : CCZPreparedAuxJob) (x : Qubits ambient)
     (hCCZ : a.kind ≠ .ccz) (hCNOT : a.kind ≠ .cnotPair) :
@@ -44,7 +44,7 @@ private theorem auxRootColumn_basic (gates reports : ℕ) (hDigits : ∀ d ∈ P
     (auxRoot (before := before) (after := after) node a).1 (auxRoot (before := before) (after := after) node a).2
     a.kind (auxJob_kind node a) hCCZ hCNOT x
 
-private theorem auxRootReport (node : CCZTreeNode depth) (a : CCZPreparedAuxJob) (r : Fin a.kind.logicalWires)
+theorem auxRootReport (node : CCZTreeNode depth) (a : CCZPreparedAuxJob) (r : Fin a.kind.logicalWires)
     (x : Qubits ambient) :
     a.kind.resourceReportEquiv v (bitsEquiv _ ((bitsEquiv _).symm (P.auxRootWord node a x))) r =
       P.auxPacketBasis node x (a.nodePacket r) := by
