@@ -169,8 +169,8 @@ def NativeSourcePristineGraphRawCell.eval {S : QFHEScheme} {Y : Type*}
     {T : Finset (Fin K)} {f : ↥T → SourceDefectFamily}
     (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f)
     (read : NativeSourcePristineGraphRawReader (S := S) (Y := Y) P p N K m hK hSize cipher reference T f) : Y :=
-  match cell with
-  | ⟨bg,full,outside,raw,outsideTags,unchecked,tail,s,tags⟩ => read bg full outside raw outsideTags unchecked tail s tags
+  let data := cell.2.2
+  read cell.1 cell.2.1 data.1 data.2.1 data.2.2.1 data.2.2.2.1 data.2.2.2.2.1 data.2.2.2.2.2.1 data.2.2.2.2.2.2
 
 theorem NativeSourcePristineGraphRawCell.eval_apply {S : QFHEScheme} {O Y : Type*}
     {P : Prover} {p : RSPPublicSetup} [NeZero p.side] {N K m : ℕ} {hK : K = p.side*p.side}
@@ -184,28 +184,15 @@ theorem NativeSourcePristineGraphRawCell.eval_apply {S : QFHEScheme} {O Y : Type
   rcases cell with ⟨bg,full,outside,raw,outTags,unchecked,tail,s,tags⟩
   rfl
 
-theorem NativeSourcePristineGraphRawCell.eval_guardedSum {S : QFHEScheme} {V Y : Type*} [Fintype V]
-    [AddCommMonoid Y] [Module ℂ Y]
-    {P : Prover} {p : RSPPublicSetup} [NeZero p.side] {N K m : ℕ} {hK : K = p.side*p.side}
-    {hSize : m ≤ p.side*p.side} {cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth} {reference : Question 9}
-    {T : Finset (Fin K)} {f : ↥T → SourceDefectFamily}
-    (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f)
-    (scale : ℂ) (keep : V → Prop)
-    (read : V → NativeSourcePristineGraphRawReader (S := S) (Y := Y) P p N K m hK hSize cipher reference T f) :
-    cell.eval (fun bg full outside raw outTags unchecked tail s tags =>
-        scale • ∑ v : V, if keep v then read v bg full outside raw outTags unchecked tail s tags else 0) =
-      scale • ∑ v : V, if keep v then cell.eval (read v) else 0 := by
-  rcases cell with ⟨bg,full,outside,raw,outTags,unchecked,tail,s,tags⟩
-  rfl
-
 noncomputable def NativeSourcePristineGraphRawCell.minority {S : QFHEScheme}
     {P : Prover} {p : RSPPublicSetup} [NeZero p.side] {N K m : ℕ} {hK : K = p.side*p.side}
     {hSize : m ≤ p.side*p.side} {cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth} {reference : Question 9}
     {T : Finset (Fin K)} {f : ↥T → SourceDefectFamily}
     (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f) : ℕ :=
   let marks := T.map ((rspTagVertexOrder p.side).trans (finCongr hK.symm)).symm.toEmbedding
-  match cell with
-  | ⟨_,_,_,_,_,_,_,s,_⟩ => tagMinority marks (nativeSourceCopiedOrientation marks s)
+  let data := cell.2.2
+  let copied := data.2.2.2.2.2.1
+  tagMinority marks (nativeSourceCopiedOrientation marks copied)
 
 /-- Transport the same physical cell to a roster's actual original
 mode book, using the original counts and unchanged source replies. -/
