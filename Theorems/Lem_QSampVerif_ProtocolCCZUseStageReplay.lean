@@ -49,6 +49,29 @@ noncomputable def nativeCCZUseAdvance {v ambient : ℕ} {roster : List Str} (spl
   | ⟨8,_⟩,P => useCNOTAdvance P split tracks 2 π s raw decoded
   | ⟨9,_⟩,P => useHAdvance P (0 : Fin 2) (1 : Fin 2) π s raw
 
+/-- The original use feedback depends on the physical read and write
+slots and their effective keys, including keys changed by the prelude. -/
+theorem nativeCCZUseAdvance_eq_of_placements_keys {v ambient : ℕ} {r₁ r₂ : List Str}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (s : NativeCCZKeyState v) (raw : Str)
+    (decoded order : Bool) (cell : ℕ) (stage : Fin 10)
+    (P : NativeCCZPlacedUse v (cczUseReadRoleCount stage) (cczUseWriteRoleCount stage) ambient r₁)
+    (Q : NativeCCZPlacedUse v (cczUseReadRoleCount stage) (cczUseWriteRoleCount stage) ambient r₂)
+    (hRead : P.read = Q.read) (hWrite : P.write = Q.write)
+    (hReadKeys : ∀ z, P.readKeys z = Q.readKeys z) (hWriteKeys : ∀ z, P.writeKeys z = Q.writeKeys z) :
+    nativeCCZUseAdvance split tracks π s raw decoded order cell stage P =
+      nativeCCZUseAdvance split tracks π s raw decoded order cell stage Q := by
+  have hPrelude : P.prelude stage s = Q.prelude stage s := by
+    unfold NativeCCZPlacedUse.prelude
+    rw [hRead,hReadKeys]
+  fin_cases stage <;> simp only [nativeCCZUseAdvance,useHAdvance,useControlAdvance,useCNOTAdvance,
+    NativeCCZPlacedUse.applyPatch,hWrite]
+  all_goals
+    try erw [hPrelude]
+    erw [hReadKeys]
+    try erw [hWriteKeys]
+    try rfl
+
 /-- Number of authenticated report packets consumed by the native
 feedback at a given physical cut. The prelude's extra rows are untouched
 by the strict decoder. -/
