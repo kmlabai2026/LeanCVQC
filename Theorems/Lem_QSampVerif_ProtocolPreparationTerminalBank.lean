@@ -47,7 +47,7 @@ private def plusAmplitude : ℂ := (Real.sqrt 2 : ℂ)⁻¹
 private theorem equatorial_zero (b : Bool) : equatorialState 0 b = plusAmplitude := by
   cases b <;> simp [equatorialState,plusAmplitude]
 
-private theorem run_brickworkPadded_preparationSlots (k : PreparationTreeKind) (v : ℕ) (hv : 1 ≤ v)
+theorem run_brickworkPadded_preparationSlots (k : PreparationTreeKind) (v : ℕ) (hv : 1 ≤ v)
     (order : Bool) (π : Equiv.Perm (Fin (3*7^v))) (a : Fin (k.physicalWires v+2) → ZMod 2) :
     runLayered (brickworkPaddedCircuit ((k.preparationSlots v π order).map Option.toList))
       (MBQCRecordedCopy.plusRows (k.physicalWires v+2)) (bitsOfZMod a) =
