@@ -105,6 +105,69 @@ theorem originalCCZForestStartGraph_leafFactors
   exact ⟨c,φ,fun j l => (hφ j l).2.2.2,
     fun j l => ⟨(hφ j l).1,(hφ j l).2.1,(hφ j l).2.2.1⟩⟩
 
+/-- The same unopened graph column gives the same normalized clear
+leaf throughout the uniform original physical pad fiber. -/
+def originalCCZForestStartGraphLeaf (clear : Columns (V lam C) (D lam C) (Jobs lam C))
+    (fault : R.Roots → Fin (14^D lam C) → Bool) (j : R.Roots) (leaf : Fin (14^D lam C)) :
+    RegisterBasis (V lam C) 3 → ℂ :=
+  let i := R.originalCCZForestStartJobIndex hJobs j
+  let a := originalCCZRosterJobIndex (Jobs lam C) i
+  originalGraphCCZColumn_unit
+    (originalCCZClearPacketColumn _ (originalCCZRosterJobIndex_kind i) (V lam C) R.π
+      (clear a (originalCCZRosterLeafIndex (D lam C) i leaf))) (fault j leaf)
+
+/-- The original graph-to-CCZ ciphertext identity uses a canonical
+clear input on the same unopened physical key addresses. -/
+theorem originalCCZForestStartGraph_leafFactors_unit
+    (hPerm : B.perm = flatTrapPermutation R.π)
+    (p : Rows (V lam C) (D lam C) (Jobs lam C) → ZMod 2 × ZMod 2)
+    (clear : Columns (V lam C) (D lam C) (Jobs lam C))
+    (fault : R.Roots → Fin (14^D lam C) → Bool) :
+    let F := B.fourReplay gates reports hSlots
+    let split := originalRosterSelectedGraphPadSplit (V lam C) (D lam C) (Jobs lam C)
+    let column (j : R.Roots) (l : Fin (14^D lam C)) :=
+      let i := R.originalCCZForestStartJobIndex hJobs j
+      clear (originalCCZRosterJobIndex (Jobs lam C) i) (originalCCZRosterLeafIndex (D lam C) i l)
+    let leaf := R.originalCCZForestStartGraphLeaf hJobs clear fault
+    (split p).2 = (split F.originalRosterSelectedGraphPadTable).2 →
+    (∀ (j : R.Roots) l, fault j l = false →
+      let i := originalCCZRosterJobIndex (Jobs lam C) (R.originalCCZForestStartJobIndex hJobs j)
+      ∃ c : ℂ, column j l = c • (Jobs lam C)[i].plainResourceColumn (V lam C) (F.originalJobSecret i) B.perm) →
+    ∃ c : R.Roots → Fin (14^D lam C) → ℂ,
+      R.OriginalCCZForestStartLeafFactors B hJobs hSlots (originalRosterGraphPaddedColumns p clear) c leaf ∧
+      ∀ j l, bornWeight (leaf j l) = 1 ∧ ‖c j l‖^2 = bornWeight (column j l) ∧
+        (fault j l = false → leaf j l = authenticatedMagicColumn (Equiv.refl _) (fun _ => ⟨0,0⟩)) := by
+  intro F split column leaf hSame hClean
+  let v := V lam C
+  let d := D lam C
+  let before (j : R.Roots) := (R.rootAt j).before
+  let after (j : R.Roots) := (R.rootAt j).after
+  let hChart (j : R.Roots) : Jobs lam C = cczGlobalJobs d (before j) (after j) :=
+    hJobs.symm.trans (R.rootAt j).jobsEq
+  let P (j : R.Roots) := R.originalCCZReplayBlock B hJobs j
+  let pad := R.originalCCZForestLeaf B hJobs
+  let cc (j : R.Roots) := originalCCZBlockColumns (hChart j)
+    (F.originalRosterAfterFourColumns (originalRosterGraphPaddedColumns p clear))
+  have hCode (j : R.Roots) : PreparationTreeKind.reportPerm v (P j).π = R.π := by
+    change PreparationTreeKind.reportPerm v B.perm = R.π
+    rw [hPerm]
+    apply Equiv.ext
+    intro b
+    simp only [PreparationTreeKind.reportPerm,flatTrapPermutation,Equiv.trans_apply,Equiv.symm_apply_apply]
+  have hOne (j : R.Roots) : ∃ c : Fin (14^d) → ℂ, ∀ l,
+        bornWeight (leaf j l) = 1 ∧ ‖c l‖^2 = bornWeight (column j l) ∧
+        (fault j l = false → leaf j l = authenticatedMagicColumn (Equiv.refl _) (fun _ => ⟨0,0⟩)) ∧
+        ∀ a, originalCCZLeafPacketColumn (cc j) l a = c l * originalPaddedChildColumn R.π (pad j l) (leaf j l) a := by
+    let i := R.originalCCZForestStartJobIndex hJobs j
+    have h := B.originalAfterFour_graphBlockLeafNormalized_unit (hChart j) gates reports hSlots
+      i (R.originalCCZForestStartJobIndex_offset hJobs j) p clear (fault j) hSame (hClean j)
+    dsimp only at h
+    have hReport : PreparationTreeKind.reportPerm v (B.originalCCZBlock (hChart j)).π = R.π := hCode j
+    rw [hReport] at h
+    exact h
+  choose c hφ using hOne
+  exact ⟨c,fun j l => (hφ j l).2.2.2,fun j l => ⟨(hφ j l).1,(hφ j l).2.1,(hφ j l).2.2.1⟩⟩
+
 end
 
 end QSampVerif.TriorthogonalCCZ.NativeCCZRun

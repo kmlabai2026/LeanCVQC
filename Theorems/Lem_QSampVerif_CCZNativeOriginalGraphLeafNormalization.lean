@@ -70,29 +70,50 @@ private theorem bornWeight_zero_column {I : Type*} [Fintype I] (u : I → ℂ) (
   have hZero : ‖u i‖ = 0 := by nlinarith
   exact norm_eq_zero.mp hZero
 
-/-- Normalize an original graph packet column, retaining the exact
-scalar weight. Off the witnessed bad leaf set the normalized column
-is the same ideal authenticated magic state, including zero rows. -/
-theorem originalGraphCCZColumn_normalize {v : ℕ} (u : RegisterBasis v 3 → ℂ) (fault : Bool)
+/-- The normalized clear graph packet depends on its original clear
+column and fault flag. Ideal and zero columns use the fixed ideal
+magic ket, independently of the sampled physical pad. -/
+def originalGraphCCZColumn_unit {v : ℕ} (u : RegisterBasis v 3 → ℂ) (fault : Bool) : RegisterBasis v 3 → ℂ :=
+  if fault = false ∨ bornWeight u = 0 then Magic v else ((Real.sqrt (bornWeight u) : ℂ)⁻¹) • u
+
+/-- A canonical normalized graph packet keeps the exact discarded
+Born weight and is ideal on the original unfaulted leaf set. -/
+theorem originalGraphCCZColumn_normalize_unit {v : ℕ} (u : RegisterBasis v 3 → ℂ) (fault : Bool)
     (hClean : fault = false → ∃ c : ℂ, u = c • Magic v) :
-    ∃ (c : ℂ) (ψ : RegisterBasis v 3 → ℂ), u = c • ψ ∧ bornWeight ψ = 1 ∧
-      ‖c‖^2 = bornWeight u ∧ (fault = false → ψ = Magic v) := by
+    let ψ := originalGraphCCZColumn_unit u fault
+    ∃ c : ℂ, u = c • ψ ∧ bornWeight ψ = 1 ∧ ‖c‖^2 = bornWeight u ∧ (fault = false → ψ = Magic v) := by
+  intro ψ
   have hMagic : bornWeight (Magic v) = 1 := authenticatedMagicColumn_weight _ _
   by_cases hGood : fault = false
   · obtain ⟨c,hc⟩ := hClean hGood
-    refine ⟨c,Magic v,hc,hMagic,?_,fun _ => rfl⟩
+    have hψ : ψ = Magic v := if_pos (Or.inl hGood)
+    rw [hψ]
+    refine ⟨c,hc,hMagic,?_,fun _ => rfl⟩
     rw [hc,bornWeight_scaled,hMagic,mul_one]
   by_cases hZero : bornWeight u = 0
-  · refine ⟨0,Magic v,?_,hMagic,by simp [hZero],fun _ => rfl⟩
+  · have hψ : ψ = Magic v := if_pos (Or.inr hZero)
+    rw [hψ]
+    refine ⟨0,?_,hMagic,by simp [hZero],fun _ => rfl⟩
     rw [bornWeight_zero_column u hZero,zero_smul]
   let c : ℂ := Real.sqrt (bornWeight u)
+  have hψ : ψ = c⁻¹ • u := if_neg (fun h => h.elim hGood hZero)
+  rw [hψ]
   have hWeight : 0 ≤ bornWeight u := Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hc : ‖c‖^2 = bornWeight u := by
     simp only [c,Complex.norm_real,Real.norm_eq_abs,abs_of_nonneg (Real.sqrt_nonneg _),Real.sq_sqrt hWeight]
   have hc0 : c ≠ 0 := fun he => hZero (by simpa only [he,norm_zero,zero_pow (by decide : 2 ≠ 0)] using hc.symm)
-  refine ⟨c,c⁻¹ • u,?_,?_,hc,fun h => (hGood h).elim⟩
+  refine ⟨c,?_,?_,hc,fun h => (hGood h).elim⟩
   · rw [smul_smul,mul_inv_cancel₀ hc0,one_smul]
   · rw [bornWeight_scaled,norm_inv,inv_pow, hc, inv_mul_cancel₀ hZero]
+
+/-- Normalize an original graph packet column with its exact scalar
+weight and ideal clear column on every unfaulted leaf. -/
+theorem originalGraphCCZColumn_normalize {v : ℕ} (u : RegisterBasis v 3 → ℂ) (fault : Bool)
+    (hClean : fault = false → ∃ c : ℂ, u = c • Magic v) :
+    ∃ (c : ℂ) (ψ : RegisterBasis v 3 → ℂ), u = c • ψ ∧ bornWeight ψ = 1 ∧
+      ‖c‖^2 = bornWeight u ∧ (fault = false → ψ = Magic v) := by
+  obtain ⟨c,h⟩ := originalGraphCCZColumn_normalize_unit u fault hClean
+  exact ⟨c,originalGraphCCZColumn_unit u fault,h⟩
 
 end
 
