@@ -74,6 +74,43 @@ def originalPaddedChildColumn (π : Equiv.Perm (Positions v))
 the prepared Four auxiliaries carry the same outside factor into the
 encoder. Child columns may come from either the graph or earlier
 original decoder outputs. -/
+theorem originalNodeChildrenCipherColumn_ofPad
+    (π : Equiv.Perm (Positions v)) (K : CCZNodeAuxPacket → Pad (Positions v))
+    (order : Fin 14 → Fin 3 → Bool)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b : Fin 14 → UseDecodedRecord) (child : Fin 14 → RegisterKeys v 3)
+    (clear : Fin 14 → RegisterBasis v 3 → ℂ) (external : QState ambient)
+    (hAway : SupportedAwayFrom (Set.range (P.fullBankPlace node member)) external) :
+    let η := P.originalNodeChildrenClearInput node member clear external
+    let ξ u t := P.originalNodePreparedInactiveColumn node member π K order t * η u t
+    (∀ i, member node i = orderedNativeUseMembers (useDecodedBit (b i).2.2) (order i)) →
+    ∀ x : Qubits ambient,
+      P.originalNodeArbitraryCipherColumn node member split tr π K child b ξ x =
+        ((∏ i : Fin 14, originalPaddedChildColumn π (child i) (clear i)
+          (fun r => P.decoderPacketReport x (node.childPacket member i r))) *
+          P.originalNodePostFourProduct node π K order x) * external x := by
+  intro η ξ hMember x
+  let E := nativeUseLayerInitialEquiv v split tr (P.OriginalNodeLoadedReference node member)
+  let chart := E (P.originalNodeLoadedInputBasis node member split tr x)
+  let kid (i : Fin 14) (r : Fin 3) := P.decoderPacketReport x (node.childPacket member i r)
+  let phase (i : Fin 14) := ∏ r : Fin 3, sign ((child i r).z ⬝ᵥ (kid i r + (child i r).x))
+  let u (i : Fin 14) (r : Fin 3) := rawZIndex π (child i r) (kid i r)
+  have hη : η u (chart.2.1,chart.2.2.2) = (∏ i, clear i (u i)) * external x := by
+    have hOutside := P.originalNodeLoadedOutside_eq node member split tr x
+    change chart.2.2.2 = _ at hOutside
+    change ((∏ i, clear i (u i)) * external ((P.fullNodeBankBasis node member).symm (0,chart.2.2.2))) = _
+    rw [hOutside,P.originalNodeFullBankOutside_read node member external hAway x]
+  have hInput := P.originalNodePostFour_arbitraryCipherColumn node member π K order split tr child b η hMember x
+  change P.originalNodeArbitraryCipherColumn node member split tr π K child b ξ x =
+    ((∏ i, phase i) * η u (chart.2.1,chart.2.2.2)) *
+      P.originalNodePostFourProduct node π K order x at hInput
+  change _ = ((∏ i : Fin 14, phase i * clear i (u i)) *
+    P.originalNodePostFourProduct node π K order x) * external x
+  rw [hInput,hη,Finset.prod_mul_distrib]
+  ac_rfl
+
+/-- On the original recorded keys the prepared auxiliary factor is
+exactly the physical product of this node's selected Four roots. -/
 theorem originalNodeChildrenCipherColumn_eq
     (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
     (hSlots : ∀ k : PreparationTreeKind, 6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
@@ -93,25 +130,8 @@ theorem originalNodeChildrenCipherColumn_eq
           (fun r => P.decoderPacketReport x (node.childPacket member i r))) *
           ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x) * external x := by
   intro K π order η ξ hMember x
-  let E := nativeUseLayerInitialEquiv v split tr (P.OriginalNodeLoadedReference node member)
-  let chart := E (P.originalNodeLoadedInputBasis node member split tr x)
-  let kid (i : Fin 14) (r : Fin 3) := P.decoderPacketReport x (node.childPacket member i r)
-  let phase (i : Fin 14) := ∏ r : Fin 3, sign ((child i r).z ⬝ᵥ (kid i r + (child i r).x))
-  let u (i : Fin 14) (r : Fin 3) := rawZIndex π (child i r) (kid i r)
-  have hη : η u (chart.2.1,chart.2.2.2) = (∏ i, clear i (u i)) * external x := by
-    have hOutside := P.originalNodeLoadedOutside_eq node member split tr x
-    change chart.2.2.2 = _ at hOutside
-    change ((∏ i, clear i (u i)) * external ((P.fullNodeBankBasis node member).symm (0,chart.2.2.2))) = _
-    rw [hOutside,P.originalNodeFullBankOutside_read node member external hAway x]
-  have hInput := P.originalNodeFourRoots_arbitraryCipherColumn node member gates reports hDigits hSlots
-    split tr child b η hMember x
-  change P.originalNodeArbitraryCipherColumn node member split tr π K child b ξ x =
-    ((∏ i, phase i) * η u (chart.2.1,chart.2.2.2)) *
-      ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x at hInput
-  change _ = ((∏ i : Fin 14, phase i * clear i (u i)) *
-    ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x) * external x
-  rw [hInput,hη,Finset.prod_mul_distrib]
-  ac_rfl
+  rw [P.auxRootProduct_eq_postFour gates reports hDigits hSlots node x]
+  exact P.originalNodeChildrenCipherColumn_ofPad node member π K order split tr b child clear external hAway hMember x
 
 /-- The first original encoder consumes exactly the arbitrary padded
 graph leaves on its fourteen original child addresses, with all

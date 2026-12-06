@@ -99,6 +99,84 @@ private theorem bool_product_chosen_first {A : Type*} [CommMonoid A] (f : Bool �
     (∏ c : Bool, f c) = f b * f (!b) := by
   cases b <;> simp [mul_comm]
 
+/-- The physical prepared node tensor at its own packet addresses, with
+explicit original auxiliary pads and gadget orders. -/
+noncomputable def originalNodePostFourProduct (π : Equiv.Perm (Positions v))
+    (K : CCZNodeAuxPacket → Pad (Positions v)) (order : Fin 14 → Fin 3 → Bool)
+    (x : Qubits ambient) : ℂ :=
+  L.postFourOuter node π K x * L.postFourSyndrome node π K x * L.postFourHadamards node π K x *
+    ∏ i : Fin 14, ∏ g : Fin 3, (∏ m : Bool, L.placedDecoratedMember node π K i g m (order i g) x) *
+      L.placedLowerZeroPackets node π K i g x
+
+/-- The explicit incoming prepared tensor uses only the actual packet
+placement, with no dependence on original consumed key records. -/
+theorem originalNodePostFourProduct_eq_of_place {before' after' : List PreparationTreeKind}
+    (T : CCZGlobalPreparationLayout v depth ambient before' after') (hPlace : L.place = T.place)
+    (π : Equiv.Perm (Positions v)) (K : CCZNodeAuxPacket → Pad (Positions v))
+    (order : Fin 14 → Fin 3 → Bool) (x : Qubits ambient) :
+    L.originalNodePostFourProduct node π K order x = T.originalNodePostFourProduct node π K order x := by
+  have hRead (p : CCZNodeAuxPacket) : L.auxPacketBasis node x p = T.auxPacketBasis node x p := by
+    unfold auxPacketBasis decoderPacketReport
+    rw [hPlace]
+  unfold originalNodePostFourProduct postFourOuter postFourSyndrome postFourHadamards placedDecoratedMember
+    placedLowerZeroPackets
+  simp only [hRead]
+
+/-- Split the prepared node tensor for any explicit original incoming
+pad table on the actual physical packet addresses. -/
+theorem originalNodePostFourProduct_loadedInput
+    (π : Equiv.Perm (Positions v)) (K : CCZNodeAuxPacket → Pad (Positions v))
+    (order : Fin 14 → Fin 3 → Bool)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (child : Fin 14 → RegisterKeys v 3) (b : Fin 14 → UseDecodedRecord) :
+    (∀ i, member node i = orderedNativeUseMembers (useDecodedBit (b i).2.2) (order i)) →
+    ∀ x : Qubits ambient,
+      let z := nativeUseLayerInitialEquiv v split tr _ (L.originalNodeLoadedInputBasis node member split tr x)
+      let place := CCZTreeNode.placePackets (cczEncoderPacket node) L.place
+      let outer := encodeRegister v 42 π (originalNodeOuterKeys K)
+        (fun a (_ : Unit) => initializeThreeOuterBlocks (fun _ : Unit => 1) (transversalBasis a) ())
+        (ambientPacketBasis place x).1 ()
+      let fresh (i : Fin 14) := nativeUseOriginalCipherResourceTail v split tr π
+        (originalNodeUsePads node member tr K child i) (b i) 0 10 (z.1 i).2
+      L.originalNodePostFourProduct node π K order x =
+        outer * (∏ i, fresh i) * L.originalNodePreparedPassiveColumn node member π K order z.2 := by
+  intro hMember x z place outer fresh
+  let hPair (h : Fin 67) := encryptedHadamardResource v π
+    (K (CCZNodeAuxPacket.hadamard h 0)) (K (CCZNodeAuxPacket.hadamard h 1))
+    (L.auxPacketBasis node x (CCZNodeAuxPacket.hadamard h 0)) (L.auxPacketBasis node x (CCZNodeAuxPacket.hadamard h 1))
+  let useH (i : Fin 14) := ∏ h : Fin 4, encryptedHadamardResource v π
+    (K (CCZNodeAuxPacket.useH i h 0)) (K (CCZNodeAuxPacket.useH i h 1))
+    (L.auxPacketBasis node x (CCZNodeAuxPacket.useH i h 0)) (L.auxPacketBasis node x (CCZNodeAuxPacket.useH i h 1))
+  let decoderH := ∏ g : Fin 11, encryptedHadamardResource v π
+    (K (CCZNodeAuxPacket.decoderH g 0)) (K (CCZNodeAuxPacket.decoderH g 1))
+    (L.auxPacketBasis node x (CCZNodeAuxPacket.decoderH g 0)) (L.auxPacketBasis node x (CCZNodeAuxPacket.decoderH g 1))
+  let used (i : Fin 14) := ∏ g : Fin 3, L.placedDecoratedMember node π K i g (member node i g) (order i g) x *
+    L.placedLowerZeroPackets node π K i g x
+  let passive (i : Fin 14) := ∏ g : Fin 3, L.placedDecoratedMember node π K i g (!(member node i g)) (order i g) x
+  have hH : L.postFourHadamards node π K x = (∏ i, useH i) * decoderH := by
+    change (∏ h, hPair h) = _
+    rw [← Equiv.prod_comp CCZNodeAuxPacket.hadamardRoster hPair,Fintype.prod_sum_type,Fintype.prod_prod_type]
+    rfl
+  have hUse (i : Fin 14) : fresh i = useH i * used i :=
+    L.originalNodeLoadedResourceTail_placed node member split tr π K child b order hMember i x
+  have hParts (i : Fin 14) :
+      (∏ g : Fin 3, (∏ m : Bool, L.placedDecoratedMember node π K i g m (order i g) x) *
+        L.placedLowerZeroPackets node π K i g x) = used i * passive i := by
+    unfold used passive
+    rw [← Finset.prod_mul_distrib]
+    apply Finset.prod_congr rfl
+    intro g _
+    rw [bool_product_chosen_first _ (member node i g)]
+    ac_rfl
+  have hPassive : L.originalNodePreparedPassiveColumn node member π K order z.2 =
+      L.postFourSyndrome node π K x * decoderH * ∏ i, passive i :=
+    L.originalNodePreparedPassiveColumn_at node member split tr π K order x
+  have hOuter : outer = L.postFourOuter node π K x := L.originalNodeEncoderColumn_postFour node π K x
+  unfold originalNodePostFourProduct
+  rw [hH,hOuter,hPassive]
+  simp only [hParts,hUse,Finset.prod_mul_distrib]
+  ac_rfl
+
 /-- The actual 271 normalized Four roots of a node form exactly the
 original encoder, the opened use resources and the passive amplitude
 on the original arbitrary-child input chart. -/

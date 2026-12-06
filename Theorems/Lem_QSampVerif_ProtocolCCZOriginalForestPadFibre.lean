@@ -115,12 +115,18 @@ private theorem onNode_oldPad (p : OldPads (lam := lam) (C := C) R member j node
 
 attribute [local irreducible] NativeCCZRun.originalCCZForestCutPadEquiv originalNodeKeyTapeEquiv
 
-/-- The opened local key read by each genuine verifier state is the
-opened part of the fixed physical pad split. -/
-theorem onNode_opened (p : OldPads (lam := lam) (C := C) R member j node)
+/-- Both halves of the original node pad table are read at the
+physical current node, retaining all unopened pads as well. -/
+theorem onNode_padPair (p : OldPads (lam := lam) (C := C) R member j node)
     (raw : Path P (start+rank R j node*cczDistillationNodeRounds) cczDistillationNodeRounds) :
-    (onNode R member j node L p raw).oldKeys =
-      (R.originalCCZForestCutPadEquiv (lam := lam) (C := C) member j node tracks p).1.1 := by
+    let A := L.witness p
+    let e := R.originalCCZRootIndexEquiv A.run (L.originalJobs.trans A.jobs.symm)
+    let K (a : CCZNodeAuxPacket) := (A.run.originalCCZReplayBlock A.layout A.jobs (e j)).originalPacketPad
+      (.inr (node,a)) A.layout.keyDigits
+    let child (i : Fin 14) := A.keys (e j) (node.childSource i)
+    let E := R.originalCCZForestCutPadEquiv (lam := lam) (C := C) member j node tracks
+    let N := originalNodeKeyTapeEquiv (v := v) node (member j) tracks
+    N.symm (E p).1 = (K,child) := by
   let W := onNode R member j node L p raw
   let A := L.witness p
   let h := witnessJobs R member j node L p
@@ -132,7 +138,6 @@ theorem onNode_opened (p : OldPads (lam := lam) (C := C) R member j node)
   let E := R.originalCCZForestCutPadEquiv (lam := lam) (C := C) member j node tracks
   let N := originalNodeKeyTapeEquiv (v := v) node (member j) tracks
   have hMem : W.member W.root = member j := witnessMember_root R member j node L p
-  have hW : W.oldKeys = (N (K,child)).1 := onNode_oldKeys R member j node L p raw
   obtain ⟨hAux,hChild,_⟩ := R.originalCCZForestCutPadEquiv_apply (lam := lam) (C := C) member j node tracks p
   have hP (a : S) := L.pad p a
   have hK : (N.symm (E p).1).1 = K := by
@@ -160,10 +165,19 @@ theorem onNode_opened (p : OldPads (lam := lam) (C := C) R member j node)
     trans p bb
     · exact hChild i r
     · exact hRead.symm.trans hKey'
-  have hs : N.symm (E p).1 = (K,child) := Prod.ext hK hChildren
-  have he := congrArg N hs
-  rw [N.apply_symm_apply] at he
-  exact hW.trans (congrArg Prod.fst he).symm
+  exact Prod.ext hK hChildren
+
+/-- The opened local key read by each genuine verifier state is the
+opened part of the fixed physical pad split. -/
+theorem onNode_opened (p : OldPads (lam := lam) (C := C) R member j node)
+    (raw : Path P (start+rank R j node*cczDistillationNodeRounds) cczDistillationNodeRounds) :
+    (onNode R member j node L p raw).oldKeys =
+      (R.originalCCZForestCutPadEquiv (lam := lam) (C := C) member j node tracks p).1.1 := by
+  have hp := onNode_padPair R member j node L p raw
+  have hw := onNode_oldKeys R member j node L p raw
+  dsimp only at hp hw
+  rw [← hp,Equiv.apply_symm_apply] at hw
+  exact hw
 
 /-- A physical successor family still uses an actual original verifier
 and the exact new raw extension of one original predecessor tape. -/

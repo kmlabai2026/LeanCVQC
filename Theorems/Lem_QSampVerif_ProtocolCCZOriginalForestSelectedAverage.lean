@@ -59,13 +59,16 @@ private theorem codeMean_sum {X Z Y : Type*} [Fintype X] [Fintype Z] [AddCommMon
 set_option linter.style.haveILetI false in
 /-- The exact selected node readout, averaged over the original
 occupied physical pad tape. Its retained key is the actual next
-boundary pad coordinate. -/
+boundary pad coordinate, and each outside pad record keeps its own
+original future auxiliary layout. -/
 theorem selectedNode_average {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
-    {before after : List PreparationTreeKind} (L : CCZGlobalPreparationLayout v depth ambient before after)
-    [Fintype (L.OriginalNodeLoadedReference node (member j))] [DecidableEq (L.OriginalNodeLoadedReference node (member j))]
-    [Fintype (L.OriginalNodeSyndromeSpectators node (member j))]
-    [DecidableEq (L.OriginalNodeSyndromeSpectators node (member j))]
-    (hDigits : ∀ w ∈ L.keys,w.length ≤ 2)
+    {before after : List PreparationTreeKind}
+    (L : Pads R (Outside R member j node lam C) → CCZGlobalPreparationLayout v depth ambient before after)
+    [∀ a, Fintype ((L a).OriginalNodeLoadedReference node (member j))]
+    [∀ a, DecidableEq ((L a).OriginalNodeLoadedReference node (member j))]
+    [∀ a, Fintype ((L a).OriginalNodeSyndromeSpectators node (member j))]
+    [∀ a, DecidableEq ((L a).OriginalNodeSyndromeSpectators node (member j))]
+    (hDigits : ∀ a, ∀ w ∈ (L a).keys,w.length ≤ 2)
     (hSlots : ∀ k : PreparationTreeKind,6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
     (B : OriginalCCZPhysicalBoundaryFamily R member (rank R j node) V x start gates reports split tracks lam C)
     (raw : Path P (start+rank R j node*Rounds) Rounds)
@@ -76,8 +79,8 @@ theorem selectedNode_average {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
     (column : Pads R (Outside R member j node lam C) → MagicSource depth → RegisterBasis v 3 → ℂ)
     {done future : List (CCZTreeNode depth)} (hOrder : cczTreeNodeOrder depth = done ++ node :: future)
     (ρ : QState ambient) (external : Pads R (Outside R member j node lam C) → QState ambient)
-    (hρ : L.TreeResidueSupported (member j) done ρ)
-    (hExt : ∀ a, L.TreeExternal (member j) (external a))
+    (hρ : ∀ a, (L a).TreeResidueSupported (member j) done ρ)
+    (hExt : ∀ a, (L a).TreeExternal (member j) (external a))
     (cipher : Pads R (Old R member j node lam C) → QState P.n)
     (read : Pads R (New R member j node lam C) →
       Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] Y)
@@ -98,17 +101,17 @@ theorem selectedNode_average {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
     (∀ u p (a : Pads R J) b, pick b →
       let q := N.symm (p,u)
       let pₐ := E.symm ((p,u),a)
-      let out := L.originalArbitraryFrontierOutside (member j) gates reports hDigits hSlots (column a)
+      let out := (L a).originalArbitraryFrontierOutside (member j) gates reports (hDigits a) hSlots (column a)
         done future node ρ (external a)
-      let η (z : Fin 14 → RegisterBasis v 3) (r : L.OriginalNodePassiveSpectators node (member j)) :=
-        ψ z * (L.originalNodePreparedInactiveColumn node (member j) π (N.symm (opened,u)).1 order r *
-          out ((L.fullNodeBankBasis node (member j)).symm (0,r.2)))
-      cipher pₐ = G *ᵥ L.originalNodeArbitraryCipherColumn node (member j) split tracks π q.1 q.2 b.1 η) →
+      let η (z : Fin 14 → RegisterBasis v 3) (r : (L a).OriginalNodePassiveSpectators node (member j)) :=
+        ψ z * ((L a).originalNodePreparedInactiveColumn node (member j) π (N.symm (opened,u)).1 order r *
+          out (((L a).fullNodeBankBasis node (member j)).symm (0,r.2)))
+      cipher pₐ = G *ᵥ (L a).originalNodeArbitraryCipherColumn node (member j) split tracks π q.1 q.2 b.1 η) →
     (Fintype.card (Pads R U) : ℂ)⁻¹ • ∑ p : Pads R U,
       (W p).readout (cipher p) (fun l => read (D.symm (l,(E p).2))) =
       ∑ b : Labels, if pick b then
         (Fintype.card (Pads R T) : ℂ)⁻¹ • ∑ p : Pads R T,
-          read p (L.originalNodePhysicalFrontierExpansion node (member j) gates reports hDigits hSlots split tracks π
+          read p ((L ((D p).2)).originalNodePhysicalFrontierExpansion node (member j) gates reports (hDigits (D p).2) hSlots split tracks π
             (V.msgBound x) F b G (D p).1 ψ (column (D p).2) done future ρ (external (D p).2))
       else 0 := by
   intro U T J E D N W hInput
@@ -125,11 +128,11 @@ theorem selectedNode_average {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
   letI : Fintype (OriginalNodeOpenedKeys v) := inferInstance
   letI : Fintype (OriginalNodeUnopenedKeys v) := inferInstance
   let readNext (b : Labels) (l : RegisterKeys v 3) (a : Pads R J) :=
-    read (D.symm (l,a)) (L.originalNodePhysicalFrontierExpansion node (member j) gates reports
-      hDigits hSlots split tracks π (V.msgBound x) F b G l ψ (column a) done future ρ (external a))
+    read (D.symm (l,a)) ((L a).originalNodePhysicalFrontierExpansion node (member j) gates reports
+      (hDigits a) hSlots split tracks π (V.msgBound x) F b G l ψ (column a) done future ρ (external a))
   have hPoint (a : Pads R J) :=
-    L.originalCCZNodeRealizations_frontier node (member j) P V x start gates reports hDigits hSlots split tracks
-      (fun u p => W (E.symm ((p,u),a))) π F pick opened order G ψ (column a) hOrder ρ (external a) hρ (hExt a)
+    (L a).originalCCZNodeRealizations_frontier node (member j) P V x start gates reports (hDigits a) hSlots split tracks
+      (fun u p => W (E.symm ((p,u),a))) π F pick opened order G ψ (column a) hOrder ρ (external a) (hρ a) (hExt a)
       (fun u p => cipher (E.symm ((p,u),a))) (fun l => read (D.symm (l,a)))
       hUse hSyn hBell (fun u p => hCode (E.symm ((p,u),a))) (fun u p => hW u p a)
       (fun u p => hFields (E.symm ((p,u),a))) (fun u p b => hPick (E.symm ((p,u),a)) b)
@@ -145,7 +148,7 @@ theorem selectedNode_average {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
     funext a
     rw [codeMean_prod,codeMean_comm]
   have hNew (b : Labels) : codeMean (fun p : Pads R T =>
-      read p (L.originalNodePhysicalFrontierExpansion node (member j) gates reports hDigits hSlots split tracks π
+      read p ((L ((D p).2)).originalNodePhysicalFrontierExpansion node (member j) gates reports (hDigits (D p).2) hSlots split tracks π
         (V.msgBound x) F b G (D p).1 ψ (column (D p).2) done future ρ (external (D p).2))) =
       codeMean (fun a : Pads R J => codeMean (fun l : RegisterKeys v 3 => readNext b l a)) := by
     have he := codeMean_equiv D (fun q => readNext b q.1 q.2)
