@@ -23,7 +23,7 @@ private abbrev Pair (v : ℕ) := RegisterBasis v 11 × RegisterBasis v 11
 private abbrev Active (v : ℕ) := SyndromeRetiredBank v × Pair v
 private abbrev Raw (v : ℕ) := Fin 14 → UseBankReports v
 
-private def decoderFreshPairBasis (v : ℕ) : (Fin 11 × Fin 2 → Report v) ≃ Pair v where
+def decoderFreshPairBasis (v : ℕ) : (Fin 11 × Fin 2 → Report v) ≃ Pair v where
   toFun f := (fun j => f (j,0),fun j => f (j,1))
   invFun p a := Fin.cases (p.1 a.1) (fun _ => p.2 a.1) a.2
   left_inv f := by
