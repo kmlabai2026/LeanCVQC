@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativeSourceCoherentMajorityOperators
+import Theorems.Lem_QSampVerif_DistillationLiveReference
 
 set_option autoImplicit false
 set_option maxHeartbeats 8500000
@@ -6,7 +7,7 @@ set_option maxRecDepth 12100
 
 namespace QSampVerif.HNTest.NativeLabel
 
-open QAlgorithms QAlgorithms.Complexity NativeMeasurement
+open QAlgorithms QAlgorithms.Complexity NativeMeasurement Distillation
 open scoped Matrix Kronecker Classical
 
 noncomputable section
@@ -104,6 +105,63 @@ theorem nativeSourceCrossLinear_majorityTape_normalized {r : ℕ} [NeZero r] {B 
     simp only [scale,Complex.ofReal_div,Complex.ofReal_pow,Complex.ofReal_ofNat]
   rw [hCast,smul_smul,mul_comm]
   rfl
+
+
+private theorem orientationProduct_sum_answers {A : Type*} [Fintype A] [DecidableEq A]
+    (orientation : A → Bool) (axis : A → Axis) :
+    (∑ label : A → Bool, orientationProduct (fun i => orientedSourceTagState (orientation i) (axis i,label i))) =
+      (1 : Matrix (A → Bool) (A → Bool) ℂ) := by
+  ext x y
+  rw [Matrix.sum_apply]
+  change (∑ label : A → Bool, ∏ i : A, orientedSourceTagState (orientation i) (axis i,label i) (x i) (y i)) = _
+  rw [← Fintype.prod_sum (fun (i : A) (b : Bool) => orientedSourceTagState (orientation i) (axis i,b) (x i) (y i))]
+  have hLocal (i : A) : (∑ b : Bool, orientedSourceTagState (orientation i) (axis i,b) (x i) (y i)) =
+      (1 : Matrix Bool Bool ℂ) (x i) (y i) := by
+    simpa only [Matrix.sum_apply] using
+      congrFun (congrFun (orientedSourceTagState_sum (orientation i) (axis i)) (x i)) (y i)
+  simp only [hLocal]
+  by_cases h : x = y
+  · subst y
+    simp
+  · obtain ⟨i,hi⟩ := Function.ne_iff.mp h
+    rw [Matrix.one_apply_ne h]
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (Matrix.one_apply_ne hi)
+
+/-- With one fixed original source operator on each raw record, averaging
+the independent first computation answers gives exactly the maximally
+mixed live reference, keeping the original auxiliary state. -/
+theorem nativeSourceCrossLinear_uniformComputation {A B C I : Type*}
+    [Fintype A] [DecidableEq A] [Fintype B] [Fintype I]
+    (orientation : A → Bool) (axis : A → Axis)
+    (K L : I → Matrix C ((A → Bool) × B) ℂ) (ρ : Matrix B B ℂ) :
+    (Fintype.card (A → Bool) : ℂ)⁻¹ •
+      (∑ label : A → Bool, nativeSourceCrossLinear K L
+        (orientationProduct (fun i => orientedSourceTagState (orientation i) (axis i,label i)) ⊗ₖ ρ)) =
+      nativeSourceCrossLinear K L (liveReference (A → Bool) ρ) := by
+  let read := nativeSourceComputationCross K L ρ
+  change (Fintype.card (A → Bool) : ℂ)⁻¹ • (∑ label : A → Bool, read
+     (orientationProduct (fun i => orientedSourceTagState (orientation i) (axis i,label i)))) =
+    read ((Fintype.card (A → Bool) : ℂ)⁻¹ • 1)
+  rw [← map_sum,← map_smul,orientationProduct_sum_answers orientation axis]
+
+
+/-- For one physical source arm the same uniform first-answer average
+is its exact reference budget across all raw records. -/
+theorem nativeSourceReferenceMass_averageAnswers {A B C I : Type*}
+    [Fintype A] [DecidableEq A] [Fintype B] [Fintype C] [Fintype I]
+    (orientation : A → Bool) (axis : A → Axis)
+    (K : I → Matrix C ((A → Bool) × B) ℂ) (ρ : Matrix B B ℂ) :
+    (Fintype.card (A → Bool) : ℝ)⁻¹ *
+      (∑ label : A → Bool, (nativeSourceCrossLinear K K
+        (orientationProduct (fun i => orientedSourceTagState (orientation i) (axis i,label i)) ⊗ₖ ρ)).trace.re) =
+      ∑ r, refMass (liveReference (A → Bool) ρ) (K r) := by
+  have h := congrArg (fun M : Matrix C C ℂ => M.trace.re)
+    (nativeSourceCrossLinear_uniformComputation orientation axis K K ρ)
+  have hCast : (Fintype.card (A → Bool) : ℂ)⁻¹ =
+      (((Fintype.card (A → Bool) : ℝ)⁻¹ : ℝ) : ℂ) := by
+    rw [Complex.ofReal_inv,Complex.ofReal_natCast]
+  simp only [hCast,Matrix.trace_smul,Complex.smul_re,smul_eq_mul,← Complex.real_smul] at h
+  simpa only [Matrix.trace_sum,Complex.re_sum,nativeSourceCrossLinear_apply,refMass] using h
 
 end
 
