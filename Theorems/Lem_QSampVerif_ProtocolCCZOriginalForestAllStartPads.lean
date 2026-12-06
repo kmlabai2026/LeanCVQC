@@ -48,7 +48,10 @@ theorem originalCCZPhysicalBoundaryFamily_zero_of_startPads_with
     let E := (targetOriginalForestPadBanks R hJobs).trans (targetOriginalForestPhysicalPadEquiv R)
     let word (p : Occupied → Pad (Positions (V lam C))) := E.symm (pad p)
     ∃ L : OriginalCCZPhysicalBoundaryFamily R member 0 Vfy x start gates reports split tracks lam C,
-      ∀ p, keep (word p).1 (word p).2 (L.witness p) := by
+      (∀ p, keep (word p).1 (word p).2 (L.witness p)) ∧
+      ∀ p, L.fresh p = targetOriginalFreshPacketPadEquiv (V lam C) lam C
+        (targetOriginalFourPadBanksEquiv (V lam C) (D lam C) lam C
+          ((L.witness p).layout.fourReplay gates reports hSlots).originalRosterKeyTape.1).1 := by
   intro Occupied pad E word
   have hW (p : Occupied → Pad (Positions (V lam C))) := hStart (word p).1 (word p).2
   let witness (p : Occupied → Pad (Positions (V lam C))) := (hW p).choose
@@ -56,7 +59,7 @@ theorem originalCCZPhysicalBoundaryFamily_zero_of_startPads_with
     let F := (witness p).layout.fourReplay gates reports hSlots
     targetOriginalFreshPacketPadEquiv (V lam C) lam C
       (targetOriginalFourPadBanksEquiv (V lam C) (D lam C) lam C F.originalRosterKeyTape.1).1
-  refine ⟨⟨hJobs,witness,fresh,fun _ _ _ h => (Nat.not_lt_zero _ h).elim,?_⟩,?_⟩
+  refine ⟨⟨hJobs,witness,fresh,fun _ _ _ h => (Nat.not_lt_zero _ h).elim,?_⟩,?_,fun _ => rfl⟩
   · intro p a
     let W := witness p
     let slot := R.originalCCZForestSlotTransport W.run (hJobs.trans W.jobs.symm) a.val
