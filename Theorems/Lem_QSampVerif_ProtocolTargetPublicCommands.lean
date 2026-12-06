@@ -105,22 +105,17 @@ private theorem targetSelectedPhysicalInput_ext {v lam ambient : ℕ} {C : Targe
   cases hAux
   rfl
 
-/-- Fixing the disclosed real-copy indices and final public root
-member choices fixes every target announcement across the original
-private permutations, priorities, and packet pads. -/
-theorem TargetAcceptedLayout.selectedPhysicalInput_eq_of_publicSelection {v depth ambient lam : ℕ} {C : TargetCircuit}
+/-- The common prepared wire placement and selected member choices
+fix the physical chart for each original target announcement. -/
+theorem TargetAcceptedLayout.selectedPhysicalInput_eq_of_place {v depth ambient lam : ℕ} {C : TargetCircuit}
     (B D : TargetAcceptedLayout v depth ambient lam C) (R S : NativeCCZRun v depth ambient)
     (hR : R.jobs = protocolPreparationJobs lam C) (hS : S.jobs = protocolPreparationJobs lam C)
     (hDepth : 0 < depth) (s t : NativeCCZKeyState v)
-    (hBase : B.base = D.base) (hBR : B.roster = R.roster) (hDS : D.roster = S.roster)
-    (hSelected : ∀ j : Fin (protocolPreparationJobs lam C).length,
-      ((preparationRosterRevealRows v depth B.bits B.perm (protocolPreparationJobs lam C) B.tapes).getD j.val ([],[])).2 =
-      ((preparationRosterRevealRows v depth D.bits D.perm (protocolPreparationJobs lam C) D.tapes).getD j.val ([],[])).2)
+    (hPlace : B.place = D.place) (hBR : B.roster = R.roster) (hDS : D.roster = S.roster)
     (hMembers : ∀ i : TargetCCZIndex lam C,
       let first := (targetCCZRootIndexEquiv lam C i).val*cczDistillationNodes depth
       cczStateMembers (depth := depth) first s.verifierState = cczStateMembers (depth := depth) first t.verifierState) :
     B.selectedPhysicalInput R hR hDepth s = D.selectedPhysicalInput S hS hDepth t := by
-  have hPlace := B.place_eq_of_publicSelection D hBase hSelected
   let left := B.selectedPhysicalInput R hR hDepth s
   let right := D.selectedPhysicalInput S hS hDepth t
   have hInitial : left.initial = right.initial := congrArg
@@ -151,6 +146,24 @@ theorem TargetAcceptedLayout.selectedPhysicalInput_eq_of_publicSelection {v dept
     exact ⟨congrArg DFunLike.coe hRoots,congrArg DFunLike.coe hAux⟩
   exact targetSelectedPhysicalInput_ext left right hInitial hHadamard
     (funext fun i => (hCCZ i).1) (funext fun i => (hCCZ i).2)
+
+/-- Fixing the disclosed real-copy indices and final public root
+member choices fixes every target announcement across the original
+private permutations, priorities, and packet pads. -/
+theorem TargetAcceptedLayout.selectedPhysicalInput_eq_of_publicSelection {v depth ambient lam : ℕ} {C : TargetCircuit}
+    (B D : TargetAcceptedLayout v depth ambient lam C) (R S : NativeCCZRun v depth ambient)
+    (hR : R.jobs = protocolPreparationJobs lam C) (hS : S.jobs = protocolPreparationJobs lam C)
+    (hDepth : 0 < depth) (s t : NativeCCZKeyState v)
+    (hBase : B.base = D.base) (hBR : B.roster = R.roster) (hDS : D.roster = S.roster)
+    (hSelected : ∀ j : Fin (protocolPreparationJobs lam C).length,
+      ((preparationRosterRevealRows v depth B.bits B.perm (protocolPreparationJobs lam C) B.tapes).getD j.val ([],[])).2 =
+      ((preparationRosterRevealRows v depth D.bits D.perm (protocolPreparationJobs lam C) D.tapes).getD j.val ([],[])).2)
+    (hMembers : ∀ i : TargetCCZIndex lam C,
+      let first := (targetCCZRootIndexEquiv lam C i).val*cczDistillationNodes depth
+      cczStateMembers (depth := depth) first s.verifierState = cczStateMembers (depth := depth) first t.verifierState) :
+    B.selectedPhysicalInput R hR hDepth s = D.selectedPhysicalInput S hS hDepth t :=
+  B.selectedPhysicalInput_eq_of_place D R S hR hS hDepth s t
+    (B.place_eq_of_publicSelection D hBase hSelected) hBR hDS hMembers
 
 /-- After the original accepted route has identified the selected
 physical command at each clock, its strict trace can use one common
