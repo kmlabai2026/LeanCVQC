@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolFourOriginalRosterLiteralAverage
 import Theorems.Lem_QSampVerif_ProtocolNativeGraphFourPadFamily
+import Theorems.Lem_QSampVerif_ProtocolNativeRetainedFourReadout
 
 set_option autoImplicit false
 set_option maxHeartbeats 1900000
@@ -8,7 +9,7 @@ set_option maxRecDepth 10600
 namespace QSampVerif.HNTest.NativeMeasurement.FourRosterReplay
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval Distillation NativeFixedTranscript
-open FourOriginalClearFrontier
+open FourOriginalClearFrontier RealCompilerLayout
 open scoped Classical Matrix
 
 noncomputable section
@@ -55,6 +56,50 @@ def originalGraphFourKeptOutput {O : Type*} [Fintype O] [DecidableEq O]
     let path := originalRosterReadPath P pub start (beforeCCZ.msgBound x) past r css
     let pass := ∃ measured, path.passes 0 N (fourOriginalRosterMeasuredEquiv width measured)
     @dite _ pass (Classical.propDecidable pass) (fun h => read a r (book.symm (root,h.choose))) (fun _ => 0)
+
+/-- The retained-key effect either vanishes on an impossible public
+Four path or replays the actual post-Four continuation at the
+chosen passing measured key. -/
+theorem originalGraphFourKeptOutput_literal
+    {v d : ℕ} {jobs : List PreparationTreeKind}
+    (P : Prover) (front beforeCCZ V : ClassicalVerifier)
+    (lam : ℕ) (C : TargetCircuit) (tape : Leaves jobs v d → Str) (history : Leaves jobs v d → Transcript)
+    (disclosure : Str)
+    (css : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j)))
+    (pub : Transcript → Str) :
+    let x := commonInput lam C
+    let cut := front.rounds x
+    let start := cut+1
+    let N := Cuts jobs d
+    let width := originalRosterWidth jobs v
+    let pattern (j : FourJobs jobs) := jobs[originalRosterJobIndex jobs j].distillationOrientation v
+    let book := fourOriginalRosterKeyEquiv d width pattern
+    let decode s := nativeOutputWord (compiledTargetCircuit lam C).outW.length (some s)
+    ∀ (a : Path P cut 1) (r : Path P start N) (root : ∀ j : FourJobs jobs, Key (width j)),
+      let past := adaptiveResourceHistory P (fun _ => disclosure) cut 1 a (history (fun _ _ => 0))
+      let path := originalRosterReadPath P pub start (beforeCCZ.msgBound x) past r css
+      let pass := ∃ measured, path.passes 0 N (fourOriginalRosterMeasuredEquiv width measured)
+      let kept := originalGraphFourKeptOutput P front beforeCCZ V lam C tape history disclosure decode css pub a r root
+      let full (l : Leaves jobs v d) :=
+        let next (tr : Transcript) := (V.next (V.view x (tape l) tr)).take (V.msgBound x)
+        adaptiveResourceHistory P pub start N r (adaptiveResourceHistory P next cut 1 a (history l))
+      (∀ h : pass,
+        let l := book.symm (root,h.choose)
+        book l = (root,h.choose) ∧
+        path.passes 0 N (fourOriginalRosterMeasuredEquiv width (book l).2) ∧
+        kept = protocolNativeRetainedFourOutput V lam C P (start+N) (tape l) (full l)) ∧
+      (¬ pass → kept = 0) := by
+  intro x cut start N width pattern book decode a r root past path pass kept full
+  have hKept : kept =
+      @dite _ pass (Classical.propDecidable pass) (fun h =>
+        let l := book.symm (root,h.choose)
+        protocolNativeRetainedFourOutput V lam C P (start+N) (tape l) (full l)) (fun _ => 0) := rfl
+  refine ⟨?_,fun h => hKept.trans (dif_neg h)⟩
+  intro h l
+  have hl : book l = (root,h.choose) := book.apply_symm_apply _
+  refine ⟨hl,?_,hKept.trans (dif_pos h)⟩
+  rw [hl]
+  exact h.choose_spec
 
 end
 

@@ -106,6 +106,9 @@ def ProtocolNativeOriginalGraphFourUniformSpec
           (fourOriginalRosterIdealRoots d width pattern css s).padded (fun j _ => root j) (auxAt c)
         ProtocolNativeOriginalGraphFourLiteralHistories S b front prior V Pprep suffix offset physicalBase family
           lam C P reference observe w pub ∧
+        (∀ i, let j := originalRosterJobIndex jobs i
+          mixedSingleWalsh (publicFrameSplit (pattern i))
+            (jobs[j].plainResourceColumn v ((secrets tapes).getD j.val false) π) = cssAmplitudes (css i) (s i)) ∧
         (∀ c c' a r q, outer c a r q = outer c' a r q ∧ weight c a r q = weight c' a r q) ∧
         (∀ c a r q, 0 ≤ weight c a r q ∧ weight c a r q ≤ F.weight) ∧
         (∀ c, (∑ a : D, ∑ r : Raw, ∑ q : Q, weight c a r q *
@@ -137,6 +140,11 @@ theorem protocolNativeOriginalGraph_fourUniform
   dsimp only at hRep
   choose tape history roster hSuffix hLength hPass hTable hObserve using hRep
   let R := roster (fun _ => 0)
+  have hSecret (j : Fin jobs.length) : (secrets tapes).getD j.val false = R.originalJobSecret j := by
+    have hPos : j.val < (secrets tapes).length := by
+      rw [secrets,List.length_map,← R.rows]
+      exact j.isLt
+    exact List.getD_eq_getElem _ _ hPos
   have hClear :
       ∀ i l, fault i l = false →
         ∃ z : ℂ, columns (originalRosterJobIndex jobs i) (FourRosterReplay.fourLeafIndex d i l) =
@@ -144,17 +152,20 @@ theorem protocolNativeOriginalGraph_fourUniform
             (R.originalJobSecret (originalRosterJobIndex jobs i)) π := by
     intro i l hf
     let j := originalRosterJobIndex jobs i
-    have hPos : j.val < (secrets tapes).length := by
-      rw [secrets,List.length_map,← R.rows]
-      exact j.isLt
-    have hGet : (secrets tapes).getD j.val false = R.originalJobSecret j :=
-      List.getD_eq_getElem _ _ hPos
     have h := hClean i l hf
     change (∃ z : ℂ, columns j (FourRosterReplay.fourLeafIndex d i l) =
       z • jobs[j].plainResourceColumn v ((secrets tapes).getD j.val false) π) at h
-    rw [hGet] at h
+    rw [hSecret j] at h
     exact h
-  obtain ⟨css,s,F,hScale,hUnit,hCSS,hSupport,hColumns⟩ := R.originalRosterInitialClear_of_graphColumns columns fault hClear
+  obtain ⟨css,s,F,hScale,hUnit,hCSS,hSupport,hColumns,hFrame⟩ :=
+    R.originalRosterInitialClear_of_graphColumns columns fault hClear
+  have hCommonFrame (i : FourJobs jobs) :
+      let j := originalRosterJobIndex jobs i
+      mixedSingleWalsh (publicFrameSplit (pattern i))
+        (jobs[j].plainResourceColumn v ((secrets tapes).getD j.val false) π) = cssAmplitudes (css i) (s i) := by
+    intro j
+    rw [hSecret j]
+    exact hFrame i
   let p (c : CCZ → Letter) (l : Leaf) := E.symm (l,c)
   have he (c : CCZ → Letter) (l : Leaf) : E (p c l) = (l,c) := E.apply_symm_apply _
   have hFourPads (c : CCZ → Letter) (l : Leaf) :
@@ -243,7 +254,7 @@ theorem protocolNativeOriginalGraph_fourUniform
   have hCommon (c c' : CCZ → Letter) (a : D) (r : Raw) (q : Q) :
       outer c a r q = outer c' a r q ∧ weight c a r q = weight c' a r q :=
     ⟨(hCells c a r q).1.trans (hCells c' a r q).1.symm,(hCells c a r q).2.trans (hCells c' a r q).2.symm⟩
-  refine ⟨css,s,F,outer,weight,w,pub,hLiteral,hCommon,hWeight,hMass,?_⟩
+  refine ⟨css,s,F,outer,weight,w,pub,hLiteral,hCommonFrame,hCommon,hWeight,hMass,?_⟩
   refine (originalGraphFour_reindex E (originalRosterSelectedGraphPadSplit_average v d jobs) read).trans ?_
   apply congrArg ((Fintype.card (CCZ → Letter) : ℂ)⁻¹ • ·)
   exact Finset.sum_congr rfl fun c _ => hFormula c

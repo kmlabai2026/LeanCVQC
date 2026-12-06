@@ -40,7 +40,9 @@ theorem originalRosterInitialClear_of_graphColumns
         preparationDistillationDecodedChecks jobs[job i] (R.originalJobSecret (job i)) (PreparationTreeKind.reportPerm v π) r ↔
           supportedCSSReport (V i) r) ∧
       (∀ i, (F i).SupportBound (fault i)) ∧
-      (∀ i l, (F i).columns l = columns (job i) (leaf i l.val)) := by
+      (∀ i l, (F i).columns l = columns (job i) (leaf i l.val)) ∧
+      (∀ i, mixedSingleWalsh (publicFrameSplit (pattern i))
+        (jobs[job i].plainResourceColumn v (R.originalJobSecret (job i)) π) = cssAmplitudes (V i) (s i)) := by
   intro width job leaf pattern hClean
   obtain ⟨V,s,hScale,hUnit,hCSS⟩ := R.originalRosterCSS_normalized
   let F : FourOriginalRosterClear d width pattern V s 0 := fun i =>
@@ -57,7 +59,7 @@ theorem originalRosterInitialClear_of_graphColumns
         exact (congrArg (mixedSingleWalsh E) hColumn).trans ((mixedSingleWalsh_smul E c ideal).trans
           ((congrArg (fun u : Word (jobs[job i].resourceRows v) → ℂ => c • u) hWalsh).trans
             (funext fun x => mul_comm c (cssAmplitudes (V i) (s i) x)))) }
-  refine ⟨V,s,F,hScale,hUnit,fun i => (hCSS i).2,?_,fun _ _ => rfl⟩
+  refine ⟨V,s,F,hScale,hUnit,fun i => (hCSS i).2,?_,fun _ _ => rfl,fun i => (hCSS i).1⟩
   intro i l hl
   have hZero : fourOriginalRosterProgress d 0 i = 0 := by simp [fourOriginalRosterProgress]
   have hHeight : fourOriginalLeafHeight ((fourTreeNodeOrder d).take (fourOriginalRosterProgress d 0 i)) l.val = 0 := by

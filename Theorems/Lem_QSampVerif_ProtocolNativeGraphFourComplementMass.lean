@@ -61,6 +61,36 @@ theorem originalRosterGraphCCZReference_average
   simp only [hFactor]
   exact originalRosterSelectedGraphSplit_refMass_cczAverage (v := v) (d := d) (jobs := jobs) u (aux *ᵥ η) G
 
+/-- The original nonnegative Four path budget remains bounded by the
+same graph reference after averaging the unopened CCZ table. -/
+theorem originalRosterGraphCCZReference_average_le
+    {v d : ℕ} {jobs : List PreparationTreeKind} {S O : Type*} [Fintype S] [DecidableEq S] [Fintype O]
+    (columns : ∀ j : Fin jobs.length, Fin (jobs[j].realCopies d) → Word (jobs[j].resourceRows v) → ℂ)
+    (aux : Matrix S S ℂ) (η : S → ℂ) (G : Matrix O ((Rows v d jobs → Bool) × S) ℂ)
+    (weight : ℝ) (mass : (CCZRows v d jobs → Letter) → ℝ) :
+    let B := CCZRows v d jobs → Bool
+    let Pads := CCZRows v d jobs → Letter
+    let Q := FourOriginalRosterWords d (originalRosterWidth jobs v) 0
+    let E := originalRosterSelectedGraphSplit v d jobs S
+    let u (z : B) := originalRosterCCZGraphComplement columns (fun _ : Unit => 1) (z,())
+    (∀ p : Pads, mass p ≤ weight *
+      refMass (liveReference Q (amplitudeDensity
+        (mbqcOriginalTerminalBankPauli p aux *ᵥ originalRosterCCZGraphComplement columns η)))
+        (G.submatrix id E.symm)) →
+    (Fintype.card Pads : ℝ)⁻¹ * (∑ p : Pads, mass p) ≤
+      weight * bornWeight u * refMass (liveReference (Rows v d jobs → Bool) (amplitudeDensity (aux *ᵥ η))) G := by
+  intro B Pads Q E u hBound
+  let M (p : Pads) := refMass (liveReference Q (amplitudeDensity
+    (mbqcOriginalTerminalBankPauli p aux *ᵥ originalRosterCCZGraphComplement columns η))) (G.submatrix id E.symm)
+  have hMean : (Fintype.card Pads : ℝ)⁻¹ * ∑ p, M p =
+      bornWeight u * refMass (liveReference (Rows v d jobs → Bool) (amplitudeDensity (aux *ᵥ η))) G :=
+    originalRosterGraphCCZReference_average columns aux η G
+  calc
+    _ ≤ (Fintype.card Pads : ℝ)⁻¹ * ∑ p : Pads, weight * M p :=
+      mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun p _ => hBound p) (by positivity)
+    _ = weight * ((Fintype.card Pads : ℝ)⁻¹ * ∑ p : Pads, M p) := by rw [← Finset.mul_sum]; ring
+    _ = _ := by rw [hMean,mul_assoc]
+
 end
 
 end QSampVerif.HNTest.NativeMeasurement.FourRosterReplay
