@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_ProtocolCCZOriginalForestCutPads
+import Theorems.Lem_QSampVerif_ProtocolCCZOriginalBoundaryPadSlots
 
 set_option autoImplicit false
 set_option maxHeartbeats 900000
@@ -74,5 +75,22 @@ theorem originalCCZForestSlotTransport_outsideMem (h : R.jobs = T.jobs) (member 
   rw [R.literalForestNodeEquiv_of_jobs T h]
   exact and_congr (R.originalCCZForestSlotTransport_mem T h _ member p)
     ((R.originalCCZForestSlotTransport_nodeMem T h member j n p).not)
+
+theorem mem_originalCCZTreeRest_iff (past : ℕ) (j : R.Roots) (n : CCZTreeNode depth) :
+    n ∈ R.originalCCZTreeRest past j ↔ past ≤ (R.literalForestNodeEquiv (j,n)).val := by
+  refine ⟨fun h => Nat.le_of_not_gt (fun hlt => R.originalCCZTreeRest_disjointPrefix past j
+    ((R.mem_originalCCZTreePrefix past j n).2 hlt) h),?_⟩
+  intro h
+  have hFull : n ∈ cczTreeNodeOrder depth := List.mem_iff_getElem.mpr
+    ⟨(cczTreeNodeOrdinal n).val,by rw [cczTreeNodeOrder_length]; exact (cczTreeNodeOrdinal n).isLt,cczTreeNodeOrdinal_at n⟩
+  have hCut : R.originalCCZTreePrefix past j ++ R.originalCCZTreeRest past j = cczTreeNodeOrder depth := by
+    unfold originalCCZTreeRest originalCCZTreePrefix
+    rw [List.length_take]
+    by_cases h : past-j.val*cczDistillationNodes depth ≤ (cczTreeNodeOrder depth).length
+    · rw [min_eq_left h,List.take_append_drop]
+    · have h' := Nat.le_of_not_ge h
+      rw [min_eq_right h',List.take_of_length_le h',List.drop_length,List.append_nil]
+  rw [← hCut,List.mem_append] at hFull
+  exact hFull.resolve_left (fun hm => Nat.not_lt_of_ge h ((R.mem_originalCCZTreePrefix past j n).1 hm))
 
 end QSampVerif.TriorthogonalCCZ.NativeCCZRun
