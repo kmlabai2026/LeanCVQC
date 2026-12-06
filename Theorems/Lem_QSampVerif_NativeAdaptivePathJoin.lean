@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativeAdaptiveTranscript
+import Theorems.Lem_QSampVerif_NativeAdaptiveRecordedPath
 
 set_option autoImplicit false
 
@@ -115,5 +116,41 @@ theorem adaptivePath_appendPath (P : Prover) (next : Transcript → Str) (i k m 
   have hTail : adaptivePath P next (pathEnd i k) m ((pathEnd_eq i k).symm ▸ b) cut.1 cut.2 =
       adaptivePath P next (i+k) m b cut.1 cut.2 := (hStart _ _ (pathEnd_eq i k).symm b).symm
   exact (hDuration _ _ (Nat.add_comm m k) _).trans (he.trans hTail)
+
+private theorem adaptiveRecords_joinPaths (P : Prover) (next : Transcript → Str) (m i k : ℕ)
+    (a : Path P i k) (b : Path P (pathEnd i k) m) (past : Transcript) :
+    let headRecords := adaptiveRecords P next i k a past
+    adaptiveRecords P next i (m+k) (joinPaths P m i k a b) past =
+      headRecords ++ adaptiveRecords P next (pathEnd i k) m b (past ++ headRecords.map Prod.snd) := by
+  induction k generalizing i past with
+  | zero => simp [joinPaths,adaptiveRecords,pathEnd]
+  | succ k ih =>
+    obtain ⟨x,rest⟩ := a
+    change Path P (pathEnd (i+1) k) m at b
+    let row := (next past,reply P.steps[i]? x)
+    let headRecords := adaptiveRecords P next (i+1) k rest (past++[row])
+    change (P.steps[i]?,row) :: adaptiveRecords P next (i+1) (m+k) (joinPaths P m (i+1) k rest b) (past++[row]) =
+      (P.steps[i]?,row) :: (headRecords ++ adaptiveRecords P next (pathEnd (i+1) k) m b
+        (past ++ (row :: headRecords.map Prod.snd)))
+    have h := congrArg (List.cons (P.steps[i]?,row)) (ih (i+1) rest b (past++[row]))
+    simpa only [List.append_assoc,List.singleton_append] using h
+
+/-- The complete native step, message, and raw reply records factor
+at the exact chronological join of two original paths. -/
+theorem adaptiveRecords_appendPath (P : Prover) (next : Transcript → Str) (i k m : ℕ)
+    (a : Path P i k) (b : Path P (i+k) m) (past : Transcript) :
+    let headRecords := adaptiveRecords P next i k a past
+    adaptiveRecords P next i (k+m) (appendPath P i k m a b) past =
+      headRecords ++ adaptiveRecords P next (i+k) m b (past ++ headRecords.map Prod.snd) := by
+  intro headRecords
+  have he := adaptiveRecords_joinPaths P next m i k a ((pathEnd_eq i k).symm ▸ b) past
+  have hDuration (u w : ℕ) (h : u = w) (path : Path P i u) :
+      adaptiveRecords P next i w (h ▸ path) past = adaptiveRecords P next i u path past := by cases h; rfl
+  have hStart (u w : ℕ) (h : u = w) (path : Path P u m) :
+      adaptiveRecords P next u m path (past ++ headRecords.map Prod.snd) =
+        adaptiveRecords P next w m (h ▸ path) (past ++ headRecords.map Prod.snd) := by cases h; rfl
+  have hTail : adaptiveRecords P next (pathEnd i k) m ((pathEnd_eq i k).symm ▸ b) (past ++ headRecords.map Prod.snd) =
+      adaptiveRecords P next (i+k) m b (past ++ headRecords.map Prod.snd) := (hStart _ _ (pathEnd_eq i k).symm b).symm
+  exact (hDuration _ _ (Nat.add_comm m k) _).trans (he.trans (congrArg (headRecords ++ ·) hTail))
 
 end QSampVerif.NativeFixedTranscript

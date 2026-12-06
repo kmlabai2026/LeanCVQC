@@ -42,6 +42,40 @@ theorem originalCCZWeightedFirstHigh_le {V I : Type*} [Fintype V] [DecidableEq V
     Equiv.sum_comp (Equiv.inv (Equiv.Perm V)) (fun π => ∑ i, weight π i * mass π i)] at h
   exact h.trans_eq (mul_comm _ _)
 
+/-- The strict private refinement index may itself depend on the code.
+The original visible branch still has the same reference budget and
+the same unchecked-support event. -/
+theorem originalCCZWeightedFirstHigh_dependent_le {V : Type*} [Fintype V] [DecidableEq V]
+    (H : Equiv.Perm V → Type*) [∀ π, Fintype (H π)]
+    (N k : ℕ) (t unchecked : Finset V) (hCard : Fintype.card V = 3*N)
+    (hSupport : k ≤ t.card) (hUnchecked : unchecked.card = 2*N)
+    (budget : ℝ) (hBudget : 0 ≤ budget)
+    (weight mass : (π : Equiv.Perm V) → H π → ℝ) (hWeight : ∀ π i, 0 ≤ weight π i)
+    (hSum : ∀ π, (∑ i, weight π i) ≤ 1)
+    (hMass : ∀ π i, mass π i ≤
+      if t.map π.symm.toEmbedding ⊆ unchecked then budget else 0) :
+    (Fintype.card (Equiv.Perm V) : ℝ)⁻¹ * (∑ π, ∑ i, weight π i * mass π i) ≤
+      (2/3 : ℝ)^k * budget := by
+  let F (π : Equiv.Perm V) := ∑ i, weight π.symm i * mass π.symm i
+  have hPoint (π : Equiv.Perm V) : F π ≤
+      if t.map π.toEmbedding ⊆ unchecked then budget else 0 := by
+    let d : ℝ := if t.map π.toEmbedding ⊆ unchecked then budget else 0
+    have hd : 0 ≤ d := by
+      dsimp only [d]
+      split
+      · exact hBudget
+      · exact le_rfl
+    calc
+      F π ≤ ∑ i, weight π.symm i * d := Finset.sum_le_sum fun i _ =>
+        mul_le_mul_of_nonneg_left (by simpa only [Equiv.symm_symm,d] using hMass π.symm i) (hWeight π.symm i)
+      _ = (∑ i, weight π.symm i) * d := (Finset.sum_mul _ _ _).symm
+      _ ≤ 1*d := mul_le_mul_of_nonneg_right (hSum π.symm) hd
+      _ = _ := one_mul _
+  have h := highWeightMeasurement_mass_le (V := V) N k hCard t unchecked hSupport hUnchecked budget hBudget F hPoint
+  rw [show (∑ π, F π) = ∑ π : Equiv.Perm V, ∑ i, weight π i * mass π i from
+    Equiv.sum_comp (Equiv.inv (Equiv.Perm V)) (fun π => ∑ i, weight π i * mass π i)] at h
+  exact h.trans_eq (mul_comm _ _)
+
 /-- The original physical budget is conserved across ciphertext
 refinements. Summing the successive first-high charges therefore uses
 one authentication factor per chronological node. -/

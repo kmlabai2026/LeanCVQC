@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativePacketOriginalPadReplay
 import Theorems.Lem_QSampVerif_NativeAdaptiveRecordIndices
+import Theorems.Lem_QSampVerif_NativeAdaptivePathJoin
 
 set_option autoImplicit false
 set_option maxHeartbeats 850000
@@ -50,7 +51,7 @@ structure NativePacketPathFields (n : ℕ) where
   msg : ℕ → Str
   raw : ∀ k, Qubits (step k).outW.length
 
-private def NativePacketPathFields.record {n : ℕ} (S : NativePacketPathFields n) (k : ℕ) : RoundRecord n :=
+def NativePacketPathFields.record {n : ℕ} (S : NativePacketPathFields n) (k : ℕ) : RoundRecord n :=
   (some (S.step k), S.msg k, List.ofFn (S.raw k))
 
 private def NativePacketPathFields.fromRecords {n : ℕ} (tr : List (RoundRecord n)) : NativePacketPathFields n :=
@@ -97,6 +98,27 @@ def NativePacketPathFields.adaptive (P : Prover) (next : Transcript → Str) (st
     (a : Path P start h) (tr : Transcript) : NativePacketPathFields P.n :=
   NativePacketPathFields.fromRecords (adaptiveRecords P next start h a tr)
 
+/-- The native fields on the suffix of an original joined path use
+exactly the predecessor's complete actual transcript. -/
+theorem NativePacketPathFields.adaptive_suffix_appendPath (P : Prover) (next : Transcript → Str)
+    (start k m : ℕ) (a : Path P start k) (b : Path P (start+k) m) (tr : Transcript) :
+    let F := NativePacketPathFields.adaptive P next start (k+m) (appendPath P start k m a b) tr
+    let headRecords := adaptiveRecords P next start k a tr
+    (⟨fun j => F.step (k+j),fun j => F.msg (k+j),fun j => F.raw (k+j)⟩ : NativePacketPathFields P.n) =
+      NativePacketPathFields.adaptive P next (start+k) m b (tr++headRecords.map Prod.snd) := by
+  intro F headRecords
+  let left := adaptiveRecords P next start (k+m) (appendPath P start k m a b) tr
+  let right := adaptiveRecords P next (start+k) m b (tr++headRecords.map Prod.snd)
+  have hRecs : left = headRecords ++ right := adaptiveRecords_appendPath P next start k m a b tr
+  have hLength : headRecords.length = k := adaptiveRecords_length P next start k a tr
+  let empty : RoundRecord P.n := (none,[],[])
+  have hAt (j : ℕ) : left.getD (k+j) empty = right.getD j empty := by
+    rw [hRecs,List.getD_eq_getElem?_getD,List.getElem?_append_right (by omega),hLength,Nat.add_sub_cancel_left]
+    rfl
+  let build (record : ℕ → RoundRecord P.n) : NativePacketPathFields P.n :=
+    ⟨fun j => (record j).1.getD ⟨[],[],[]⟩,fun j => (record j).2.1,fun j i => (record j).2.2.getD i.val false⟩
+  exact congrArg build (funext hAt)
+
 /-- For a fixed original path, changing the adaptive sender or prior
 preserves all scheduled steps and complete raw response words. -/
 theorem NativePacketPathFields.adaptive_changeMessage (P : Prover) (next other : Transcript → Str) (start h : ℕ)
@@ -137,6 +159,19 @@ theorem NativePacketPathFields.adaptive_step (P : Prover) (next : Transcript →
   change (L.getD k (none,[],[])).1.getD ⟨[],[],[]⟩ = _
   rw [List.getD_eq_getElem _ _ hp,hAt]
 
+/-- At a scheduled native step, the fields recover the original whole
+record on the observed adaptive word. -/
+theorem NativePacketPathFields.adaptive_record_eq_getD (P : Prover) (next : Transcript → Str) (start h : ℕ)
+    (a : Path P start h) (tr : Transcript) (hLen : start+h ≤ P.steps.length) (k : ℕ) (hk : k < h) :
+    (NativePacketPathFields.adaptive P next start h a tr).record k =
+      (adaptiveRecords P next start h a tr).getD k (none,[],[]) := by
+  let rows := adaptiveRecords P next start h a tr
+  obtain ⟨hSize,hComplete⟩ := adaptiveRecords_complete next start h a tr hLen
+  have hj : k < rows.length := hSize.symm ▸ hk
+  change _ = rows.getD k (none,[],[])
+  rw [List.getD_eq_getElem _ _ hj]
+  exact NativePacketPathFields.record_fromRecords rows ⟨k,hj⟩ (hComplete _ (List.getElem_mem hj))
+
 /-- The packet field reader has the same complete raw reply as the
 literal adaptive path, including its empty reply at a missing step. -/
 theorem NativePacketPathFields.adaptive_raw_at (P : Prover) (next : Transcript → Str) (start h : ℕ)
@@ -171,6 +206,41 @@ def NativePacketPathFields.readPath {n : ℕ} {m : ℕ → ℕ} (S : NativePacke
     (select : ∀ k, Qubits (S.step k).outW.length → NativeMeasuredWord (m k))
     (accept : ∀ k, Finset (NativeMeasuredWord (m k))) : NativePacketReadPath n m :=
   ⟨S.step,S.msg,S.raw,select,accept⟩
+
+/-- The first part of a joined original path reads exactly the
+complete scheduled records of its original first part. -/
+theorem NativePacketPathFields.adaptive_readPath_records_appendPath_left (P : Prover) (next : Transcript → Str)
+    (start k m : ℕ) (a : Path P start k) (b : Path P (start+k) m) (tr : Transcript)
+    (hLength : start+(k+m) ≤ P.steps.length) {w : ℕ → ℕ} :
+    let F := NativePacketPathFields.adaptive P next start (k+m) (appendPath P start k m a b) tr
+    ∀ (select : ∀ j, Qubits (F.step j).outW.length → NativeMeasuredWord (w j))
+      (accept : ∀ j, Finset (NativeMeasuredWord (w j))),
+    (F.readPath select accept).records 0 k = adaptiveRecords P next start k a tr := by
+  intro F select accept
+  let all := adaptiveRecords P next start (k+m) (appendPath P start k m a b) tr
+  let headRecords := adaptiveRecords P next start k a tr
+  let tail := adaptiveRecords P next (start+k) m b (tr++headRecords.map Prod.snd)
+  have hAll : all = headRecords ++ tail := adaptiveRecords_appendPath P next start k m a b tr
+  have hHead : headRecords.length = k := adaptiveRecords_length P next start k a tr
+  have hComplete := adaptiveRecords_complete next start (k+m) (appendPath P start k m a b) tr hLength
+  rw [NativePacketReadPath.records_ofFn]
+  apply List.ext_getElem
+  · rw [List.length_ofFn]
+    exact hHead.symm
+  · intro i hi hj
+    change i < headRecords.length at hj
+    have hAll' : i < all.length := by
+      rw [hAll,List.length_append]
+      exact hj.trans_le (Nat.le_add_right _ _)
+    have h := NativePacketPathFields.record_fromRecords all ⟨i,hAll'⟩
+      (hComplete.2 _ (List.getElem_mem hAll'))
+    rw [List.getElem_ofFn]
+    change F.record (0+i) = headRecords[i]
+    rw [Nat.zero_add]
+    have he : F.record i = all[i] := h
+    have hFind : all[i]? = headRecords[i]? := by rw [hAll,List.getElem?_append_left hj]
+    exact he.trans (Option.some.inj ((List.getElem?_eq_getElem hAll').symm.trans
+      (hFind.trans (List.getElem?_eq_getElem hj))))
 
 /-- The packet read chart of an actual complete path has exactly the
 verifier announcements and full prover reports of the literal record. -/

@@ -67,4 +67,35 @@ theorem originalArbitraryFrontier_eq_of_physical
     exact P.originalAuxRootColumn_eq_of_physical Q hPlace hPerm gates reports hP hQ hSlots n a
       (fun r => hKey n hn (a.nodePacket r)) (hOrder n hn a) x
 
+/-- The outside amplitude at an original node cut is independent of
+every consumed child and current auxiliary pad. -/
+theorem originalArbitraryFrontierOutside_eq_of_physical
+    (hPlace : P.place = Q.place) (hPerm : P.π = Q.π)
+    (gates reports : ℕ) (hP : ∀ w ∈ P.keys, w.length ≤ 2) (hQ : ∀ w ∈ Q.keys, w.length ≤ 2)
+    (hSlots : ∀ k : PreparationTreeKind,6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
+    (member : CCZPublicMembers depth) (done future : List (CCZTreeNode depth)) (node : CCZTreeNode depth)
+    (left right : MagicSource depth → RegisterBasis v 3 → ℂ) (ρ ext : QState ambient)
+    (hLive : ∀ a ∈ cczLiveSources done \ node.childSources, left a = right a)
+    (hKey : ∀ n ∈ future, ∀ p : CCZNodeAuxPacket, P.originalPacketPad (.inr (n,p)) hP =
+      Q.originalPacketPad (.inr (n,p)) hQ)
+    (hOrder : ∀ n ∈ future, ∀ a : CCZPreparedAuxJob,
+      P.auxOriginalOrder gates reports hP hSlots n a = Q.auxOriginalOrder gates reports hQ hSlots n a) :
+    P.originalArbitraryFrontierOutside member gates reports hP hSlots left done future node ρ ext =
+      Q.originalArbitraryFrontierOutside member gates reports hQ hSlots right done future node ρ ext := by
+  funext x
+  unfold originalArbitraryFrontierOutside
+  apply congrArg₂ (· * ·)
+  · apply Finset.prod_congr rfl
+    intro a ha
+    unfold originalArbitrarySourceColumn decoderPacketReport
+    rw [hLive a ha,hPlace]
+  · apply congrArg (· * (ρ x * ext x))
+    apply congrArg List.prod
+    apply List.map_congr_left
+    intro n hn
+    apply Finset.prod_congr rfl
+    intro a _
+    exact P.originalAuxRootColumn_eq_of_physical Q hPlace hPerm gates reports hP hQ hSlots n a
+      (fun r => hKey n hn (a.nodePacket r)) (hOrder n hn a) x
+
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
