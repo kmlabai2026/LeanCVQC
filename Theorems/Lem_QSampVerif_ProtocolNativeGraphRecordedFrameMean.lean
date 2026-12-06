@@ -77,6 +77,32 @@ private theorem graphRecordedFrameMean_eq_guardedSum {U B I A T Y : Type*}
     · rw [if_pos h]
     · simp only [graphRecordedFrameWeight,if_neg h,zero_smul]
 
+/-- Move the complete original ranked roster mean into the common
+physical record. The mode profile contributes its exact indicator
+while the original full-roster denominator remains in the row. -/
+theorem graphRecordedFrameMean_rankedRoster {V U B I A T Y : Type*}
+    [Fintype V] [Fintype U] [Fintype B] [Fintype I] [Fintype A] [Fintype T]
+    [AddCommMonoid Y] [Module ℝ Y] (scale : ℝ) (pass : B → Prop) (profile : V → Prop)
+    (value : V → U → B → I → A → T → Y) :
+    (Fintype.card V : ℝ)⁻¹ • (∑ v : V, if profile v then graphRecordedFrameMean scale pass (value v) else 0) =
+      graphRecordedFrameMean scale pass (fun u a i θ τ =>
+        (Fintype.card V : ℝ)⁻¹ • ∑ v : V, if profile v then value v u a i θ τ else 0) := by
+  let Record := U × B × I × A × T
+  let w (q : Record) := graphRecordedFrameWeight scale pass q
+  let val (q : Record) (v : V) := if profile v then value v q.1 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2 else 0
+  have hGuard (v : V) :
+      (if profile v then graphRecordedFrameMean scale pass (value v) else 0) = ∑ q : Record, w q • val q v := by
+    by_cases h : profile v
+    · rw [if_pos h,graphRecordedFrameMean_eq_sum]
+      exact Finset.sum_congr rfl fun q _ => congrArg (w q • ·) (if_pos h).symm
+    · simp only [if_neg h,val,smul_zero,Finset.sum_const_zero]
+  let d := (Fintype.card V : ℝ)⁻¹
+  simp only [hGuard]
+  rw [graphRecordedFrameMean_eq_sum]
+  change d • (∑ v : V, ∑ q : Record, w q • val q v) = ∑ q : Record, w q • (d • ∑ v : V, val q v)
+  rw [Finset.sum_comm]
+  simp only [Finset.smul_sum,smul_smul,mul_comm d]
+
 /-- The sum over original source Fourier letters uses the same
 unconditional public-angle and terminal-correction means. -/
 theorem graphRecordedFrameMean_sumLetters {U B I A T J Y : Type*}

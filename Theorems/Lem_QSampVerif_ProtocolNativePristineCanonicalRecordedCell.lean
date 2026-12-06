@@ -50,6 +50,17 @@ private theorem canonicalRawCell_retained {S : QFHEScheme} {κ L K N : ℕ} {P :
     exact (rspSourceKeepWindows_spec pick K N).1
   exact (((path.retained_length K N (rspSourceKeepWindows_spec pick K N).2 hSchedule).trans hFull)).ge
 
+private def canonicalRawCellReadoutResult {O : Type*} (replaceReader : Bool) (current : O → ℂ)
+    (result : (O → ℂ) → Prop) : Prop :=
+  if replaceReader then ∀ read : O → ℂ, (∀ o, read o = current o) → result read else result current
+
+private theorem canonicalRawCellReadoutResult_intro {O : Type*} (replaceReader : Bool) (current : O → ℂ)
+    (result : (O → ℂ) → Prop) (prove : ∀ read : O → ℂ, (∀ o, read o = current o) → result read) :
+    canonicalRawCellReadoutResult replaceReader current result := by
+  cases replaceReader
+  · exact prove current (fun _ => rfl)
+  · exact prove
+
 /-- At a canonical raw cell, the failed original sector vanishes and
 every admitted sector has the physical paired recorded graph readout.
 The same original witnesses, responses and source factors serve all
@@ -60,7 +71,7 @@ def ProtocolNativePristineCanonicalRawCellRecorded {O : Type*} [Fintype O] [Deci
     {pubFamily : ℕ → TargetCircuit → PublicSource}
     (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
     (P : Prover) (lam : ℕ) (C : TargetCircuit) (decode : Str → Option O) (referenceTape : Str) (reference : Question 9)
-    {t : ℕ} (q : Fin t → Fin 4) (Result : Prop) : Prop :=
+    {t : ℕ} (q : Fin t → Fin 4) (Result : Prop) (replaceReader : Bool := false) : Prop :=
     let x := commonInput lam C
     let boundary := (offset x).length
     let plans := protocolRosterPlansFromTape lam C boundary referenceTape
@@ -230,7 +241,8 @@ def ProtocolNativePristineCanonicalRawCellRecorded {O : Type*} [Fintype O] [Deci
     let selected : A ↪ (Σ i : Fin plans.length, Fin plans[i].shape.rows) := by
       unfold plans protocolRosterPlansFromTape
       exact R.originalRosterTerminalByLeaf
-    ((¬ passed) → ∀ o : O, current o = 0) ∧
+    canonicalRawCellReadoutResult replaceReader current fun read =>
+    ((¬ passed) → ∀ o : O, read o = 0) ∧
     (passed →
       (∀ (log : Seed m → RSPAttemptLog) (w : Seed m → Str × Transcript),
       (∀ seed, ProtocolSourceLogRealized S p cap ((w seed).1.drop bits) (log seed) (w seed) ∧
@@ -254,7 +266,7 @@ def ProtocolNativePristineCanonicalRawCellRecorded {O : Type*} [Fintype O] [Deci
         (allowL (describe book) ↔ guard) ∧ (allowR (describe book) ↔ guard) ∧
           (∀ z, left (describe book) z = if guard then axisL axes z else 0) ∧
           ∀ z, right (describe book) z = if guard then axisR axes z else 0) →
-      (∀ o : O, current o =
+      (∀ o : O, read o =
         ((Fintype.card Comp : ℂ)*(2 : ℂ)^marked.card) •
           ((Fintype.card Unused : ℂ)⁻¹ • (∑ u : Unused,
           protocolNativeGraphOriginalRecordedOutput (A := A) front graphProver x (2*N) cap r plans hCols priorLog E ψ ψ
@@ -289,9 +301,9 @@ theorem protocolNativePristineCanonicalRawCell_recorded {O : Type*} [Fintype O] 
       (V.output (V.view x tape tr)).isSome = true →
       (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true)
     (P : Prover) (lam : ℕ) (C : TargetCircuit) (decode : Str → Option O) (referenceTape : Str) (reference : Question 9)
-    {t : ℕ} (q : Fin t → Fin 4) (Result : Prop) :
+    {t : ℕ} (q : Fin t → Fin 4) (Result : Prop) (replaceReader : Bool := false) :
     ProtocolNativePristineCanonicalRawCellRecorded (S := S) (b := b) (front := front) (prior := prior) (V := V)
-      (suffix := suffix) (pubFamily := pubFamily) hLayout P lam C decode referenceTape reference q Result := by
+      (suffix := suffix) (pubFamily := pubFamily) hLayout P lam C decode referenceTape reference q Result replaceReader := by
   unfold ProtocolNativePristineCanonicalRawCellRecorded
   intro x boundary plans originalSetup p hp hPublic r inst K hK N bits m cap after advice hCode packetSize data gates reports hPackets hReport hNine
     hSize bg cipher pick windows hFull marks T majority sectorWord neg copied tags order first next hSlot hSource clock hFit site e
@@ -314,7 +326,9 @@ theorem protocolNativePristineCanonicalRawCell_recorded {O : Type*} [Fintype O] 
   have hBg := hAdvised hSize bg cipher
   have hMarkedCell := hBg hFull marks T majority sectorWord neg copied tags
   have hRawCell := hMarkedCell family hMarked hRawMarked outside raw outsideTags unchecked tail small
-  refine ⟨hRawCell.1,fun admissible consume => ?_⟩
+  apply canonicalRawCellReadoutResult_intro replaceReader current
+  intro read hRead
+  refine ⟨fun failed o => (hRead o).trans (hRawCell.1 failed o),fun admissible consume => ?_⟩
   let hTrue := hRawCell.2 admissible
   let log := hTrue.choose
   let w := hTrue.choose_spec.choose
@@ -335,6 +349,6 @@ theorem protocolNativePristineCanonicalRawCell_recorded {O : Type*} [Fintype O] 
   have hFirst := hValue o
   have hGraph := hOutcome o
   have hScaled := congrArg (fun z : ℂ => coefficient • z) hGraph
-  exact hFirst.trans hScaled
+  exact (hRead o).trans (hFirst.trans hScaled)
 
 end QSampVerif.HNTest.NativeMeasurement
