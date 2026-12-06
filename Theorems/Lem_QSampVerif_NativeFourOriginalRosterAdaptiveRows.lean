@@ -41,11 +41,15 @@ theorem nativeFourOriginalRosterAdaptiveHistory_fromRows {S : Type*} [Fintype S]
       dif_pos (Nat.lt_of_succ_le hk)]
     rfl
 
-private def extendRaw {step : ℕ → RoundStep ambient} {k : ℕ}
+/-- The exact finite native replies, with empty binary values beyond
+the observed original clock. -/
+def fourOriginalRosterRawRow {step : ℕ → RoundStep ambient} {k : ℕ}
     (raw : ∀ i : Fin k, Qubits (step i.val).outW.length) (j : ℕ) : Qubits (step j).outW.length :=
   if hj : j < k then raw ⟨j,hj⟩ else fun _ => false
 
-private def extendPauli {k : ℕ} (q : ∀ i : Fin k, Key (W d width i.val)) (j : ℕ) : Key (W d width j) :=
+/-- The exact finite native Pauli labels, neutral beyond the observed
+original clock. -/
+def fourOriginalRosterPauliRow {k : ℕ} (q : ∀ i : Fin k, Key (W d width i.val)) (j : ℕ) : Key (W d width j) :=
   if hj : j < k then q ⟨j,hj⟩ else 0
 
 /-- Summing exactly the fixed raw and Pauli tables of the original
@@ -58,10 +62,10 @@ theorem nativeFourOriginalRosterFramedRows_reference {S : Type*} [Fintype S] [De
     let Rows := ∀ i : Fin k, Qubits (step i.val).outW.length
     let Pauli := ∀ i : Fin k, Key (W d width i.val)
     (∑ raw : Rows, ∑ q : Pauli,
-      let tr := nativePacketTranscriptFromRows step next initial (extendRaw raw)
+      let tr := nativePacketTranscriptFromRows step next initial (fourOriginalRosterRawRow raw)
       refMass (liveReference (FourOriginalRosterWords d width k) Ω)
-        (fourOriginalRosterFramedHistory step (fun j => next (tr j)) (extendRaw raw)
-          (fun j => select j (tr j)) G F (extendPauli q) k (fun _ => 0)).1) =
+        (fourOriginalRosterFramedHistory step (fun j => next (tr j)) (fourOriginalRosterRawRow raw)
+          (fun j => select j (tr j)) G F (fourOriginalRosterPauliRow q) k (fun _ => 0)).1) =
     refMass (liveReference (FourOriginalRosterWords d width 0) Ω) G := by
   intro Rows Pauli
   let e : Rows × Pauli ≃ ∀ i : Fin k, Qubits (step i.val).outW.length × Key (W d width i.val) :=
@@ -73,18 +77,18 @@ theorem nativeFourOriginalRosterFramedRows_reference {S : Type*} [Fintype S] [De
   let mass p := refMass (liveReference (FourOriginalRosterWords d width k) Ω)
     (nativeFourOriginalRosterAdaptiveHistory step next initial select G F k hk p).1
   have hRow (raw : Rows) (q : Pauli) : E (raw,q) = nativePacketPauliHistoryFromRows (W d width) step
-      (extendRaw raw) (extendPauli q) k := by
+      (fourOriginalRosterRawRow raw) (fourOriginalRosterPauliRow q) k := by
     apply (nativePacketPauliHistoryTapeEquiv (W d width) step k).injective
     funext i
     simp only [E, Equiv.trans_apply, Equiv.apply_symm_apply, nativePacketPauliHistoryTapeEquiv_fromRows,
-      e, Equiv.coe_fn_mk, extendRaw, extendPauli, dif_pos i.isLt, Fin.eta]
+      e, Equiv.coe_fn_mk, fourOriginalRosterRawRow, fourOriginalRosterPauliRow, dif_pos i.isLt, Fin.eta]
   calc
     _ = ∑ raw : Rows, ∑ q : Pauli, mass (E (raw,q)) := by
       refine Finset.sum_congr rfl fun raw _ => Finset.sum_congr rfl fun q _ => ?_
       rw [hRow]
       exact congrArg (refMass (liveReference (FourOriginalRosterWords d width k) Ω) ·)
         (congrArg Prod.fst (nativeFourOriginalRosterAdaptiveHistory_fromRows step next initial select G F
-          (extendRaw raw) (extendPauli q) k hk)).symm
+          (fourOriginalRosterRawRow raw) (fourOriginalRosterPauliRow q) k hk)).symm
     _ = ∑ a : Rows × Pauli, mass (E a) := (Fintype.sum_prod_type (fun a : Rows × Pauli => mass (E a))).symm
     _ = ∑ p : NativePacketPauliHistory (W d width) step k, mass p := E.sum_comp mass
     _ = _ := nativeFourOriginalRosterAdaptiveHistory_reference step next initial select G F Ω k hk
