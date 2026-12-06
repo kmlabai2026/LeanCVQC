@@ -20,7 +20,9 @@ private theorem syndromeRegisterPad_refCongr {v n : ℕ} {Ref : Type*} (π : Equ
     applyRegisterPads π p φ a r = applyRegisterPads π p χ a r := by
   rw [registerPads_explicit,registerPads_explicit,h]
 
-private theorem syndromeCnotWord_refCongr {v n : ℕ} {Ref : Type*}
+/-- The original syndrome CNOT word is pointwise in the carried
+reference. -/
+theorem syndromeCnotWord_refCongr {v n : ℕ} {Ref : Type*}
     (L : List (Fin 2 ↪ Fin n)) (φ χ : RegisterBasis v n → Ref → ℂ) (r : Ref)
     (h : ∀ a, φ a r = χ a r) (a : RegisterBasis v n) :
     runAddressedCnotCipher id L φ a r = runAddressedCnotCipher id L χ a r := by

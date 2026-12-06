@@ -39,7 +39,8 @@ private theorem syndromeWord_dot {v : ℕ} (a b : Word v) :
       simp only [dotProduct,nativeOriginalSyndromeWord_z,nativeOriginalSyndromeWord_x]
       exact add_comm _ _
 
-private def syndromeXPadPhase {v : ℕ} (k : Keys v) : ZMod 2 :=
+/-- The Pauli order phase of the original X-syndrome packet reads. -/
+def syndromeXPadPhase {v : ℕ} (k : Keys v) : ZMod 2 :=
   ∑ j : Fin 3, ∑ c : Fin 3, (k.2 j c).x ⬝ᵥ (k.2 j c).z
 
 private theorem syndromeReadMeasured_sign {v : ℕ} (k : Keys v) (w : Word v) :
@@ -68,7 +69,9 @@ private theorem syndromeReadMeasured_sign {v : ℕ} (k : Keys v) (w : Word v) :
   rw [he,← sign_add,hh,sign_add]
   simp only [Z,X,PauliBinary.sign_sum]
 
-private theorem nativeOriginalSyndromeFault_transport {v : ℕ} {Ref : Type*}
+/-- Move the original measured Pauli to a shift of the syndrome word
+and keep its exact scalar phase. -/
+theorem nativeOriginalSyndromeFault_transport {v : ℕ} {Ref : Type*}
     (q : Keys v) (φ : RegisterBasis v 78 → Ref → ℂ) (w : Word v) (a : RegisterBasis v 42) (r : Ref) :
     let m := nativeOriginalSyndromeMaskEquiv v q
     physicalSyndromeRead (syndromeMeasuredFault q φ) (nativeOriginalSyndromeWord v w) a r =
