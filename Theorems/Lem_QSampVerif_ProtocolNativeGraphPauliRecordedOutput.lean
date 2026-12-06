@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeGraphBellRecordedMean
 import Theorems.Lem_QSampVerif_ProtocolNativeGraphSourcePauliReplay
+import Theorems.Lem_QSampVerif_ProtocolNativeGraphPositiveContinuation
 
 set_option autoImplicit false
 set_option maxHeartbeats 2200000
@@ -44,6 +45,25 @@ def protocolNativeGraphOriginalRecordedObserverSupported {A O Ref : Type*}
       mbqcOriginalRosterSeedTerminalPads P plans Ref front x start hCols edge s ∘ selected = table ∧
       observe a edge terminal table =
         protocolNativeTargetCutOutput front prior V P lam C (w s).1 (front.rounds x) history decode
+
+/-- The same tape witness makes each recorded reader a positive,
+trace-bounded observer for both arms of the graph output. -/
+theorem protocolNativeGraphOriginalRecordedObserverSupported.toSelectedGraphObserver {A O Ref : Type*}
+    [Fintype O] [DecidableEq O] [Fintype Ref] [DecidableEq Ref]
+    {front prior V : ClassicalVerifier} {P : Prover} {lam : ℕ} {C : TargetCircuit}
+    {stop r : ℕ} [NeZero r] {decode : Str → Option O} {plans : List MBQCCopyPlan}
+    {hCols : ∀ i : Fin plans.length, 0 < plans[i].shape.columns}
+    {w : Seed plans → Str × Transcript} {priorLog : RSPAttemptLog}
+    {selected : A ↪ (Σ i : Fin plans.length, Fin plans[i].shape.rows)}
+    {observe : Outcome P.steps[stop]? → Path P (stop+1) (mbqcPlanEdgeRounds plans) →
+      Path P (stop+1+mbqcPlanEdgeRounds plans) (mbqcOriginalTerminalSizes plans).sum → SelectedRead A P O}
+    (h : protocolNativeGraphOriginalRecordedObserverSupported (Ref := Ref) front prior V P lam C stop r decode
+      plans hCols w priorLog selected observe) (a) (edge) (terminal) :
+    ProtocolNativeSelectedGraphObserver front prior V P lam C decode (observe a edge terminal) := by
+  intro table
+  rcases h a edge terminal table with hz | ⟨seed,_,_,hRead⟩
+  · exact Or.inl hz
+  · exact Or.inr ⟨(w seed).1,_,hRead⟩
 
 /-- A single authenticated family of selected-pad readers suffices for
 all guarded physical Pauli coefficients and all spectator columns. -/
