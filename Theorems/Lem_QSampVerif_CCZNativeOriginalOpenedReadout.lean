@@ -102,4 +102,35 @@ theorem originalNodeOpenedRetainedReadout_average {n : ℕ} {Y : Type*} [AddComm
   intro d
   exact padMean_prod (fun x : CheckKeys v × Use v => f (E.symm (x.2,m x.1,d,r,i,l)))
 
+/-- A nonzero original opened row has a strict key realization for
+every retained key and each retired mask fiber. Only the consumed
+read-mask table determines whether a chosen decoded record passes. -/
+theorem originalNodeOpenedRetainedReadout_support {n : ℕ}
+    (P : CCZGlobalPreparationLayout v depth ambient before after) (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (b : Fin 14 → UseDecodedRecord) (bell : Fin 11 → BellLabel)
+    (unused : OriginalNodeUnopenedKeys v) (η : Child v → P.OriginalNodePassiveSpectators node member → ℂ)
+    (cap : ℕ) (F : NativePacketPathFields n) (G : Matrix (Qubits n) (Qubits ambient) ℂ)
+    (r : Lower v) (i : Inactive v) (l : RegisterKeys v 3)
+    (hn : P.originalNodeOpenedConsumedDensity node member split tr π b bell unused η r cap F G i l ≠ 0) :
+    let E := originalNodeRetainedTapeEquiv π split tr b bell
+    ∃ (u : Use v) (s : Syn v) (d : OriginalDecoderPauliTape v), ∀ r' i' l',
+      let p := E.symm (u,s,d,r',i',l')
+      originalNodeTapeGuards π split tr cap F p.1 p.2.1 p.2.2 (b,bell) := by
+  intro E
+  have he : ∃ (p : OriginalNodeOpenedKeys v), originalNodeTapeGuards π split tr cap F p.1 p.2.1 p.2.2 (b,bell) := by
+    by_contra h
+    have hf (p : OriginalNodeOpenedKeys v) : ¬ originalNodeTapeGuards π split tr cap F p.1 p.2.1 p.2.2 (b,bell) :=
+      fun hp => h ⟨p,hp⟩
+    apply hn
+    unfold originalNodeOpenedConsumedDensity
+    simp only [fun p ψ => originalNodeRefinedPhysicalDensity_zero_of_guard π split tr cap F p (b,bell) ψ (hf p),
+      Finset.sum_const_zero,smul_zero]
+  obtain ⟨p,hp⟩ := he
+  obtain ⟨⟨u,s,d,r₀,i₀,l₀⟩,he⟩ := E.symm.surjective p
+  have hp' : originalNodeTapeGuards π split tr cap F (E.symm (u,s,d,r₀,i₀,l₀)).1 (E.symm (u,s,d,r₀,i₀,l₀)).2.1
+      (E.symm (u,s,d,r₀,i₀,l₀)).2.2 (b,bell) := he.symm ▸ hp
+  have hh := (originalNodeTapeGuards_retainedTape π split tr cap F (b,bell) u s d r₀ i₀ l₀).mp hp'
+  exact ⟨u,s,d,fun r' i' l' => (originalNodeTapeGuards_retainedTape π split tr cap F (b,bell) u s d r' i' l').mpr hh⟩
+
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

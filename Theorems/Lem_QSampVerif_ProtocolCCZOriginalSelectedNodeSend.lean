@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_CCZNativeOriginalSelectedNodeCommand
 import Theorems.Lem_QSampVerif_ProtocolCCZOriginalLocalBoundary
 import Theorems.Lem_QSampVerif_NativeAdaptiveCounterfactual
 import Theorems.Lem_QSampVerif_NativeAdaptiveResourceCut
+import Theorems.Lem_QSampVerif_NativePacketCompletePaths
 
 set_option autoImplicit false
 set_option maxHeartbeats 940000
@@ -126,3 +127,42 @@ theorem originalSelectedNodeRecords_onPath {v depth ambient lam : ℕ} {C : Targ
     seed final hLength (hPrior.symm ▸ hSeed) (fun t ht => hRoute t (hPrior ▸ ht)) path ⟨i,hi⟩
 
 end QSampVerif.TriorthogonalCCZ.NativeCCZRun
+
+namespace QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
+
+open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript TrapCode CCZInjection Distillation NativeProgramEncoding
+
+/-- The common ciphertext node fields are independent of both prior
+private bytes and the revealed private preparation keys. At the same
+physical carrier and clock they use exactly the same public messages
+and original raw replies. -/
+theorem originalCCZSelectedNodeFields_eq_of_place {v depth ambient : ℕ} {before after : List PreparationTreeKind}
+    (P Q : CCZGlobalPreparationLayout v depth ambient before after) (hPlace : P.place = Q.place)
+    (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2) (start gates reports cap : ℕ)
+    (prover : Prover) (a : Path prover start cczDistillationNodeRounds) (left right : Transcript)
+    (hLength : left.length = right.length) :
+    NativePacketPathFields.adaptive prover (P.originalCCZSelectedNodeNext node member split tracks start gates reports cap)
+      start cczDistillationNodeRounds a left =
+    NativePacketPathFields.adaptive prover (Q.originalCCZSelectedNodeNext node member split tracks start gates reports cap)
+      start cczDistillationNodeRounds a right := by
+  unfold NativePacketPathFields.adaptive
+  apply congrArg _
+  apply adaptiveRecords_eq_of_length _ _ _ _ _ _ _ _ hLength
+  intro t u hLen
+  unfold originalCCZSelectedNodeNext
+  by_cases hFit : t.length-start < cczDistillationNodeRounds
+  · have hRight : u.length-start < cczDistillationNodeRounds := hLen ▸ hFit
+    rw [dif_pos hFit,dif_pos hRight]
+    let k : Fin cczDistillationNodeRounds := ⟨t.length-start,hFit⟩
+    have hRightRound : (⟨u.length-start,hRight⟩ : Fin cczDistillationNodeRounds) = k :=
+      Fin.ext (congrArg (· - start) hLen.symm)
+    have hEval := (P.roundEval_eq_of_place Q hPlace split tracks node member k).trans
+      (congrArg (Q.roundEval split tracks node member) hRightRound.symm)
+    have hCode {p q : EvalCircuit} (he : p = q) (hp : p.N ≤ ambient) (hq : q.N ≤ ambient) :
+        evalProgram ambient gates reports p hp = evalProgram ambient gates reports q hq := by cases he; rfl
+    exact congrArg (List.take cap) (hCode hEval _ _)
+  · have hRight : ¬ u.length-start < cczDistillationNodeRounds := hLen ▸ hFit
+    rw [dif_neg hFit,dif_neg hRight]
+
+end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
