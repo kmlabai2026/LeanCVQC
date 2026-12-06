@@ -79,6 +79,17 @@ theorem fourOriginalRosterFramedHistory_outer {S : Type*} [Fintype S] [Decidable
 private def rosterFiniteKey {N : ℕ} (q : ∀ i : Fin N, Key (W d width i.val)) (k : ℕ) : Key (W d width k) :=
   if hk : k < N then q ⟨k,hk⟩ else 0
 
+/-- The clear branch coefficient of a fixed public Four path. It
+depends on the raw-width readiness and decoded CSS checks and retains
+no dependence on the outer ciphertext or its spectator state. -/
+noncomputable def fourOriginalRosterAcceptedClearWeight (ready : ℕ → Bool)
+    (F : FourOriginalRosterClear d width pattern V s 0)
+    (q : ∀ i : Fin (jobs*(Order d).length), Key (W d width i.val)) : ℝ :=
+  let N := jobs*(Order d).length
+  let accept := fourOriginalRosterAccept (d := d) V ready
+  ∑ y : (∀ i : Fin N, Word (W d width i.val)),
+    if ∀ i : Fin N, y i ∈ accept i.val then (F.history (rosterFiniteKey q) N y).weight else 0
+
 /-- Every below-threshold accepted raw Four roster ends with the exact
 original ideal padded roots. On each fixed Pauli continuation the sum
 of the clear weights is bounded by the entire entering clear weight. -/
@@ -95,32 +106,35 @@ theorem nativeFourOriginalRosterFixedRawPath_cleanDensity_allRoots {S : Type*} [
     let accept := fourOriginalRosterAccept (d := d) V ready
     let Q := ∀ i : Fin N, Key (m i.val)
     let outer (q : Q) := (fourOriginalRosterFramedHistory step msg raw select G F (rosterFiniteKey q) N (fun _ => 0)).1
-    ∃ κ : Q → ℝ, (∀ q, 0 ≤ κ q ∧ κ q ≤ F.weight) ∧ ∀ root : ∀ j, Key (width j),
+    let κ (q : Q) := fourOriginalRosterAcceptedClearWeight ready F q
+    (∀ q, 0 ≤ κ q ∧ κ q ≤ F.weight) ∧ ∀ root : ∀ j, Key (width j),
       let finish (k : ℕ) : FourOriginalRosterKeys d width k := fun j _ => root j
       let clearRoot := (fourOriginalRosterIdealRoots d width pattern V s).padded (finish N) aux
       (Fintype.card (FutureUseMasks m 0 N) : ℂ)⁻¹ •
         (∑ tape : FutureUseMasks m 0 N, nativePacketPhysicalSuffix m step msg raw select accept 0 N tape
           (amplitudeDensity (G *ᵥ F.padded (fourOriginalRosterKeySuffix pattern finish 0 N tape) aux))) =
       ∑ q : Q, (κ q : ℂ) • amplitudeDensity (outer q *ᵥ clearRoot) := by
-  intro N m accept Q outer
+  intro N m accept Q outer κ
   let Y := ∀ i : Fin N, Word (m i.val)
   let history (q : Q) (y : Y) := F.history (rosterFiniteKey q) N y
   have hC (q : Q) (y : Y) := (history q y).padded_terminal_eq fault
     (F.history_support (rosterFiniteKey q) N le_rfl y fault hF) hLow hUnit
   choose c hWeight hRoot using hC
   let good (y : Y) := ∀ j : Fin N, y j ∈ accept j.val
-  let weight (q : Q) (y : Y) : ℝ := if good y then ‖c q y‖^2 else 0
-  let κ q := ∑ y : Y, weight q y
-  have h0 (q : Q) (y : Y) : 0 ≤ weight q y := by unfold weight; split <;> positivity
+  let weight (q : Q) (y : Y) : ℝ := if good y then (history q y).weight else 0
+  have h0 (q : Q) (y : Y) : 0 ≤ weight q y := by
+    unfold weight
+    split
+    · exact (history q y).weight_nonneg
+    · exact le_rfl
   have hLe (q : Q) (y : Y) : weight q y ≤ (history q y).weight := by
-    rw [hWeight]
     unfold weight
     split
     · exact le_rfl
-    · positivity
+    · exact (history q y).weight_nonneg
   have hTotal (q : Q) : κ q ≤ F.weight :=
     (Finset.sum_le_sum (fun y _ => hLe q y)).trans (F.history_weight_sum_le (rosterFiniteKey q) hs N le_rfl)
-  refine ⟨κ,fun q => ⟨Finset.sum_nonneg (fun y _ => h0 q y),hTotal q⟩,?_⟩
+  refine ⟨fun q => ⟨Finset.sum_nonneg (fun y _ => h0 q y),hTotal q⟩,?_⟩
   intro root finish clearRoot
   rw [nativeFourOriginalRosterFixedRawPath_eq aux hs step msg raw select ready finish 0 N (by simp [N]) G F,
     nativeFourFramedSuffix_complete_variableHistories]
@@ -139,7 +153,7 @@ theorem nativeFourOriginalRosterFixedRawPath_cleanDensity_allRoots {S : Type*} [
   have hG : X.1 = outer q := fourOriginalRosterFramedHistory_outer step msg raw select G F F (fun _ => rfl) _ N y _
   change (if good y then _ else 0) = _
   by_cases hy : good y
-  · simp only [weight,if_pos hy]
+  · simp only [weight,if_pos hy,hWeight]
     rw [← hPath]
     change amplitudeDensity (X.1 *ᵥ X.2.padded (finish N) aux) = _
     have he := hRoot q y root aux
@@ -169,8 +183,8 @@ theorem nativeFourOriginalRosterFixedRawPath_cleanDensity {S : Type*} [Fintype S
         (∑ tape : FutureUseMasks m 0 N, nativePacketPhysicalSuffix m step msg raw select accept 0 N tape
           (amplitudeDensity (G *ᵥ F.padded (fourOriginalRosterKeySuffix pattern finish 0 N tape) aux))) =
       ∑ q : Q, (κ q : ℂ) • amplitudeDensity (outer q *ᵥ clearRoot) := by
-  obtain ⟨κ,hBound,hDensity⟩ := nativeFourOriginalRosterFixedRawPath_cleanDensity_allRoots aux hs step msg raw select
+  obtain ⟨hBound,hDensity⟩ := nativeFourOriginalRosterFixedRawPath_cleanDensity_allRoots aux hs step msg raw select
     ready G F fault hF hLow hUnit
-  exact ⟨κ,hBound,hDensity root⟩
+  exact ⟨fourOriginalRosterAcceptedClearWeight ready F,hBound,hDensity root⟩
 
 end QSampVerif.Distillation

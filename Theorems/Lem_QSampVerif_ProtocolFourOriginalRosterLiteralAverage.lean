@@ -100,7 +100,8 @@ noncomputable def OriginalRosterTargetLeafAverageResult {S O : Type*}
       let outer (a : D) (b : Raw) (q : Q) :=
         (fourOriginalRosterFramedHistory (path a b).step (path a b).msg (path a b).raw (path a b).select
           (A₁ a * G) F (fourOriginalRosterPauliRow q) N (fun _ => 0)).1
-      ∃ weight : D → Raw → Q → ℝ, (∀ a b q, 0 ≤ weight a b q ∧ weight a b q ≤ F.weight) ∧
+      let weight (a : D) (b : Raw) (q : Q) := originalRosterAcceptedPathWeight (beforeCCZ.msgBound x) (path a b) F q
+      (∀ a b q, 0 ≤ weight a b q ∧ weight a b q ≤ F.weight) ∧
         ((Fintype.card Leaf : ℂ)⁻¹ • (∑ p : Leaf,
           protocolNativeTargetCutOutput front prior Vfy P lam C (tape p) cut (history p) decode
             (amplitudeDensity (G *ᵥ F.padded (fun j l => p j l.val) aux))) =
@@ -191,10 +192,10 @@ theorem originalRosterTargetOutput_leafAverage_clean {S O : Type*}
     simp only [actualPast,past,adaptiveResourceHistory_length,hLength,history₀]
   have hPub (u w : Transcript) (h : u.length = w.length) : pub u = pub w := by
     simp only [pub,originalRosterPublicNext,h]
-  obtain ⟨weight,hWeight,hFormula,hMass⟩ := originalRosterDisclosurePaths_leafAverage_cleanOutput
+  obtain ⟨hWeight,hFormula,hMass⟩ := originalRosterDisclosurePaths_leafAverage_cleanOutput
     pattern V s hScale P pub cut (beforeCCZ.msgBound x) history₀ disclosure hPub
     G F aux fault hSupport hLow hUnit actualPast readout hLen hPair
-  refine ⟨weight,hWeight,?_,hMass⟩
+  refine ⟨hWeight,?_,hMass⟩
   refine (congrArg ((Fintype.card Leaf : ℂ)⁻¹ • ·) (Finset.sum_congr rfl (fun p _ => ?_))).trans hFormula
   let ψ := G *ᵥ F.padded (fun j l => p j l.val) aux
   have hPoint := (roster p).originalRosterTargetOutput_eq_public reference hCB hState hRoute lam C (tape p)

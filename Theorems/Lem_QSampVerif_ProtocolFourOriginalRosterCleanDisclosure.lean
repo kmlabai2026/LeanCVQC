@@ -58,7 +58,8 @@ theorem originalRosterDisclosurePaths_leafAverage_cleanOutput {S A : Type*}
         (book p).1 = (book p').1 → readout a b p = readout a b p') →
       let keptReadout (a : D) := originalRosterKeptReadout (fun p : Leaves => (book p).1)
         (fun b p => (path a b).passes 0 N (tape p)) (readout a)
-      ∃ weight : D → Raw → Q → ℝ, (∀ a b q, 0 ≤ weight a b q ∧ weight a b q ≤ F.weight) ∧
+      let weight (a : D) (b : Raw) (q : Q) := originalRosterAcceptedPathWeight cap (path a b) F q
+      (∀ a b q, 0 ≤ weight a b q ∧ weight a b q ≤ F.weight) ∧
         ((Fintype.card Leaves : ℂ)⁻¹ • (∑ p : Leaves, ∑ a : D, ∑ b : Raw,
           let packet := originalRosterReadPath P next start cap (actualPast a p) b V
           readout a b p (nativePacketPhysicalSuffix m packet.step packet.msg packet.raw packet.select packet.accept 0 N
@@ -68,12 +69,14 @@ theorem originalRosterDisclosurePaths_leafAverage_cleanOutput {S A : Type*}
         (∑ a : D, ∑ b : Raw, ∑ q : Q, weight a b q *
           ((Fintype.card Roots : ℝ)⁻¹ * ∑ root : Roots, bornWeight (outer a b q *ᵥ clearRoot root))) ≤
           F.weight * refMass (liveReference (FourOriginalRosterWords d width 0) (amplitudeDensity aux)) G := by
-  intro width N start m D Raw Q Roots Leaves book A₁ past path tape clearRoot outer actualPast readout hLen hPair keptReadout
+  intro width N start m D Raw Q Roots Leaves book A₁ past path tape clearRoot outer actualPast readout hLen hPair keptReadout weight
   have hOne (a : D) := originalRosterPublicPaths_leafAverage_cleanOutput pattern V s hScale
     P next start cap (past a) (A₁ a * G) F aux fault hSupport hLow hUnit (readout a) (keptReadout a)
     (fun b p => originalRosterKeptReadout_agrees _ _ _ (hPair a) b p)
-  choose weight hWeight hExact hMass using hOne
-  refine ⟨weight,hWeight,?_,?_⟩
+  have hWeight (a : D) : ∀ b q, 0 ≤ weight a b q ∧ weight a b q ≤ F.weight := (hOne a).1
+  have hExact (a : D) := (hOne a).2.1
+  have hMass (a : D) := (hOne a).2.2
+  refine ⟨hWeight,?_,?_⟩
   · let density (a : D) (b : Raw) (p : Leaves) (Qpath : NativePacketReadPath P.n m) :=
       readout a b p (nativePacketPhysicalSuffix m Qpath.step Qpath.msg Qpath.raw Qpath.select Qpath.accept 0 N
         (tape p) (amplitudeDensity (A₁ a *ᵥ (G *ᵥ F.padded (fun j l => p j l.val) aux))))

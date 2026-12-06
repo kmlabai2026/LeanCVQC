@@ -34,6 +34,18 @@ theorem originalRosterKeptReadout_agrees {Raw Leaves Roots A : Type*} [Zero A]
   rw [originalRosterKeptReadout,dif_pos h]
   exact hReadout a l h.choose hPass h.choose_spec.2 h.choose_spec.1.symm
 
+/-- The coefficient of an original public Four path is determined
+by its clipped raw widths and the clear Four roster. -/
+noncomputable def originalRosterAcceptedPathWeight {n : ℕ} {v d : ℕ} {jobs : List PreparationTreeKind}
+    {pattern : ∀ j : FourJobs jobs, Fin (originalRosterWidth jobs v j) → Bool}
+    {V : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j))}
+    {s : FourJobs jobs → ℂ} (cap : ℕ)
+    (path : NativePacketReadPath n (fun k => 3*Width jobs v d k))
+    (F : FourOriginalRosterClear d (originalRosterWidth jobs v) pattern V s 0)
+    (q : ∀ i : Fin (Cuts jobs d), Key (3*Width jobs v d i.val)) : ℝ :=
+  fourOriginalRosterAcceptedClearWeight
+    (fun k => decide (3*Width jobs v d k ≤ ((List.ofFn (path.raw k)).take cap).length)) F q
+
 /-- A public Four window on the original prover paths transforms the
 uniform entering leaf-key average into an exact clean root-key average.
 Every path's weight is charged to the same input reference, and the
@@ -66,7 +78,8 @@ theorem originalRosterPublicPaths_leafAverage_cleanOutput {S A : Type*}
     ∀ (readout : Raw → Leaves → Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] A)
       (keptReadout : Raw → Roots → Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] A),
       (∀ a p, (path a).passes 0 N (tape p) → readout a p = keptReadout a (book p).1) →
-      ∃ weight : Raw → Q → ℝ, (∀ a q, 0 ≤ weight a q ∧ weight a q ≤ F.weight) ∧
+      let weight (a : Raw) (q : Q) := originalRosterAcceptedPathWeight cap (path a) F q
+      (∀ a q, 0 ≤ weight a q ∧ weight a q ≤ F.weight) ∧
         ((Fintype.card Leaves : ℂ)⁻¹ • (∑ p : Leaves, ∑ a : Raw, readout a p
           (nativePacketPhysicalSuffix m (path a).step (path a).msg (path a).raw (path a).select (path a).accept 0 N
             (tape p) (amplitudeDensity (G *ᵥ F.padded (fun j l => p j l.val) aux)))) =
@@ -75,19 +88,20 @@ theorem originalRosterPublicPaths_leafAverage_cleanOutput {S A : Type*}
         (∑ a : Raw, ∑ q : Q, weight a q *
           ((Fintype.card Roots : ℝ)⁻¹ * ∑ root : Roots, bornWeight (outer a q *ᵥ clearRoot root))) ≤
           F.weight * refMass (liveReference (FourOriginalRosterWords d width 0) (amplitudeDensity aux)) G := by
-  intro width N m Raw Q Roots Leaves book path tape clearRoot outer readout keptReadout hFreeze
+  intro width N m Raw Q Roots Leaves book path tape clearRoot outer readout keptReadout hFreeze weight
   let ready (a : Raw) (k : ℕ) := decide (m k ≤ ((List.ofFn ((path a).raw k)).take cap).length)
   let input (p : Leaves) := G *ᵥ F.padded (fun j l => p j l.val) aux
   let density (a : Raw) (p : Leaves) := nativePacketPhysicalSuffix m (path a).step (path a).msg (path a).raw
     (path a).select (path a).accept 0 N (tape p) (amplitudeDensity (input p))
   have hOne (a : Raw) := nativeFourOriginalRosterLeafAverage_cleanDensity aux hScale
     (path a).step (path a).msg (path a).raw (path a).select (ready a) G F fault hSupport hLow hUnit (keptReadout a)
-  choose weight hWeight hExact using hOne
+  have hWeight (a : Raw) : ∀ q, 0 ≤ weight a q ∧ weight a q ≤ F.weight := (hOne a).1
+  have hExact (a : Raw) := (hOne a).2
   have hRow (a : Raw) :
       (Fintype.card Leaves : ℂ)⁻¹ • (∑ p : Leaves, keptReadout a (book p).1 (density a p)) =
         (Fintype.card Roots : ℂ)⁻¹ • (∑ root : Roots, ∑ q : Q, (weight a q : ℂ) •
           keptReadout a root (amplitudeDensity (outer a q *ᵥ clearRoot root))) := hExact a
-  refine ⟨weight,hWeight,?_,?_⟩
+  refine ⟨hWeight,?_,?_⟩
   · change ((Fintype.card Leaves : ℂ)⁻¹ • (∑ p : Leaves, ∑ a : Raw, readout a p (density a p))) = _
     rw [Finset.sum_comm,Finset.smul_sum]
     refine Finset.sum_congr rfl (fun a _ => ?_)

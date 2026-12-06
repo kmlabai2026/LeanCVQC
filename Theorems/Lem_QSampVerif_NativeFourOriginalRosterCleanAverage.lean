@@ -73,19 +73,20 @@ theorem nativeFourOriginalRosterLeafAverage_cleanDensity {S A : Type*}
     let clearRoot (root : Roots) := (fourOriginalRosterIdealRoots d width pattern V s).padded (fun j _ => root j) aux
     let Q := ∀ i : Fin N, Key (m i.val)
     let outer (q : Q) := (fourOriginalRosterFramedHistory step msg raw select G F (extendPauli q) N (fun _ => 0)).1
-    ∃ κ : Q → ℝ, (∀ q, 0 ≤ κ q ∧ κ q ≤ F.weight) ∧
+    let κ (q : Q) := fourOriginalRosterAcceptedClearWeight ready F q
+    (∀ q, 0 ≤ κ q ∧ κ q ≤ F.weight) ∧
       (Fintype.card Leaves : ℂ)⁻¹ • (∑ p : Leaves,
         readout (book p).1 (nativePacketPhysicalSuffix m step msg raw select accept 0 N
           (fourOriginalRosterMeasuredEquiv width (book p).2) (amplitudeDensity (G *ᵥ F.padded (fun j l => p j l.val) aux)))) =
       (Fintype.card Roots : ℂ)⁻¹ • (∑ root : Roots, ∑ q : Q,
         (κ q : ℂ) • readout root (amplitudeDensity (outer q *ᵥ clearRoot root))) := by
-  intro N m accept Leaves Roots book clearRoot Q outer
-  obtain ⟨κ,hWeight,hDensity⟩ := nativeFourOriginalRosterFixedRawPath_cleanDensity_allRoots aux hs step msg raw select
+  intro N m accept Leaves Roots book clearRoot Q outer κ
+  obtain ⟨hWeight,hDensity⟩ := nativeFourOriginalRosterFixedRawPath_cleanDensity_allRoots aux hs step msg raw select
     ready G F fault hF hLow hUnit
   let Tape := FutureUseMasks m 0 N
   let value (root : Roots) (key : Tape) := nativePacketPhysicalSuffix m step msg raw select accept 0 N key
     (amplitudeDensity (G *ᵥ F.padded (fourOriginalRosterKeySuffix pattern (fun _ j _ => root j) 0 N key) aux))
-  refine ⟨κ,hWeight,?_⟩
+  refine ⟨hWeight,?_⟩
   calc
     _ = (Fintype.card Leaves : ℂ)⁻¹ • (∑ p : Leaves, readout (book p).1
         (value (book p).1 (fourOriginalRosterMeasuredEquiv width (book p).2))) := by
