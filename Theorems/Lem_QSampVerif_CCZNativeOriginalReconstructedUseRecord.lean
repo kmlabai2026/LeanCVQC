@@ -38,6 +38,19 @@ private theorem reconstructed_mul_fixed {v : ℕ} {R B : Type*} [Fintype R] [Dec
   dsimp only at hTU
   rw [Matrix.mul_assoc,hTU,← Matrix.mul_assoc,hG]
 
+/-- Absorbing the one-bad decoder correction leaves the original
+literal use-report support unchanged before either retirement. -/
+theorem originalNodeReconstructedCiphertext_fixedUseRecord {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (raw : Fin 14 → UseBankReports v) (bad : Fin 14) (syn : SyndromeRegisters (Pad (Positions v)))
+    (Q : Matrix (Qubits n) (P.Ret node member) ℂ) :
+    let D := P.originalNodeDecoderFixedUseRecord node member split tr raw
+    let U := (1 : Matrix (OriginalDecoderOutsideData → Report v) _ ℂ) ⊗ₖ ((1 : Matrix (RegisterBasis v 11) _ ℂ) ⊗ₖ D)
+    let T := originalDecoderRetainedPauli (Ref := P.Ext node member) (originalDecoderReconstructedOutsidePauli bad syn)
+    Q * U = Q → (Q*T)*U = Q*T :=
+  reconstructed_mul_fixed (P.originalDecoderRetainedBasis_fintype node member)
+    (originalDecoderReconstructedOutsidePauli bad syn) _ Q
+
 /-- Absorbing the exact one-bad outside decoder Pauli leaves the same
 fixed original use report on the residual after both retirements. -/
 theorem originalNodeReconstructedRetiredOuter_fixedUseRecord {n : ℕ}

@@ -151,4 +151,55 @@ theorem originalNodeAdaptiveReference_total {n : ℕ}
   simp only [hPoint]
   exact P.originalNodeAdaptiveEncoderUse_reference node member split tr cap step next initial Ω₀ G
 
+/-- Sum the actual original round-zero and 140-use records before the
+syndrome clock, using their literal outgoing ciphertext operator and
+complete continuing transcript. -/
+noncomputable def originalNodeAdaptiveUseReferenceSum {n : ℕ}
+    [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (step : ℕ → RoundStep n) (next : Transcript → Str) (initial : Transcript)
+    (G : Matrix (Qubits n) (Qubits ambient) ℂ)
+    (read : Transcript → (Fin 14 → UseBankReports v) →
+      Matrix (Qubits n) (NativeUseLayerRegister v split tr End (P.Load node member)) ℂ → ℝ) : ℝ :=
+  let m := nativeUseLayerGroupWidth v
+  let s := step 0
+  let use (j : ℕ) := step (1+j)
+  letI := nativePacketPauliHistoryFintype m use End
+  let select (j : ℕ) (_ : Transcript) := fun raw : Qubits (use j).outW.length => nativeCCZOriginalLayerSelector v cap j raw
+  let C (j : ℕ) := NativeUseLayerRegister v split tr j (P.Load node member)
+  let fields (r : Qubits s.outW.length) : NativePacketPathFields n := ⟨fun _ => s,fun _ => next initial,fun _ => r⟩
+  let G₀ (r : Qubits s.outW.length) := P.originalNodeEncoderOuter node member split tr (fields r) G
+  let start (r : Qubits s.outW.length) := initial ++ [(next initial,List.ofFn r)]
+  let K (r : Qubits s.outW.length) := nativePreparedPacketDirectHistoryOperator (C := C) m use select next (start r)
+    (fun j _ => nativeUseLayerPrepareAt v split tr j) (G₀ r)
+  let useFields (r : Qubits s.outW.length) (h : NativePacketPauliHistory m use End) : NativePacketPathFields n :=
+    let path := nativePacketHistoryReadPath m use next (start r) h select (fun _ => ∅)
+    ⟨path.step,path.msg,path.raw⟩
+  let records (r : Qubits s.outW.length) (h : NativePacketPauliHistory m use End) (i : Fin 14) :=
+    (useBankRawRecordEquiv v).symm (nativeCCZOriginalLayerRaw v cap (useFields r h) i)
+  let tail (r : Qubits s.outW.length) (h : NativePacketPauliHistory m use End) :=
+    nativePacketPauliTranscript m use next (start r) End h
+  ∑ r : Qubits s.outW.length, ∑ h : NativePacketPauliHistory m use End, read (tail r h) (records r h) (K r End h)
+
+theorem originalNodeAdaptiveUseReferenceSum_eq {n : ℕ}
+    [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (Ω : Matrix (P.Passive node member) (P.Passive node member) ℂ)
+    (cap : ℕ) (step : ℕ → RoundStep n) (next : Transcript → Str) (initial : Transcript)
+    (G : Matrix (Qubits n) (Qubits ambient) ℂ) :
+    let E := P.originalNodeParentReferenceEquiv node member split tr
+    let F := P.originalNodeLoadedFreshBasis node member
+    let B := P.originalNodeLoadedInputBasis node member split tr
+    let W := P.originalNodeEncoderMatrix node
+    let Ω₀ := (liveReference (Check v × Fresh v) Ω).submatrix F F
+    let X := (liveReference (NativeUseLayerLive v split tr 0) Ω₀).submatrix B B
+    P.originalNodeAdaptiveUseReferenceSum node member split tr cap step next initial G
+      (fun tail records K =>
+        let δ : Matrix (Raw v) (Raw v) ℂ := Matrix.of (fun a b => if a = records ∧ b = records then 1 else 0)
+        P.originalNodeAdaptiveTailBudget node member cap step next tail
+          (P.originalNodeUseTerminalOuter node member split tr records K)
+          (liveReference (RegisterBasis v 3) ((δ ⊗ₖ Ω).submatrix E E))) = refMass (Wᴴ * X * W) G := by
+  intro E F B W Ω₀ X
+  exact P.originalNodeAdaptiveReference_total node member split tr Ω cap step next initial G
+
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

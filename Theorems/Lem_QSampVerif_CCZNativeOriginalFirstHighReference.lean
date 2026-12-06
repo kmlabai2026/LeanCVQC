@@ -30,7 +30,7 @@ private theorem decoderRightReference_eq {v : ℕ} {R B : Type*} [Fintype R]
   change body J
   exact Eq.mp (congrArg body hEnum) h
 
-private theorem decoderInactiveResidual_reference {v : ℕ} {R B : Type*}
+theorem decoderInactiveResidual_reference {v : ℕ} {R B : Type*}
     [Fintype R] [DecidableEq R] [Fintype B]
     (Ω : Matrix (RegisterBasis v 3 × R) (RegisterBasis v 3 × R) ℂ)
     (Q : Matrix B (OriginalDecoderPadReference v R) ℂ) :
