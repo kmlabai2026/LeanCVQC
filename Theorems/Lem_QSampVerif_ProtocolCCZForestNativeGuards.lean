@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolCCZAcceptedForest
 import Theorems.Lem_QSampVerif_CCZNativeOriginalStrictPhysicalNode
 import Theorems.Lem_QSampVerif_ProtocolCCZHonestDecoderTerminal
+import Theorems.Lem_QSampVerif_NativeAdaptiveResourceCut
 
 set_option autoImplicit false
 set_option maxHeartbeats 1350000
@@ -81,6 +82,71 @@ theorem acceptedForest_schedule_complete {v depth ambient : ℕ} (R : NativeCCZR
   change 2*(3*7^v) ≤ ((((tr[start+i]?).map Prod.snd).getD []).take cap).length at hWidth
   rw [hEmpty,List.take_nil,List.length_nil] at hWidth
   exact (not_le_of_gt (by positivity : 0 < 2*(3*7^v))) hWidth
+
+/-- An accepted original node boundary supplies all 154 actual prover
+steps and every verified width of that node. This applies to a passing
+prefix without requiring a successful later CCZ or target reply. -/
+theorem acceptedNodePrefix_schedule_complete {v depth ambient : ℕ} (R : NativeCCZRun v depth ambient)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (P : Prover) (next : Transcript → Str) (start cap : ℕ) (j : Fin R.nodes)
+    (a : Path P (start+j.val*Rounds) Rounds) (history : Transcript)
+    (hHistory : history.length = start+j.val*Rounds) (last : NativeCCZKeyState v) :
+    let begin := start+j.val*Rounds
+    let tr := adaptiveResourceHistory P next begin Rounds a history
+    let F := NativePacketPathFields.adaptive P next begin Rounds a history
+    R.stateAt split tracks start cap tr = some last →
+      begin+Rounds ≤ P.steps.length ∧
+      ∀ k : Fin Rounds, cczDistillationVerifiedWidth v k ≤ ((List.ofFn (F.raw k.val)).take cap).length := by
+  intro begin tr F hAccept
+  let count := (j.val+1)*Rounds
+  have hCount : j.val*Rounds+Rounds = count := (Nat.succ_mul j.val Rounds).symm
+  have hCountLe : count ≤ R.horizon := Nat.mul_le_mul_right Rounds (Nat.succ_le_of_lt j.isLt)
+  have hLen : tr.length = start+count := by
+    calc
+      tr.length = (start+j.val*Rounds)+Rounds :=
+        (adaptiveResourceHistory_length P next begin Rounds a history).trans (congrArg (·+Rounds) hHistory)
+      _ = _ := (Nat.add_assoc _ _ _).trans (congrArg (start+·) hCount)
+  have hAccepted : R.stateAt split tracks start cap (tr.take (start+count)) = some last := by
+    rw [← hLen,List.take_length]
+    exact hAccept
+  obtain ⟨_,_,_,_,hStep⟩ := R.stateAt_literal_acceptedTrajectory split tracks start cap count tr
+    hLen.ge hCountLe last hAccepted
+  have hWidth (k : Fin Rounds) : cczDistillationVerifiedWidth v k ≤ ((List.ofFn (F.raw k.val)).take cap).length := by
+    have hk : j.val*Rounds+k.val < count := by rw [← hCount]; exact Nat.add_lt_add_left k.isLt _
+    have h := (hStep (j.val*Rounds+k.val) hk).2
+    rw [forestLocalRound R j k (hk.trans_le hCountLe)] at h
+    have hRaw := NativePacketPathFields.adaptive_raw_at P next begin Rounds a history k.val k.isLt
+    dsimp only at hRaw
+    rw [hHistory,List.getD_eq_getElem?_getD] at hRaw
+    change List.ofFn (F.raw k.val) = (tr[begin+k.val]?.getD ([],[])).2 at hRaw
+    have hWord : ((tr[start+(j.val*Rounds+k.val)]?).map Prod.snd).getD [] =
+        List.ofFn (F.raw k.val) := by
+      rw [← Nat.add_assoc]
+      change ((tr[begin+k.val]?).map Prod.snd).getD [] = _
+      rw [hRaw]
+      cases tr[begin+k.val]? <;> rfl
+    change cczDistillationVerifiedWidth v k ≤
+      ((((tr[start+(j.val*Rounds+k.val)]?).map Prod.snd).getD []).take cap).length at h
+    rw [hWord] at h
+    exact h
+  refine ⟨?_,hWidth⟩
+  let g : Fin 11 := 10
+  let lastRound := originalNodeDecoderRound g
+  have hTerminal : lastRound.val+1 = Rounds := rfl
+  have hLast := hWidth lastRound
+  have hBell : cczDistillationRoundAt lastRound = .decoderH g := cczDistillationRoundAt_hadamard g
+  unfold cczDistillationVerifiedWidth at hLast
+  rw [hBell] at hLast
+  by_contra hShort
+  have hMissing : P.steps[begin+lastRound.val]? = none := List.getElem?_eq_none (by omega)
+  have hActor : F.step lastRound.val = ⟨[],[],[]⟩ := by
+    have h := NativePacketPathFields.adaptive_step P next begin Rounds a history lastRound.val lastRound.isLt
+    rw [hMissing] at h
+    exact h
+  have hEmpty : List.ofFn (F.raw lastRound.val) = [] :=
+    List.length_eq_zero_iff.mp (by rw [List.length_ofFn,hActor]; rfl)
+  rw [hEmpty,List.take_nil,List.length_nil] at hLast
+  exact (not_le_of_gt (by positivity : 0 < 2*(3*7^v))) hLast
 
 /-- Every original accepted physical forest path gives the chronological
 use, syndrome and Bell guards on the exact native records of each node,
