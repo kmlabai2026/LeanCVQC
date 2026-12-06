@@ -33,6 +33,28 @@ theorem nativeSourcePristineGraphReferenceReader_originalChart {S : QFHEScheme}
   cases hModes
   rfl
 
+/-- The actual original attempt count and prefix width give the
+same reference as the shared representative cell. The source defect
+factor keeps the same exact marked cardinality. -/
+theorem nativeSourcePristineGraphReferenceReader_originalBook {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] {N N' K m m' : ℕ}
+    (hN : N = N') (hK : K = p.side*p.side) (hModes : p.modes.length = K) (hSize : m ≤ p.side*p.side) (hm : m = m')
+    (cipher : ∀ n, Fin n → RSPAttemptCipherCoins S p.security p.depth) (reference : Question 9)
+    (anchor : ∀ n, Fin n → Fin 9) (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) (right : Bool)
+    (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize (cipher N) reference T f) :
+    let actual := nativeSourcePristineGraphRawCell_originalBook (S := S) P p hN hm hK hSize
+      p.modes hModes cipher reference T f cell
+    let mark := nativeSourceCastFamily hModes.symm T f
+    mark.1.card = T.card ∧
+      cell.eval (nativeSourcePristineGraphReferenceReader P p N K m hK hSize hModes (cipher N) reference (anchor N) T f right) =
+        actual.eval (nativeSourcePristineGraphReferenceReader P {p with modes := p.modes} N' p.modes.length m'
+          (hModes.trans hK) (hm ▸ hSize) rfl (cipher N') reference (anchor N') mark.1 mark.2 right) := by
+  intro actual mark
+  subst N'
+  refine ⟨?_,nativeSourcePristineGraphReferenceReader_originalChart P p hK hModes hSize hm cipher reference (anchor N) T f right cell⟩
+  cases hModes
+  rfl
+
 /-- A per-frame physical diagonal budget from the original first-axis
 reference applies to the packed profile cell with the same weight. -/
 theorem nativeSourcePristineGraphReferenceReader_bound_originalChart {S : QFHEScheme}

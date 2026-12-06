@@ -59,6 +59,31 @@ private theorem graphRecordedFrameMean_unusedEquiv {U U' B I A Q Y : Type*}
   unfold graphRecordedFrameMean
   rw [Fintype.card_congr E,← E.sum_comp]
 
+private theorem uniformConstantMass {J : Type*} [Fintype J] [Nonempty J] (c : ℝ) :
+    (Fintype.card J : ℝ)⁻¹ * (∑ _ : J, c) = c := by
+  have hCard : (Fintype.card J : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  simp only [Finset.sum_const,Finset.card_univ,nsmul_eq_mul,← mul_assoc,
+    inv_mul_cancel₀ hCard,one_mul]
+
+private theorem frameMean_constantPublic {U B I A Q : Type*}
+    [Fintype U] [Fintype B] [Fintype I] [Fintype A] [Fintype Q] [Nonempty A] [Nonempty Q]
+    (scale : ℝ) (pass : B → Prop) (mass : U → B → I → ℝ) :
+    graphRecordedFrameMean scale pass (fun u a i (_ : A) (_ : Q) => mass u a i) =
+      scale * ((Fintype.card U : ℝ)⁻¹ * ∑ u : U, ∑ a : B, if pass a then ∑ i : I, mass u a i else 0) := by
+  simp only [graphRecordedFrameMean,smul_eq_mul,uniformConstantMass (J := Q),uniformConstantMass (J := A)]
+
+/-- The incoming positive reference is fixed before the public
+angle and terminal correction choices. Its mean can therefore use
+either original public coordinate chart. -/
+theorem graphRecordedFrameMean_incomingPublic {U B I A Q A' Q' : Type*}
+    [Fintype U] [Fintype B] [Fintype I] [Fintype A] [Fintype Q] [Fintype A'] [Fintype Q']
+    [Nonempty A] [Nonempty Q] [Nonempty A'] [Nonempty Q']
+    (scale : ℝ) (pass : B → Prop) (mass : U → B → I → ℝ) :
+    graphRecordedFrameMean scale pass (fun u a i (_ : A) (_ : Q) => mass u a i) =
+      graphRecordedFrameMean scale pass (fun u a i (_ : A') (_ : Q') => mass u a i) :=
+  (frameMean_constantPublic (A := A) (Q := Q) scale pass mass).trans
+    (frameMean_constantPublic (A := A') (Q := Q') scale pass mass).symm
+
 /-- On the original passing source record, the common incoming
 frame references use the exact positive mass of the packed cell.
 The spectral coefficient, original unused replies and Bell guard
