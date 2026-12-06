@@ -18,8 +18,10 @@ attribute [local irreducible] protocolPreparationFrontSetup protocolRosterPlansF
 
 private abbrev SourceFamily (K : ℕ) := Σ marks : Finset (Fin K), ↥marks → SourceDefectFamily
 
-private def castSourceFamily {K K' : ℕ} (h : K = K') (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) :
-    SourceFamily K' :=
+/-- Transport the public marked support and its defect choices to the
+grid of the current original verifier setup. -/
+def nativeSourceCastFamily {K K' : ℕ} (h : K = K') (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) :
+    Σ marks : Finset (Fin K'), ↥marks → SourceDefectFamily :=
   h ▸ (⟨T,f⟩ : SourceFamily K)
 
 private theorem sum_sourceFamily_cast {K K' : ℕ} (h : K = K') (j : ℕ)
@@ -27,7 +29,7 @@ private theorem sum_sourceFamily_cast {K K' : ℕ} (h : K = K') (j : ℕ)
     (∑ T ∈ (Finset.univ : Finset (Fin K')).powersetCard j,
       ∑ f : ↥T → SourceDefectFamily, (((∏ i : ↥T, sourceDefectCoefficient (f i)) : ℝ) : ℂ) * value ⟨T,f⟩) =
     ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j, ∑ f : ↥T → SourceDefectFamily,
-      (((∏ i : ↥T, sourceDefectCoefficient (f i)) : ℝ) : ℂ) * value (castSourceFamily h T f) := by
+      (((∏ i : ↥T, sourceDefectCoefficient (f i)) : ℝ) : ℂ) * value (nativeSourceCastFamily h T f) := by
   subst K'
   rfl
 
@@ -49,7 +51,7 @@ private theorem sourceFamilyReadout_reindex {S : QFHEScheme} {K d : ℕ}
     protocolNativePristineLowAmplitude P p N hK reference anchor cipher read =
       ∑ j ∈ Finset.range d, ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j,
         ∑ f : ↥T → SourceDefectFamily, (((∏ i : ↥T, sourceDefectCoefficient (f i)) : ℝ) : ℂ) *
-          sourceFamilyReadout P p N hK reference anchor cipher read (castSourceFamily hPublic T f) := by
+          sourceFamilyReadout P p N hK reference anchor cipher read (nativeSourceCastFamily hPublic T f) := by
   subst d
   unfold protocolNativePristineLowAmplitude
   refine Finset.sum_congr rfl fun j _ => ?_
@@ -81,7 +83,7 @@ noncomputable def protocolNativePristineTailMarkedAmplitude (S : QFHEScheme) (b 
     (fun log ρ => if ha : ∃ w, ProtocolSourceLogRealized S p (V.msgBound x) later log w then
       let w := ha.choose
       ∑ o, (weight o : ℂ) * protocolNativeTargetCutOutput front prior V P lam C w.1 (2*N) w.2 decode ρ o
-      else 0) (castSourceFamily hK T f)
+      else 0) (nativeSourceCastFamily hK T f)
 
 /-- Replace the original readout of one public marked family on its
 actual low-minority paths. The private-tape source chart and the
@@ -102,7 +104,7 @@ theorem protocolNativePristineTailMarkedAmplitude_branchwise
     let hGeo := protocolRosterPlansFromTape_geometry lam C (offset x).length base
     let hs := (protocolPreparationPublicSetup_sameSizes (family lam C) b lam C (suffix x).length plans hGeo).1
     let hK := (congrArg (fun n : ℕ => n*n) hs).trans h.2.2.2.2.symm
-    let marks := castSourceFamily hK T f
+    let marks := nativeSourceCastFamily hK T f
     let N := rspAttemptCount p.calibration p.modes.length p.defect
     let B := Fin N → NativeSourceSetupWithoutTags p.bits
     let decode (s : Str) := nativeOutputWord width (some s)
@@ -168,7 +170,7 @@ theorem protocolNativePristineTailMarkedAmplitude_pauliReadout
         congrArg mbqcVertexCount hGeo
       rw [← hs,hVertices]
       exact protocolPreparationPublic_fits lam C
-    let marks := castSourceFamily hK T f
+    let marks := nativeSourceCastFamily hK T f
     let N := rspAttemptCount p.calibration p.modes.length p.defect
     let t : ℕ := 256*p.defect
     let B := Fin N → NativeSourceSetupWithoutTags p.bits

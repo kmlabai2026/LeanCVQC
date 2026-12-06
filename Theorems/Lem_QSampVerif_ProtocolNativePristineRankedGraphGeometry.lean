@@ -13,6 +13,46 @@ open scoped Classical
 attribute [local irreducible] protocolNativeSourceCoinWidth protocolPreparationGeometry protocolRosterPlansFromTape
   protocolPreparationFrontSetup commonInput
 
+/-- The original setup fields and padded source length are common
+across private rosters. Only the active mode word uses the private
+copy choices and colors. -/
+theorem protocolNativePristineGraphSetup_modes (b lam : ℕ) (C : TargetCircuit)
+    (source : PublicSource) (suffixCap boundary : ℕ) (left right : Str) :
+    let plans (tape : Str) := protocolRosterPlansFromTape lam C boundary tape
+    let p (tape : Str) := protocolPreparationFrontSetup source b lam C suffixCap (plans tape)
+    let m := mbqcVertexCount (protocolPreparationGeometry lam C)
+    {p left with modes := (p right).modes} = p right ∧
+      (p left).modes.length = (p right).modes.length ∧
+      (p left).modes.drop m = (p right).modes.drop m := by
+  intro plans p m
+  let modes (tape : Str) := rspCopyModes ((plans tape).map MBQCCopyPlan.shape)
+  have hWidth (tape : Str) : (modes tape).length = m := by
+    unfold modes
+    rw [mbqcSourceModes_width]
+    simpa only [plans,m,mbqcVertexCount,List.map_map,MBQCCopyPlan.dimensions,Function.comp_def] using
+      congrArg mbqcVertexCount (protocolRosterPlansFromTape_geometry lam C boundary tape)
+  let d := 8*protocolScale lam C.encode.length
+  have hSideRaw : rspGridSide (max d (modes left).length) = rspGridSide (max d (modes right).length) :=
+    congrArg (fun N => rspGridSide (max d N)) ((hWidth left).trans (hWidth right).symm)
+  have hSide : (p left).side = (p right).side := by
+    unfold p protocolPreparationFrontSetup rspSetupFromModes
+    exact hSideRaw
+  constructor
+  · unfold p protocolPreparationFrontSetup rspSetupFromModes
+    dsimp only
+    rw [show rspGridSide (max d (rspCopyModes ((plans left).map MBQCCopyPlan.shape)).length) =
+      rspGridSide (max d (rspCopyModes ((plans right).map MBQCCopyPlan.shape)).length) from hSideRaw]
+  · constructor
+    · rw [show (p left).modes.length = (p left).side*(p left).side from
+        (protocolPreparationFrontSetup_valid source b lam C suffixCap (plans left)).2.2.2.2,
+        show (p right).modes.length = (p right).side*(p right).side from
+        (protocolPreparationFrontSetup_valid source b lam C suffixCap (plans right)).2.2.2.2]
+      exact congrArg (fun j : ℕ => j*j) hSide
+    · unfold p protocolPreparationFrontSetup rspSetupFromModes
+      change (rspPaddedModes d (modes left)).drop m = (rspPaddedModes d (modes right)).drop m
+      unfold rspPaddedModes
+      rw [List.drop_left' (hWidth left),List.drop_left' (hWidth right),hWidth left,hWidth right]
+
 /-- On the original compiled verifier, the private roster begins just
 after the original source words, initial pad words and sweep-mask words. -/
 theorem protocolNativePristineGraphBoundary_eq {S : QFHEScheme} {b : ℕ} {front : ClassicalVerifier}
