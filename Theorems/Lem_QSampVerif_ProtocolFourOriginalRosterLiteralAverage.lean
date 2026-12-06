@@ -25,12 +25,12 @@ stages. On accepted paired prefixes it needs only the equality of the
 two literal later effects at equal kept keys. -/
 theorem originalRosterTargetOutput_leafAverage_clean {S O : Type*}
     [Fintype S] [DecidableEq S] [Fintype O] [DecidableEq O]
-    {v d bits base sourceRounds gates reports : ℕ}
+    {v d bits base ambient sourceRounds gates reports : ℕ}
     {π π₀ : Equiv.Perm (Fin (3*7^v))} {jobs : List PreparationTreeKind} {tapes tapes₀ keys₀ : List Str}
     {front beforeCCZ prior Vfy : ClassicalVerifier} {context bounds reveal send check fourSend fourCheck : Str → Str}
     (P : Prover) (keys : Leaves jobs v d → List Str)
-    (roster : ∀ p, FourRosterReplay v d bits base P.n sourceRounds gates reports π jobs tapes (keys p))
-    (reference : FourRosterReplay v d bits base P.n sourceRounds gates reports π₀ jobs tapes₀ keys₀)
+    (roster : ∀ p, FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes (keys p))
+    (reference : FourRosterReplay v d bits base ambient sourceRounds gates reports π₀ jobs tapes₀ keys₀)
     (hKeys : ∀ p, (roster p).originalRosterLeafPads = p)
     (hCB : ProtocolFourTypedCallbacks front context bounds fourSend fourCheck)
     (hState : ProtocolFourStageState front beforeCCZ reveal send check)
@@ -81,8 +81,8 @@ theorem originalRosterTargetOutput_leafAverage_clean {S O : Type*}
       Vfy.next (Vfy.view x (tape p) tr) = beforeCCZ.next (beforeCCZ.view x (tape p) tr)) →
     (∀ p tr, tr.take cut = history p →
       context (beforeCCZ.view x (tape p) tr) = contextWord v d bits base sourceRounds π jobs tapes (keys p)) →
-    bounds x = tup [unary P.n,unary gates,unary reports] →
-    sharedEvalInputSize P.n gates reports ≤ beforeCCZ.msgBound x →
+    bounds x = tup [unary ambient,unary gates,unary reports] →
+    sharedEvalInputSize ambient gates reports ≤ beforeCCZ.msgBound x →
     (∀ p τ, (Vfy.output (Vfy.view x (tape p) τ)).isSome = true →
       (front.output (front.view x (tape p) (τ.take cut))).isSome = true) →
     (∀ p τ, (Vfy.output (Vfy.view x (tape p) τ)).isSome = true →
@@ -128,7 +128,7 @@ theorem originalRosterTargetOutput_leafAverage_clean {S O : Type*}
   refine (congrArg ((Fintype.card Leaf : ℂ)⁻¹ • ·) (Finset.sum_congr rfl (fun p _ => ?_))).trans hFormula
   let ψ := G *ᵥ F.padded (fun j l => p j l.val) aux
   have hPoint := (roster p).originalRosterTargetOutput_eq_public reference hCB hState hRoute lam C (tape p)
-    (history p) P rfl decode ψ V (hCSS p) (hSelection p) hClock
+    (history p) P decode ψ V (hCSS p) (hSelection p) hClock
       (hLength p) (hFront p) hPrior hFour hTarget hDecoration hCap (hNext p) (hContext p) hBounds hSize
       (hFrontPass p) (hDecorationPass p) (hPriorPass p)
   rw [hPoint]

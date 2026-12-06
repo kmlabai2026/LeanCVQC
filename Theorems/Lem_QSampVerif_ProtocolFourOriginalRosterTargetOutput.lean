@@ -28,7 +28,7 @@ theorem originalRosterTargetOutput_eq_public {O : Type*} [Fintype O] [DecidableE
     (hCB : ProtocolFourTypedCallbacks front context bounds fourSend fourCheck)
     (hState : ProtocolFourStageState front beforeCCZ reveal send check)
     (hRoute : ProtocolFourRosterRouteSpec beforeCCZ send fourSend check fourCheck)
-    (lam : ℕ) (C : TargetCircuit) (tape : Str) (history : Transcript) (P : Prover) (hAmbient : P.n = ambient)
+    (lam : ℕ) (C : TargetCircuit) (tape : Str) (history : Transcript) (P : Prover)
     (decode : Str → Option O) (ψ : QState P.n)
     (css : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j)))
     (hCSS : ∀ (j : FourJobs jobs) (y : Fin 3 → Word (originalRosterWidth jobs v j)),
@@ -74,7 +74,6 @@ theorem originalRosterTargetOutput_eq_public {O : Type*} [Fintype O] [DecidableE
           Q.step Q.msg Q.raw Q.select Q.accept 0 N
           (fourOriginalRosterMeasuredEquiv (originalRosterWidth jobs v) R.originalRosterKeyTape.2)
           (amplitudeDensity (A *ᵥ ψ))) := by
-  subst ambient
   intro x cut start N endFour endDecoration next output fixedNext readout
     hHistory hFront hPrior hFour hFinal hDecoration hCap hNext hContext hBounds hSize hFrontPass hDecorationPass hPriorPass
   have hCount : rounds jobs d = N := originalRosterCount jobs d
@@ -133,7 +132,7 @@ theorem originalRosterTargetOutput_eq_public {O : Type*} [Fintype O] [DecidableE
       K * amplitudeDensity w * Kᴴ = amplitudeDensity (K *ᵥ w) := physicalConjugation_dyad K w w
   change readout tr (if admit tr then B * (A * amplitudeDensity ψ * Aᴴ) * Bᴴ else 0) = _
   rw [hDyad A,hDyad B]
-  have hPath := R.originalRosterReadPath_apply_public R' hCB hState hRoute lam C tape past P rfl b css hCSS
+  have hPath := R.originalRosterReadPath_apply_public R' hCB hState hRoute lam C tape past P b css hCSS
     hSelection hClock (A *ᵥ ψ) next readout hLenPast (by rwa [hPast]) hContext' hCommands hBounds hSize
   change readout (adaptiveResourceHistory P fixedNext start N b past)
     (nativePacketPhysicalSuffix _ Q.step Q.msg Q.raw Q.select Q.accept 0 N

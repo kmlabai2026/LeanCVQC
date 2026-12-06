@@ -31,10 +31,10 @@ noncomputable def originalRosterReadPath {jobs : List PreparationTreeKind} {v d 
   ⟨step,fun k => next (nativePacketTranscriptFromRows step next initial raw k),raw,
     fun k b => originalRosterReplyWord (width jobs v d k) ((List.ofFn b).take cap),fourOriginalRosterAccept V ready⟩
 
-variable {v d bits base sourceRounds gates reports : ℕ} {π : Equiv.Perm (Fin (3*7^v))}
+variable {v d bits base ambient sourceRounds gates reports : ℕ} {π : Equiv.Perm (Fin (3*7^v))}
     {jobs : List PreparationTreeKind} {tapes keys : List Str}
     {front Vfy : ClassicalVerifier}
-    (P : Prover) (R : FourRosterReplay v d bits base P.n sourceRounds gates reports π jobs tapes keys)
+    (P : Prover) (R : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys)
 
 /-- The normalized read-path representation retains every original raw
 reply and message. Padding a missing step leaves its identity response. -/

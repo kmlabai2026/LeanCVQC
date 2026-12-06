@@ -85,7 +85,7 @@ theorem originalRosterReadPath_apply_public {A : Type*} [AddCommMonoid A] [Modul
     (hCB : ProtocolFourTypedCallbacks front context bounds fourSend fourCheck)
     (hState : ProtocolFourStageState front Vfy reveal send check)
     (hRoute : ProtocolFourRosterRouteSpec Vfy send fourSend check fourCheck)
-    (lam : ℕ) (C : TargetCircuit) (tape : Str) (initial : Transcript) (P : Prover) (hAmbient : P.n = ambient)
+    (lam : ℕ) (C : TargetCircuit) (tape : Str) (initial : Transcript) (P : Prover)
     (a : Path P (front.rounds (commonInput lam C)+1) (Cuts jobs d))
     (V : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j)))
     (hCSS : ∀ (j : FourJobs jobs) (y : Fin 3 → Word (originalRosterWidth jobs v j)),
@@ -118,7 +118,6 @@ theorem originalRosterReadPath_apply_public {A : Type*} [AddCommMonoid A] [Modul
       (fourOriginalRosterMeasuredEquiv (originalRosterWidth jobs v) R.originalRosterKeyTape.2) (amplitudeDensity ψ)) =
       readout t (if ∀ i : Fin N, R.literalVerdicts (front := front) (V := Vfy) x t i.val = true
         then amplitudeDensity (K *ᵥ ψ) else 0) := by
-  subst ambient
   intro x cut start N fixedNext Q t K hInitial hFront hContext hActual hBounds hCap
   rw [R.originalRosterReadPath_density P fixedNext x initial a V hCSS hInitial ψ]
   let accept (tr : Transcript) := ∀ i : Fin N, R.literalVerdicts (front := front) (V := Vfy) x tr i.val = true
