@@ -4,30 +4,34 @@ import Theorems.Lem_QSampVerif_CCZNativeOriginalChronologicalWeights
 set_option autoImplicit false
 set_option maxHeartbeats 900000
 set_option maxRecDepth 7500
+set_option synthInstance.maxSize 512
 
 namespace QSampVerif.TriorthogonalCCZ
 
-open QAlgorithms TrapCode CCZInjection NativeFixedTranscript
+open QAlgorithms TrapCode CCZInjection Distillation NativeFixedTranscript
 open scoped Classical
 
 private abbrev NodeRounds := cczDistillationNodeRounds
 
 /-- A visible Section 10 cell contains the literal native reply word at
 its absolute clock, the selected members, the three original Pauli
-histories, and the two carried retired-coordinate indices. -/
+  histories, the two retired ciphertext coordinates, and the basis label
+  used to contract the unused original resource packets. -/
 abbrev OriginalCCZVisibleCell (v : ℕ) (P : Prover) (start k : ℕ) :=
   Path P (start+k*NodeRounds) NodeRounds ×
   (Fin 14 → Fin 3 → Bool) ×
   FutureUseMasks (nativeUseLayerGroupWidth v) 0 (14*10) ×
   (NativeMeasuredWord (36*(3*7^v)) × NativeMeasuredWord (36*(3*7^v))) ×
-  OriginalDecoderPauliTape v × (OriginalDecoderInactiveSlot → Report v) × SyndromeRetiredBank v
+  OriginalDecoderPauliTape v × (OriginalDecoderInactiveSlot → Report v) × SyndromeRetiredBank v ×
+  (Fin 14 → Fin 3 → GadgetMemberEndpoint 2 → Report v)
 
 noncomputable instance (v : ℕ) (P : Prover) (start k : ℕ) : Fintype (OriginalCCZVisibleCell v P start k) := by
   exact @instFintypeProd _ _ (inferInstanceAs (Fintype (Path P (start+k*NodeRounds) NodeRounds)))
     (inferInstanceAs (Fintype ((Fin 14 → Fin 3 → Bool) ×
       FutureUseMasks (nativeUseLayerGroupWidth v) 0 (14*10) ×
       (NativeMeasuredWord (36*(3*7^v)) × NativeMeasuredWord (36*(3*7^v))) ×
-      OriginalDecoderPauliTape v × (OriginalDecoderInactiveSlot → Report v) × SyndromeRetiredBank v)))
+      OriginalDecoderPauliTape v × (OriginalDecoderInactiveSlot → Report v) × SyndromeRetiredBank v ×
+      (Fin 14 → Fin 3 → GadgetMemberEndpoint 2 → Report v))))
 
 /-- The physical reply lengths at different node clocks can differ. The
 finite history retains the correct type at each absolute clock. -/
