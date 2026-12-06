@@ -31,15 +31,38 @@ noncomputable def originalDecoderWithExternalReference {v : ℕ} {R B : Type*} [
     Matrix B (OriginalDecoderPadReference v R) ℂ :=
   G * ((1 : Matrix (Outside v) (Outside v) ℂ) ⊗ₖ ((1 : Matrix (RegisterBasis v 11) (RegisterBasis v 11) ℂ) ⊗ₖ Ω))
 
+private noncomputable def originalDecoderReconstructedResidualOn {v : ℕ} {R B : Type*}
+    [Fintype R] [DecidableEq R] (I : Fintype (OriginalDecoderPadReference v R))
+    (bad : Fin 14) (syn : SyndromeRegisters (Pad (Positions v)))
+    (G : Matrix B (OriginalDecoderPadReference v R) ℂ) (i : InactiveReports v) :
+    Matrix B (RegisterBasis v 3 × R) ℂ :=
+  let p := originalDecoderReconstructedOutsidePauli bad syn
+  let A := originalDecoderActiveBasis v R
+  letI := I
+  let Q : Matrix B (OriginalDecoderPadReference v R) ℂ := G * originalDecoderRetainedPauli p
+  discardedResourceResidual (Q.submatrix id A.symm) i
+
 /-- The original ciphertext outer operator after absorbing the reconstructed
 Pauli and fixing one retired inactive basis report. -/
 noncomputable def originalDecoderReconstructedResidual {v : ℕ} {R B : Type*} [Fintype R] [DecidableEq R]
     (bad : Fin 14) (syn : SyndromeRegisters (Pad (Positions v)))
     (G : Matrix B (OriginalDecoderPadReference v R) ℂ) (i : InactiveReports v) :
     Matrix B (RegisterBasis v 3 × R) ℂ :=
-  let p := originalDecoderReconstructedOutsidePauli bad syn
-  let A := originalDecoderActiveBasis v R
-  discardedResourceResidual ((G * originalDecoderRetainedPauli p).submatrix id A.symm) i
+  originalDecoderReconstructedResidualOn inferInstance bad syn G i
+
+/-- The physical residual is unchanged by the enumeration transported
+from the original native decoder chart. -/
+theorem originalDecoderReconstructedResidual_enumeration {v : ℕ} {R B : Type*}
+    [Fintype R] [DecidableEq R] (I : Fintype (OriginalDecoderPadReference v R))
+    (bad : Fin 14) (syn : SyndromeRegisters (Pad (Positions v)))
+    (G : Matrix B (OriginalDecoderPadReference v R) ℂ) (i : InactiveReports v) :
+    let p := originalDecoderReconstructedOutsidePauli bad syn
+    let A := originalDecoderActiveBasis v R
+    originalDecoderReconstructedResidual bad syn G i =
+      (letI := I
+       let Q : Matrix B (OriginalDecoderPadReference v R) ℂ := G * originalDecoderRetainedPauli p
+       discardedResourceResidual (Q.submatrix id A.symm) i) :=
+  congrArg (fun I => originalDecoderReconstructedResidualOn I bad syn G i) (Subsingleton.elim _ _)
 
 private theorem reconstructedResidual_withExternal {v : ℕ} {R B : Type*} [Fintype R] [DecidableEq R]
     (bad : Fin 14) (syn : SyndromeRegisters (Pad (Positions v))) (Ω : Matrix R R ℂ)
@@ -49,7 +72,7 @@ private theorem reconstructedResidual_withExternal {v : ℕ} {R B : Type*} [Fint
   let p := originalDecoderReconstructedOutsidePauli bad syn
   have hVT := originalDecoderRetainedPauli_commuteExternal p Ω
   dsimp only at hVT
-  unfold originalDecoderReconstructedResidual originalDecoderWithExternalReference
+  unfold originalDecoderReconstructedResidual originalDecoderReconstructedResidualOn originalDecoderWithExternalReference
   dsimp only
   rw [Matrix.mul_assoc,← hVT,← Matrix.mul_assoc]
   exact originalDecoderActiveResidual_rightReference Ω (G * originalDecoderRetainedPauli p) i
