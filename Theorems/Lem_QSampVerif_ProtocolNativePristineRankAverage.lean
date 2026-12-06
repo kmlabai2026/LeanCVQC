@@ -34,6 +34,16 @@ private theorem fairAverage_const (I : Type) [Fintype I] [Nonempty I] (c : ℝ) 
   have h : (Fintype.card I : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := I)
   rw [inv_mul_cancel₀ h, one_mul]
 
+private theorem fairAverage_equiv {I J : Type} [Fintype I] [Fintype J] (e : I ≃ J) (g : J → ℝ) :
+    fairAverage I (g ∘ e) = fairAverage J g := by
+  rw [fairAverage_apply,fairAverage_apply,Fintype.card_congr e]
+  exact congrArg ((Fintype.card J : ℝ)⁻¹ * ·) (e.sum_comp g)
+
+private theorem fairAverage_prod {I J : Type} [Fintype I] [Fintype J] (g : I → J → ℝ) :
+    fairAverage (I × J) (fun p => g p.1 p.2) = fairAverage I (fun i => fairAverage J (g i)) := by
+  simp only [fairAverage_apply,Fintype.card_prod,Nat.cast_mul,mul_inv_rev,Fintype.sum_prod_type,← Finset.mul_sum]
+  ring
+
 private noncomputable def preparationRankResample (vertices bits : ℕ) (slots : List PreparationCoinSlot) :
     GraphSeed vertices × RosterSeed slots bits → PreparationPermutations slots → Str :=
   fun w π => preparationRankWord (w.1, preparationCoinSlotsSetRanks slots bits w.2 π)
@@ -55,6 +65,46 @@ private theorem nativePreparationRankAverage_apply (vertices bits : ℕ) (slots 
           (fun π => pay (preparationRankResample vertices bits slots w π))) := by
   simp only [nativePreparationRankAverage, fairAverage_apply, LinearMap.smul_apply, LinearMap.sum_apply,
     LinearMap.proj_apply, smul_eq_mul]
+
+/-- When the physical continuation uses the decoded roster, its
+exact-rank average is the product of the original independent graph
+pads, sweep masks, exact slot bits and uniform slot permutations. -/
+theorem nativePreparationRankAverage_decoded (vertices bits : ℕ) (slots : List PreparationCoinSlot)
+    (pay : Str → ℝ)
+    (value : Qubits (4*vertices) → Qubits vertices → PreparationExactCoins slots → PreparationPermutations slots → ℝ)
+    (hValue : ∀ (key : Qubits (4*vertices)) (mask : Qubits vertices) (seed : RosterSeed slots bits) π,
+      pay (List.ofFn key++List.ofFn mask++List.ofFn (preparationCoinSlotsSetRanks slots bits seed π)) =
+        value key mask (decodePreparationCoins slots bits seed).1 π) :
+    nativePreparationRankAverage vertices bits slots pay =
+      ((2 : ℝ)^(4*vertices))⁻¹ * ((2 : ℝ)^vertices)⁻¹ *
+        (Fintype.card (PreparationExactCoins slots) : ℝ)⁻¹ * (Fintype.card (PreparationPermutations slots) : ℝ)⁻¹ *
+        ∑ key : Qubits (4*vertices), ∑ mask : Qubits vertices, ∑ exactBits : PreparationExactCoins slots,
+          ∑ π : PreparationPermutations slots, value key mask exactBits π := by
+  let R := RosterSeed slots bits
+  let E := PreparationExactCoins slots
+  let P := PreparationPermutations slots
+  let chart := preparationCoinExactPriorityEquiv slots bits
+  let forward (key : Qubits (4*vertices)) (mask : Qubits vertices) (w : R) (π : P) :=
+    value key mask (chart w).1 π
+  have hValue' (w : GraphSeed vertices × R) (π : P) :
+      pay (preparationRankResample vertices bits slots w π) = forward w.1.1 w.1.2 w.2 π := hValue _ _ _ _
+  have hRoster (key : Qubits (4*vertices)) (mask : Qubits vertices) :
+      fairAverage R (fun w => fairAverage P (forward key mask w)) =
+        fairAverage E (fun exactBits => fairAverage P (value key mask exactBits)) := by
+    rw [show (fun w : R => fairAverage P (forward key mask w)) =
+      (fun w => fairAverage P (value key mask w.1)) ∘ chart from rfl,fairAverage_equiv]
+    refine (fairAverage_prod (fun (e : E) _ => fairAverage P (value key mask e))).trans ?_
+    exact congrArg (fairAverage E) (funext fun e => fairAverage_const _ _)
+  rw [nativePreparationRankAverage_apply]
+  simp only [hValue']
+  rw [fairAverage_prod (fun (w : GraphSeed vertices) (seed : R) => fairAverage P (forward w.1 w.2 seed))]
+  simp only [hRoster]
+  rw [fairAverage_prod (fun (key : Qubits (4*vertices)) (mask : Qubits vertices) =>
+    fairAverage E (fun e => fairAverage P (value key mask e)))]
+  have hCard (n : ℕ) : (Fintype.card (Qubits n) : ℝ) = (2 : ℝ)^n := by
+    simp only [Qubits,Fintype.card_fun,Fintype.card_fin,Fintype.card_bool,Nat.cast_pow,Nat.cast_ofNat]
+  simp only [fairAverage_apply,hCard,← Finset.mul_sum]
+  ring
 
 /-- Priority collisions change any signed weighted readout by at most
 twice its absolute range times the original rounding probability. -/

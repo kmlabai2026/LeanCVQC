@@ -180,6 +180,22 @@ def decodePreparationCoins (s : List PreparationCoinSlot) (bits : ℕ)
   let words := preparationSlotWords s bits seed
   (fun i => (s[i].decode bits (words i)).1,fun i => (s[i].decode bits (words i)).2)
 
+/-- Split the original private roster word into its exact order and
+color bits, and the original words encoding priority ranks. -/
+def preparationCoinExactPriorityEquiv (s : List PreparationCoinSlot) (bits : ℕ) :
+    Qubits (s.map (fun x => x.width bits)).sum ≃
+      PreparationExactCoins s × ((i : Fin s.length) → Qubits (s[i].priorityWidth bits)) :=
+  (preparationSlotWords s bits).trans
+    ((Equiv.piCongrRight (fun i : Fin s.length => s[i].seedEquiv bits)).trans
+      { toFun := fun rows => (fun i => (rows i).1,fun i => (rows i).2)
+        invFun := fun (exactBits,priorities) i => (exactBits i,priorities i)
+        left_inv := by intro rows; funext i; exact Prod.eta _
+        right_inv := fun _ => Prod.eta _ })
+
+theorem preparationCoinExactPriorityEquiv_exact (s : List PreparationCoinSlot) (bits : ℕ)
+    (seed : Qubits (s.map (fun x => x.width bits)).sum) :
+    (preparationCoinExactPriorityEquiv s bits seed).1 = (decodePreparationCoins s bits seed).1 := rfl
+
 /-- Realize the exact independent private choices in the original
 contiguous preparation coin interval. -/
 def encodePreparationCoins (s : List PreparationCoinSlot) (bits : ℕ)
@@ -267,11 +283,7 @@ theorem preparationCoinSlots_expectation_le (s : List PreparationCoinSlot) (bits
   intro Tape Ideal
   let width (i : Fin s.length) := s[i].priorityWidth bits
   let Seeds := (i : Fin s.length) → Qubits (width i)
-  let E := (preparationSlotWords s bits).trans ((Equiv.piCongrRight (fun i : Fin s.length => s[i].seedEquiv bits)).trans
-    { toFun := fun arr => ((fun i => (arr i).1),fun i => (arr i).2)
-      invFun := fun (exactBits,seedBits) i => (exactBits i,seedBits i)
-      left_inv := by intro arr; funext i; exact Prod.eta _
-      right_inv := by intro arr; exact Prod.eta _ })
+  let E := preparationCoinExactPriorityEquiv s bits
   have hCard : Fintype.card Tape = Fintype.card (PreparationExactCoins s × Seeds) := Fintype.card_congr E
   have hSum : (∑ seed : Tape, test (decodePreparationCoins s bits seed).1 (decodePreparationCoins s bits seed).2) =
       ∑ z : PreparationExactCoins s × Seeds, test z.1 (fun i => decodePriorityCoin s[i].size bits (z.2 i)) :=
