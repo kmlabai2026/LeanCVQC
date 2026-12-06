@@ -17,19 +17,29 @@ def nativeTensorDensity {A B C : Type*} [Fintype A] [Fintype B]
     (fuse : Matrix C (A × B) ℂ) (copy : Matrix A A ℂ) (cipher : Matrix B B ℂ) : Matrix C C ℂ :=
   fuse * (copy ⊗ₖ cipher) * fuseᴴ
 
+/-- The fusion of the copy and ciphertext densities is bilinear. -/
+def nativeTensorDensityBilinear {A B C : Type*} [Fintype A] [Fintype B]
+    (fuse : Matrix C (A × B) ℂ) : Matrix A A ℂ →ₗ[ℂ] Matrix B B ℂ →ₗ[ℂ] Matrix C C ℂ :=
+  let transform : Matrix (A × B) (A × B) ℂ →ₗ[ℂ] Matrix C C ℂ := {
+    toFun ρ := fuse * ρ * fuseᴴ
+    map_add' ρ τ := by simp only [Matrix.mul_add, Matrix.add_mul]
+    map_smul' c ρ := by simp only [Matrix.mul_smul, Matrix.smul_mul, RingHom.id_apply]
+  }
+  ((LinearMap.llcomp ℂ (Matrix B B ℂ) (Matrix (A × B) (A × B) ℂ) (Matrix C C ℂ)) transform).comp
+    Matrix.kroneckerBilinear
+
+theorem nativeTensorDensityBilinear_apply {A B C : Type*} [Fintype A] [Fintype B]
+    (fuse : Matrix C (A × B) ℂ) (copy : Matrix A A ℂ) (cipher : Matrix B B ℂ) :
+    nativeTensorDensityBilinear fuse copy cipher = nativeTensorDensity fuse copy cipher := rfl
+
 /-- The exact physical accepted output, viewed as a bilinear map on the
 product of copy densities and the retained ciphertext density. -/
 def nativeAcceptedOnTensor {O A B : Type*} [DecidableEq O] [Fintype A] [Fintype B]
     (P : Prover) (next : Transcript → Str) (output : Transcript → Option O)
     (start rounds : ℕ) (history : Transcript) (fuse : Matrix (Qubits P.n) (A × B) ℂ) :
     Matrix A A ℂ →ₗ[ℂ] Matrix B B ℂ →ₗ[ℂ] (O → ℂ) :=
-  let transform : Matrix (A × B) (A × B) ℂ →ₗ[ℂ] Matrix (Qubits P.n) (Qubits P.n) ℂ := {
-    toFun ρ := fuse * ρ * fuseᴴ
-    map_add' ρ τ := by simp only [Matrix.mul_add, Matrix.add_mul]
-    map_smul' c ρ := by simp only [Matrix.mul_smul, Matrix.smul_mul, RingHom.id_apply]
-  }
-  let lift := (nativeAcceptedOutput P next output start rounds history).comp transform
-  ((LinearMap.llcomp ℂ (Matrix B B ℂ) (Matrix (A × B) (A × B) ℂ) (O → ℂ)) lift).comp Matrix.kroneckerBilinear
+  ((LinearMap.llcomp ℂ (Matrix B B ℂ) (Matrix (Qubits P.n) (Qubits P.n) ℂ) (O → ℂ))
+    (nativeAcceptedOutput P next output start rounds history)).comp (nativeTensorDensityBilinear fuse)
 
 theorem nativeAcceptedOnTensor_apply {O A B : Type*} [DecidableEq O] [Fintype A] [Fintype B]
     (P : Prover) (next : Transcript → Str) (output : Transcript → Option O)
