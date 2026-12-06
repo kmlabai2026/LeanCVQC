@@ -31,6 +31,29 @@ private theorem markedProfile_sqrt_sum {e z j : ℕ} (hCount : e+z ≤ j)
       mul_le_mul hCard hSum (Finset.sum_nonneg fun a _ => hMass a) (by positivity)
     _ = (16 : ℝ)^j * budget := by rw [← mul_assoc,← mul_pow]; norm_num
 
+/-- Summing the actual raw sign classes of a marked Fourier pair uses
+one joint reference budget for each arm. This includes the empty
+marked set, with no factor for an unused sign class. -/
+theorem nativePhysicalMarkedProfile_signBudget {e z e' z' j : ℕ}
+    (hLeftCount : e+z ≤ j) (hRightCount : e'+z' ≤ j)
+    (left : Bool → Labels e z → ℝ) (right : Bool → Labels e' z' → ℝ)
+    (hLeft : ∀ s a, 0 ≤ left s a) (hRight : ∀ s b, 0 ≤ right s b)
+    (lBudget rBudget : ℝ) (hlBudget : 0 ≤ lBudget)
+    (hLeftMass : ∑ a, ∑ s : Bool, left s a ≤ (2 : ℝ)^j * lBudget)
+    (hRightMass : ∑ b, ∑ s : Bool, right s b ≤ (2 : ℝ)^j * rBudget) :
+    (∑ s : Bool, (∑ a, Real.sqrt (left s a)) * ∑ b, Real.sqrt (right s b)) ≤
+      (16 : ℝ)^j * Real.sqrt (lBudget*rBudget) := by
+  refine (nativePhysicalCrossSignBudget left right hLeft hRight).trans ?_
+  have hl := markedProfile_sqrt_sum hLeftCount (fun a => ∑ s : Bool, left s a)
+    (fun a => Finset.sum_nonneg fun s _ => hLeft s a) lBudget hLeftMass
+  have hr := markedProfile_sqrt_sum hRightCount (fun b => ∑ s : Bool, right s b)
+    (fun b => Finset.sum_nonneg fun s _ => hRight s b) rBudget hRightMass
+  refine (mul_le_mul hl hr (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _) (by positivity)).trans_eq ?_
+  rw [Real.sqrt_mul hlBudget]
+  calc
+    _ = (Real.sqrt ((16 : ℝ)^j))^2 * (Real.sqrt lBudget * Real.sqrt rBudget) := by ring
+    _ = _ := by rw [Real.sq_sqrt (by positivity)]
+
 /-- For a fixed original graph mode profile, the actual split marked
 source labels need only the Fourier dimensions at vertices entering the
 graph. Summing both arms uses their original marked-reply budget. -/
