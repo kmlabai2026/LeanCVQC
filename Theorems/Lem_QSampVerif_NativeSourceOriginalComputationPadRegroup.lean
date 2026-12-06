@@ -178,6 +178,29 @@ theorem nativeSourceComputation_markedAnswers_average {J Y : Type*} [Fintype J] 
   rw [hSum,smul_smul,hCard,Nat.cast_mul,Nat.cast_pow,Nat.cast_ofNat,mul_inv_rev,mul_left_comm,
     mul_inv_cancel₀ hTwo,mul_one]
 
+/-- A fixed subset of marked replies can be charged to the uniform
+word average when every complete-word contribution is nonnegative. -/
+theorem nativeSourceComputation_markedAnswers_average_le {J : Type*} [Fintype J]
+    (T : Finset J) (word : ↥T → Bool) (mass : (J → Bool) → ℝ) (hMass : ∀ w, 0 ≤ mass w) :
+    let A := {j : J // j ∉ T} → Bool
+    (Fintype.card A : ℝ)⁻¹ * ∑ free : A, mass (nativeSourceComputationMarkedAnswers T word free) ≤
+      (2 : ℝ)^T.card * ((Fintype.card (J → Bool) : ℝ)⁻¹ * ∑ v : J → Bool, mass v) := by
+  intro A
+  let E := Equiv.piEquivPiSubtypeProd (fun j => j ∈ T) (fun _ => Bool)
+  have h := congrArg Complex.re (nativeSourceComputation_markedAnswers_average T word (fun w => (mass w : ℂ)))
+  have hCast (w : J → Bool) : (if (E w).1 = word then (mass w : ℂ) else 0).re =
+      if (E w).1 = word then mass w else 0 := by
+    split <;> simp
+  have hExact : (Fintype.card A : ℝ)⁻¹ * ∑ free : A, mass (nativeSourceComputationMarkedAnswers T word free) =
+      (2 : ℝ)^T.card * ((Fintype.card (J → Bool) : ℝ)⁻¹ * ∑ v : J → Bool, if (E v).1 = word then mass v else 0) := by
+    simp only [smul_eq_mul,← Complex.ofReal_natCast,← Complex.ofReal_inv,← Complex.ofReal_pow,
+      ← Complex.ofReal_ofNat (n := 2),Complex.re_ofReal_mul,Complex.re_sum,Complex.ofReal_re] at h
+    exact h.trans (by simp only [E,hCast])
+  rw [hExact]
+  apply mul_le_mul_of_nonneg_left _ (by positivity)
+  apply mul_le_mul_of_nonneg_left _ (by positivity)
+  exact Finset.sum_le_sum fun w _ => by split <;> simp [hMass]
+
 /-- Push the prescribed original marked first replies through the
 uniform long-key regrouping. The exact indicator on the inverse
 key coordinates is available to both rectangular arms. -/

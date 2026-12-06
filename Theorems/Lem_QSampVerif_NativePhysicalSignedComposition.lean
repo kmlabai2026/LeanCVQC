@@ -99,6 +99,50 @@ theorem nativePhysicalFourierCrossSignBudget (j : ℕ)
   nlinarith [hSquare left hLeft hLeftMass, hSquare right hRight hRightMass,
     sq_nonneg (length left-length right)]
 
+/-- Fixing the first reply at each marked site costs at most `2^j` in
+the reference budget. The two Fourier arms share this same factor. -/
+theorem nativePhysicalFourierCrossSignBudget_fixedReplies (j : ℕ)
+    (left right : Bool → SourcePhysicalFourierIndex j → ℝ)
+    (hLeft : ∀ s i, 0 ≤ left s i) (hRight : ∀ s i, 0 ≤ right s i)
+    (hLeftMass : ∀ (a : Finset (Fin j)) (v : Fin a.card → Bool),
+      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, left s ⟨a,v,χ⟩) ≤ (2 : ℝ)^j)
+    (hRightMass : ∀ (a : Finset (Fin j)) (v : Fin a.card → Bool),
+      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, right s ⟨a,v,χ⟩) ≤ (2 : ℝ)^j) :
+    (∑ s, (∑ i, Real.sqrt (left s i)) * (∑ i, Real.sqrt (right s i))) ≤ (100 : ℝ)^j := by
+  let n := (2 : ℝ)^j
+  have hn : 0 < n := by unfold n; positivity
+  let normalize (mass : Bool → SourcePhysicalFourierIndex j → ℝ) (s : Bool) (i : SourcePhysicalFourierIndex j) := mass s i / n
+  have hMass (mass : Bool → SourcePhysicalFourierIndex j → ℝ)
+      (bound : ∀ (a : Finset (Fin j)) (v : Fin a.card → Bool),
+        (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, mass s ⟨a,v,χ⟩) ≤ n)
+      (a : Finset (Fin j)) (v : Fin a.card → Bool) :
+      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, normalize mass s ⟨a,v,χ⟩) ≤ 1 := by
+    simp only [normalize,← Finset.sum_div]
+    exact (div_le_one₀ hn).mpr (bound a v)
+  have hBudget := nativePhysicalFourierCrossSignBudget j (normalize left) (normalize right)
+    (fun s i => div_nonneg (hLeft s i) hn.le) (fun s i => div_nonneg (hRight s i) hn.le)
+    (hMass left hLeftMass) (hMass right hRightMass)
+  have hSqrt (mass : Bool → SourcePhysicalFourierIndex j → ℝ) (s : Bool) (i : SourcePhysicalFourierIndex j) :
+      Real.sqrt (mass s i) = Real.sqrt n * Real.sqrt (normalize mass s i) := by
+    rw [← Real.sqrt_mul hn.le]
+    apply congrArg Real.sqrt
+    unfold normalize
+    field_simp [hn.ne']
+  have hSum (mass : Bool → SourcePhysicalFourierIndex j → ℝ) (s : Bool) :
+      (∑ i, Real.sqrt (mass s i)) = Real.sqrt n * ∑ i, Real.sqrt (normalize mass s i) := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun i _ => hSqrt mass s i
+  calc
+    _ = n * ∑ s, (∑ i, Real.sqrt (normalize left s i)) * (∑ i, Real.sqrt (normalize right s i)) := by
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun s _ => ?_
+      rw [hSum left s, hSum right s]
+      calc
+        _ = (Real.sqrt n)^2 * ((∑ i, Real.sqrt (normalize left s i)) * ∑ i, Real.sqrt (normalize right s i)) := by ring
+        _ = _ := by rw [Real.sq_sqrt hn.le]
+    _ ≤ n * (50 : ℝ)^j := mul_le_mul_of_nonneg_left hBudget hn.le
+    _ = _ := by unfold n; rw [← mul_pow]; norm_num
+
 private theorem centered_smul {O : Type*} [Fintype O] (target output : O → ℂ) (c : ℂ) :
     acceptedL1 (centerAccepted target (c • output)) = ‖c‖ * acceptedL1 (centerAccepted target output) := by
   simp only [map_smul, acceptedL1, Pi.smul_apply, norm_smul, Finset.mul_sum]
@@ -150,7 +194,7 @@ theorem nativePhysicalCanonicalCentered_le {O : Type*} [Fintype O]
     (hPhase : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
       ∀ f b q truth answers sign, ‖phase j T f b q truth answers sign‖ ≤ 1)
     (hWeight : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
-      ∀ f b q truth answers, (∑ sign : Bool, weight j T f b q truth answers sign) ≤ (50 : ℝ)^j)
+      ∀ f b q truth answers, (∑ sign : Bool, weight j T f b q truth answers sign) ≤ (100 : ℝ)^j)
     (hOutput : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j → ∀ f b q truth answers sign,
       acceptedL1 (centerAccepted target (output j T f b q truth answers sign)) ≤
         (4*(16 : ℝ)^d*nativeFactorizableError J M distance h)*weight j T f b q truth answers sign) :
@@ -204,8 +248,8 @@ theorem nativePhysicalCanonicalCentered_le {O : Type*} [Fintype O]
   ring
 
 /-- The real signed output retains all pairs of Fourier arms on each
-common raw record. Each arm needs only its own normalized reference
-mass for each equatorial choice and assignment. -/
+common raw record. Each arm is bounded using its own reference mass
+for each equatorial choice and fixed marked reply word. -/
 theorem nativePhysicalCanonicalFourierCentered_le {O : Type*} [Fintype O]
     (K d t J M distance : ℕ) (h : ℝ) (target : O → ℝ)
     {R : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
@@ -227,10 +271,10 @@ theorem nativePhysicalCanonicalFourierCentered_le {O : Type*} [Fintype O]
       ∀ f b q truth answers sign i r, 0 ≤ right j T f b q truth answers sign i r)
     (hLeftMass : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
       ∀ f b q truth answers (a : Finset (Fin j)) (v : Fin a.card → Bool),
-      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, ∑ r, left j T f b q truth answers s ⟨a,v,χ⟩ r) ≤ 1)
+      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, ∑ r, left j T f b q truth answers s ⟨a,v,χ⟩ r) ≤ (2 : ℝ)^j)
     (hRightMass : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j →
       ∀ f b q truth answers (a : Finset (Fin j)) (v : Fin a.card → Bool),
-      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, ∑ r, right j T f b q truth answers s ⟨a,v,χ⟩ r) ≤ 1)
+      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, ∑ r, right j T f b q truth answers s ⟨a,v,χ⟩ r) ≤ (2 : ℝ)^j)
     (hOutput : ∀ j, j < d → ∀ (T : Finset (Fin K)), T.card = j → ∀ f b q truth answers s i k r,
       acceptedL1 (centerAccepted (fun o => (target o : ℂ)) (output j T f b q truth answers s i k r)) ≤
         (4*(16 : ℝ)^d*nativeFactorizableError J M distance h)*
@@ -252,7 +296,7 @@ theorem nativePhysicalCanonicalFourierCentered_le {O : Type*} [Fintype O]
   apply nativePhysicalCanonicalCentered_le K d t J M distance h (fun o => (target o : ℂ))
     (fun j T f b q truth answers s => ∑ i, ∑ k, ∑ r, output j T f b q truth answers s i k r) phase weight hPhase
   · intro j hj T hT f b q truth answers
-    exact nativePhysicalFourierCrossSignBudget j
+    exact nativePhysicalFourierCrossSignBudget_fixedReplies j
       (fun s i => ∑ r, left j T f b q truth answers s i r)
       (fun s i => ∑ r, right j T f b q truth answers s i r)
       (fun s i => Finset.sum_nonneg fun r _ => hLeft j hj T hT f b q truth answers s i r)

@@ -16,7 +16,7 @@ noncomputable section
 private abbrev Live (plans : List MBQCCopyPlan) := ∀ i, MBQCOriginalRosterCopyWords plans 0 i
 private abbrev SourceCoordinates (r : ℕ) (S : Type*) := (RSPTagVertex r → Bool) × S
 
-private theorem liveReference_mapStar {A S : Type*} [Fintype A] [DecidableEq A]
+theorem liveReference_mapStar {A S : Type*} [Fintype A] [DecidableEq A]
     (Ω : Matrix S S ℂ) : (liveReference A Ω).map star = liveReference A (Ω.map star) := by
   ext ⟨x,s⟩ ⟨y,t⟩
   by_cases h : x = y
