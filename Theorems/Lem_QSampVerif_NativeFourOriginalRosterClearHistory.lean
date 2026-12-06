@@ -32,6 +32,16 @@ theorem advanceAt_support {k : ℕ} (F : FourOriginalRosterClear d width pattern
   rw [advanceAt, dif_pos hk]
   exact F.advance_support hk _ _ fault hF
 
+theorem advanceAt_bad_eq {k : ℕ} {V' : ∀ j, AddSubgroup (Word (width j))} {s' : Fin jobs → ℂ}
+    (F : FourOriginalRosterClear d width pattern V s k) (F' : FourOriginalRosterClear d width pattern V' s' k)
+    (q q' : Key (3*fourOriginalRosterWidth d width k)) (y y' : Word (3*fourOriginalRosterWidth d width k))
+    (hBad : ∀ i, (F i).bad = (F' i).bad) : ∀ i, (F.advanceAt q y i).bad = (F'.advanceAt q' y' i).bad := by
+  unfold advanceAt
+  split
+  · exact F.advance_bad_eq F' _ _ _ _ _ hBad
+  · intro i
+    rfl
+
 theorem advanceAt_weight_sum_le {k : ℕ} (F : FourOriginalRosterClear d width pattern V s k)
     (hk : k < jobs*(Order d).length) (hS : s (fourOriginalRosterJob hk) ≠ 0)
     (q : Key (3*fourOriginalRosterWidth d width k)) :
@@ -62,6 +72,17 @@ theorem history_support (F : FourOriginalRosterClear d width pattern V s 0)
   | succ k ih =>
     exact (F.history q k (fun i => y i.castSucc)).advanceAt_support (Nat.lt_of_succ_le hk) _ _ fault
       (ih (Nat.le_of_succ_le hk) (fun i => y i.castSucc))
+
+theorem history_bad_eq {V' : ∀ j, AddSubgroup (Word (width j))} {s' : Fin jobs → ℂ}
+    (F : FourOriginalRosterClear d width pattern V s 0) (F' : FourOriginalRosterClear d width pattern V' s' 0)
+    (q q' : ∀ k, Key (3*fourOriginalRosterWidth d width k)) (k : ℕ)
+    (y y' : ∀ i : Fin k, Word (3*fourOriginalRosterWidth d width i.val)) (hBad : ∀ i, (F i).bad = (F' i).bad) :
+    ∀ i, (F.history q k y i).bad = (F'.history q' k y' i).bad := by
+  induction k with
+  | zero => exact hBad
+  | succ k ih =>
+    exact (F.history q k (fun i => y i.castSucc)).advanceAt_bad_eq (F'.history q' k (fun i => y' i.castSucc))
+      _ _ _ _ (ih (fun i => y i.castSucc) (fun i => y' i.castSucc))
 
 /-- On a fixed original Pauli tape, all chronological clear refinements
 have total weight at most the entering weight of the full roster. -/

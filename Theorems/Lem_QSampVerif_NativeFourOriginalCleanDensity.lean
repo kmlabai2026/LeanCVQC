@@ -16,7 +16,7 @@ private abbrev End (d : ℕ) := (fourTreeNodeOrder d).length
 private abbrev Clear {d n : ℕ} (pattern : Fin n → Bool) (V : AddSubgroup (Word n)) (s : ℂ) (k : ℕ) :=
   FourOriginalClearFrontier pattern V s ((fourTreeNodeOrder d).take k)
 
-private theorem fourDensity_smul {A : Type*} (c : ℂ) (u : A → ℂ) :
+theorem fourDensity_smul {A : Type*} (c : ℂ) (u : A → ℂ) :
     amplitudeDensity (c • u) = ((‖c‖^2 : ℝ) : ℂ) • amplitudeDensity u := by
   ext i j
   simp only [amplitudeDensity,Matrix.vecMulVec_apply,Pi.star_apply,Matrix.smul_apply,

@@ -34,6 +34,24 @@ noncomputable def fourOriginalRosterRawResidual
   (fourOriginalFixedRawResidual (pattern j) (fun _ => step) (fun _ => msg) (fun _ => raw) (fun _ => select)
     (k%(Order d).length) (G.submatrix id E.symm) (F.active h) q).submatrix id A
 
+/-- The joint ciphertext response depends on the physical fault
+support, with no dependence on the private clear reply. -/
+theorem fourOriginalRosterRawResidual_eq_of_bad {V' : ∀ j, AddSubgroup (Word (width j))} {s' : Fin jobs → ℂ}
+    (F : FourOriginalRosterClear d width pattern V s k) (F' : FourOriginalRosterClear d width pattern V' s' k)
+    (h : k < jobs*(Order d).length) {S : Type*} [Fintype S] [DecidableEq S]
+    (step : RoundStep ambient) (msg : Str) (raw : Qubits step.outW.length)
+    (select : Qubits step.outW.length → Word (3*width (fourOriginalRosterJob h)))
+    (G : Matrix (Qubits ambient) (FourOriginalRosterWords d width k × S) ℂ)
+    (q : Key (3*width (fourOriginalRosterJob h))) (hBad : ∀ i, (F i).bad = (F' i).bad) :
+    fourOriginalRosterRawResidual F h step msg raw select G q = fourOriginalRosterRawResidual F' h step msg raw select G q := by
+  let j := fourOriginalRosterJob h
+  let E := nativeFourLiveCoordinates (S := S) (fourOriginalRosterFocusBefore width h)
+  let A := nativeFourLiveCoordinates (S := S) (fourOriginalRosterFocusAfter width h)
+  have hClear := FourOriginalRosterClear.bad_cast_eq (d := d) (fourOriginalRosterProgress_current h) (F j) (F' j) (hBad j)
+  exact congrArg (fun T => T.submatrix id A) (fourOriginalFixedRawResidual_eq_of_bad (pattern j)
+    (fun _ => step) (fun _ => msg) (fun _ => raw) (fun _ => select) (k%(Order d).length)
+    (G.submatrix id E.symm) (F.active h) (F'.active h) q hClear)
+
 /-- The global mixed-width cut spends exactly the incoming joint
 reference over all native replies and Pauli labels. -/
 theorem fourOriginalRosterRawResidual_reference

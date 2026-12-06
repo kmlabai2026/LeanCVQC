@@ -68,6 +68,19 @@ noncomputable def fourOriginalRosterResidualAt {S : Type*} [Fintype S] [Decidabl
       (fun v => cast (congrArg (fun n => Word (3*n)) hWidth) (select k v)) G (cast (congrArg (fun n => Key (3*n)) hWidth) q)
   else 0
 
+theorem fourOriginalRosterResidualAt_eq_of_bad {V' : ∀ j, AddSubgroup (Word (width j))} {s' : Fin jobs → ℂ}
+    {S : Type*} [Fintype S] [DecidableEq S]
+    (step : ℕ → RoundStep ambient) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length)
+    (select : ∀ k, Qubits (step k).outW.length → Word (W d width k)) (k : ℕ)
+    (G : Matrix (Qubits ambient) (FourOriginalRosterWords d width k × S) ℂ)
+    (F : FourOriginalRosterClear d width pattern V s k) (F' : FourOriginalRosterClear d width pattern V' s' k)
+    (q : Key (W d width k)) (hBad : ∀ i, (F i).bad = (F' i).bad) :
+    fourOriginalRosterResidualAt step msg raw select k G F q = fourOriginalRosterResidualAt step msg raw select k G F' q := by
+  unfold fourOriginalRosterResidualAt
+  split
+  · exact fourOriginalRosterRawResidual_eq_of_bad F F' _ _ _ _ _ _ _ hBad
+  · rfl
+
 /-- The exact physical average on the literal original Four clock
 equals its chronological clear and ciphertext expansion. Different
 jobs can have different live word widths. -/

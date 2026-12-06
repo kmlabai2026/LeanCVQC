@@ -108,6 +108,30 @@ private theorem support_cast {n : ℕ} {p : Fin n → Bool} {W : AddSubgroup (Wo
   subst b
   rfl
 
+/-- Transport both support words through the same chronological chart. -/
+theorem bad_cast_eq {n : ℕ} {p : Fin n → Bool} {W W' : AddSubgroup (Word n)} {c c' : ℂ}
+    {a b : ℕ} (h : a = b) (F : Cut d n p W c a) (F' : Cut d n p W' c' a) (hBad : F.bad = F'.bad) :
+    (cast (congrArg (Cut d n p W c) h) F).bad = (cast (congrArg (Cut d n p W' c') h) F').bad := by
+  subst b
+  exact hBad
+
+/-- The surviving fault marks do not depend on any clear refinement
+or Pauli label of a native Four roster step. -/
+theorem advance_bad_eq {V' : ∀ j, AddSubgroup (Word (width j))} {s' : Fin jobs → ℂ}
+    (F : FourOriginalRosterClear d width pattern V s k) (F' : FourOriginalRosterClear d width pattern V' s' k)
+    (hk : k < jobs*(Order d).length) (q q' : Key (3*width (fourOriginalRosterJob hk)))
+    (y y' : Word (3*width (fourOriginalRosterJob hk))) (hBad : ∀ i, (F i).bad = (F' i).bad) :
+    ∀ i, (F.advance hk q y i).bad = (F'.advance hk q' y' i).bad := by
+  intro i
+  by_cases hi : i = fourOriginalRosterJob hk
+  · subst i
+    simp only [advance,dif_pos rfl]
+    apply bad_cast_eq (d := d) (fourOriginalRosterProgress_next hk).symm
+    apply fourOriginalClearAdvance_bad_eq
+    exact bad_cast_eq (d := d) (fourOriginalRosterProgress_current hk) _ _ (hBad _)
+  · simp only [advance,dif_neg hi]
+    exact bad_cast_eq (d := d) (fourOriginalRosterProgress_away hk i hi).symm _ _ (hBad i)
+
 /-- The original leaf-fault bound is preserved on every job at every
 physical round of the mixed-width roster. -/
 theorem advance_support (F : FourOriginalRosterClear d width pattern V s k)
