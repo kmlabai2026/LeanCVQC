@@ -10,22 +10,27 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeMeasurement
 open scoped Classical
 
-/-- Realize every checked-label variant of a complete original raw
-source history. At each actual test, its witness uses that branch's own
-encryption coins and both original responses. -/
-theorem nativeSourceRawLog_checkedTags_realized {S : QFHEScheme} (p : RSPPublicSetup) [NeZero p.side]
-    (cap : ℕ) (A : RSPPreparedSourceAdvice S p.security p.depth cap) (hCode : p.evalCode = sourceCircuit.code)
+/-- The original raw source chronology supplies the verifier data used to
+replay its grouped log. Test openings recover the original encryption
+coins and both raw responses at their physical clocks. -/
+theorem nativeSourceRawLog_protectedData {S : QFHEScheme} (p : RSPPublicSetup)
+    (cap : ℕ) (hCode : p.evalCode = sourceCircuit.code)
     {packetSize data gates reports : ℕ} (hPackets : SourcePacketsFit S p.security p.depth packetSize data gates reports)
-    (hCap : reports ≤ cap) (hNine : 9 ≤ cap) (later : Str) (history : List NativeSourcePublicRecord)
-    (rows : List (NativeSourceOpenedRow S p.security p.depth)) (marks : Finset (RSPTagVertex p.side))
-    (tagged : Fin (Fintype.card (RSPCheckedTagEdge p.side marks)) → RSPTagPairLabel) :
+    (hCap : reports ≤ cap) (hNine : 9 ≤ cap) (history : List NativeSourcePublicRecord)
+    (rows : List (NativeSourceOpenedRow S p.security p.depth)) :
     let N := rspAttemptCount p.calibration p.modes.length p.defect
     ∀ (setup : Fin N → RSPAttemptSetupCoins p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth),
     let request := rspIndexedRequest p.calibration p.defect p.modes (rspSourceSectionCoins setup cipher)
     rows.map NativeSourceOpenedRow.clock = List.range N → rows.map NativeSourceOpenedRow.record = history →
     (∀ row ∈ rows, row.valid (sourceFirstDecoder p.evalCode) request) →
-    ∃ w, ProtocolSourceLogRealized S p cap later
-      ((nativeSourceGroupedLog p.modes.length request history).withCheckedTags p.side marks tagged) w := by
+    ∃ (secrets : Fin N → RSPAttemptCipherCoins S p.security p.depth) (raw : ℕ → Str × Str) (label : ℕ → Qubits 9),
+      let coins := rspSourceSectionCoins setup secrets
+      let actual := rspIndexedRequest p.calibration p.defect p.modes coins
+      actual = request ∧
+      nativeSourceGroupedLog p.modes.length request history = nativeSourceProtectedLog p.modes.length N actual label ∧
+      ∀ i < N, sourceRequestPrepares actual i = false →
+        label i 0 = rspIndexedWin (sourceFirstDecoder p.evalCode) p.calibration p.defect p.modes coins
+          (fun j => ((raw j).1.take cap,(raw j).2.take cap)) i := by
   intro N setup cipher request hClock hRows hValid
   let blank : NativeSourceOpenedRow S p.security p.depth := ⟨0,([],[],fun _ => false),none⟩
   let entry (i : ℕ) := rows.getD i blank
@@ -86,7 +91,28 @@ theorem nativeSourceRawLog_checkedTags_realized {S : QFHEScheme} (p : RSPPublicS
   have hLog : nativeSourceGroupedLog p.modes.length request history =
       nativeSourceProtectedLog p.modes.length N (rspIndexedRequest p.calibration p.defect p.modes coins) label := by
     rw [nativeSourceGroupedLog_eq_protected,hHistory,hRequest]
+  exact ⟨secrets,raw,label,hRequest,hLog,hWin⟩
+
+/-- Realize every checked-label variant of a complete original raw
+source history using its opened test data. -/
+theorem nativeSourceRawLog_checkedTags_realized {S : QFHEScheme} (p : RSPPublicSetup) [NeZero p.side]
+    (cap : ℕ) (A : RSPPreparedSourceAdvice S p.security p.depth cap) (hCode : p.evalCode = sourceCircuit.code)
+    {packetSize data gates reports : ℕ} (hPackets : SourcePacketsFit S p.security p.depth packetSize data gates reports)
+    (hCap : reports ≤ cap) (hNine : 9 ≤ cap) (later : Str) (history : List NativeSourcePublicRecord)
+    (rows : List (NativeSourceOpenedRow S p.security p.depth)) (marks : Finset (RSPTagVertex p.side))
+    (tagged : Fin (Fintype.card (RSPCheckedTagEdge p.side marks)) → RSPTagPairLabel) :
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    ∀ (setup : Fin N → RSPAttemptSetupCoins p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth),
+    let request := rspIndexedRequest p.calibration p.defect p.modes (rspSourceSectionCoins setup cipher)
+    rows.map NativeSourceOpenedRow.clock = List.range N → rows.map NativeSourceOpenedRow.record = history →
+    (∀ row ∈ rows, row.valid (sourceFirstDecoder p.evalCode) request) →
+    ∃ w, ProtocolSourceLogRealized S p cap later
+      ((nativeSourceGroupedLog p.modes.length request history).withCheckedTags p.side marks tagged) w := by
+  intro N setup cipher request hClock hRows hValid
+  obtain ⟨secrets,raw,label,_,hLog,hWin⟩ :=
+    nativeSourceRawLog_protectedData p cap hCode hPackets hCap hNine history rows setup cipher hClock hRows hValid
+  change nativeSourceGroupedLog p.modes.length request history = _ at hLog
   rw [hLog]
-  exact nativeSourceProtectedCheckedTags_realized p cap A hCode coins raw label later marks tagged hWin
+  exact nativeSourceProtectedCheckedTags_realized p cap A hCode (rspSourceSectionCoins setup secrets) raw label later marks tagged hWin
 
 end QSampVerif.HNTest.NativeLabel

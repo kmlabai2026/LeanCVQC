@@ -1,0 +1,126 @@
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalSourceFourierStart
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalCopyAverage
+import Theorems.Lem_QSampVerif_NativeSourceOriginalComputationPadRegroup
+
+set_option autoImplicit false
+set_option maxHeartbeats 3000000
+set_option maxRecDepth 11100
+
+namespace QSampVerif
+
+open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript MBQCPadWord HNTest HNTest.NativeLabel.MarkedSourcePrepass
+open scoped Classical
+
+noncomputable section
+
+private abbrev Vertices (plans : List MBQCCopyPlan) (k : ℕ) := Σ i : Fin plans.length, MBQCOriginalRosterVertex plans k i
+private abbrev Labels (e z : ℕ) := (Fin e → ZMod 8) × (Fin z → ZMod 2)
+
+private def rosterKeyDescriptions (plans : List MBQCCopyPlan) (k : ℕ) :
+    MBQCOriginalRosterKeys plans k ≃ ((Vertices plans k → ZMod 8) × (Vertices plans k → ZMod 2)) :=
+  let curry := Equiv.piCurry (fun (j : Fin plans.length) (_ : MBQCOriginalRosterVertex plans k j) => Key)
+  let placed := Equiv.piCongrRight (fun (_ : Vertices plans k) => equatorPadKeyEquiv)
+  let separate := Equiv.arrowProdEquivProdArrow (Vertices plans k) (fun _ => ZMod 2) (fun _ => ZMod 8)
+  curry.symm.trans (placed.trans (separate.trans (Equiv.prodComm _ _)))
+
+private theorem embedding_uniformMean {I A T Y : Type*} [Fintype I] [DecidableEq I] [Fintype A] [DecidableEq A]
+    [Fintype T] [Nonempty T]
+    [AddCommMonoid Y] [Module ℂ Y] (e : I ↪ A) (read : (I → T) → Y) :
+    (Fintype.card (A → T) : ℂ)⁻¹ • ∑ book : A → T, read (book ∘ e) =
+      (Fintype.card (I → T) : ℂ)⁻¹ • ∑ group : I → T, read group := by
+  let U := {a : A // a ∉ Set.range e} → T
+  let selected := Equiv.ofInjective e e.injective
+  let E := (Equiv.piEquivPiSubtypeProd (fun a => a ∈ Set.range e) (fun _ => T)).trans
+    ((Equiv.piCongrLeft (fun _ => T) selected.symm).prodCongr (Equiv.refl U))
+  have hE (book : A → T) : (E book).1 = book ∘ e := by
+    funext i
+    simp only [E,Equiv.trans_apply,Equiv.prodCongr_apply,Equiv.piEquivPiSubtypeProd_apply,Prod.map_fst]
+    simp [Equiv.piCongrLeft_apply_eq_cast,selected,Function.comp_apply]
+  have h := nativeMBQCUniform_reindex_split E (fun book => read (book ∘ e)) (fun group (_ : U) => read group) (by
+    intro group outside
+    rw [← hE,Equiv.apply_symm_apply])
+  refine h.trans (congrArg (((Fintype.card (I → T) : ℂ)⁻¹) • ·) ?_)
+  refine Finset.sum_congr rfl fun group _ => ?_
+  have hCard : (Fintype.card U : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  rw [Finset.sum_const,Finset.card_univ,← Nat.cast_smul_eq_nsmul ℂ,smul_smul,inv_mul_cancel₀ hCard,one_smul]
+
+/-- The actual uniform long keys give independent uniform source
+Fourier descriptions on the designated original vertices. -/
+theorem mbqcOriginalRosterSourceDescriptions_average {plans : List MBQCCopyPlan} {k e z : ℕ}
+    {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
+    (equator : Fin e ↪ Vertices plans k) (comp : Fin z ↪ Vertices plans k) (read : Labels e z → Y) :
+    (Fintype.card (MBQCOriginalRosterKeys plans k) : ℂ)⁻¹ • ∑ key, read (mbqcOriginalRosterSourceDescriptions equator comp key) =
+      (Fintype.card (Labels e z) : ℂ)⁻¹ • ∑ w : Labels e z, read w := by
+  let V := Vertices plans k
+  let E := rosterKeyDescriptions plans k
+  have hBook (key : MBQCOriginalRosterKeys plans k) :
+      mbqcOriginalRosterSourceDescriptions equator comp key = ((E key).1 ∘ equator,(E key).2 ∘ comp) := rfl
+  have h := nativeMBQCUniform_reindex_split E (fun key => read (mbqcOriginalRosterSourceDescriptions equator comp key))
+    (fun a b => read (a ∘ equator,b ∘ comp)) (by
+      intro a b
+      rw [hBook,Equiv.apply_symm_apply])
+  refine h.trans ?_
+  have hComp (a : V → ZMod 8) := embedding_uniformMean comp (fun b => read (a ∘ equator,b))
+  have hEquator := embedding_uniformMean equator (fun a => (Fintype.card (Fin z → ZMod 2) : ℂ)⁻¹ •
+    ∑ b : Fin z → ZMod 2, read (a,b))
+  calc
+    _ = (Fintype.card (V → ZMod 8) : ℂ)⁻¹ • ∑ a : V → ZMod 8,
+        (Fintype.card (Fin z → ZMod 2) : ℂ)⁻¹ • ∑ b : Fin z → ZMod 2, read (a ∘ equator,b) :=
+      congrArg (((Fintype.card (V → ZMod 8) : ℂ)⁻¹) • ·) (Finset.sum_congr rfl fun a _ => hComp a)
+    _ = (Fintype.card (Fin e → ZMod 8) : ℂ)⁻¹ • ∑ a : Fin e → ZMod 8,
+        (Fintype.card (Fin z → ZMod 2) : ℂ)⁻¹ • ∑ b : Fin z → ZMod 2, read (a,b) := hEquator
+    _ = _ := by
+      simp only [Labels,Fintype.sum_prod_type,Fintype.card_prod,Nat.cast_mul,mul_inv_rev,
+        Finset.smul_sum,smul_smul,mul_comm]
+
+/-- Every source description admitted by the physical operator chart
+has a representative in the original long key space. -/
+theorem mbqcOriginalRosterSourceDescriptions_surjective {plans : List MBQCCopyPlan} {k e z : ℕ}
+    (equator : Fin e ↪ Vertices plans k) (comp : Fin z ↪ Vertices plans k) :
+    Function.Surjective (mbqcOriginalRosterSourceDescriptions equator comp) := by
+  intro w
+  let E := rosterKeyDescriptions plans k
+  let phase := Function.extend equator w.1 (fun _ => 0)
+  let bit := Function.extend comp w.2 (fun _ => 0)
+  let book := E.symm (phase,bit)
+  refine ⟨book,?_⟩
+  change ((E book).1 ∘ equator,(E book).2 ∘ comp) = w
+  rw [E.apply_symm_apply]
+  apply Prod.ext
+  · funext i
+    change phase (equator i) = w.1 i
+    exact equator.injective.extend_apply w.1 (fun _ => 0) i
+  · funext i
+    change bit (comp i) = w.2 i
+    exact comp.injective.extend_apply w.2 (fun _ => 0) i
+
+/-- A family of physical operators invariant under changes outside the
+marked first axes and replies can be used directly as a family on the
+rigid source Fourier description group. -/
+theorem mbqcOriginalRosterSourceDescriptions_factor {plans : List MBQCCopyPlan} {k e z : ℕ}
+    {Y : Type*} [Nonempty Y] (equator : Fin e ↪ Vertices plans k) (comp : Fin z ↪ Vertices plans k)
+    (family : MBQCOriginalRosterKeys plans k → Y)
+    (same : ∀ a b : MBQCOriginalRosterKeys plans k,
+      (∀ i, let v := equator i; nativeSourceComputationKeyAxisReply false (a v.1 v.2) =
+        nativeSourceComputationKeyAxisReply false (b v.1 v.2)) →
+      (∀ i, let v := comp i; nativeSourceComputationKeyAxisReply true (a v.1 v.2) =
+        nativeSourceComputationKeyAxisReply true (b v.1 v.2)) → family a = family b) :
+    ∃ K : Labels e z → Y, ∀ key, K (mbqcOriginalRosterSourceDescriptions equator comp key) = family key := by
+  let describe := mbqcOriginalRosterSourceDescriptions equator comp
+  have hThrough : family.FactorsThrough describe := by
+    intro a b h
+    apply same a b
+    · intro i v
+      have hPhase := congrFun (congrArg Prod.fst h) i
+      change equatorPadExponent (a v.1 v.2).1 (a v.1 v.2).2 =
+        equatorPadExponent (b v.1 v.2).1 (b v.1 v.2).2 at hPhase
+      simp only [nativeSourceComputationKeyAxisReply,Bool.false_eq_true,if_false,hPhase]
+    · intro i v
+      have hBit := congrFun (congrArg Prod.snd h) i
+      change (a v.1 v.2).1 = (b v.1 v.2).1 at hBit
+      simp only [nativeSourceComputationKeyAxisReply,if_true,hBit]
+  exact ⟨Function.extend describe family (fun _ => Classical.arbitrary Y),hThrough.extend_apply _⟩
+
+end
+
+end QSampVerif
