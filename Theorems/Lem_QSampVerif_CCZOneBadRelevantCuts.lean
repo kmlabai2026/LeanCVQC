@@ -138,6 +138,43 @@ theorem firstOneBadHighRead_decoder_priorInjections (v : ℕ) (split : Fin 8 ≃
     exact t.isLt.trans_le (Nat.le_add_right _ _)
   exact (firstOneBadHighRead_some v split bad q syndrome decoder (.inr j) h).2 (.inl t') hRank
 
+/-- A first relevant high injection packet is fixed by the completed
+injection tape. Every later syndrome and decoder tape gives that same
+first cut. -/
+theorem firstOneBadHighRead_injection_changeTail (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (bad : Fin 14)
+    (q : Tape v) (s t : SyndromeRegisters (Pad (Positions v)))
+    (d e : Fin 11 → Pad (Positions v) × Pad (Positions v))
+    (j : {j : Fin (14*59) // (nativeUsePacketOrder split j).1 ≠ bad})
+    (h : firstOneBadHighRead v split bad q s d = some (.inl j)) :
+    firstOneBadHighRead v split bad q t e = some (.inl j) := by
+  let _ := readOrder split bad
+  let S := Finset.univ.filter fun k => 3 ^ v ≤ (oneBadReadSupport v split bad q t e k).card
+  have hOld := firstOneBadHighRead_some v split bad q s d (.inl j) h
+  have hMem : Sum.inl j ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ _,hOld.1⟩
+  have hS : S.Nonempty := ⟨_,hMem⟩
+  let k := S.min' hS
+  have hLe : rankedRead split bad k ≤ rankedRead split bad (.inl j) := Finset.min'_le S _ hMem
+  have hGe : rankedRead split bad (.inl j) ≤ rankedRead split bad k := by
+    apply le_of_not_gt
+    intro hk
+    have hHigh : 3^v ≤ (oneBadReadSupport v split bad q t e k).card :=
+      (Finset.mem_filter.mp (Finset.min'_mem S hS)).2
+    cases hK : k with
+    | inl a =>
+      have hz := hOld.2 k hk
+      rw [hK] at hz hHigh
+      exact (not_lt_of_ge hHigh) hz
+    | inr a =>
+      rw [hK] at hLe
+      have hRank : (rankedRead split bad (.inl j)).val < (rankedRead split bad (.inr a)).val := by
+        change j.val.val < (14*59) + (finProdFinEquiv a).val
+        exact j.val.isLt.trans_le (Nat.le_add_right _ _)
+      exact (not_le_of_gt hRank) hLe
+  have hEq : k = Sum.inl j := (rankedRead split bad).injective (le_antisymm hLe hGe)
+  change (if h : S.Nonempty then some (S.min' h) else none) = _
+  rw [dif_pos hS]
+  exact congrArg some hEq
+
 /-- Charge a designated collection of first-high physical cut locations
 to their common per-cut reference budget. -/
 theorem oneBad_firstHigh_reference_mass_le_reindex {J H O : Type*} [Fintype J] [Fintype H] [Fintype O]

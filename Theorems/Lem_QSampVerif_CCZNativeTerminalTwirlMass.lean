@@ -17,7 +17,9 @@ private abbrev Bank (v : ℕ) := Fin (14*3+14*6) → Report v
 private abbrev LivePads (v : ℕ) := Fin 14 → Fin 3 → Report v × Report v
 private abbrev DeadPads (v : ℕ) := Fin 14 → UseDiscardedPads (Report v × Report v)
 
-private theorem tensor_traceExtracted {A R : Type*} [Fintype A] (u : A → ℂ) (aux : R → ℂ) :
+/-- Tracing one factor of a product amplitude retains the other density
+with the squared norm of the traced amplitude. -/
+theorem traceExtracted_tensorAmplitude {A R : Type*} [Fintype A] (u : A → ℂ) (aux : R → ℂ) :
     traceExtracted (amplitudeDensity (fun p : A × R => u p.1 * aux p.2)) =
       ((nativePlainMass u : ℝ) : ℂ) • amplitudeDensity aux := by
   have hNorm (a : A) : u a * star (u a) = ((‖u a‖ ^ 2 : ℝ) : ℂ) := by
@@ -75,7 +77,7 @@ theorem nativeUseLayerTerminalPadMatrix_referenceMass {Ref Out : Type*}
   change a * (∑ l : LivePads v, ∑ d : DeadPads v, nativePlainMass (G *ᵥ (P l d *ᵥ χ))) = _
   simp only [hTerm, ← refMass_sum, ← refMass_realScale]
   change refMass S G = _
-  rw [hAverage,hPlain,tensor_traceExtracted,liveReference_realScale]
+  rw [hAverage,hPlain,traceExtracted_tensorAmplitude,liveReference_realScale]
   have hScale := congrFun (congrFun (Matrix.submatrix_smul (nativePlainMass u : ℂ)
     (liveReference (Bank v) (amplitudeDensity aux))) E) E
   rw [hScale]

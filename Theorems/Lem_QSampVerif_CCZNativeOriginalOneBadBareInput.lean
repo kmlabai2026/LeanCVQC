@@ -82,6 +82,18 @@ noncomputable def originalNodeOneBadChildColumn {R : Type*} (v : ℕ) (bad : Fin
     (magic : CoordinateTriple v → ℂ) (η : R → ℂ) (a : Fin 14 → RegisterBasis v 3) (r : R) : ℂ :=
   magic (a bad) * (∏ i : Good bad, idealChild v (a i)) * η r
 
+/-- An original node with all fourteen ideal children is the same
+one-coordinate input with any ideal child as its distinguished slot. -/
+theorem originalNodeOneBadChildColumn_allGood {R : Type*} (v : ℕ) (bad : Fin 14)
+    (η : R → ℂ) (a : Fin 14 → RegisterBasis v 3) (r : R) :
+    originalNodeOneBadChildColumn v bad
+      (authenticatedMagicColumn (Equiv.refl _) (fun _ => ⟨0,0⟩)) η a r =
+      (∏ i, authenticatedMagicColumn (Equiv.refl _) (fun _ => ⟨0,0⟩) (a i)) * η r := by
+  let f (i : Fin 14) := idealChild v (a i)
+  change (f bad * ∏ i : Good bad, f i.1) * η r = (∏ i, f i) * η r
+  rw [Fintype.prod_eq_mul_prod_compl bad]
+  rw [Finset.prod_subtype ({bad}ᶜ) (fun i => by simp : ∀ i, i ∈ ({bad}ᶜ : Finset (Fin 14)) ↔ i ≠ bad) f]
+
 private theorem originalOuterPlus_ref {R : Type*} (η : R → ℂ) (b : Qubits 42) (r : R) :
     encodeThree (fun _ t => (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)^6 * η t) (transversalBasis b) r =
       outerEncodedPlus b * η r := by
