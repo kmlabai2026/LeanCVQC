@@ -13,7 +13,8 @@ open QAlgorithms QAlgorithms.Complexity RealCompilerLayout TrapCode CCZInjection
 open HNTest.NativeMeasurement
 open scoped Classical Matrix MatrixOrder ComplexOrder
 
-private theorem centerAccepted_comp_equiv {O W : Type*} [Fintype O] [Fintype W]
+/-- Relabeling the finite output alphabet preserves the centered accepted mass. -/
+theorem centerAccepted_comp_equiv {O W : Type*} [Fintype O] [Fintype W]
     (e : O ≃ W) (target output : W → ℂ) :
     acceptedL1 (centerAccepted (target ∘ e) (output ∘ e)) = acceptedL1 (centerAccepted target output) := by
   have hSum : (∑ i : O, (output ∘ e) i) = ∑ i : W, output i := e.sum_comp output
