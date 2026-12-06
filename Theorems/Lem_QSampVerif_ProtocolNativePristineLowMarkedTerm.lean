@@ -15,14 +15,20 @@ open scoped Classical Matrix MatrixOrder ComplexOrder
 
 attribute [local irreducible] protocolPreparationFrontSetup protocolRosterPlansFromTape
 
-/-- Canonical marked-term orientation components on the exact tag law.
-The split depends on the source geometry, family and original raw
-paths, while the argument supplies the terminal readout. -/
-noncomputable def nativeSourceCanonicalPristineLowParts {S : QFHEScheme}
+/-- The shared chart for one marked source term. Its raw windows, label
+coordinates, and starting density are independent of the terminal test. -/
+noncomputable def withNativeSourceCanonicalPristineChart {S : QFHEScheme} {B : Type*} (empty : B)
     (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
     (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
-    (reference : Question 9) (anchor : Fin N → Fin 9) (t : ℝ) (T : Finset (Fin p.modes.length))
-    (f : ↥T → SourceDefectFamily) (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ) : ℝ × ℝ :=
+    (anchor : Fin N → Fin 9) (T : Finset (Fin p.modes.length)) (f : ↥T → SourceDefectFamily)
+    (read : ∀ (pick : ℕ → Bool) (marks : Finset (RSPTagVertex p.side))
+      (hFull : (rspSourceKeepWindows pick (p.side*p.side) N).before.length = p.side*p.side)
+      (_anchor : ℕ → Fin 9) (request : (Fin N → Fin 8 → Axis) → ℕ → RSPAttemptRequest)
+      (_hRequests : ∀ a, sourceRequestPrepares (request a) = pick)
+      (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (_hInput : 0 ≤ input)
+      (modes : Fin (rspSourceKeepWindows pick (p.side*p.side) N).before.length → Option SourceDefectFamily)
+      (_hMarked : ∀ i, (modes i).isSome = true ↔ (nativeSourcePristineRetainedOrder pick hFull).symm i ∈ marks),
+      (Fin (NativeSourceCheckedCount p.side marks) → RSPTagPairLabel) → B) : B :=
   let coins (axes : Fin N → Fin 8 → Axis) := rspSourceSectionCoins (nativeSourceSetupFromTagAxes p.bits N setupCoins axes) cipher
   let pick := rspIndexedChoice p.calibration p.modes.length p.defect (coins (fun _ _ => Z))
   let windows := rspSourceKeepWindows pick (p.side*p.side) N
@@ -43,9 +49,54 @@ noncomputable def nativeSourceCanonicalPristineLowParts {S : QFHEScheme}
     let input := Matrix.vecMulVec ψ (star ψ)
     let hInput : 0 ≤ input := (Matrix.posSemidef_vecMulVec_self_star ψ).nonneg
     let initial : Fin (NativeSourceCheckedCount p.side marks) → RSPTagPairLabel := fun _ => ((Z,false),(Z,false))
-    nativeSourcePristineLowParts P S p.security p.depth pick reference marks hFull (sourceFirstDecoder p.evalCode)
-      (nativeSourceWindowKeptAnchor windows anchor) request hRequests input hInput t effect modes hMarked initial
-  else (0,0)
+    read pick marks hFull (nativeSourceWindowKeptAnchor windows anchor) request hRequests input hInput modes hMarked initial
+  else empty
+
+/-- Canonical marked-term orientation components on the exact tag law. -/
+noncomputable def nativeSourceCanonicalPristineLowParts {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (t : ℝ) (T : Finset (Fin p.modes.length))
+    (f : ↥T → SourceDefectFamily) (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ) : ℝ × ℝ :=
+  withNativeSourceCanonicalPristineChart (0,0) P p N hK setupCoins cipher anchor T f
+    fun pick marks hFull kept req hReq input hInput modes hMarked initial =>
+      nativeSourcePristineLowParts P S p.security p.depth pick reference marks hFull (sourceFirstDecoder p.evalCode)
+        kept req hReq input hInput t effect modes hMarked initial
+
+/-- The signed low term exposes each admitted raw orientation and its
+checked labels before applying the complex terminal trace. -/
+noncomputable def nativeSourceCanonicalPristineLowReadout {S : QFHEScheme} {B : Type*} [AddCommMonoid B] [Module ℝ B]
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (t : ℝ) (T : Finset (Fin p.modes.length))
+    (f : ↥T → SourceDefectFamily)
+    (read : ∀ (pick : ℕ → Bool) (marks : Finset (RSPTagVertex p.side))
+      (_hFull : (rspSourceKeepWindows pick (p.side*p.side) N).before.length = p.side*p.side)
+      (modes : Fin (rspSourceKeepWindows pick (p.side*p.side) N).before.length → Option SourceDefectFamily)
+        (path : NativeSourceLowFixedPath P S p.security p.depth (rspSourceKeepWindows pick (p.side*p.side) N) modes),
+      p.side*p.side ≤ (path.log (p.side*p.side)).retained.length →
+      (Fin (p.side*p.side) → Bool) → (Fin (NativeSourceCheckedCount p.side marks) → RSPTagPairLabel) →
+      RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ → B) : B :=
+  withNativeSourceCanonicalPristineChart 0 P p N hK setupCoins cipher anchor T f
+    fun pick marks hFull kept req hReq input hInput modes hMarked initial =>
+      nativeSourcePristineLowFold P S p.security p.depth pick reference marks hFull (sourceFirstDecoder p.evalCode)
+        kept req hReq modes hMarked initial fun path hKeep =>
+      path.smallOrientationFold hFull hKeep input hInput marks t (read pick marks hFull modes path hKeep)
+
+theorem nativeSourceCanonicalPristineLowParts_re {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (t : ℝ) (T : Finset (Fin p.modes.length))
+    (f : ↥T → SourceDefectFamily) (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ) :
+    (nativeSourceCanonicalPristineLowParts P p N hK setupCoins cipher reference anchor t T f effect).2 =
+    (nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f
+      (fun _ _ _ _ _ _ _ _ log ρ => (effect log * ρ).trace)).re := by
+  unfold nativeSourceCanonicalPristineLowParts nativeSourceCanonicalPristineLowReadout withNativeSourceCanonicalPristineChart
+  dsimp only
+  split
+  · exact nativeSourcePristineLowParts_re P S p.security p.depth _ reference _ _ (sourceFirstDecoder p.evalCode)
+      _ _ _ _ _ _ effect _ _ _
+  · rfl
 
 /-- The canonical exact-tag small-minority term has one output independent
 of the weight applied to the accepted original verifier words. -/
@@ -83,14 +134,14 @@ theorem protocolNativeCanonicalPristineLowParts_weighted {S : QFHEScheme}
     have hRead (w : O → ℝ) : read w = (nativeSourcePristineLowParts P S p.security p.depth pick reference marks hFull
         (sourceFirstDecoder p.evalCode) (nativeSourceWindowKeptAnchor windows anchor) request hRequests input hInput t
         (protocolGroupedSourceEffect S p V x P decode w later) modes hMarked initial).2 := by
-      unfold read nativeSourceCanonicalPristineLowParts
+      unfold read nativeSourceCanonicalPristineLowParts withNativeSourceCanonicalPristineChart
       dsimp only
       rw [dif_pos hFull]
     simp only [hRead]
     exact protocolNativePristineLowParts_weighted P S p.security p.depth pick reference marks hFull (sourceFirstDecoder p.evalCode)
       (nativeSourceWindowKeptAnchor windows anchor) request hRequests input hInput t p V x later decode weight modes hMarked initial
   · have hZero (w : O → ℝ) : read w = 0 := by
-      unfold read nativeSourceCanonicalPristineLowParts
+      unfold read nativeSourceCanonicalPristineLowParts withNativeSourceCanonicalPristineChart
       dsimp only
       rw [dif_neg hFull]
     simp only [hZero,mul_zero,Finset.sum_const_zero]
@@ -187,7 +238,7 @@ theorem protocolNativePristineLowMarkedTerm
         (nativeSourceOriginalTagSetup_controls setupCoins a (fun _ _ => Z) cipher p.calibration p.defect p.modes).1
     have hParts : parts = nativeSourcePristineLowParts P S p.security p.depth pick reference marks hFull
         (sourceFirstDecoder p.evalCode) keptAnchor request hRequests (Matrix.vecMulVec ψ (star ψ)) hψ t effect modes hMarked initial := by
-      unfold parts nativeSourceCanonicalPristineLowParts
+      unfold parts nativeSourceCanonicalPristineLowParts withNativeSourceCanonicalPristineChart
       dsimp only
       rw [dif_pos hFull]
     rw [hParts]
@@ -200,7 +251,7 @@ theorem protocolNativePristineLowMarkedTerm
       unfold nativeSourceCanonicalLowPayoffs nativeSourceLowPayoffsAtRequest
       rw [dif_neg (fun h => hShort ((congrArg (fun w : RSPKeepWindows => w.before.length) (hClock axes)).symm.trans h))]
     have hParts : parts = (0,0) := by
-      unfold parts nativeSourceCanonicalPristineLowParts
+      unfold parts nativeSourceCanonicalPristineLowParts withNativeSourceCanonicalPristineChart
       dsimp only
       rw [dif_neg hFull]
     rw [hParts]

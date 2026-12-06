@@ -35,6 +35,27 @@ variable {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
 
 private abbrev EndDensity (n r : ℕ) := Matrix (Qubits (nativeSourceWidth n (r*r))) (Qubits (nativeSourceWidth n (r*r))) ℂ
 
+/-- Sum the admitted original small-minority paths before choosing a
+terminal observable. Each row retains the orientation and checked labels. -/
+noncomputable def NativeSourceLowFixedPath.smallOrientationFold
+    {P : Prover} {windows : RSPKeepWindows} {family : Fin windows.before.length → Option SourceDefectFamily}
+    (p : NativeSourceLowFixedPath P S κ L windows family)
+    (hLen : windows.before.length = r*r) (hKeep : r*r ≤ (p.log (r*r)).retained.length)
+    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input)
+    (marks : Finset (RSPTagVertex r)) (t : ℝ) {B : Type*} [AddCommMonoid B] [Module ℝ B]
+    (f : (Fin (r*r) → Bool) → (Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) →
+      RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ → B) : B :=
+  let T := cast (congrArg (fun k => Matrix (Qubits (nativeSourceWidth P.n k)) (Qubits (nativeSourceWidth P.n k)) ℂ) hLen)
+    p.trailing.2
+  let I (i : Fin (r*r)) := NativeSourceMarkedSideKrausIndex S κ L (nativeOriginalRetainedStep P windows false i.val)
+  let X := p.orientationHistory hLen hKeep input hInput false
+  let right (i : Fin (r*r)) := (p.retained (Fin.cast hLen.symm i) true).marked
+  let A := Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel
+  let Xs (s : Fin (r*r) → Bool) : NativeSourceOrientationHistory S κ L P.n r I := {X with copied := s}
+  let W := nativeSourceFixedOrientationWeight (marks.map (rspTagVertexOrder r).toEmbedding)
+  ∑ s ∈ Finset.univ.filter (fun s => (tagMinority marks ((Xs s).orientation marks) : ℝ) < t),
+    W • ∑ a : A, f s a (X.log.withCheckedTags r marks a) ((Xs s).signedCoreDensity marks a right T)
+
 /-- The original signed Bell payoff on a fixed raw background, split by
 the recorded orientations outside the marked sites. Both terms sum the
 same independent checked labels through the same terminal effect. -/
@@ -46,16 +67,24 @@ noncomputable def NativeSourceLowFixedPath.checkedOrientationPayoffs
     (marks : Finset (RSPTagVertex r)) (t : ℝ) (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ) : ℝ × ℝ :=
   let T := cast (congrArg (fun k => Matrix (Qubits (nativeSourceWidth P.n k)) (Qubits (nativeSourceWidth P.n k)) ℂ) hLen)
     p.trailing.2
-  let I (i : Fin (r*r)) := NativeSourceMarkedSideKrausIndex S κ L (nativeOriginalRetainedStep P windows false i.val)
   let X := p.orientationHistory hLen hKeep input hInput false
   let right (i : Fin (r*r)) := (p.retained (Fin.cast hLen.symm i) true).marked
-  let A := Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel
-  let E (a : A) := effect (X.log.withCheckedTags r marks a)
-  let Xs (s : Fin (r*r) → Bool) : NativeSourceOrientationHistory S κ L P.n r I := {X with copied := s}
-  let W := nativeSourceFixedOrientationWeight (marks.map (rspTagVertexOrder r).toEmbedding)
+  let E (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) := effect (X.log.withCheckedTags r marks a)
   (X.groupedMinorityMass marks t right T E,
-    ∑ s ∈ Finset.univ.filter (fun s => (tagMinority marks ((Xs s).orientation marks) : ℝ) < t),
-      W * ∑ a : A, (E a * (Xs s).signedCoreDensity marks a right T).trace.re)
+    p.smallOrientationFold hLen hKeep input hInput marks t (fun _ _ log ρ => (effect log * ρ).trace.re))
+
+theorem NativeSourceLowFixedPath.smallOrientationFold_map
+    {P : Prover} {windows : RSPKeepWindows} {family : Fin windows.before.length → Option SourceDefectFamily}
+    (p : NativeSourceLowFixedPath P S κ L windows family)
+    (hLen : windows.before.length = r*r) (hKeep : r*r ≤ (p.log (r*r)).retained.length)
+    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input)
+    (marks : Finset (RSPTagVertex r)) (t : ℝ) {B D : Type*}
+    [AddCommMonoid B] [Module ℝ B] [AddCommMonoid D] [Module ℝ D]
+    (f : (Fin (r*r) → Bool) → (Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) →
+      RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ → B) (g : B →ₗ[ℝ] D) :
+    g (p.smallOrientationFold hLen hKeep input hInput marks t f) =
+      p.smallOrientationFold hLen hKeep input hInput marks t (fun s a log ρ => g (f s a log ρ)) := by
+  simp only [NativeSourceLowFixedPath.smallOrientationFold, map_sum, map_smul]
 
 /-- A Bell split on a fixed raw background reads the exact source
 densities from each resampled original path. The geometric-mean

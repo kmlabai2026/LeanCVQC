@@ -85,7 +85,7 @@ theorem protocolNativePristineLowParts_weighted {r N : ℕ} [NeZero r]
       request hRequest input hInput t (E w) family hMarked initial).2
     read weight = ∑ o : O, weight o * read (fun i => if i = o then 1 else 0) := by
   intro windows count order family hMarked initial E read
-  simp only [read,nativeSourcePristineLowParts,Prod.snd,E]
+  simp only [read,nativeSourcePristineLowParts,nativeSourcePristineLowFold,E,smul_eq_mul]
   simp only [protocolNativeCheckedOrientationOutput_weighted (weight := weight),Finset.mul_sum]
   rw [Finset.sum_comm]
   apply Finset.sum_congr rfl

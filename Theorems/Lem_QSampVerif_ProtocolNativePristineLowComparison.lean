@@ -27,6 +27,28 @@ noncomputable def protocolNativePristineLowValue {S : QFHEScheme}
     ∑ f : ↥T → SourceDefectFamily, (∏ i : ↥T, sourceDefectCoefficient (f i)) *
       (w*∑ b : B, (nativeSourceCanonicalPristineLowParts P p N hK b cipher reference anchor t T f effect).2)
 
+/-- Keep each signed source trace complex across the full marked expansion. -/
+noncomputable def protocolNativePristineLowAmplitude {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (read : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ → ℂ) : ℂ :=
+  let B := Fin N → NativeSourceSetupWithoutTags p.bits
+  let t := 256*(p.defect : ℝ)
+  let w := (Fintype.card B : ℝ)⁻¹
+  ∑ j ∈ Finset.range p.defect, ∑ T ∈ (Finset.univ : Finset (Fin p.modes.length)).powersetCard j,
+    ∑ f : ↥T → SourceDefectFamily, (∏ i : ↥T, sourceDefectCoefficient (f i)) •
+      (w • ∑ b : B, nativeSourceCanonicalPristineLowReadout P p N hK b cipher reference anchor t T f
+        (fun _ _ _ _ _ _ _ _ => read))
+
+theorem protocolNativePristineLowValue_re {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ) :
+    protocolNativePristineLowValue P p N hK reference anchor cipher effect =
+      (protocolNativePristineLowAmplitude P p N hK reference anchor cipher (fun log ρ => (effect log * ρ).trace)).re := by
+  simp only [protocolNativePristineLowValue, protocolNativePristineLowAmplitude, Complex.re_sum, Complex.smul_re, smul_eq_mul,
+    nativeSourceCanonicalPristineLowParts_re]
+
 /-- The signed canonical consistent-orientation output is common to
 all weighted tests of the original verifier's accepted words. -/
 theorem protocolNativePristineLowValue_weighted {S : QFHEScheme}

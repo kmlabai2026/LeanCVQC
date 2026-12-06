@@ -9,25 +9,23 @@ namespace QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
 open QAlgorithms QAlgorithms.Complexity NativeMeasurement
 open scoped Classical Matrix MatrixOrder ComplexOrder
 
-/-- The two signed orientation contributions on the original exact
-private tag law. All chart construction here depends only on the
-physical source paths. The caller chooses only their terminal effect. -/
-noncomputable def nativeSourcePristineLowParts {r N : ℕ} [NeZero r]
+/-- Sum the original exact private-tag chart while retaining each raw
+path together with the proof that all kept source sites are present. -/
+noncomputable def nativeSourcePristineLowFold {r N : ℕ} [NeZero r]
+    {B : Type*} [AddCommMonoid B] [Module ℝ B]
     (P : Prover) (S : QFHEScheme) (κ L : ℕ) (pick : ℕ → Bool) (reference : Question 9)
     (marks : Finset (RSPTagVertex r)) (hLen : (rspSourceKeepWindows pick (r*r) N).before.length = r*r)
     (decode : RSPFirstDecoder) (anchor : ℕ → Fin 9)
     (request : (Fin N → Fin 8 → Axis) → ℕ → RSPAttemptRequest)
-    (hRequest : ∀ axes, sourceRequestPrepares (request axes) = pick)
-    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input) (t : ℝ)
-    (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ) :
+    (hRequest : ∀ axes, sourceRequestPrepares (request axes) = pick) :
     let windows := rspSourceKeepWindows pick (r*r) N
     let count := windows.before.length
     let order := nativeSourcePristineRetainedOrder pick hLen
     ∀ (family : Fin count → Option SourceDefectFamily)
-      (hMarked : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks),
+      (_hMarked : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks),
     (Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) →
-    ℝ × ℝ := by
-  intro windows count order family hMarked initial
+    (∀ p : NativeSourceLowFixedPath P S κ L windows family, r*r ≤ (p.log (r*r)).retained.length → B) → B := by
+  intro windows count order family hMarked initial f
   let e := nativeSourcePristineAttemptEmbedding marks pick N hLen
   let chart := nativeSourcePristineLabelEquiv r marks
   let tickets := nativeSourceExactTagTicketSplit e
@@ -58,8 +56,75 @@ noncomputable def nativeSourcePristineLowParts {r N : ℕ} [NeZero r]
       rw [hRequest]
       exact (rspSourceKeepWindows_spec pick (r*r) N).1
     exact (((path cell).retained_length (r*r) N (rspSourceKeepWindows_spec pick (r*r) N).2 hWindows).trans hLen).ge
-  let part (cell : Cell) := (path cell).checkedOrientationPayoffs hLen (hKeep cell) input hInput marks t effect
   let coeff := ((1 : ℝ)/Fintype.card (Fin 8 → Axis))^N
-  exact (∑ cell ∈ cells, coeff * (part cell).1, ∑ cell ∈ cells, coeff * (part cell).2)
+  exact ∑ cell ∈ cells, coeff • f (path cell) (hKeep cell)
+
+/-- The two signed orientation contributions on the original exact
+private tag law use the same physical chart. -/
+noncomputable def nativeSourcePristineLowParts {r N : ℕ} [NeZero r]
+    (P : Prover) (S : QFHEScheme) (κ L : ℕ) (pick : ℕ → Bool) (reference : Question 9)
+    (marks : Finset (RSPTagVertex r)) (hLen : (rspSourceKeepWindows pick (r*r) N).before.length = r*r)
+    (decode : RSPFirstDecoder) (anchor : ℕ → Fin 9)
+    (request : (Fin N → Fin 8 → Axis) → ℕ → RSPAttemptRequest)
+    (hRequest : ∀ axes, sourceRequestPrepares (request axes) = pick)
+    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input) (t : ℝ)
+    (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ) :
+    let windows := rspSourceKeepWindows pick (r*r) N
+    let count := windows.before.length
+    let order := nativeSourcePristineRetainedOrder pick hLen
+    ∀ (family : Fin count → Option SourceDefectFamily)
+      (_hMarked : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks),
+    (Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) → ℝ × ℝ :=
+  fun family hMarked initial =>
+    let fold := nativeSourcePristineLowFold P S κ L pick reference marks hLen decode anchor request hRequest
+      family hMarked initial
+    (fold fun p hKeep => (p.checkedOrientationPayoffs hLen hKeep input hInput marks t effect).1,
+     fold fun p hKeep => (p.checkedOrientationPayoffs hLen hKeep input hInput marks t effect).2)
+
+theorem nativeSourcePristineLowFold_map {r N : ℕ} [NeZero r] {B D : Type*}
+    [AddCommMonoid B] [Module ℝ B] [AddCommMonoid D] [Module ℝ D]
+    (P : Prover) (S : QFHEScheme) (κ L : ℕ) (pick : ℕ → Bool) (reference : Question 9)
+    (marks : Finset (RSPTagVertex r)) (hLen : (rspSourceKeepWindows pick (r*r) N).before.length = r*r)
+    (decode : RSPFirstDecoder) (anchor : ℕ → Fin 9)
+    (request : (Fin N → Fin 8 → Axis) → ℕ → RSPAttemptRequest)
+    (hRequest : ∀ axes, sourceRequestPrepares (request axes) = pick) :
+    let windows := rspSourceKeepWindows pick (r*r) N
+    let order := nativeSourcePristineRetainedOrder pick hLen
+    ∀ (family : Fin windows.before.length → Option SourceDefectFamily)
+      (hMarked : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks)
+      (initial : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+      (f : ∀ p : NativeSourceLowFixedPath P S κ L windows family, r*r ≤ (p.log (r*r)).retained.length → B)
+      (g : B →ₗ[ℝ] D),
+    g (nativeSourcePristineLowFold P S κ L pick reference marks hLen decode anchor request hRequest family hMarked initial f) =
+      nativeSourcePristineLowFold P S κ L pick reference marks hLen decode anchor request hRequest family hMarked initial
+        (fun p hKeep => g (f p hKeep)) := by
+  intros
+  simp only [nativeSourcePristineLowFold, map_sum, map_smul]
+
+/-- The real canonical payoff is the real part of the same sum taken
+over the complete complex signed source terms. -/
+theorem nativeSourcePristineLowParts_re {r N : ℕ} [NeZero r]
+    (P : Prover) (S : QFHEScheme) (κ L : ℕ) (pick : ℕ → Bool) (reference : Question 9)
+    (marks : Finset (RSPTagVertex r)) (hLen : (rspSourceKeepWindows pick (r*r) N).before.length = r*r)
+    (decode : RSPFirstDecoder) (anchor : ℕ → Fin 9)
+    (request : (Fin N → Fin 8 → Axis) → ℕ → RSPAttemptRequest)
+    (hRequest : ∀ axes, sourceRequestPrepares (request axes) = pick)
+    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input) (t : ℝ)
+    (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ) :
+    let windows := rspSourceKeepWindows pick (r*r) N
+    let order := nativeSourcePristineRetainedOrder pick hLen
+    ∀ (family : Fin windows.before.length → Option SourceDefectFamily)
+      (hMarked : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks)
+      (initial : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel),
+    (nativeSourcePristineLowParts P S κ L pick reference marks hLen decode anchor request hRequest input hInput t effect
+      family hMarked initial).2 =
+    (nativeSourcePristineLowFold P S κ L pick reference marks hLen decode anchor request hRequest family hMarked initial
+      (fun p hKeep => p.smallOrientationFold hLen hKeep input hInput marks t (fun _ _ log ρ => (effect log * ρ).trace))).re := by
+  intro windows order family hMarked initial
+  change _ = Complex.reLm _
+  rw [nativeSourcePristineLowFold_map]
+  simp only [nativeSourcePristineLowParts, NativeSourceLowFixedPath.checkedOrientationPayoffs,
+    NativeSourceLowFixedPath.smallOrientationFold_map]
+  rfl
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
