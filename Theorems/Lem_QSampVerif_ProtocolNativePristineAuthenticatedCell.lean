@@ -51,7 +51,7 @@ theorem protocolNativePristinePhysicalSourceBranch_authenticatedCell {O : Type*}
     (hAcceptPrior : ∀ lam C tape tr, let x := commonInput lam C
       (V.output (V.view x tape tr)).isSome = true →
       (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true)
-    (P : Prover) (lam : ℕ) (C : TargetCircuit) (decode : Str → Option O) (o : O) (referenceTape : Str)
+    (P : Prover) (lam : ℕ) (C : TargetCircuit) (decode : Str → Option O) (referenceTape : Str)
     {t : ℕ} (q : Fin t → Fin 4) :
     let x := commonInput lam C
     let boundary := (offset x).length
@@ -123,7 +123,7 @@ theorem protocolNativePristinePhysicalSourceBranch_authenticatedCell {O : Type*}
     let tail (c : Fin m → Ticket) (u : Unused) := cast (congrArg (fun k => Matrix
         (Qubits (nativeSourceWidth P.n k)) (Qubits (nativeSourceWidth P.n k)) ℂ) hFull) (refill c u).trailing.2
     let majority := nativeSourceMajority r marks (nativeSourceCopiedOrientation marks copied)
-    let physical (axis : AxisBook) (comp : Comp) (pad : Pad) (mask : Mask) : ℂ :=
+    let physical (o : O) (axis : AxisBook) (comp : Comp) (pad : Pad) (mask : Mask) : ℂ :=
       let later := List.ofFn (originalRSPGraphSeedWord pad)++List.ofFn mask++after
       let c := ticket axis comp pad
       let u := (F comp).2
@@ -145,17 +145,18 @@ theorem protocolNativePristinePhysicalSourceBranch_authenticatedCell {O : Type*}
         K ≤ (rl seed).retained.length ∧ rspAttemptChecks p.calibration p.defect K (rl seed) = true ∧
         rspVerifierTagMessage r (rl seed) = rspVerifierTagMessage r priorLog ∧
         ∀ raw, rspTagReplyAccepted r (rl seed) raw = rspTagReplyAccepted r priorLog raw) ∧
-      let read (seed : Seed m) (u : Unused) : ℂ :=
-        let c : Fin m → Ticket := originalRSPGraphSeedTickets mode seed.1
-        protocolNativeGraphSourcePauliOnSeed (S := S) (κ := p.security) (L := p.depth) (r := r) (t := t) (I := I)
-          front prior V P lam C (Nat.mul 2 N) bits decode o plans hSize
-          (X c u) marks tags (other c u) (tail c u) small (zeroState P.n) majority q (rwitness seed) (rl seed)
-      (Fintype.card AxisBook : ℂ)⁻¹ • ∑ axis : AxisBook, ∑ comp : Comp,
-        (Fintype.card Pad : ℂ)⁻¹ • ∑ pad : Pad, (Fintype.card Mask : ℂ)⁻¹ • ∑ mask : Mask, physical axis comp pad mask =
-      ((Fintype.card Comp : ℂ)*(2 : ℂ)^active.card) • ((Fintype.card Unused : ℂ)⁻¹ • ∑ u : Unused,
-        (Fintype.card (Seed m) : ℂ)⁻¹ • ∑ seed : Seed m,
-          if (fun j : ↥active => (nativeSourceComputationKeyAxisReply (mode j.val) (seed.1 j.val)).2) = word then
-            read seed u else 0) := by
+      ∀ o : O,
+        let read (seed : Seed m) (u : Unused) : ℂ :=
+          let c : Fin m → Ticket := originalRSPGraphSeedTickets mode seed.1
+          protocolNativeGraphSourcePauliOnSeed (S := S) (κ := p.security) (L := p.depth) (r := r) (t := t) (I := I)
+            front prior V P lam C (Nat.mul 2 N) bits decode o plans hSize
+            (X c u) marks tags (other c u) (tail c u) small (zeroState P.n) majority q (rwitness seed) (rl seed)
+        (Fintype.card AxisBook : ℂ)⁻¹ • ∑ axis : AxisBook, ∑ comp : Comp,
+          (Fintype.card Pad : ℂ)⁻¹ • ∑ pad : Pad, (Fintype.card Mask : ℂ)⁻¹ • ∑ mask : Mask, physical o axis comp pad mask =
+        ((Fintype.card Comp : ℂ)*(2 : ℂ)^active.card) • ((Fintype.card Unused : ℂ)⁻¹ • ∑ u : Unused,
+          (Fintype.card (Seed m) : ℂ)⁻¹ • ∑ seed : Seed m,
+            if (fun j : ↥active => (nativeSourceComputationKeyAxisReply (mode j.val) (seed.1 j.val)).2) = word then
+              read seed u else 0) := by
   intro x boundary plans p hPublic r inst K hK N bits m cap after advice hCode packetSize data gates reports hPackets hReport hNine
     marks tags copied setupCoins cipher coins pick windows defects path hSlot hFull hMarked hRequest hDecode hScore
     hSize hFit site mode addr active Comp Unused AxisBook Pad Mask F word bitsAt ticket unused request answer refill hKeep
@@ -176,6 +177,7 @@ theorem protocolNativePristinePhysicalSourceBranch_authenticatedCell {O : Type*}
   have hFamily := hPassed.choose_spec.choose_spec.1
   have hCell := hPassed.choose_spec.choose_spec.2
   refine ⟨rl,rwitness,hFamily,?_⟩
+  intro o
   let G := nativeSourceComputationKeyTableRegroup mode
   have hCompatible (axis : AxisBook) (comp : Comp) (pad : Pad) : ∀ j : Fin m, (defects (j.castLE hSlot)).isSome = true →
       nativeSourceLowActiveKeptLabel (defects (j.castLE hSlot)) (path.raw (j.castLE hSlot)).2 0 = (ticket axis comp pad j).1.2 := by
