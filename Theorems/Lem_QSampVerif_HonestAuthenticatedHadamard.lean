@@ -107,6 +107,17 @@ private theorem hadamardCoeff_weight (v : ℕ) (π : Equiv.Perm (Positions v))
     mul_pow, inv_pow]
   ring
 
+/-- Changing the retained receiver key preserves the weight of each
+fixed original physical Hadamard reply. -/
+theorem authenticatedHadamardScale_receiver_weight (v : ℕ) (π : Equiv.Perm (Positions v))
+    (input first second other : Pad (Positions v)) (raw : Report v × Report v) :
+    ‖authenticatedHadamardScale v π input first second raw‖ ^ 2 =
+      ‖authenticatedHadamardScale v π input first other raw‖ ^ 2 := by
+  unfold authenticatedHadamardScale
+  cases h : decodeBell v π input first raw with
+  | none => rfl
+  | some b => simp only [hadamardCoeff_weight]
+
 private theorem someWeight {Ω : Type*} [Fintype Ω] (d : Ω → Option Bool) (s : Ω → ℂ)
     (h : ∀ b, reportWeight d s b = 1) :
     (∑ r, if (d r).isSome then ‖s r‖^2 else 0) = 2 := by

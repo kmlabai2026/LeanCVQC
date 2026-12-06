@@ -15,7 +15,7 @@ open scoped Classical Matrix Kronecker
 attribute [local irreducible] nativeOriginalSyndromePadTape nativeOriginalSyndromePrepare
   nativeOriginalSyndromeRetainedInput nodeSyndromeInputKeyEquiv
 
-private theorem matrixTensorIdentity_mulVec {A B : Type*} [Fintype A] [Fintype B] [DecidableEq B]
+theorem matrixTensorIdentity_mulVec {A B : Type*} [Fintype A] [Fintype B] [DecidableEq B]
     (T : Matrix A A ℂ) (f : A × B → ℂ) (a : A) (b : B) :
     ((T ⊗ₖ (1 : Matrix B B ℂ)) *ᵥ f) (a,b) = (T *ᵥ fun c => f (c,b)) a := by
   simp only [Matrix.mulVec,dotProduct,Fintype.sum_prod_type,Matrix.kroneckerMap_apply,Matrix.one_apply]
