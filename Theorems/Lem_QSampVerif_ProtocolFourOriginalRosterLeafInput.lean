@@ -20,11 +20,11 @@ private abbrev Key (n : ℕ) := Word n × Word n
 private abbrev RosterLeaves (jobs : List PreparationTreeKind) (d : ℕ) :=
   Σ j : Fin jobs.length, Fin (jobs[j].realCopies d)
 
-private def fourLeafIndex {jobs : List PreparationTreeKind} (d : ℕ) (i : FourJobs jobs) :
+def fourLeafIndex {jobs : List PreparationTreeKind} (d : ℕ) (i : FourJobs jobs) :
     Fin (4^d) ≃ Fin (jobs[originalRosterJobIndex jobs i].realCopies d) :=
   finCongr ((jobs[originalRosterJobIndex jobs i].realCopies_of_four d (originalRosterJobIndex_four i)).symm)
 
-private def fourRosterInitialLive {jobs : List PreparationTreeKind} (d : ℕ) (i : FourJobs jobs) :
+def fourRosterInitialLive {jobs : List PreparationTreeKind} (d : ℕ) (i : FourJobs jobs) :
     FourOriginalLiveLeaf ((fourTreeNodeOrder d).take (fourOriginalRosterProgress d 0 i)) ≃ Fin (4^d) :=
   { toFun := Subtype.val
     invFun := fun l => ⟨l,by
@@ -34,7 +34,7 @@ private def fourRosterInitialLive {jobs : List PreparationTreeKind} (d : ℕ) (i
     left_inv := fun _ => rfl
     right_inv := fun _ => rfl }
 
-private def fourRosterLeafEquiv (jobs : List PreparationTreeKind) (d : ℕ) :
+def fourRosterLeafEquiv (jobs : List PreparationTreeKind) (d : ℕ) :
     (Σ _ : FourJobs jobs, Fin (4^d)) ≃ {a : RosterLeaves jobs d // jobs[a.1] ≠ .ccz} :=
   Equiv.ofBijective (fun a => ⟨⟨originalRosterJobIndex jobs a.1,fourLeafIndex d a.1 a.2⟩,
     originalRosterJobIndex_four a.1⟩) (by
@@ -116,7 +116,7 @@ theorem originalRosterLeafPlace_range :
     exact ⟨⟨i,(fourLeafIndex d i).symm l,u⟩,congrArg (fun l => R.originalWirePlacement
       ⟨originalRosterJobIndex jobs i,l,u⟩) ((fourLeafIndex d i).apply_symm_apply l)⟩
 
-private def fourRosterLeafWords (jobs : List PreparationTreeKind) (v d : ℕ) :
+def fourRosterLeafWords (jobs : List PreparationTreeKind) (v d : ℕ) :
     ((Σ j : FourJobs jobs, Fin (4^d) × Fin (originalRosterWidth jobs v j)) → Bool) ≃
       FourOriginalRosterWords d (originalRosterWidth jobs v) 0 where
   toFun b j l := (bitsEquiv _).symm (fun w => b ⟨j,l.val,w⟩)
