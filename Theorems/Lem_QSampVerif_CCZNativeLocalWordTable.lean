@@ -69,7 +69,8 @@ def nativeUseLocalCut (i : Fin 14) (s : Fin 10) : Fin N := finProdFinEquiv (i,s)
 theorem nativeUseLocalCut_address (i : Fin 14) (s : Fin 10) :
     nativeUseLayerAddress (nativeUseLocalCut i s) = (i,s) := finProdFinEquiv.symm_apply_apply (i,s)
 
-private noncomputable def localWordEquiv (v : ℕ) (i : Fin 14) (s : Fin 10) : W v (nativeUseLocalCut i s) ≃ W v s :=
+/-- The same physical word at its global clock and local instruction. -/
+noncomputable def nativeUseLocalWordEquiv (v : ℕ) (i : Fin 14) (s : Fin 10) : W v (nativeUseLocalCut i s) ≃ W v s :=
   (nativeUseLayerWordEquiv v (nativeUseLocalCut i s)).trans
     (Equiv.cast (congrArg (fun l : Fin 10 => W v l) (congrArg Prod.snd (nativeUseLocalCut_address i s))))
 
@@ -81,7 +82,7 @@ private theorem cast_word_add (v : ℕ) {s t : Fin 10} (e : s = t) (a c : W v s)
   rfl
 
 private theorem localWordEquiv_add (v : ℕ) (i : Fin 14) (s : Fin 10) (a c : W v (nativeUseLocalCut i s)) :
-    localWordEquiv v i s (a+c) = localWordEquiv v i s a + localWordEquiv v i s c := by
+    nativeUseLocalWordEquiv v i s (a+c) = nativeUseLocalWordEquiv v i s a + nativeUseLocalWordEquiv v i s c := by
   let j := nativeUseLocalCut i s
   let e := congrArg Prod.snd (nativeUseLocalCut_address i s)
   let E := Equiv.cast (congrArg (fun l : Fin 10 => W v l) e)
@@ -102,7 +103,7 @@ private theorem local_decode_cast (v : ℕ) (π : Equiv.Perm (Positions v)) (b :
 the original outer Fourier labels. -/
 noncomputable def nativeUseLocalMaskTable (v : ℕ) (i : Fin 14)
     (q : FutureUseMasks (nativeUseLayerGroupWidth v) 0 N) (s : Fin 10) : W v s :=
-  localWordEquiv v i s (futureUseMaskAt v 0 N q (nativeUseLocalCut i s) (by omega)
+  nativeUseLocalWordEquiv v i s (futureUseMaskAt v 0 N q (nativeUseLocalCut i s) (by omega)
     (nativeUseLocalCut i s).isLt).1
 
 /-- The exceptional invocation's own unshifted inner words, retaining
@@ -118,14 +119,14 @@ noncomputable def nativeUseLocalOutcomeTable (v : ℕ)
   let R := nativeUseLayerOriginalRawAt v split tr π raw b
   let A := nativeUseLayerOriginalAcceptAt v split tr π raw b
   let z := futureUseOutcomeAt v R A 0 N y j (by omega) j.isLt
-  refine ⟨localWordEquiv v i s z.val,?_⟩
+  refine ⟨nativeUseLocalWordEquiv v i s z.val,?_⟩
   have ha := (nativeUseLayerOriginalAcceptAt_mem_group v split tr π raw b j (R j) z.val).mp z.property
   have hd := (nativeUseGroupAcceptSet_mem_iff_decode v π (b (nativeUseLayerAddress j).1)
     (nativeUseLayerGroup (nativeUseLayerAddress j).2) (nativeUseLayerWordEquiv v j z.val)).mp ha
   have e := nativeUseLocalCut_address i s
   unfold nativeUseBareAccept
   simp only [Finset.mem_filter,Finset.mem_univ,true_and]
-  unfold localWordEquiv
+  unfold nativeUseLocalWordEquiv
   change nativeUseDecodeWord v π (nativeUseLayerGroup s)
     ((Equiv.cast (congrArg (fun l : Fin 10 => W v l) (congrArg Prod.snd e)))
       (nativeUseLayerWordEquiv v j z.val)) = some (nativeUseLabel (b i) (nativeUseLayerGroup s))
@@ -147,7 +148,7 @@ theorem nativeUseLocalOutcomeTable_word_injective (v : ℕ)
       futureUseOutcomeAt v R A 0 N z j (by omega) j.isLt := by
   intro j R A
   apply Subtype.ext
-  apply (localWordEquiv v i s).injective
+  apply (nativeUseLocalWordEquiv v i s).injective
   exact congrArg Subtype.val h
 
 private theorem cast_dep_word (v : ℕ) (f : ∀ s : Fin 10, W v s) {s t : Fin 10} (e : s = t) :
