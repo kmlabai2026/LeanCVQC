@@ -1,3 +1,4 @@
+import Theorems.Lem_QSampVerif_CCZNativeOriginalOutsideBellRow
 import Theorems.Lem_QSampVerif_CCZNativeOriginalFrontierBellRow
 import Theorems.Lem_QSampVerif_CCZNativeOriginalNormalizedParent
 
@@ -91,5 +92,42 @@ theorem originalNodeFrontierParentRow_normalize {n : ℕ}
     exact Matrix.mulVec_smul ..
   rw [hPad,P.originalNodeFrontierParentRow_smul node member gates reports hDigits hSlots split tr records tail Q i l _ column
     hOrder ρ external hρ,hMass]
+
+/-- Scaling the retained parent leaves the same original outside amplitude. -/
+theorem originalNodeOutsideParentRow_smul {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (records : Use v) (tail : Tail v) (Q : Matrix (Qubits n) (P.OriginalDecoderRetainedBasis node member) ℂ)
+    (i : Inactive v) (l : SyndromeRetiredBank v) (parent : RegisterBasis v 3 → ℂ)
+    (out : QState ambient) (c : ℂ) :
+    P.originalNodeOutsideParentRow node member split tr records tail Q i l (c • parent) out =
+      (↑(‖c‖ ^ 2) : ℂ) • P.originalNodeOutsideParentRow node member split tr records tail Q i l parent out := by
+  unfold originalNodeOutsideParentRow
+  have h : (fun x : Qubits ambient => (c • parent) (fun r => P.decoderPacketReport x (node.retainedPacket member r)) * out x) =
+      c • (fun x : Qubits ambient => parent (fun r => P.decoderPacketReport x (node.retainedPacket member r)) * out x) := by
+    funext x
+    simp only [Pi.smul_apply,smul_eq_mul,mul_assoc]
+  simp only [h,Matrix.mulVec_smul,density_smul,Finset.smul_sum]
+
+/-- Normalize an arbitrary retained parent after its initial mass is charged. -/
+theorem originalNodeOutsideParentRow_normalize {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (records : Use v) (tail : Tail v) (Q : Matrix (Qubits n) (P.OriginalDecoderRetainedBasis node member) ℂ)
+    (i : Inactive v) (l : SyndromeRetiredBank v) (parent fallback : RegisterBasis v 3 → ℂ)
+    (out : QState ambient)
+    (π : Equiv.Perm (Positions v)) (live : RegisterKeys v 3) (hFallback : nativePlainMass fallback = 1) :
+    let pad := packetBankPadMatrix π live
+    let φ := originalUnitParent parent fallback
+    nativePlainMass φ = 1 ∧
+      P.originalNodeOutsideParentRow node member split tr records tail Q i l
+        (pad *ᵥ parent) out =
+      ((nativePlainMass parent : ℝ) : ℂ) • P.originalNodeOutsideParentRow node member
+        split tr records tail Q i l (pad *ᵥ φ) out := by
+  intro pad φ
+  obtain ⟨hParent,hMass,hUnit⟩ := originalUnitParent_factor parent fallback hFallback
+  refine ⟨hUnit,?_⟩
+  have hPad : pad *ᵥ parent = (↑(Real.sqrt (nativePlainMass parent)) : ℂ) • (pad *ᵥ φ) := by
+    nth_rewrite 1 [hParent]
+    exact Matrix.mulVec_smul ..
+  rw [hPad,P.originalNodeOutsideParentRow_smul node member split tr records tail Q i l _ out _,hMass]
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

@@ -164,6 +164,104 @@ theorem selectedNode_average {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
   simp_rw [hLocal]
   exact codeMean_sum pick _
 
+set_option linter.style.haveILetI false in
+/-- The original selected node has one common ciphertext chart across
+all occupied pad fibers and their original private outside states. -/
+theorem selectedNode_average_ofOutside {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
+    {before after : List PreparationTreeKind}
+    (L : CCZGlobalPreparationLayout v depth ambient before after)
+    [Fintype (L.OriginalNodeLoadedReference node (member j))]
+    [DecidableEq (L.OriginalNodeLoadedReference node (member j))]
+    [Fintype (L.OriginalNodeSyndromeSpectators node (member j))]
+    [DecidableEq (L.OriginalNodeSyndromeSpectators node (member j))]
+    (B : OriginalCCZPhysicalBoundaryFamily R member (rank R j node) V x start gates reports split tracks lam C)
+    (raw : Path P (start+rank R j node*Rounds) Rounds)
+    (π : Equiv.Perm (Positions v)) (F : NativePacketPathFields P.n) (pick : Labels → Prop)
+    (opened : OriginalNodeOpenedKeys v) (order : Fin 14 → Fin 3 → Bool)
+    (G : Matrix (Qubits P.n) (Qubits ambient) ℂ)
+    (ψ : (Fin 14 → RegisterBasis v 3) → ℂ)
+    (out : Pads R (Outside R member j node lam C) → QState ambient)
+    (hOut : ∀ a, SupportedAwayFrom (Set.range (L.fullBankPlace node (member j))) (out a))
+    (cipher : Pads R (Old R member j node lam C) → QState P.n)
+    (read : Pads R (New R member j node lam C) →
+      Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] Y)
+    (hUse : ∀ k, (cczUseReadWord k).length*(3*7^v) ≤ reports)
+    (hSyn : 36*(3*7^v) ≤ reports) (hBell : 2*(3*7^v) ≤ reports)
+    (hCode : ∀ p, (onNode R member j node B p raw).run.π = π)
+    (hFields : ∀ p, (onNode R member j node B p raw).publicFields = F)
+    (hPick : ∀ p b, (onNode R member j node B p raw).selected b ↔ pick b) :
+    let U := Old R member j node lam C
+    let T := New R member j node lam C
+    let J := Outside R member j node lam C
+    let E := R.originalCCZForestCutPadEquiv (lam := lam) (C := C) member j node tracks
+    let D := R.originalCCZForestNextPadEquiv (lam := lam) (C := C) member j node
+    let N := originalNodeKeyTapeEquiv (v := v) node (member j) tracks
+    let W (p : Pads R U) := onNode R member j node B p raw
+    letI : Fintype (Pads R U) := Fintype.ofFinite _
+    letI : Fintype (Pads R T) := Fintype.ofFinite _
+    (∀ u p (a : Pads R J) b, pick b →
+      let q := N.symm (p,u)
+      let pₐ := E.symm ((p,u),a)
+      let η (z : Fin 14 → RegisterBasis v 3) (r : L.OriginalNodePassiveSpectators node (member j)) :=
+        ψ z * (L.originalNodePreparedInactiveColumn node (member j) π (N.symm (opened,u)).1 order r *
+          out a ((L.fullNodeBankBasis node (member j)).symm (0,r.2)))
+      cipher pₐ = G *ᵥ L.originalNodeArbitraryCipherColumn node (member j) split tracks π q.1 q.2 b.1 η) →
+    (Fintype.card (Pads R U) : ℂ)⁻¹ • ∑ p : Pads R U,
+      (W p).readout (cipher p) (fun l => read (D.symm (l,(E p).2))) =
+      ∑ b : Labels, if pick b then
+        (Fintype.card (Pads R T) : ℂ)⁻¹ • ∑ p : Pads R T,
+          read p (L.originalNodePhysicalOutsideExpansion node (member j) split tracks π
+            (V.msgBound x) F b G (D p).1 ψ (out (D p).2))
+      else 0 := by
+  intro U T J E D N W hInput
+  letI : Fintype (Pads R U) := Fintype.ofFinite _
+  letI : Fintype (Pads R T) := Fintype.ofFinite _
+  let readCut (k : OriginalNodeOpenedKeys v × OriginalNodeUnopenedKeys v) (a : Pads R J) :=
+    (W (E.symm (k,a))).readout (cipher (E.symm (k,a))) (fun l => read (D.symm (l,a)))
+  have hW (u : OriginalNodeUnopenedKeys v) (p : OriginalNodeOpenedKeys v) (a : Pads R J) :
+      (W (E.symm ((p,u),a))).oldKeys = p := by
+    have h := onNode_opened R member j node B (E.symm ((p,u),a)) raw
+    change (W (E.symm ((p,u),a))).oldKeys = (E (E.symm ((p,u),a))).1.1 at h
+    rwa [E.apply_symm_apply] at h
+  letI : Fintype (Pads R J) := Fintype.ofFinite _
+  letI : Fintype (OriginalNodeOpenedKeys v) := inferInstance
+  letI : Fintype (OriginalNodeUnopenedKeys v) := inferInstance
+  let readNext (b : Labels) (l : RegisterKeys v 3) (a : Pads R J) :=
+    read (D.symm (l,a)) (L.originalNodePhysicalOutsideExpansion node (member j) split tracks π (V.msgBound x) F b G l ψ (out a))
+  have hPoint (a : Pads R J) :=
+    L.originalCCZNodeRealizations_outside node (member j) P V x start gates reports split tracks
+      (fun u p => W (E.symm ((p,u),a))) π F pick opened order G ψ (out a) (hOut a)
+      (fun u p => cipher (E.symm ((p,u),a))) (fun l => read (D.symm (l,a)))
+      hUse hSyn hBell (fun u p => hCode (E.symm ((p,u),a))) (fun u p => hW u p a)
+      (fun u p => hFields (E.symm ((p,u),a))) (fun u p b => hPick (E.symm ((p,u),a)) b)
+      (fun u p b hb => hInput u p a b hb)
+  have hOld : codeMean (fun p : Pads R U => (W p).readout (cipher p) (fun l => read (D.symm (l,(E p).2)))) =
+      codeMean (fun a : Pads R J => codeMean (fun u : OriginalNodeUnopenedKeys v =>
+        codeMean (fun p : OriginalNodeOpenedKeys v => readCut (p,u) a))) := by
+    have he := codeMean_equiv E (fun q => readCut q.1 q.2)
+    simp only [readCut,E.symm_apply_apply] at he
+    rw [he,codeMean_prod]
+    rw [codeMean_comm]
+    apply congrArg (fun f : Pads R J → Y => codeMean f)
+    funext a
+    rw [codeMean_prod,codeMean_comm]
+  have hNew (b : Labels) : codeMean (fun p : Pads R T =>
+      read p (L.originalNodePhysicalOutsideExpansion node (member j) split tracks π
+        (V.msgBound x) F b G (D p).1 ψ (out (D p).2))) =
+      codeMean (fun a : Pads R J => codeMean (fun l : RegisterKeys v 3 => readNext b l a)) := by
+    have he := codeMean_equiv D (fun q => readNext b q.1 q.2)
+    simp only [readNext,D.symm_apply_apply] at he
+    rw [he,codeMean_prod,codeMean_comm]
+  change codeMean (fun p : Pads R U => (W p).readout (cipher p) (fun l => read (D.symm (l,(E p).2)))) =
+    ∑ b : Labels, if pick b then codeMean _ else 0
+  rw [hOld]
+  simp_rw [hNew]
+  have hLocal (a : Pads R J) : codeMean (fun u : OriginalNodeUnopenedKeys v =>
+      codeMean (fun p : OriginalNodeOpenedKeys v => readCut (p,u) a)) =
+      ∑ b : Labels, if pick b then codeMean (fun l : RegisterKeys v 3 => readNext b l a) else 0 := hPoint a
+  simp_rw [hLocal]
+  exact codeMean_sum pick _
+
 end
 
 end QSampVerif.TriorthogonalCCZ.OriginalCCZPhysicalBoundaryFamily

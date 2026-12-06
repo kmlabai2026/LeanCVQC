@@ -1,3 +1,4 @@
+import Theorems.Lem_QSampVerif_CCZNativeOriginalOutsideBellRow
 import Theorems.Lem_QSampVerif_CCZNativeOriginalFrontierBellRow
 import Theorems.Lem_QSampVerif_CCZNativeOriginalArbitraryParentFiber
 import Theorems.Lem_QSampVerif_CCZNativeOriginalCleanFrontierWeight
@@ -122,5 +123,81 @@ theorem originalNodeFrontierBellSlice_eq_cellMean {n : ℕ}
   intro t _
   exact (P.originalNodeFrontierBellRow_mean node member gates reports hDigits hSlots split tr π cap F raw b q y s decoded d z
     records tail Q i j l t k ψ opened order column hOrder ρ external hρ hExt).symm
+
+/-- The exact original Bell history slice with a common physical
+ciphertext chart and explicit outside amplitude. -/
+noncomputable def originalNodeOutsideBellSlice {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n)
+    (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (q : Mask v) (y : Outcomes v split tr π raw b) (s : Syn v)
+    (decoded : Fin 11 → BellLabel) (d : OriginalDecoderPauliTape v)
+    (records : Use v) (tail : Tail v) (Q : Matrix (Qubits n) (P.Ret node member) ℂ)
+    (k : RegisterKeys v 3) (ψ : (Fin 14 → RegisterBasis v 3) → ℂ)
+    (out : QState ambient) : Matrix (Qubits n) (Qubits n) ℂ :=
+  ∑ z : OriginalDecoderLabelOutcomes π cap F decoded, ∑ i : Inactive v, ∑ l : SyndromeRetiredBank v,
+    ∑ j : Inactive v, ∑ t : SyndromeRetiredBank v,
+      let parent := packetBankPadMatrix π k *ᵥ originalNodeArbitraryLocalParent split tr π cap F raw b q y s decoded d z ψ j t
+      P.originalNodeOutsideParentRow node member split tr records tail Q i l parent out
+
+/-- Summing the restored rows in a Bell slice exactly recovers the
+physical node cell needed for the one-bad cleaning and first-high
+estimates. -/
+theorem originalNodeOutsideBellSlice_eq_cellMean {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n)
+    (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (q : Mask v) (y : Outcomes v split tr π raw b) (s : Syn v)
+    (decoded : Fin 11 → BellLabel) (d : OriginalDecoderPauliTape v)
+    (records : Use v) (tail : Tail v) (Q : Matrix (Qubits n) (P.Ret node member) ℂ)
+    (hQ : Q * ((1 : Matrix (OriginalDecoderOutsideData → Report v) _ ℂ) ⊗ₖ
+      ((1 : Matrix (RegisterBasis v 11) _ ℂ) ⊗ₖ P.originalNodeDecoderFixedUseRecord node member split tr records)) = Q)
+    (k : RegisterKeys v 3) (ψ : (Fin 14 → RegisterBasis v 3) → ℂ)
+    (opened : OriginalNodeOpenedKeys v) (order : Fin 14 → Fin 3 → Bool)
+    (out : QState ambient) (hOut : SupportedAwayFrom (Set.range (P.fullBankPlace node member)) out) :
+    let E := originalNodeKeyTapeEquiv node member tr
+    let B := P.fullNodeBankBasis node member
+    let c (u : OriginalNodeUnopenedKeys v) (r : P.Passive node member) :=
+      P.originalNodePreparedInactiveColumn node member π (E.symm (opened,u)).1 order r * out (B.symm (0,r.2))
+    let T := nativeUseLayerTerminalEquiv v split tr (P.Passive node member)
+    let ξ u := P.originalNodeClearWorkingInput node member (fun a r => ψ a * c u r)
+    let D u := P.originalNodeArbitraryDecoderData node member split tr
+      (fun w r => nativeUseLayerPhysicalClearRead v split tr π raw b q y (ξ u) (T.symm (w,r)))
+    let φ u := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π s (D u))
+    P.originalNodeOutsideBellSlice node member split tr π cap F raw b q y s decoded d
+      records tail Q k ψ out =
+    (Fintype.card (OriginalNodeUnopenedKeys v) : ℂ)⁻¹ • ∑ u : OriginalNodeUnopenedKeys v,
+      P.originalNodeRetiredBellCell node member π cap F decoded d k (φ u) Q := by
+  intro E B c T ξ D φ
+  let C := P.originalNodeRetiredParentChart node member split tr
+  let K := P.originalNodeFrontierBellOuter node member split tr records Q
+  let row (u : OriginalNodeUnopenedKeys v) (z : OriginalDecoderLabelOutcomes π cap F decoded) :=
+    P.originalNodeFrontierClearBellRow node member split tr π cap F raw b q y s decoded d z ψ (c u)
+  let retire (u : OriginalNodeUnopenedKeys v) (z : OriginalDecoderLabelOutcomes π cap F decoded)
+      (j : Inactive v) (t : SyndromeRetiredBank v) (x : RegisterBasis v 3 × P.Passive node member) :=
+    P.originalNodeDoubleRetiredClearColumn node member π decoded k (row u z) j t (C.symm (x,records))
+  have hCell (u : OriginalNodeUnopenedKeys v) :
+      P.originalNodeRetiredBellCell node member π cap F decoded d k (φ u) Q =
+        ∑ z : OriginalDecoderLabelOutcomes π cap F decoded, ∑ i : Inactive v, ∑ l : SyndromeRetiredBank v,
+          ∑ j : Inactive v, ∑ t : SyndromeRetiredBank v, amplitudeDensity (K i l *ᵥ retire u z j t) := by
+    unfold originalNodeRetiredBellCell
+    simp only
+    apply Finset.sum_congr rfl
+    intro z _
+    exact P.originalNodeArbitraryRetiredParent_density node member split tr records Q hQ π decoded k (row u z)
+  change _ = matrixMean (fun u => P.originalNodeRetiredBellCell node member π cap F decoded d k (φ u) Q)
+  simp only [hCell,matrixMean_sum,originalNodeOutsideBellSlice]
+  apply Finset.sum_congr rfl
+  intro z _
+  apply Finset.sum_congr rfl
+  intro i _
+  apply Finset.sum_congr rfl
+  intro l _
+  apply Finset.sum_congr rfl
+  intro j _
+  apply Finset.sum_congr rfl
+  intro t _
+  exact (P.originalNodeOutsideBellRow_mean node member split tr π cap F raw b q y s decoded d z
+    records tail Q i j l t k ψ opened order out hOut).symm
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

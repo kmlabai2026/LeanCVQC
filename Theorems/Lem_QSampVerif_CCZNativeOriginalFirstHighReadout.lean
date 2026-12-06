@@ -45,6 +45,22 @@ theorem originalNodeFrontierBellSlice_posSemidef {n : ℕ}
   repeat' (apply Matrix.posSemidef_sum; intro _ _)
   exact Matrix.posSemidef_vecMulVec_self_star _
 
+/-- Positive original Bell slices on the common physical ciphertext chart. -/
+theorem originalNodeOutsideBellSlice_posSemidef {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n)
+    (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (q : Mask v) (y : Outcomes v split tr π raw b) (s : Syn v)
+    (decoded : Fin 11 → BellLabel) (d : OriginalDecoderPauliTape v)
+    (records : Use v) (tail : Tail v) (Q : Matrix (Qubits n) (P.OriginalDecoderRetainedBasis node member) ℂ)
+    (k : RegisterKeys v 3) (ψ : (Fin 14 → RegisterBasis v 3) → ℂ)
+    (out : QState ambient) :
+    (P.originalNodeOutsideBellSlice node member split tr π cap F raw b q y s
+      decoded d records tail Q k ψ out).PosSemidef := by
+  unfold originalNodeOutsideBellSlice originalNodeOutsideParentRow
+  repeat' (apply Matrix.posSemidef_sum; intro _ _)
+  exact Matrix.posSemidef_vecMulVec_self_star _
+
 /-- Keeping the genuine native verifier continuation on a first-high
 slice charges no more than the exact original stopped trace. -/
 theorem originalNodeFrontierBellSlice_acceptedMass_le {O : Type*} [Fintype O] [DecidableEq O]

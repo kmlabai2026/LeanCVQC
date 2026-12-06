@@ -91,4 +91,56 @@ theorem originalNodePhysicalBellSlice_clean {n : ℕ}
   rw [hQ] at hc
   exact hc
 
+/-- The clean original Bell response on a fixed ciphertext chart
+carries the exact independently padded outside state. -/
+theorem originalNodePhysicalOutsideBellSlice_clean {n : ℕ}
+    [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
+    (b : Fin 14 → UseDecodedRecord) (bad : Fin 14) (q : Mask v)
+    (y : Outcomes v split tr π (nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)) b)
+    (aux : UseAuxiliaryPads (Pad (Positions v))) (magic : CoordinateTriple v → ℂ)
+    (s : SynWord v × SynWord v) (w : SynWord v) (hw : w ∈ nativeOriginalSyndromeAccept v π)
+    (d : OriginalDecoderPauliTape v) (k : RegisterKeys v 3)
+    (G : Matrix (Qubits n) (NativeUseLayerRegister v split tr 0 (P.Load node member)) ℂ)
+    (hWidth : ∀ j : Fin 11, 2*(3*7^v) ≤ ((List.ofFn ((originalNodeFieldSuffix F 143).raw j)).take cap).length)
+    (hLow : firstOneBadHighRead v split bad (nativeUseLayerTapeTable v q) ((nativeOriginalSyndromeMaskEquiv v).symm s)
+      (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d)) = none)
+    (opened : OriginalNodeOpenedKeys v) (order : Fin 14 → Fin 3 → Bool)
+    (out : QState ambient) (hOut : SupportedAwayFrom (Set.range (P.fullBankPlace node member)) out) :
+    let raw := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)
+    let records (i : Fin 14) := (useBankRawRecordEquiv v).symm (raw i)
+    let BF := originalNodeFieldSuffix F 143
+    let syn := (nativeOriginalSyndromeMaskEquiv v).symm s
+    let Q := P.originalNodeCompressedCiphertextOperator node member split tr cap F q s d G
+    let R := originalDecoderRetainedPauli (Ref := P.Ext node member) (originalDecoderReconstructedOutsidePauli bad syn)
+    let ψ (a : Fin 14 → RegisterBasis v 3) := originalNodeOneBadChildColumn v bad magic (fun _ : Unit => 1) a ()
+    P.originalNodeOutsideBellSlice node member split tr π cap BF raw b q y (w+s.1)
+      decoded d records (originalPlacedTailReports v cap F) Q k ψ out =
+      ∑ i : Inactive v, ∑ l : SyndromeRetiredBank v, ∑ t : SyndromeRetiredBank v,
+        (↑(originalNodeOneBadFrontierWeight split tr π cap F raw bad q syn d magic w b y t decoded) : ℂ) •
+            P.originalNodeOutsideParentRow node member split tr records
+              (originalPlacedTailReports v cap F) (Q*R) i l (authenticatedMagicColumn π k) out := by
+  intro raw records BF syn Q R ψ
+  let I := originalNodeFieldSuffix F 1
+  let K : Matrix (Qubits n) (NativeUseLayerRegister v split tr N (P.Load node member)) ℂ :=
+    (nativeCCZOriginalLayerReadPath cap I π split tr b).fixedDirectPauliOperator
+      (C := fun i => NativeUseLayerRegister v split tr i (P.Load node member))
+      (nativeUseLayerPrepareAt v split tr) 0 N q G
+  let O := P.originalNodeUseTerminalOuter node member split tr records K
+  let S := nativeOriginalSyndromePrepare (P.syndromePlace node member)
+  let J := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
+  have hd : nativeOriginalSyndromeMaskEquiv v syn = s := (nativeOriginalSyndromeMaskEquiv v).apply_symm_apply s
+  have hc := P.originalNodeOutsideBellSlice_clean node member split tr records
+    (originalPlacedTailReports v cap F) π cap F decoded raw b bad q y aux magic w syn hw d k K hWidth hLow
+    opened order out hOut
+  dsimp only at hc
+  rw [hd] at hc
+  let H := nativePacketResponsePauli (F.step 141) (nativeOriginalSyndromeSelector v cap) (F.msg 141)
+    (O*Sᴴ) (F.raw 141) s
+  have hQ : originalDecoderDirectOuter cap BF π decoded d ((J*H)*(P.originalDecoderFullSyndromePrepare node member)ᴴ) = Q :=
+    P.originalNodeCompressedCiphertextOperator_of_guards node member split tr π b decoded cap F q s d G
+  rw [hQ] at hc
+  exact hc
+
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

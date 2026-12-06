@@ -112,4 +112,77 @@ theorem originalNodeFrontierBellSlices_trace {n : ℕ}
   intro u _
   ring
 
+/-- The first-high trace cell on a fixed public ciphertext chart keeps the complete outside amplitude. -/
+theorem originalNodeOutsideBellSlices_trace {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n)
+    (raw : Fin 14 → UseRawRecord v) (q : Mask v) (syn : SyndromeRegisters (Pad (Positions v)))
+    (d : OriginalDecoderPauliTape v)
+    (records : Use v) (tail : Tail v) (Q : Matrix (Qubits n) (P.Ret node member) ℂ)
+    (hQ : Q * ((1 : Matrix (OriginalDecoderOutsideData → Report v) _ ℂ) ⊗ₖ
+      ((1 : Matrix (RegisterBasis v 11) _ ℂ) ⊗ₖ P.originalNodeDecoderFixedUseRecord node member split tr records)) = Q)
+    (ψ : (Fin 14 → RegisterBasis v 3) → ℂ)
+    (opened : OriginalNodeOpenedKeys v) (order : Fin 14 → Fin 3 → Bool)
+    (out : QState ambient) (hOut : SupportedAwayFrom (Set.range (P.fullBankPlace node member)) out) :
+    let E := originalNodeKeyTapeEquiv node member tr
+    let B := P.fullNodeBankBasis node member
+    let c (u : OriginalNodeUnopenedKeys v) (r : P.Passive node member) :=
+      P.originalNodePreparedInactiveColumn node member π (E.symm (opened,u)).1 order r * out (B.symm (0,r.2))
+    let shift := (nativeOriginalSyndromeMaskEquiv v syn).1
+    (∑ s ∈ nativeOriginalSyndromeAccept v π, ∑ b : Fin 14 → UseDecodedRecord, ∑ y : Outcomes v split tr π raw b,
+      ∑ decoded : Fin 11 → BellLabel,
+        (Fintype.card (RegisterKeys v 3) : ℝ)⁻¹ * ∑ k : RegisterKeys v 3,
+          (P.originalNodeOutsideBellSlice node member split tr π cap F raw b q y (s+shift)
+            decoded d records tail Q k ψ out).trace.re) =
+        (Fintype.card (OriginalNodeUnopenedKeys v) : ℝ)⁻¹ * ∑ u : OriginalNodeUnopenedKeys v,
+          P.originalNodeRetiredBellRefinementMass node member split tr π cap F raw q syn d
+            (P.originalNodeClearWorkingInput node member (fun a r => ψ a * c u r)) Q := by
+  intro E B c shift
+  let T := nativeUseLayerTerminalEquiv v split tr (P.Passive node member)
+  let cell (u : OriginalNodeUnopenedKeys v) (s : Syn v) (b : Fin 14 → UseDecodedRecord)
+      (y : Outcomes v split tr π raw b) (decoded : Fin 11 → BellLabel) (k : RegisterKeys v 3) :=
+    let K := P.originalNodeClearWorkingInput node member (fun a r => ψ a * c u r)
+    let D := P.originalNodeArbitraryDecoderData node member split tr
+      (fun w r => nativeUseLayerPhysicalClearRead v split tr π raw b q y K (T.symm (w,r)))
+    let row := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π (s+shift) D)
+    P.originalNodeRetiredBellCell node member π cap F decoded d k row Q
+  let f (u : OriginalNodeUnopenedKeys v) (s : Syn v) (b : Fin 14 → UseDecodedRecord)
+      (y : Outcomes v split tr π raw b) (decoded : Fin 11 → BellLabel) (k : RegisterKeys v 3) :=
+    (cell u s b y decoded k).trace.re
+  have hSlice (s : Syn v) (b : Fin 14 → UseDecodedRecord) (y : Outcomes v split tr π raw b)
+      (decoded : Fin 11 → BellLabel) (k : RegisterKeys v 3) :
+      (P.originalNodeOutsideBellSlice node member split tr π cap F raw b q y (s+shift)
+        decoded d records tail Q k ψ out).trace.re =
+      (Fintype.card (OriginalNodeUnopenedKeys v) : ℝ)⁻¹ * ∑ u, f u s b y decoded k := by
+    have h : _ = (Fintype.card (OriginalNodeUnopenedKeys v) : ℂ)⁻¹ • ∑ u, cell u s b y decoded k :=
+      P.originalNodeOutsideBellSlice_eq_cellMean node member split tr π cap F raw b q y
+        (s+shift) decoded d records tail Q hQ k ψ opened order out hOut
+    rw [h,Matrix.trace_smul,smul_eq_mul,← Complex.ofReal_natCast,← Complex.ofReal_inv,Complex.re_ofReal_mul,Matrix.trace_sum,Complex.re_sum]
+  simp only [hSlice]
+  let α : ℝ := (Fintype.card (OriginalNodeUnopenedKeys v) : ℝ)⁻¹
+  let β : ℝ := (Fintype.card (RegisterKeys v 3) : ℝ)⁻¹
+  change (∑ s ∈ nativeOriginalSyndromeAccept v π, ∑ b : Fin 14 → UseDecodedRecord, ∑ y : Outcomes v split tr π raw b,
+      ∑ decoded : Fin 11 → BellLabel, β * ∑ k : RegisterKeys v 3, α * ∑ u : OriginalNodeUnopenedKeys v, f u s b y decoded k) =
+    α * ∑ u : OriginalNodeUnopenedKeys v, ∑ s ∈ nativeOriginalSyndromeAccept v π, ∑ b : Fin 14 → UseDecodedRecord,
+      ∑ y : Outcomes v split tr π raw b, ∑ decoded : Fin 11 → BellLabel, β * ∑ k : RegisterKeys v 3, f u s b y decoded k
+  simp only [Finset.mul_sum]
+  conv_rhs => rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro s _
+  conv_rhs => rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro b _
+  conv_rhs => rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro y _
+  conv_rhs => rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro decoded _
+  conv_rhs => rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro k _
+  apply Finset.sum_congr rfl
+  intro u _
+  ring
+
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

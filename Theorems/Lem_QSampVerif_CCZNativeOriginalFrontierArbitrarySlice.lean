@@ -63,6 +63,35 @@ theorem originalNodeFrontierBellSlice_normalized {n : ℕ}
   exact (P.originalNodeFrontierParentRow_normalize node member gates reports hDigits hSlots split tr records tail Q i l
     (parent z j t) fallback column hOrder ρ external hρ π k hFallback).2
 
+/-- Each original strict Bell refinement on the shared chart retains its own normalized parent. -/
+theorem originalNodeOutsideBellSlice_normalized {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n)
+    (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (q : Mask v) (y : Outcomes v split tr π raw b) (s : Syn v)
+    (decoded : Fin 11 → BellLabel) (d : OriginalDecoderPauliTape v)
+    (records : Use v) (tail : Tail v) (Q : Matrix (Qubits n) (P.OriginalDecoderRetainedBasis node member) ℂ)
+    (k : RegisterKeys v 3) (ψ : (Fin 14 → RegisterBasis v 3) → ℂ)
+    (fallback : RegisterBasis v 3 → ℂ) (hFallback : nativePlainMass fallback = 1)
+    (out : QState ambient) :
+    let parent z j t := originalNodeArbitraryLocalParent split tr π cap F raw b q y s decoded d z ψ j t
+    let unit z j t := originalUnitParent (parent z j t) fallback
+    (∀ z j t, nativePlainMass (unit z j t) = 1) ∧
+    P.originalNodeOutsideBellSlice node member split tr π cap F raw b q y s decoded d
+      records tail Q k ψ out =
+    ∑ z : OriginalDecoderLabelOutcomes π cap F decoded, ∑ i : Inactive v, ∑ l : SyndromeRetiredBank v,
+      ∑ j : Inactive v, ∑ t : SyndromeRetiredBank v,
+        (↑(nativePlainMass (parent z j t)) : ℂ) •
+          P.originalNodeOutsideParentRow node member split tr records tail Q i l
+            (packetBankPadMatrix π k *ᵥ unit z j t) out := by
+  intro parent unit
+  refine ⟨fun z j t => (originalUnitParent_factor (parent z j t) fallback hFallback).2.2,?_⟩
+  unfold originalNodeOutsideBellSlice
+  refine Finset.sum_congr rfl fun z _ => Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun l _ =>
+    Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun t _ => ?_
+  exact (P.originalNodeOutsideParentRow_normalize node member split tr records tail Q i l
+    (parent z j t) fallback out π k hFallback).2
+
 /-- A product of the fourteen normalized original children has unit
 clear mass on the exact original node input carrier. -/
 theorem originalNodeChildrenProduct_weight (clear : Fin 14 → RegisterBasis v 3 → ℂ)

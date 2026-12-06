@@ -36,13 +36,19 @@ private abbrev Fresh (v lam ambient : ℕ) (C : TargetCircuit) :=
 private abbrev Labels := (Fin 14 → UseDecodedRecord) × (Fin 11 → BellLabel)
 private abbrev Rounds := cczDistillationNodeRounds
 
-attribute [local irreducible] NativeCCZRun.originalCCZForestPureKet originalNodePhysicalFrontierExpansion
+attribute [local irreducible] NativeCCZRun.originalCCZForestPureKet originalNodePhysicalOutsideExpansion
   originalArbitraryFrontierOutside originalNodeArbitraryCipherColumn
 
 /-- The current pure original forest enters the exact selected
 native node expansion on its independent occupied pad law. The
 untouched original supplies use the layout on their own pad fiber. -/
-theorem selectedNode_average_of_pureKet {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
+theorem selectedNode_average_of_pureKet {before after : List PreparationTreeKind}
+    {Y : Type*} [AddCommMonoid Y] [Module ℂ Y]
+    (Q : CCZGlobalPreparationLayout v depth ambient before after)
+    [Fintype (Q.OriginalNodeLoadedReference node (member j))] [DecidableEq (Q.OriginalNodeLoadedReference node (member j))]
+    [Fintype (Q.OriginalNodeSyndromeSpectators node (member j))]
+    [DecidableEq (Q.OriginalNodeSyndromeSpectators node (member j))]
+    (hChart : Q.place = (R.rootAt j).layout.place)
     (L : OriginalCCZPhysicalBoundaryFamily R member (rank R j node) V x start gates reports split tracks lam C)
     (geom : L.HasGeometry) (raw : Path P (start+rank R j node*Rounds) Rounds)
     (seed : Pads R (Old R member j node lam C))
@@ -69,10 +75,6 @@ theorem selectedNode_average_of_pureKet {Y : Type*} [AddCommMonoid Y] [Module �
     let D := R.originalCCZForestNextPadEquiv (lam := lam) (C := C) member j node
     let representative (a : Pads R J) := E.symm ((E seed).1,a)
     let B (p : Pads R U) := (L.witness p).layout
-    let Q (a : Pads R J) := R.originalCCZReplayBlock (B (representative a)) L.originalJobs j
-    let digits (a : Pads R J) := (B (representative a)).keyDigits
-    letI : ∀ a, Fintype ((Q a).OriginalNodeLoadedReference node (member j)) := fun _ => Fintype.ofFinite _
-    letI : ∀ a, DecidableEq ((Q a).OriginalNodeLoadedReference node (member j)) := fun _ => Classical.decEq _
     let W p := onNode R member j node L p raw
     let F := (W seed).publicFields
     let pick (b : Labels) := (W seed).selected b
@@ -82,6 +84,8 @@ theorem selectedNode_average_of_pureKet {Y : Type*} [AddCommMonoid Y] [Module �
     let tail := (cczTreeNodeOrder depth).drop ((cczTreeNodeOrdinal node).val+1)
     let ext a := R.originalCCZForestTreeExternalKet (B (representative a)) L.originalJobs (rank R j node)
       member gates reports hSlots clear (occupiedPadValue (representative a)) order fresh retired blank j
+    let out (a : Pads R J) := (R.originalCCZReplayBlock (B (representative a)) L.originalJobs j).originalArbitraryFrontierOutside
+      (member j) gates reports (B (representative a)).keyDigits hSlots (column a) done tail node (retired j) (ext a)
     let cipher p := G *ᵥ R.originalCCZForestPureKet (B p) L.originalJobs (rank R j node) member gates reports
       hSlots clear (occupiedPadValue p) order fresh retired blank
     letI : Fintype (Pads R U) := Fintype.ofFinite _
@@ -90,16 +94,12 @@ theorem selectedNode_average_of_pureKet {Y : Type*} [AddCommMonoid Y] [Module �
       (W p).readout (cipher p) (fun l => read (D.symm (l,(E p).2))) =
       ∑ b : Labels, if pick b then
         (Fintype.card (Pads R T) : ℂ)⁻¹ • ∑ p : Pads R T,
-          read p ((Q (D p).2).originalNodePhysicalFrontierExpansion node (member j) gates reports (digits (D p).2)
-            hSlots split tracks R.π (V.msgBound x) F b G (D p).1 ψ (column (D p).2) done tail (retired j) (ext (D p).2))
+          read p (Q.originalNodePhysicalOutsideExpansion node (member j) split tracks R.π (V.msgBound x) F b G
+            (D p).1 ψ (out (D p).2))
       else 0 := by
-  intro U T J E D representative B Q digits W F pick ψ column done tail ext cipher
-  letI (a : Pads R J) : Fintype ((Q a).OriginalNodeLoadedReference node (member j)) := Fintype.ofFinite _
-  letI (a : Pads R J) : DecidableEq ((Q a).OriginalNodeLoadedReference node (member j)) := Classical.decEq _
+  intro U T J E D representative B W F pick ψ column done tail ext out cipher
   letI : Fintype (Pads R U) := Fintype.ofFinite _
   letI : Fintype (Pads R T) := Fintype.ofFinite _
-  letI (a : Pads R J) : Fintype ((Q a).OriginalNodeSyndromeSpectators node (member j)) := Fintype.ofFinite _
-  letI (a : Pads R J) : DecidableEq ((Q a).OriginalNodeSyndromeSpectators node (member j)) := Classical.decEq _
   let ord := (R.originalCCZReplayBlock (B seed) L.originalJobs j).auxNodeOriginalOrder gates reports
     (B seed).keyDigits hSlots node
   let opened : OriginalNodeOpenedKeys v := (E seed).1.1
@@ -139,10 +139,17 @@ theorem selectedNode_average_of_pureKet {Y : Type*} [AddCommMonoid Y] [Module �
     apply hOutside a b
     intro wire hw
     exact hab wire (by rintro ⟨p,u,_,rfl⟩; exact hw ⟨(p,u),rfl⟩)
-  apply selectedNode_average R member j node Q digits hSlots L raw R.π F pick opened ord G ψ column
-    (R.originalCCZTreePrefix_next node (j := j)).1 (retired j) ext
-    (fun a => retiredAt (representative a) j) (fun a => exteriorAt (representative a))
-    cipher read hUse hSyn hBell (fun p => (geom p).perm.symm) (fun p => onNode_fields_of_geometry L raw geom p seed) pickEq
+  have hout (a : Pads R J) : SupportedAwayFrom (Set.range (Q.fullBankPlace node (member j))) (out a) := by
+    let A := R.originalCCZReplayBlock (B (representative a)) L.originalJobs j
+    have hABA : A.fullBankPlace node (member j) = Q.fullBankPlace node (member j) := by
+      unfold fullBankPlace
+      rw [place (representative a) j,hChart]
+    have ha := (A.originalArbitraryFrontier_cut (member j) gates reports (B (representative a)).keyDigits hSlots
+      (column a) (R.originalCCZTreePrefix_next node (j := j)).1 (retired j) (ext a)
+      (retiredAt (representative a) j) (exteriorAt (representative a))).1
+    exact hABA ▸ ha
+  apply selectedNode_average_ofOutside R member j node Q L raw R.π F pick opened ord G ψ out hout cipher read
+    hUse hSyn hBell (fun p => (geom p).perm.symm) (fun p => onNode_fields_of_geometry L raw geom p seed) pickEq
   intro u p a b hb
   let N := originalNodeKeyTapeEquiv (v := v) node (member j) tracks
   let chosen := E.symm ((p,u),a)
@@ -190,29 +197,27 @@ theorem selectedNode_average_of_pureKet {Y : Type*} [AddCommMonoid Y] [Module �
       rwa [chosenE] at hp
   have hKeys := congrArg N hPair
   rw [N.apply_symm_apply] at hKeys
-  have hInput := R.originalCCZForestPureKet_encoder_onPairedPlace (B chosen) L.originalJobs (Q a) (hCode chosen)
-    member j node (hPlace j) gates reports hSlots split tracks clear (occupiedPadValue chosen) order fresh
+  have hInput := R.originalCCZForestPureKet_encoder_onPairedPlace (B chosen) L.originalJobs Q (hCode chosen)
+    member j node ((place chosen j).trans hChart.symm) gates reports hSlots split tracks clear (occupiedPadValue chosen) order fresh
     retired blank b.1 (retiredAt chosen j) (exteriorAt chosen) hMem p u hKeys.symm
   dsimp only at hInput
-  let prepared (out : QState ambient) (o : Fin 14 → Fin 3 → Bool) :=
-    (Q a).originalNodeArbitraryCipherColumn node (member j) split tracks R.π (N.symm (p,u)).1 (N.symm (p,u)).2 b.1
-      (fun z r => ψ z * ((Q a).originalNodePreparedInactiveColumn node (member j) R.π (N.symm (p,u)).1 o r *
-        out (((Q a).fullNodeBankBasis node (member j)).symm (0,r.2))))
+  let prepared (state : QState ambient) (o : Fin 14 → Fin 3 → Bool) :=
+    Q.originalNodeArbitraryCipherColumn node (member j) split tracks R.π (N.symm (p,u)).1 (N.symm (p,u)).2 b.1
+      (fun z r => ψ z * (Q.originalNodePreparedInactiveColumn node (member j) R.π (N.symm (p,u)).1 o r *
+        state ((Q.fullNodeBankBasis node (member j)).symm (0,r.2))))
   have hChange := congrArg₂ prepared hExt (orderAt chosen)
-  let out := (Q a).originalArbitraryFrontierOutside (member j) gates reports (digits a) hSlots
-    (column a) done tail node (retired j) (ext a)
-  let η (z : Fin 14 → RegisterBasis v 3) (r : (Q a).OriginalNodePassiveSpectators node (member j)) :=
-    ψ z * ((Q a).originalNodePreparedInactiveColumn node (member j) R.π (N.symm (opened,u)).1 ord r *
-        out (((Q a).fullNodeBankBasis node (member j)).symm (0,r.2)))
-  have hClosed (r : (Q a).OriginalNodePassiveSpectators node (member j)) :
-      (Q a).originalNodePreparedInactiveColumn node (member j) R.π (N.symm (p,u)).1 ord r =
-        (Q a).originalNodePreparedInactiveColumn node (member j) R.π (N.symm (opened,u)).1 ord r :=
-    (Q a).originalNodePreparedInactiveColumn_opened_eq node (member j) tracks R.π p opened u ord r
-  have hPrepared : prepared out ord = (Q a).originalNodeArbitraryCipherColumn node (member j)
+  let η (z : Fin 14 → RegisterBasis v 3) (r : Q.OriginalNodePassiveSpectators node (member j)) :=
+    ψ z * (Q.originalNodePreparedInactiveColumn node (member j) R.π (N.symm (opened,u)).1 ord r *
+        out a ((Q.fullNodeBankBasis node (member j)).symm (0,r.2)))
+  have hClosed (r : Q.OriginalNodePassiveSpectators node (member j)) :
+      Q.originalNodePreparedInactiveColumn node (member j) R.π (N.symm (p,u)).1 ord r =
+        Q.originalNodePreparedInactiveColumn node (member j) R.π (N.symm (opened,u)).1 ord r :=
+    Q.originalNodePreparedInactiveColumn_opened_eq node (member j) tracks R.π p opened u ord r
+  have hPrepared : prepared (out a) ord = Q.originalNodeArbitraryCipherColumn node (member j)
       split tracks R.π (N.symm (p,u)).1 (N.symm (p,u)).2 b.1 η := by
     unfold prepared η
     simp only [hClosed]
-  change cipher chosen = G *ᵥ (Q a).originalNodeArbitraryCipherColumn node (member j)
+  change cipher chosen = G *ᵥ Q.originalNodeArbitraryCipherColumn node (member j)
     split tracks R.π (N.symm (p,u)).1 (N.symm (p,u)).2 b.1 η
   exact congrArg (G *ᵥ ·) (hInput.trans (hChange.trans hPrepared))
 

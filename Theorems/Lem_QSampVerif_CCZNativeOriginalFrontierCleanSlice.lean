@@ -125,4 +125,93 @@ theorem originalNodeFrontierBellSlice_clean {n : ℕ}
     simp only [if_neg hp,smul_zero,originalNodeOneBadFrontierWeight,if_neg hw,Complex.ofReal_zero,
       zero_smul,Finset.sum_const_zero]
 
+/-- The clean original Bell response on a fixed ciphertext chart
+carries the exact independently padded outside state. -/
+theorem originalNodeOutsideBellSlice_clean {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (records : Use v) (tail : Tail v)
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
+    (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord) (bad : Fin 14) (q : Mask v)
+    (y : Outcomes v split tr π raw b) (aux : UseAuxiliaryPads (Pad (Positions v)))
+    (magic : CoordinateTriple v → ℂ)
+    (s : SynWord v) (syn : SyndromeRegisters (Pad (Positions v))) (hs : s ∈ nativeOriginalSyndromeAccept v π)
+    (d : OriginalDecoderPauliTape v) (k : RegisterKeys v 3)
+    (G : Matrix (Qubits n) (NativeUseLayerRegister v split tr N (P.Load node member)) ℂ)
+    (hWidth : ∀ j : Fin 11, 2*(3*7^v) ≤ ((List.ofFn ((originalNodeFieldSuffix F 143).raw j)).take cap).length)
+    (hLow : firstOneBadHighRead v split bad (nativeUseLayerTapeTable v q) syn
+      (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d)) = none)
+    (opened : OriginalNodeOpenedKeys v) (order : Fin 14 → Fin 3 → Bool)
+    (out : QState ambient) (hOut : SupportedAwayFrom (Set.range (P.fullBankPlace node member)) out) :
+    let BF := originalNodeFieldSuffix F 143
+    let sm := nativeOriginalSyndromeMaskEquiv v syn
+    let C := P.originalNodeUseTerminalOuter node member split tr records G
+    let S := nativeOriginalSyndromePrepare (P.syndromePlace node member)
+    let W := P.originalDecoderFullSyndromePrepare node member
+    let J := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
+    let H := nativePacketResponsePauli (F.step 141) (nativeOriginalSyndromeSelector v cap) (F.msg 141)
+      (C*Sᴴ) (F.raw 141) sm
+    let Q := originalDecoderDirectOuter cap BF π decoded d ((J*H)*Wᴴ)
+    let R := originalDecoderRetainedPauli (Ref := P.Ext node member) (originalDecoderReconstructedOutsidePauli bad syn)
+    let ψ (a : Fin 14 → RegisterBasis v 3) :=
+      originalNodeOneBadChildColumn v bad magic (fun _ : Unit => 1) a ()
+    P.originalNodeOutsideBellSlice node member split tr π cap BF raw b q y (s+sm.1)
+      decoded d records tail Q k ψ out =
+      ∑ i : Inactive v, ∑ l : SyndromeRetiredBank v, ∑ t : SyndromeRetiredBank v,
+        (↑(originalNodeOneBadFrontierWeight split tr π cap F raw bad q syn d magic s b y t decoded) : ℂ) •
+            P.originalNodeOutsideParentRow node member split tr records tail (Q*R) i l
+              (authenticatedMagicColumn π k) out := by
+  intro BF sm C S W J H Q R ψ
+  have hFixed := P.originalNodeCiphertextTail_fixedUseRecord node member split tr records G π cap F decoded sm d
+  have hCell := P.originalNodeOutsideBellSlice_eq_cellMean node member
+    split tr π cap BF raw b q y (s+sm.1) decoded d records tail Q hFixed k ψ opened order out hOut
+  let cardB : ℂ := (Fintype.card (Fin 11 → BellWord v) : ℂ)
+  have hCard : cardB ≠ 0 := by dsimp only [cardB]; exact_mod_cast Fintype.card_ne_zero
+  have hLowCell := P.originalNodeOneBadLowBellOutside_mean node member split tr
+    records tail π cap F decoded raw b bad q y aux magic s syn hs d k G hWidth hLow opened order out hOut
+  dsimp only at hCell hLowCell
+  let E := originalNodeKeyTapeEquiv (v := v) node member tr
+  let B := P.fullNodeBankBasis node member
+  let η (u : OriginalNodeUnopenedKeys v) (r : P.Passive node member) :=
+    P.originalNodePreparedInactiveColumn node member π (E.symm (opened,u)).1 order r * out (B.symm (0,r.2))
+  have hChild (u : OriginalNodeUnopenedKeys v) :
+      (fun a r => ψ a * η u r) = originalNodeOneBadChildColumn v bad magic (η u) := by
+    funext a r
+    simp only [ψ,originalNodeOneBadChildColumn,mul_one]
+  let T := nativeUseLayerTerminalEquiv v split tr (P.Passive node member)
+  let ptr (g : (Fin 14 → RegisterBasis v 3) → P.Passive node member → ℂ) :=
+    let D := P.originalNodeArbitraryDecoderData node member split tr
+      (fun w r => nativeUseLayerPhysicalClearRead v split tr π raw b q y
+        (P.originalNodeClearWorkingInput node member g) (T.symm (w,r)))
+    let φ := P.originalDecoderClearRows node member (P.originalSyndromeArbitraryClearRow node member π (s+sm.1) D)
+    P.originalNodeRetiredBellCell node member π cap BF decoded d k φ Q
+  change _ = (Fintype.card (OriginalNodeUnopenedKeys v) : ℂ)⁻¹ • ∑ u : OriginalNodeUnopenedKeys v,
+      ptr (fun a r => ψ a * η u r) at hCell
+  simp only [hChild] at hCell
+  let e j := (decoderEffectiveFaults (reconstructedDecoderInput bad syn)
+    (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d)) j).1
+  let f j := (decoderEffectiveFaults (reconstructedDecoderInput bad syn)
+    (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d)) j).2
+  let pass := bellPairHistoryPasses v 11 π e f
+  have hScaled := congrArg (fun M : Matrix (Qubits n) (Qubits n) ℂ => cardB⁻¹ • M) hLowCell
+  change cardB⁻¹ • (cardB • _) = cardB⁻¹ • (if pass then _ else 0) at hScaled
+  rw [← smul_assoc,smul_eq_mul,inv_mul_cancel₀ hCard,one_smul] at hScaled
+  change ((Fintype.card (OriginalNodeUnopenedKeys v) : ℂ)⁻¹ • ∑ u : OriginalNodeUnopenedKeys v,
+    ptr (originalNodeOneBadChildColumn v bad magic (η u))) = _ at hScaled
+  rw [hCell,hScaled]
+  by_cases hp : pass
+  · have hw : originalNodeOneBadFrontierPass split π cap F bad q syn d := ⟨hWidth,hLow,hp⟩
+    simp only [if_pos hp,Finset.smul_sum,originalNodeOneBadFrontierWeight,if_pos hw,Complex.ofReal_mul]
+    apply Finset.sum_congr rfl
+    intro i _
+    apply Finset.sum_congr rfl
+    intro l _
+    apply Finset.sum_congr rfl
+    intro t _
+    simp only [← smul_assoc,smul_eq_mul,cardB,← Complex.ofReal_natCast,← Complex.ofReal_inv]
+    congr 1
+    ring
+  · have hw : ¬ originalNodeOneBadFrontierPass split π cap F bad q syn d := fun h => hp h.2.2
+    simp only [if_neg hp,smul_zero,originalNodeOneBadFrontierWeight,if_neg hw,Complex.ofReal_zero,
+      zero_smul,Finset.sum_const_zero]
+
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
