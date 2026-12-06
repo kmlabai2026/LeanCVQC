@@ -262,6 +262,38 @@ theorem fourOriginalFullKeyTape_consumed {depth n : ℕ} (pattern : Fin n → Bo
   rw [fourOriginalKeyTape_spent pattern p' _ le_rfl i]
   exact fourOriginalKeyTape_consumedAt pattern p' leaves (fun j => hLeaves j.val) i.val i.isLt
 
+/-- The local cut peels the same pad as the complete key table at that
+clock and leaves precisely the next live table. -/
+theorem fourOriginalKeyTape_cut {depth n : ℕ} (pattern : Fin n → Bool)
+    (p : Fin (4^depth) → Key n) (i : Fin (fourTreeNodeOrder depth).length) :
+    let p' : FourOriginalTreeKeys depth n 0 := fun j => p j.val
+    fourOriginalKeyAtCut pattern i.val i.isLt (fourOriginalKeyTape pattern i.val i.isLt.le p').1 =
+      ((fourOriginalKeyTape pattern (i.val+1) i.isLt p').1,(fourOriginalFullKeyTape pattern p).2 i) := by
+  intro p'
+  apply Prod.ext
+  · rfl
+  · change _ = (fourOriginalKeyTape pattern (fourTreeNodeOrder depth).length le_rfl p').2 i
+    rw [fourOriginalKeyTape_spent]
+    change _ = Fin.snoc (α := fun _ => Key (3*n)) (fourOriginalKeyTape pattern i.val i.isLt.le p').2
+      (fourOriginalKeyAtCut pattern i.val i.isLt (fourOriginalKeyTape pattern i.val i.isLt.le p').1).2
+      (Fin.last i.val)
+    rw [Fin.snoc_last]
+
+/-- All entries of the completed live table are the unique kept root
+entry, including the one-leaf depth-zero tree. -/
+theorem fourOriginalKeyTape_terminal {depth n : ℕ} (pattern : Fin n → Bool)
+    (p : Fin (4^depth) → Key n) (l : FourOriginalLiveLeaf ((fourTreeNodeOrder depth).take (fourTreeNodeOrder depth).length)) :
+    let p' : FourOriginalTreeKeys depth n 0 := fun j => p j.val
+    (fourOriginalKeyTape pattern (fourTreeNodeOrder depth).length le_rfl p').1 l = (fourOriginalFullKeyTape pattern p).1 := by
+  intro p'
+  let order := fourTreeNodeOrder depth
+  let E : FourOriginalLiveLeaf (order.take order.length) ≃ Unit :=
+    (Equiv.cast (congrArg (fun t => FourOriginalLiveLeaf t) (List.take_length (l := order)))).trans
+      (fourOriginalLiveLeaf_done depth)
+  change (fourOriginalKeyTape pattern order.length le_rfl p').1 l =
+    (fourOriginalKeyTape pattern order.length le_rfl p').1 (E.symm ())
+  exact congrArg (fourOriginalKeyTape pattern order.length le_rfl p').1 (E.injective (Subsingleton.elim _ _))
+
 /-- The completed first leaf has the full tree height. -/
 theorem fourOriginalLeafHeight_root (depth : ℕ) :
     fourOriginalLeafHeight (fourTreeNodeOrder depth) (0 : Fin (4^depth)) = depth := by
