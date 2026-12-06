@@ -11,7 +11,7 @@ namespace QSampVerif.HNTest.NativeLabel
 
 open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript NativeMeasurement Distillation
 open MarkedSourcePrepass
-open scoped Classical Matrix Kronecker
+open scoped Classical Matrix Kronecker ComplexOrder
 
 private abbrev TagMemory (n r : ℕ) := Qubits n × (RSPTagVertex r × Fin 8 → Bool)
 
@@ -79,6 +79,27 @@ theorem NativeSourceOrientationHistory.graphSpectatorWorkspace {S : QFHEScheme}
   unfold NativeSourceOrientationHistory.computationReferenceAux
   rw [show (fun p : RSPTagVertex r × Fin 8 => orientedSourceTagState (s p.1) (X.graphLabels marks a p.1 p.2.succ)) = _
     from funext hTag]
+
+/-- The original checked source workspace is positive, with the
+unchanged prover input and the actual pure checked tag states. -/
+theorem NativeSourceOrientationHistory.graphSpectatorWorkspace_pos {S : QFHEScheme}
+    {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type}
+    (X : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (ψ₀ : QState n) (hInput : X.input = amplitudeDensity ψ₀) :
+    (X.computationReferenceAux marks a).PosSemidef := by
+  let η (p : RSPTagVertex r × Fin 8) := nativeOrientedLabelKet (X.orientation marks p.1) (X.labels marks a p.1 p.2.succ)
+  let χ (p : TagMemory n r) := ψ₀ p.1 * ∏ j : RSPTagVertex r × Fin 8, η j (p.2 j)
+  have h : X.computationReferenceAux marks a = amplitudeDensity χ := by
+    unfold NativeSourceOrientationHistory.computationReferenceAux
+    rw [hInput]
+    simp only [← nativeOrientedLabelKet_density]
+    ext x y
+    simp only [Matrix.kroneckerMap_apply,orientationProduct,Matrix.of_apply,amplitudeDensity,Matrix.vecMulVec_apply,
+      Pi.star_apply,χ,η,star_mul,star_prod,Finset.prod_mul_distrib]
+    ring
+  rw [h]
+  exact Matrix.posSemidef_vecMulVec_self_star χ
 
 /-- The complete normalized unused reply average of the actual
 source spectator has the original mixed computation and tag reference
