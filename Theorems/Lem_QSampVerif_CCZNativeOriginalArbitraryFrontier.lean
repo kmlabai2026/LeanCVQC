@@ -59,6 +59,32 @@ def originalArbitraryFrontier
     ((future.map (fun n => ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots n j x)).prod *
       (ρ x * ext x))
 
+/-- With the exterior factored out, this tree's live packet product
+depends only on its own original physical placement. -/
+theorem originalArbitraryFrontier_owned
+    (column : MagicSource depth → RegisterBasis v 3 → ℂ) (done future : List (CCZTreeNode depth))
+    (x y : Qubits ambient) (agree : ∀ a, a ∈ Set.range P.place → x a = y a) :
+    P.originalArbitraryFrontier member gates reports hDigits hSlots column done future 1 1 x =
+      P.originalArbitraryFrontier member gates reports hDigits hSlots column done future 1 1 y := by
+  have hSource : (∏ s ∈ cczLiveSources done, P.originalArbitrarySourceColumn member column s x) =
+      ∏ s ∈ cczLiveSources done, P.originalArbitrarySourceColumn member column s y := by
+    apply Finset.prod_congr rfl
+    intro s _
+    apply congrArg (column s)
+    funext r p
+    apply congrArg packetBit
+    exact agree _ ⟨(s.packet member r,finProdFinEquiv p),rfl⟩
+  have hAux : (future.map (fun n => ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots n j x)).prod =
+      (future.map (fun n => ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots n j y)).prod := by
+    apply congrArg List.prod
+    apply List.map_congr_left
+    intro node _
+    apply Finset.prod_congr rfl
+    intro job _
+    exact P.originalAuxRootColumn_owned gates reports hDigits hSlots node job x y
+      (fun p r => agree _ ⟨(.inr (node,p),r),rfl⟩)
+  simp only [originalArbitraryFrontier,hSource,hAux,Pi.one_apply]
+
 /-- The initial physical frontier contains every selected original
 leaf and auxiliary exactly once, in the original tree order. -/
 theorem originalArbitraryFrontier_initial
