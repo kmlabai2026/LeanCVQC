@@ -18,6 +18,13 @@ clock. Earlier roots and all later leaves remain on the live chart. -/
 def fourOriginalRosterProgress {jobs : ℕ} (d k : ℕ) (j : Fin jobs) : ℕ :=
   min (LocalRounds d) (k-j.val*LocalRounds d)
 
+theorem fourOriginalRosterProgress_end {jobs : ℕ} (d : ℕ) (j : Fin jobs) :
+    fourOriginalRosterProgress d (jobs*LocalRounds d) j = LocalRounds d := by
+  unfold fourOriginalRosterProgress
+  have h := Nat.mul_le_mul_right (LocalRounds d) (Nat.succ_le_of_lt j.isLt)
+  rw [Nat.succ_mul] at h
+  exact Nat.min_eq_left (by omega)
+
 private theorem fourOriginalRosterRounds_pos {jobs d k : ℕ} (h : k < jobs*LocalRounds d) :
     0 < LocalRounds d := by
   by_contra! hm
@@ -28,7 +35,7 @@ private theorem fourOriginalRosterRounds_pos {jobs d k : ℕ} (h : k < jobs*Loca
 def fourOriginalRosterJob {jobs d k : ℕ} (h : k < jobs*LocalRounds d) : Fin jobs :=
   ⟨k/LocalRounds d,(Nat.div_lt_iff_lt_mul (fourOriginalRosterRounds_pos h)).2 h⟩
 
-private theorem fourOriginalRosterProgress_current {jobs d k : ℕ} (h : k < jobs*LocalRounds d) :
+theorem fourOriginalRosterProgress_current {jobs d k : ℕ} (h : k < jobs*LocalRounds d) :
     fourOriginalRosterProgress d k (fourOriginalRosterJob h) = k%LocalRounds d := by
   have ht := fourOriginalRosterRounds_pos h
   have hMod := Nat.mod_add_div k (LocalRounds d)
@@ -38,7 +45,7 @@ private theorem fourOriginalRosterProgress_current {jobs d k : ℕ} (h : k < job
   change min (LocalRounds d) (k-k/LocalRounds d*LocalRounds d) = _
   rw [show k-k/LocalRounds d*LocalRounds d = k%LocalRounds d by omega,Nat.min_eq_right hLt.le]
 
-private theorem fourOriginalRosterProgress_next {jobs d k : ℕ} (h : k < jobs*LocalRounds d) :
+theorem fourOriginalRosterProgress_next {jobs d k : ℕ} (h : k < jobs*LocalRounds d) :
     fourOriginalRosterProgress d (k+1) (fourOriginalRosterJob h) = k%LocalRounds d+1 := by
   have ht := fourOriginalRosterRounds_pos h
   have hMod := Nat.mod_add_div k (LocalRounds d)
@@ -48,7 +55,7 @@ private theorem fourOriginalRosterProgress_next {jobs d k : ℕ} (h : k < jobs*L
   change min (LocalRounds d) (k+1-k/LocalRounds d*LocalRounds d) = _
   rw [show k+1-k/LocalRounds d*LocalRounds d = k%LocalRounds d+1 by omega,Nat.min_eq_right (by omega)]
 
-private theorem fourOriginalRosterProgress_away {jobs d k : ℕ} (h : k < jobs*LocalRounds d)
+theorem fourOriginalRosterProgress_away {jobs d k : ℕ} (h : k < jobs*LocalRounds d)
     (j : Fin jobs) (hj : j ≠ fourOriginalRosterJob h) :
     fourOriginalRosterProgress d (k+1) j = fourOriginalRosterProgress d k j := by
   have ht := fourOriginalRosterRounds_pos h
@@ -78,7 +85,7 @@ abbrev FourOriginalRosterWords {jobs : ℕ} (d : ℕ) (width : Fin jobs → ℕ)
 noncomputable instance {jobs : ℕ} (d : ℕ) (width : Fin jobs → ℕ) (k : ℕ) :
     Fintype (FourOriginalRosterWords d width k) := Fintype.ofFinite _
 
-private theorem fourOriginalRosterNodeRange {jobs d k : ℕ} (h : k < jobs*LocalRounds d) :
+theorem fourOriginalRosterNodeRange {jobs d k : ℕ} (h : k < jobs*LocalRounds d) :
     k%LocalRounds d < LocalRounds d :=
   Nat.mod_lt _ (fourOriginalRosterRounds_pos h)
 

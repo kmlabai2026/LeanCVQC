@@ -37,7 +37,7 @@ noncomputable def fourOriginalClearPath {d n : ℕ} {pattern : Fin n → Bool} {
   | k+1,y => fourOriginalClearAdvance pattern V s k
       (fourOriginalClearPath F q k (Fin.init y)) (q k) (y (Fin.last k))
 
-private theorem fourOriginalClearAdvance_support {d n : ℕ} {pattern : Fin n → Bool}
+theorem fourOriginalClearAdvance_support {d n : ℕ} {pattern : Fin n → Bool}
     {V : AddSubgroup (Word n)} {s : ℂ} {k : ℕ} (hk : k < (fourTreeNodeOrder d).length)
     (F : Clear (d := d) pattern V s k) (q : Key (3*n)) (r : Word (3*n)) (fault : Fin (4^d) → Bool)
     (h : F.SupportBound fault) : (fourOriginalClearAdvance pattern V s k F q r).SupportBound fault := by
@@ -47,7 +47,7 @@ private theorem fourOriginalClearAdvance_support {d n : ℕ} {pattern : Fin n �
   exact (supportBound_cast e (F.advance A q (fourReportWordEquiv n r)) fault).2
     (F.supportBound_advance A q (fourReportWordEquiv n r) fault h)
 
-private theorem fourOriginalClearAdvance_weight_sum_le {d n : ℕ} {pattern : Fin n → Bool}
+theorem fourOriginalClearAdvance_weight_sum_le {d n : ℕ} {pattern : Fin n → Bool}
     {V : AddSubgroup (Word n)} {s : ℂ} (hs : s ≠ 0) {k : ℕ} (hk : k < (fourTreeNodeOrder d).length)
     (F : Clear (d := d) pattern V s k) (q : Key (3*n)) :
     (∑ r : Word (3*n), (fourOriginalClearAdvance pattern V s k F q r).weight) ≤ F.weight := by
@@ -104,7 +104,7 @@ noncomputable def fourOriginalClearTerminalRoot (d : ℕ) :
   (Equiv.cast (congrArg (fun l => FourOriginalLiveLeaf l) (List.take_length (l := fourTreeNodeOrder d)))).trans
     (fourOriginalLiveLeaf_done d)
 
-private theorem fourOriginalClearTerminal_clean {d n : ℕ} {pattern : Fin n → Bool}
+theorem fourOriginalClearTerminal_clean {d n : ℕ} {pattern : Fin n → Bool}
     {V : AddSubgroup (Word n)} {s : ℂ} (F : Clear (d := d) pattern V s (fourTreeNodeOrder d).length)
     (fault : Fin (4^d) → Bool) (hF : F.SupportBound fault)
     (hLow : (Finset.univ.filter (fun j => fault j = true)).card < 2^d)
