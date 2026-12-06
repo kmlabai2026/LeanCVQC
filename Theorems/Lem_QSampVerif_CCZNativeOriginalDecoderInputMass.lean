@@ -3,6 +3,8 @@ import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderFaultReference
 import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderClearRetireBudget
 import Theorems.Lem_QSampVerif_CCZNativeHadamardResourceNorm
 import Theorems.Lem_QSampVerif_CCZNativeAdaptivePlainBudget
+import Theorems.Lem_QSampVerif_CCZPhysicalOuterBudget
+import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderArbitraryInput
 
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
@@ -88,6 +90,32 @@ private theorem decoderPhysicalInput_weight {X A B R : Type*} [Fintype X] [Finty
 private theorem clearHadamardBank_amplitude_weight (v : ℕ) :
     (∑ x : ReadBank v, ‖decoderClearFresh v x‖ ^ 2) = 1 := by
   simpa only [decoderClearFresh,norm_prod,Finset.prod_pow] using clearHadamardBank_weight v
+
+/-- An arbitrary original addressed CNOT word preserves the clear
+weight at each jointly held reference value. -/
+theorem runAddressedCnotCipher_weight {v n : ℕ} {R : Type*}
+    (gs : List (Fin 2 ↪ Fin n)) (ψ : RegisterBasis v n → R → ℂ) (r : R) :
+    (∑ a : RegisterBasis v n, ‖runAddressedCnotCipher id gs ψ a r‖ ^ 2) = ∑ a, ‖ψ a r‖ ^ 2 := by
+  induction gs generalizing ψ with
+  | nil => rfl
+  | cons g gs ih =>
+    change (∑ a : RegisterBasis v n, ‖runAddressedCnotCipher id gs (physicalCNOTAt g ψ) a r‖ ^ 2) = _
+    rw [ih]
+    exact Equiv.sum_comp (nativeCNOTAtEquiv g) (fun a => ‖ψ a r‖ ^ 2)
+
+/-- The original clear inverse-CNOT program and its eleven fresh H
+pairs preserve the total arbitrary joint clear input weight. -/
+theorem originalDecoderClearPacked_weight {v : ℕ} {R : Type*} [Fintype R]
+    (ψ : RegisterBasis v 42 → R → ℂ) :
+    (∑ x : ReadBank v × OriginalDecoderPadReference v R,
+      ‖originalDecoderClearPacked ψ (x.1 ∘ Subtype.val,x.2)‖ ^ 2) = ∑ r : R, ∑ a : RegisterBasis v 42, ‖ψ a r‖ ^ 2 := by
+  calc
+    _ = ∑ r : R, ∑ a : RegisterBasis v 42, ‖runThreeBlockCnot outerDecoderGates ψ a r‖ ^ 2 :=
+      decoderPhysicalInput_weight (decoderInputMassBasis v R)
+        (fun x => originalDecoderClearPacked ψ (x.1 ∘ Subtype.val,x.2)) (runThreeBlockCnot outerDecoderGates ψ)
+        (decoderClearFresh v) (fun _ => rfl) (clearHadamardBank_amplitude_weight v)
+    _ = _ := Finset.sum_congr rfl fun r _ => by
+      rw [runThreeBlockCnot_eq_word,runAddressedCnotCipher_weight]
 
 private theorem cleanDecoderEncodedInput_weight {v : ℕ} {R : Type*} [Fintype R]
     (ψ : Qubits 42 → R → ℂ) :

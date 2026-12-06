@@ -3,6 +3,7 @@ import Theorems.Lem_QSampVerif_CCZNativeOriginalArbitrarySyndrome
 import Theorems.Lem_QSampVerif_CCZNativeOriginalNodeCipherInput
 import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderPassiveFactor
 import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderRefinementBudget
+import Theorems.Lem_QSampVerif_CCZNativeOriginalDecoderInputMass
 
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
@@ -140,5 +141,128 @@ theorem originalNodeArbitraryBellInput_factor
     funext fun a => funext fun r => clearSyndromeContract_mulRef π s (fun r => (L r).1) (fun r => c (E r)) A a r
   rw [hS]
   exact clearPacked_mulRef (fun r => (L r).1) (fun r => c (E r)) (clearSyndromeContract π s A) w r
+
+private theorem preparedCheckBank_weight {v : ℕ} (n : ℕ) (f : Report v → ℂ)
+    (h : (∑ p, ‖f p‖ ^ 2) = 1) :
+    (∑ A : Fin 3 → Fin n → Report v, ‖∏ j, ∏ c, f (A j c)‖ ^ 2) = 1 := by
+  simp only [norm_prod,← Finset.prod_pow]
+  rw [← Fintype.prod_sum (fun _ : Fin 3 => fun b : Fin n → Report v => ∏ c, ‖f (b c)‖ ^ 2)]
+  apply Finset.prod_eq_one
+  intro _ _
+  rw [← Fintype.prod_sum (fun _ : Fin n => fun z : Report v => ‖f z‖ ^ 2)]
+  simp only [h,Finset.prod_const_one]
+
+private theorem clearSyndromeReadProduct_weight {v : ℕ} {R : Type*}
+    (ψ : RegisterBasis v 42 → R → ℂ) (r : R) :
+    (∑ a : RegisterBasis v 78, ‖syndromeReadProduct ψ (clearSyndromeAncillas v) a r‖ ^ 2) =
+      ∑ a : RegisterBasis v 42, ‖ψ a r‖ ^ 2 := by
+  let E := syndromeRegisterBasis (Report v)
+  let zeroColumn (z : Report v) := (clearSyndromeAncillas v).1 0 0 z ()
+  let plusColumn (z : Report v) := (clearSyndromeAncillas v).2 0 0 z ()
+  have hZero : (∑ z, ‖zeroColumn z‖ ^ 2) = 1 := by
+    unfold zeroColumn clearSyndromeAncillas
+    rw [encodeWithTraps_preserves_weight]
+    change (∑ z : Bool, ‖(if z then (0 : ℂ) else 1)‖ ^ 2) = 1
+    simp
+  have hPlus : (∑ z, ‖plusColumn z‖ ^ 2) = 1 := by
+    unfold plusColumn clearSyndromeAncillas
+    rw [encodeWithTraps_preserves_weight]
+    change (∑ z : Bool, ‖hadamard z false‖ ^ 2) = 1
+    have hH : hadamardᴴ * hadamard = 1 := by
+      rw [show hadamardᴴ = hadamard by
+        ext a b
+        cases a <;> cases b <;> simp [hadamard,Complex.conj_ofReal,← Complex.ofReal_inv]]
+      exact hadamard_mul_self
+    have h := nativePlainMass_isometry hadamard hH (fun z : Bool => if z = false then 1 else 0)
+    have hVec : hadamard *ᵥ (fun z : Bool => if z = false then 1 else 0) = fun a => hadamard a false := by
+      funext a
+      simp [Matrix.mulVec,dotProduct]
+    rw [hVec] at h
+    simpa [nativePlainMass,Fintype.sum_bool] using h
+  let Z (d : Fin 3 → Fin 9 → Report v) := ∏ j, ∏ c, zeroColumn (d j c)
+  let X (d : Fin 3 → Fin 3 → Report v) := ∏ j, ∏ c, plusColumn (d j c)
+  let term (x : RegisterBasis v 42 × (Fin 3 → Fin 3 → Report v) × (Fin 3 → Fin 9 → Report v)) :=
+    ‖Z x.2.2 * X x.2.1 * ψ x.1 r‖ ^ 2
+  change (∑ a : RegisterBasis v 78, term (E a)) = _
+  rw [Equiv.sum_comp E,Fintype.sum_prod_type]
+  apply Finset.sum_congr rfl
+  intro a _
+  simp only [term,Fintype.sum_prod_type,norm_mul,mul_pow,← Finset.sum_mul,← Finset.mul_sum]
+  have hX : (∑ d, ‖X d‖ ^ 2) = 1 := preparedCheckBank_weight 3 plusColumn hPlus
+  have hZ : (∑ d, ‖Z d‖ ^ 2) = 1 := preparedCheckBank_weight 9 zeroColumn hZero
+  simp only [hX,hZ,one_mul]
+
+private theorem clearSyndromeContract_weight {v : ℕ} {R : Type*}
+    (π : Equiv.Perm (Positions v)) (ψ : RegisterBasis v 42 → R → ℂ) (r : R) :
+    (∑ s : SynWord v, ∑ a : RegisterBasis v 42, ‖clearSyndromeContract π s ψ a r‖ ^ 2) =
+      ∑ a : RegisterBasis v 42, ‖ψ a r‖ ^ 2 := by
+  let E : Fin 78 × Fin (3*7^v) ≃ Fin (78*(3*7^v)) := finProdFinEquiv
+  let place := E.toEmbedding
+  let S := AmbientPacketReference place
+  have hUnique : ∀ z : S, z = 0 := by
+    intro z
+    funext j
+    exact (j.2 (Set.mem_range.mpr (E.surjective j.val))).elim
+  let : Unique S := ⟨⟨0⟩,hUnique⟩
+  let U := nativeOriginalSyndromePrepare place
+  let φ := syndromeReadProduct (fun a (_ : S) => ψ a r) (clearSyndromeAncillas v)
+  let ψ₀ := ambientPacketState place φ
+  let rotate (p : Equiv.Perm (Positions v)) (b : SyndromeRegisters (Report v)) : SyndromeRegisters (Report v) :=
+    (fun j c => b.1 j c ∘ p,fun j c => b.2 j c ∘ p)
+  let Rpt : Equiv.Perm (SyndromeRegisters (Report v)) :=
+    ⟨rotate π,rotate π.symm,
+      fun p => by apply Prod.ext <;> funext j c t <;> simp [rotate],
+      fun p => by apply Prod.ext <;> funext j c t <;> simp [rotate]⟩
+  let W := ((nativeOriginalSyndromeWord v).trans Rpt).trans (nativeOriginalSyndromeWord v).symm
+  have hRow (s : SynWord v) (a : RegisterBasis v 42) (z : S) :
+      (U *ᵥ ψ₀) (W s,a,z) = clearSyndromeContract π s ψ a r := by
+    dsimp only [U,ψ₀]
+    rw [nativeOriginalSyndromePrepare_apply]
+    change physicalSyndromeRead (runSyndromeCipher φ) (nativeOriginalSyndromeWord v (W s)) a z = _
+    have hW : nativeOriginalSyndromeWord v (W s) = Rpt (nativeOriginalSyndromeWord v s) := Equiv.apply_symm_apply _ _
+    rw [hW]
+    change clearSyndromeContract π s (fun a (_ : S) => ψ a r) a z = _
+    simpa only [mul_one] using clearSyndromeContract_mulRef π s (fun _ : S => r) (fun _ => 1) ψ a z
+  have hOut : (∑ s : SynWord v, ∑ a : RegisterBasis v 42, ‖clearSyndromeContract π s ψ a r‖ ^ 2) =
+      nativePlainMass (U *ᵥ ψ₀) := by
+    let f (s : SynWord v) := ∑ a : RegisterBasis v 42, ∑ z : S, ‖(U *ᵥ ψ₀) (s,a,z)‖ ^ 2
+    calc
+      _ = ∑ s : SynWord v, f (W s) := by simp only [f,hRow,Fintype.sum_unique]
+      _ = ∑ s : SynWord v, f s := Equiv.sum_comp W f
+      _ = _ := by simp only [nativePlainMass,Fintype.sum_prod_type,f,Fintype.sum_unique]
+  have hIn : nativePlainMass ψ₀ = ∑ a : RegisterBasis v 42, ‖ψ a r‖ ^ 2 := by
+    unfold nativePlainMass
+    let f (z : RegisterBasis v 78 × S) := ‖φ z.1 z.2‖ ^ 2
+    change (∑ x, f (ambientPacketBasis place x)) = _
+    rw [Equiv.sum_comp (ambientPacketBasis place)]
+    simp only [Fintype.sum_prod_type,f,Fintype.sum_unique]
+    exact clearSyndromeReadProduct_weight ψ r
+  rw [hOut,nativePlainMass_isometry U (nativeOriginalSyndromePrepare_isometry place) ψ₀,hIn]
+
+/-- The clear local Bell input, summed over all strictly accepted
+syndrome words, spends at most the complete local 140-use clear row. -/
+theorem originalNodeLocalBellInput_totalMass_le
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (q : Mask v) (y : Outcomes v split tr π raw b) (shift : SynWord v) (ψ : Children v → ℂ) :
+    (∑ s ∈ nativeOriginalSyndromeAccept v π,
+      ∑ x : (Fin 11 → BellRecord v) × OriginalDecoderPadReference v (SyndromeRetiredBank v),
+        ‖originalNodeLocalBellInput split tr π raw b q y (s+shift) ψ x.1 x.2‖ ^ 2) ≤
+      ∑ r : SyndromeRetiredBank v, ∑ a : RegisterBasis v 42,
+        ‖originalNodeLocalDecoderData split tr π raw b q y ψ a r‖ ^ 2 := by
+  let D := originalNodeLocalDecoderData split tr π raw b q y ψ
+  let val (s : SynWord v) := ∑ r : SyndromeRetiredBank v, ∑ a : RegisterBasis v 42, ‖clearSyndromeContract π s D a r‖ ^ 2
+  have hMass (s : SynWord v) : (∑ x : (Fin 11 → BellRecord v) × OriginalDecoderPadReference v (SyndromeRetiredBank v),
+      ‖originalNodeLocalBellInput split tr π raw b q y s ψ x.1 x.2‖ ^ 2) = val s :=
+    originalDecoderClearPacked_weight (clearSyndromeContract π s D)
+  simp only [hMass]
+  calc
+    _ ≤ ∑ s : SynWord v, val (s+shift) := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+      (fun _ _ _ => Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
+    _ = ∑ s : SynWord v, val s := Equiv.sum_comp (Equiv.addRight shift) val
+    _ = _ := by
+      unfold val
+      rw [Finset.sum_comm]
+      exact Finset.sum_congr rfl fun r _ => clearSyndromeContract_weight π D r
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

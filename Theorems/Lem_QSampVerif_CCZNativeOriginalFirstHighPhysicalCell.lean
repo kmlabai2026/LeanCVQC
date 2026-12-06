@@ -10,7 +10,7 @@ set_option backward.isDefEq.respectTransparency true
 namespace QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
 
 open QAlgorithms TrapCode CCZInjection Distillation NativeFixedTranscript
-open scoped Classical Matrix
+open scoped Classical Matrix Kronecker
 
 variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
 variable (P : CCZGlobalPreparationLayout v depth ambient before after)
@@ -79,5 +79,59 @@ theorem originalNodeRetiredBellRefinementMass_oneBad {n : ℕ}
   intro y _
   simp only [P.originalNodeRetiredBellCell_averageActive_trace]
   exact commuteLabelAverage _ _ _
+
+/-- The first-high Bell bound on the actual original syndrome and
+Bell ciphertext operators at their literal chronological offsets.
+Its right side is precisely the fixed adaptive budget cell. -/
+theorem originalNodeRetiredBellFirstHigh_physical {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (F : NativePacketPathFields n)
+    (bad : Fin 14) (q : Mask v) (s : SynWord v × SynWord v) (d : OriginalDecoderPauliTape v)
+    (j : Fin 11 × Fin 2) (aux : Equiv.Perm (Positions v) → UseAuxiliaryPads (Pad (Positions v)))
+    (magic : Equiv.Perm (Positions v) → CoordinateTriple v → ℂ)
+    (η : P.Passive node member → ℂ)
+    (G : Matrix (Qubits n) (NativeUseLayerRegister v split tr N (P.OriginalNodeLoadedReference node member)) ℂ)
+    (hWidth : ∀ j : Fin 11, 2*(3*7^v) ≤ ((List.ofFn ((originalNodeFieldSuffix F 143).raw j)).take cap).length)
+    (hMagic : ∀ π, nativePlainMass (magic π) ≤ 1)
+    (hFirst : firstOneBadHighRead v split bad (nativeUseLayerTapeTable v q) ((nativeOriginalSyndromeMaskEquiv v).symm s)
+      (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d)) = some (.inr j)) :
+    let raw := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)
+    let records (i : Fin 14) := (useBankRawRecordEquiv v).symm (raw i)
+    let BF := originalNodeFieldSuffix F 143
+    let syn := (nativeOriginalSyndromeMaskEquiv v).symm s
+    let S := nativeOriginalSyndromePrepare (P.syndromePlace node member)
+    let G' := P.originalNodeUseTerminalOuter node member split tr records G
+    let W := P.originalDecoderFullSyndromePrepare node member
+    let B := answerOperator (F.step 142) (F.msg 142) (F.raw 142)
+    let K := nativePacketResponsePauli (F.step 141) (nativeOriginalSyndromeSelector v cap) (F.msg 141)
+      (G'*Sᴴ) (F.raw 141) s
+    let Q := originalDecoderDirectOuter cap BF (Equiv.refl _) (fun _ => (false,false)) d ((B*K)*Wᴴ)
+    let D := P.originalNodeParentReferenceEquiv node member split tr
+    let δ : Matrix (Fin 14 → UseBankReports v) (Fin 14 → UseBankReports v) ℂ :=
+      Matrix.of (fun a b => if a = records ∧ b = records then 1 else 0)
+    let Ω := ((δ ⊗ₖ amplitudeDensity η).submatrix D D)
+    let A := originalDecoderActiveBasis v (P.Ext node member)
+    let V := P.originalDecoderActiveLowerBasis node member
+    let H (i : OriginalDecoderInactiveSlot → Report v) := discardedResourceResidual (Q.submatrix id A.symm) i
+    (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ * ∑ π : Equiv.Perm (Positions v),
+      P.originalNodeRetiredBellRefinementMass node member split tr π cap BF raw q syn d
+        (P.originalNodeClearWorkingInput node member (originalNodeOneBadChildColumn v bad (magic π) η)) Q ≤
+      (2/3 : ℝ)^(3^v) * ∑ i : OriginalDecoderInactiveSlot → Report v, ∑ l : SyndromeRetiredBank v,
+        refMass (liveReference (RegisterBasis v 3) Ω) (discardedResourceResidual ((H i).submatrix id V.symm) l) := by
+  intro raw records BF syn S G' W B K Q D δ Ω A V H
+  let L := P.originalDecoderLowerBasis node member
+  let ξ : P.OriginalDecoderNoLowerReference node member → ℂ := fun a => η (D a).2
+  let Ω₀ := (liveReference (SyndromeRetiredBank v) (amplitudeDensity ξ)).submatrix L L
+  let μ := originalDecoderReferenceMass
+    (liveReference (OriginalDecoderOutsideData → Report v) (liveReference (RegisterBasis v 11) Ω₀)) Q
+  have hμ : μ = ∑ i : OriginalDecoderInactiveSlot → Report v, ∑ l : SyndromeRetiredBank v,
+      refMass (liveReference (RegisterBasis v 3) Ω) (discardedResourceResidual ((H i).submatrix id V.symm) l) :=
+    P.originalNodeFirstHighBell_reference node member split tr records G (Equiv.refl _) cap F (fun _ => (false,false)) s d η
+  have h := P.originalNodeOneBadDecoderFirstHigh_permAverage node member split tr cap BF raw bad q syn d j aux magic η Q
+    hWidth hMagic hFirst
+  dsimp only at h
+  change _ ≤ μ * (2/3 : ℝ)^(3^v) at h
+  simp only [P.originalNodeRetiredBellRefinementMass_oneBad,mul_comm ((2/3 : ℝ)^(3^v)),← hμ]
+  exact h
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
