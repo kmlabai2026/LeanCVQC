@@ -234,6 +234,86 @@ theorem originalRosterGraphFourierPositiveDensity {P : Prover} {S : Type*}
   exact Or.inr ⟨factor,hClean,fun p => R.originalRosterGraphRecordedOutput r.correction p aux G G
     (out.clear ∘ E.symm) (out.clear ∘ E.symm) f f factor factor η η hFactor hFactor LinearMap.id⟩
 
+/-- At one literal decoded graph record, the two physical Fourier
+arms enter the same selected-pad reader as padded resource products.
+Each arm keeps its own original source mark set and clear factors. -/
+theorem originalRosterGraphFourierPairedDensity {P : Prover} {S : Type*}
+    [Fintype S] [DecidableEq S] {K e₁ z₁ e₂ z₂ cap start : ℕ}
+    (hv : 1 ≤ v) (fit : mbqcPlanVertices (Plans v d bits π jobs tapes) ≤ K)
+    (marksL marksR : Finset (Fin K)) :
+    let plans := Plans v d bits π jobs tapes
+    ∀ (eqL : Fin e₁ ↪ Vertices plans) (cpL : Fin z₁ ↪ Vertices plans)
+      (eqR : Fin e₂ ↪ Vertices plans) (cpR : Fin z₂ ↪ Vertices plans),
+    (∀ j, let a := eqL j; mbqcCopySourceSlot plans fit a.1 a.2.val.1 a.2.val.2 ∈ marksL) →
+    (∀ j, let a := cpL j; mbqcCopySourceSlot plans fit a.1 a.2.val.1 a.2.val.2 ∈ marksL) →
+    (∀ j, let a := eqR j; mbqcCopySourceSlot plans fit a.1 a.2.val.1 a.2.val.2 ∈ marksR) →
+    (∀ j, let a := cpR j; mbqcCopySourceSlot plans fit a.1 a.2.val.1 a.2.val.2 ∈ marksR) →
+    ∀ (X : Label e₁ z₁ → Matrix (Qubits P.n) (MBQCOriginalRosterBasis plans S 0) ℂ)
+      (Y : Label e₂ z₂ → Matrix (Qubits P.n) (MBQCOriginalRosterBasis plans S 0) ℂ)
+      (ν : Label e₁ z₁) (ω : Label e₂ z₂) (η ξ : S → ℂ) (r : MBQCOriginalRankedGraphRecord P plans S cap start)
+      (hCols : ∀ i : I plans, 0 < plans[i].shape.columns)
+      (decoded : NativeFramedOutcomes r.width r.accepts 0 r.count)
+      (l b : MBQCOriginalCopyChoices (fun _ => Bool) 0 r.count) (aux : Matrix S S ℂ),
+    let selected := R.originalRosterTerminalByLeaf
+    let badL := R.originalRosterGraphRecordBad marksL r.pauli
+    let badR := R.originalRosterGraphRecordBad marksR r.pauli
+    let inputL := mbqcOriginalRosterClearProduct (mbqcOriginalGraphModeInput plans) η
+    let inputR := mbqcOriginalRosterClearProduct (mbqcOriginalGraphModeInput plans) ξ
+    let u := mbqcOriginalRosterSourceFourierSide eqL cpL X inputL ν
+    let w := mbqcOriginalRosterSourceFourierSide eqR cpR Y inputR ω
+    let left := nativeOriginalCoherentSidePath r.width r.accepts r.advance 0 r.count r.masks decoded l u
+    let right := nativeOriginalCoherentSidePath r.width r.accepts r.advance 0 r.count r.masks decoded b w
+    let E := mbqcOriginalRosterTerminalFlatEquiv plans S r.last_ge hCols
+    let F := mbqcOriginalRosterTerminalFlatCharacters plans r.last_ge hCols
+    let G := r.matrix hCols left
+    let H := r.matrix hCols right
+    let f := F left.charge
+    let g := F right.charge
+    let density (pad : SelectedRows v d jobs → ZMod 2 × ZMod 2) :=
+      mbqcOriginalTerminalSelectedCoherentAt selected r.correction pad aux G H (left.clear ∘ E.symm) (right.clear ∘ E.symm) f g
+    (∀ pad, density pad = 0) ∨
+      ∃ leftFactor rightFactor : ∀ i : I plans, (Fin plans[i].shape.rows → Bool) → ℂ,
+        (∀ (discarded : Drop selected → Bool) (a : Leaves d jobs), a ∉ badL →
+          ∃ c : ℂ, R.originalRosterGraphRecordColumns leftFactor discarded a.1 a.2 =
+            c • jobs[a.1].plainResourceColumn v (R.originalJobSecret a.1) π) ∧
+        (∀ (discarded : Drop selected → Bool) (a : Leaves d jobs), a ∉ badR →
+          ∃ c : ℂ, R.originalRosterGraphRecordColumns rightFactor discarded a.1 a.2 =
+            c • jobs[a.1].plainResourceColumn v (R.originalJobSecret a.1) π) ∧
+        ∀ pad, density pad = mbqcOriginalTerminalSelectedDyads selected (mbqcOriginalTerminalBankPauli pad aux)
+          (mbqcOriginalTerminalSelectedOperator selected r.correction G f)
+          (mbqcOriginalTerminalSelectedOperator selected r.correction H g)
+          (fun discarded => originalRosterGraphColumnVector (R.originalRosterGraphRecordColumns leftFactor discarded)
+            (R.originalRosterGraphRecordSpectator leftFactor discarded η))
+          (fun discarded => originalRosterGraphColumnVector (R.originalRosterGraphRecordColumns rightFactor discarded)
+            (R.originalRosterGraphRecordSpectator rightFactor discarded ξ)) := by
+  intro plans eqL cpL eqR cpR heL hcL heR hcR X Y ν ω η ξ r hCols decoded l b aux
+    selected badL badR inputL inputR u w left right E F G H f g density
+  have hL := R.originalRosterGraphFourierTerminalArm hv fit marksL eqL cpL heL hcL X ν η hCols cap
+    (fun k => nativePacketProverStep P (start+k)) r.raw r.pauli r.angle l decoded
+  have hR := R.originalRosterGraphFourierTerminalArm hv fit marksR eqR cpR heR hcR Y ω ξ hCols cap
+    (fun k => nativePacketProverStep P (start+k)) r.raw r.pauli r.angle b decoded
+  change left.clear = 0 ∨ ∃ factor : ∀ i : I plans, (Fin plans[i].shape.rows → Bool) → ℂ,
+    mbqcOriginalTerminalCharacterGauge f *ᵥ (left.clear ∘ E.symm) =
+      (fun p : (Rows plans → Bool) × S => (∏ i, factor i (fun a => p.1 ⟨i,a⟩)) * η p.2) ∧
+      ∀ (discarded : Drop selected → Bool) (a : Leaves d jobs), a ∉ badL →
+        ∃ c : ℂ, R.originalRosterGraphRecordColumns factor discarded a.1 a.2 =
+          c • jobs[a.1].plainResourceColumn v (R.originalJobSecret a.1) π at hL
+  change right.clear = 0 ∨ ∃ factor : ∀ i : I plans, (Fin plans[i].shape.rows → Bool) → ℂ,
+    mbqcOriginalTerminalCharacterGauge g *ᵥ (right.clear ∘ E.symm) =
+      (fun p : (Rows plans → Bool) × S => (∏ i, factor i (fun a => p.1 ⟨i,a⟩)) * ξ p.2) ∧
+      ∀ (discarded : Drop selected → Bool) (a : Leaves d jobs), a ∉ badR →
+        ∃ c : ℂ, R.originalRosterGraphRecordColumns factor discarded a.1 a.2 =
+          c • jobs[a.1].plainResourceColumn v (R.originalJobSecret a.1) π at hR
+  rcases hL with hZero | ⟨leftFactor,hLeft,hCleanLeft⟩
+  · have hClear : left.clear ∘ E.symm = 0 := by rw [hZero]; rfl
+    exact Or.inl (fun pad => mbqcOriginalGraphSelectedRead_zero_left selected r.correction pad aux G H _ _ f g hClear LinearMap.id)
+  rcases hR with hZero | ⟨rightFactor,hRight,hCleanRight⟩
+  · have hClear : right.clear ∘ E.symm = 0 := by rw [hZero]; rfl
+    exact Or.inl (fun pad => mbqcOriginalGraphSelectedRead_zero_right selected r.correction pad aux G H _ _ f g hClear LinearMap.id)
+  exact Or.inr ⟨leftFactor,rightFactor,hCleanLeft,hCleanRight,fun pad =>
+    R.originalRosterGraphRecordedOutput r.correction pad aux G H (left.clear ∘ E.symm) (right.clear ∘ E.symm) f g
+      leftFactor rightFactor η ξ hLeft hRight LinearMap.id⟩
+
 end
 
 end QSampVerif.HNTest.NativeMeasurement.FourRosterReplay
