@@ -18,10 +18,11 @@ private abbrev Labels (x z : ℕ) := (Fin x → ZMod 8) × (Fin z → ZMod 2)
 private abbrev Live (plans : List MBQCCopyPlan) := ∀ i, MBQCOriginalRosterCopyWords plans 0 i
 private abbrev Unused (plans : List MBQCCopyPlan) (r : ℕ) (S : Type*) := Qubits (r*r-mbqcPlanVertices plans) × S
 
-/-- The actual Bell response and the Fourier transform of the original
-graph and terminal preparation together consume at most the average
-source reference. Graph and terminal coins are allowed to depend on
-the full Bell outcome and are held fixed during each Fourier transform. -/
+/-- The physical Bell response and the Fourier transform of the
+original graph and terminal preparation together consume at most the
+average source reference. The supplied prover is the one physically
+replayed throughout, including when the source coefficient is conjugated.
+Graph and terminal coins are fixed in each Fourier transform. -/
 theorem protocolNativeGraphSourceFourier_reference {A S : Type*} [Fintype A] [Fintype S]
     {r x z : ℕ} [NeZero r] (P : Prover) (plans : List MBQCCopyPlan)
     (hSize : mbqcPlanVertices plans ≤ r*r) (bellRound cap : ℕ) (log : RSPAttemptLog)
@@ -48,7 +49,8 @@ theorem protocolNativeGraphSourceFourier_reference {A S : Type*} [Fintype A] [Fi
       (ψ : Outcome bell → MBQCOriginalRosterBasis plans (Unused plans r S) 0 → ℂ)
       (τ : Outcome bell → Rows plans → ZMod 4),
     let Ξ := liveReference (Qubits (r*r-mbqcPlanVertices plans)) (if conjugate then Ω.map star else Ω)
-    let source a w := protocolNativeGraphSourceArm plans hSize bell cap log conjugate q count bound (K w) a
+    let source a w := responseKraus bell ((rspVerifierTagMessage r log).take cap) a *
+      protocolNativeGraphSourceEntryCipher plans hSize conjugate q count bound (K w)
     let side a := mbqcOriginalRosterSourceFourierSide equator comp (source a) (ψ a)
     let G a ν := mbqcOriginalPreparationSelectedOperator P plans cap start hCols mode (angles a) (decoded a)
       (b a) (side a ν) selected (τ a)
@@ -79,7 +81,7 @@ theorem protocolNativeGraphSourceFourier_reference {A S : Type*} [Fintype A] [Fi
   rw [hSwap]
   apply mul_le_mul_of_nonneg_left _ (by unfold c; positivity)
   exact Finset.sum_le_sum fun w _ =>
-    protocolNativeGraphSourceArm_reference plans hSize bell cap log conjugate q hCount Ω hΩ (K w)
+    protocolNativeGraphSourceEntryCipher_bell_reference plans hSize bell cap log conjugate q hCount Ω hΩ (K w)
 
 end
 
