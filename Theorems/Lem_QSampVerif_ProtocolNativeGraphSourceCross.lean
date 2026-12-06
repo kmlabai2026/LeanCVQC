@@ -36,6 +36,36 @@ def protocolNativeGraphSourceCrossReadout {O R B I T : Type*}
     protocolNativeTargetCutOutput front prior V P lam C tape (front.rounds x) (before++h) decode
       (mbqcOriginalRosterSeedCoherentDensity P plans R front x start a d aux (side K ψ i c) (side L φ i c) seed) o
 
+/-- Read the literal accepted Bell and graph response at one fixed
+minority Pauli tape, leaving the shared sign outside the raw sum. -/
+def protocolNativeGraphSourceBellReadout {O R B I T : Type*}
+    [Fintype O] [DecidableEq O] [Fintype R] [DecidableEq R] [Fintype I] [Fintype T]
+    (front prior V : ClassicalVerifier) (P : Prover) (lam : ℕ) (C : TargetCircuit)
+    (tape : Str) (stop r : ℕ) [NeZero r]
+    (history : Transcript) (log : RSPAttemptLog) (decode : Str → Option O) (o : O)
+    (plans : List MBQCCopyPlan) (next : Transcript → Str)
+    (seed : (Fin (mbqcPlanVertices plans) → Key) × (Fin (mbqcPlanVertices plans) → Bool))
+    (E : MBQCOriginalRosterBasis plans R 0 ≃ B × R) (ψ φ : B → ℂ) (U : Matrix R T ℂ)
+    (aux : Matrix R R ℂ) (K L : I → Matrix (Qubits P.n) (MBQCOriginalRosterBasis plans R 0) ℂ) : ℂ :=
+  let step := P.steps[stop]?
+  let cap := V.msgBound (commonInput lam C)
+  let msg := (rspVerifierTagMessage r log).take cap
+  ∑ a : Outcome step, if rspTagReplyAccepted r log ((reply step a).take cap) then
+    protocolNativeGraphSourceCrossReadout front prior V P lam C tape (stop+1) (history++[(msg,reply step a)])
+      decode o plans next seed E ψ φ U aux (fun i => responseKraus step msg a * K i) (fun i => responseKraus step msg a * L i)
+  else 0
+
+/-- The Pauli coefficient is shared across all original Bell replies. -/
+theorem nativeSourceBell_sum_pauli {A J : Type*} [Fintype A] [Fintype J]
+    (passes : A → Bool) (scale : ℂ) (sign : J → ℂ) (read : A → J → ℂ) :
+    (∑ a, if passes a then scale * ∑ q, sign q * read a q else 0) =
+      scale * ∑ q, sign q * ∑ a, if passes a then read a q else 0 := by
+  simp only [Finset.mul_sum]
+  rw [Finset.sum_comm (s := (Finset.univ : Finset J))]
+  apply Finset.sum_congr rfl
+  intro a _
+  cases passes a <;> simp
+
 /-- The original post-Bell source cross density expands directly into
 seeded graph and terminal replay on the original graph chart. Each
 spectator column and source operator pair is shared through graph

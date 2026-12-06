@@ -41,7 +41,6 @@ theorem protocolNativeTargetCutOutput_conjugatedSourceGraph {O : Type*} [Fintype
     let r := p.side
     let N := rspAttemptCount p.calibration p.modes.length p.defect
     let stop := 2*N
-    let start := stop+1
     let bits := N*rspAttemptCoinWidth S p.security p.depth p.bits
     let m := mbqcPlanVertices plans
     ∀ (side : NeZero r),
@@ -82,23 +81,20 @@ theorem protocolNativeTargetCutOutput_conjugatedSourceGraph {O : Type*} [Fintype
     let ψ (w : Qubits m) := ∏ i : Fin m,
       (computationSiteLabel (labels (addr (.inl i)) 0).1 (labels (addr (.inl i)) 0).2).unpadded (w i)
     let η := star (nativeSourceGraphSpectatorKet hSize marks s labels ψ₀)
-    let step := P.conjugated.steps[stop]?
-    let cap := V.msgBound x
-    let msg := (rspVerifierTagMessage r log).take cap
     let next := retainedNext plans (rspMBQCKeyList log m (mbqcKeyTape tape bits m)) (mbqcMaskTape tape bits m) front x
     let seed := originalRSPGraphSeed plans log tape bits
     protocolNativeTargetCutOutput front prior V P lam C tape stop sourceHistory decode
       (X.signedCoreDensity marks a right trailing) o =
-      star (∑ answer : Outcome step, if rspTagReplyAccepted r log ((reply step answer).take cap) then
-        ((2 : ℂ)^t * ((4 : ℂ)^t)⁻¹) * ∑ q : Fin t → Fin 4,
-          (∏ i : U, orientationPauliSign (qOf q i)) * protocolNativeGraphSourceCrossReadout
-            front prior V P.conjugated lam C tape start (sourceHistory++[(msg,reply step answer)]) decode o plans next seed C₁ ψ ψ
-            (Matrix.replicateCol Unit η) (1 : Matrix (GraphRef P.n r m) (GraphRef P.n r m) ℂ)
-            (fun z => responseKraus step msg answer * arm X.defect q z)
-            (fun z => responseKraus step msg answer * arm right q z)
-      else 0) := by
-  intro x plans p r N stop start bits m side _ I _ X marks a right trailing hSize hSmall hMajority ψ₀ hInput hNorm
-    log hReal hScore hTime hClock hPrior D E F C₁ addr s labels U hU qOf Q cipher c arm ψ η step cap msg next seed
+      star (((2 : ℂ)^t * ((4 : ℂ)^t)⁻¹) * ∑ q : Fin t → Fin 4,
+        (∏ i : U, orientationPauliSign (qOf q i)) * protocolNativeGraphSourceBellReadout
+          front prior V P.conjugated lam C tape stop r sourceHistory log decode o plans next seed C₁ ψ ψ
+          (Matrix.replicateCol Unit η) (1 : Matrix (GraphRef P.n r m) (GraphRef P.n r m) ℂ) (arm X.defect q) (arm right q)) := by
+  intro x plans p r N stop bits m side _ I _ X marks a right trailing hSize hSmall hMajority ψ₀ hInput hNorm
+    log hReal hScore hTime hClock hPrior D E F C₁ addr s labels U hU qOf Q cipher c arm ψ η next seed
+  let start := stop+1
+  let step := P.conjugated.steps[stop]?
+  let cap := V.msgBound x
+  let msg := (rspVerifierTagMessage r log).take cap
   let R := GraphRef P.n r m
   let aux : Matrix R R ℂ := 1
   let spectator := Matrix.replicateCol Unit η
@@ -138,8 +134,13 @@ theorem protocolNativeTargetCutOutput_conjugatedSourceGraph {O : Type*} [Fintype
   have hReplay := protocolNativeTargetCutOutput_signedGraphSource (O := O) (R := R) (B := Qubits m)
     (J := Fin t → Fin 4) (T := Unit) (prior := prior) hFront hCap hAcceptFront hNext P.conjugated lam C tape later
     sourceHistory log decode o side hReal hScore hTime hClock hPrior C₁ ψ ψ spectator aux (arm X.defect) (arm right) scale sign
+  let read (answer : Outcome step) (q : Fin t → Fin 4) := protocolNativeGraphSourceCrossReadout
+    front prior V P.conjugated lam C tape start (sourceHistory++[(msg,reply step answer)]) decode o plans next seed C₁ ψ ψ spectator aux
+    (fun z => responseKraus step msg answer * arm X.defect q z)
+    (fun z => responseKraus step msg answer * arm right q z)
   rw [hDensity] at hReadConj
   rw [hReplay] at hReadConj
+  rw [nativeSourceBell_sum_pauli (fun answer => rspTagReplyAccepted r log ((reply step answer).take cap)) scale sign read] at hReadConj
   exact (star_star _).symm.trans (congrArg star hReadConj).symm
 
 end
