@@ -21,7 +21,7 @@ private theorem protocolNativePristineLowValue_zeroEffect {S : QFHEScheme}
   have hTerm (setup : Fin N → NativeSourceSetupWithoutTags p.bits) (T : Finset (Fin p.modes.length))
       (f : ↥T → SourceDefectFamily) :
       nativeSourceCanonicalPristineLowReadout P p N hK setup cipher reference anchor (256*p.defect) T f
-        (fun _ _ _ _ _ _ _ _ _ _ => (0 : ℂ)) = 0 := by
+        (fun _ _ _ _ _ _ _ _ _ _ _ => (0 : ℂ)) = 0 := by
     unfold nativeSourceCanonicalPristineLowReadout withNativeSourceCanonicalPristineChart
     dsimp only
     split
