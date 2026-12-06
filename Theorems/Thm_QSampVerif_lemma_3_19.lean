@@ -1,4 +1,5 @@
 import Definitions.Def_QAlgorithms_Defs_Gates
+import Solutions.Sol_QSampVerif_lemma_3_19
 
 set_option autoImplicit false
 
@@ -25,6 +26,7 @@ theorem lemma_3_19 {κ κ' κ₁ κ₂ : Type*} [Fintype κ] [Fintype κ'] [Fint
           ((pauliX ^ a'.val * pauliZ ^ b'.val) ⊗ₖ C a' b')ᴴ) =
     ∑ a : ZMod 2, ∑ b : ZMod 2,
       ((pauliX ^ a.val * pauliZ ^ b.val) ⊗ₖ B a b) * ρ *
-        ((pauliX ^ a.val * pauliZ ^ b.val) ⊗ₖ C a b)ᴴ := by sorry
+        ((pauliX ^ a.val * pauliZ ^ b.val) ⊗ₖ C a b)ᴴ :=
+  VerifiedMilestones.lemma_3_19 ρ B C
 
 end QSampVerif

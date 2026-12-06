@@ -1,4 +1,5 @@
 import Definitions.Def_QSampVerif_zPhase
+import Solutions.Sol_QSampVerif_lemma_13_10
 
 set_option autoImplicit false
 
@@ -17,6 +18,7 @@ theorem lemma_13_10 {ι : Type*} [Fintype ι] (a b : EuclideanSpace ℂ ι) (ha 
     Matrix.vecMulVec (WithLp.ofLp a) (star (WithLp.ofLp b)) =
       ∑ k : Fin 4, zPhase k • Matrix.vecMulVec (WithLp.ofLp ((2⁻¹ : ℂ) • (a + zPhase k • b)))
         (star (WithLp.ofLp ((2⁻¹ : ℂ) • (a + zPhase k • b)))) ∧
-    ∀ k : Fin 4, ‖(2⁻¹ : ℂ) • (a + zPhase k • b)‖ ≤ 1 := by sorry
+    ∀ k : Fin 4, ‖(2⁻¹ : ℂ) • (a + zPhase k • b)‖ ≤ 1 :=
+  VerifiedMilestones.lemma_13_10 a b ha hb
 
 end QSampVerif

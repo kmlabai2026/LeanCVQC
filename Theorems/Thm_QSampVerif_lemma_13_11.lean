@@ -1,5 +1,6 @@
 import Definitions.Def_QSampVerif_zPhase
 import Definitions.Def_QSampVerif_refMass
+import Solutions.Sol_QSampVerif_lemma_13_11
 
 set_option autoImplicit false
 
@@ -28,6 +29,7 @@ theorem lemma_13_11 {ι κ : Type*} [Fintype ι] [Fintype κ] (Ω : Matrix ι ι
     ∑ k : Fin 4, refMass Ω
       ((2⁻¹ : ℂ) • ((((refMass Ω Aj / refMass Ω Ai) ^ (1 / 4 : ℝ) : ℝ) : ℂ) • Ai +
           zPhase k • ((((refMass Ω Aj / refMass Ω Ai) ^ (1 / 4 : ℝ))⁻¹ : ℝ) : ℂ) • Aj)) =
-      2 * Real.sqrt (refMass Ω Ai * refMass Ω Aj) := by sorry
+      2 * Real.sqrt (refMass Ω Ai * refMass Ω Aj) :=
+  VerifiedMilestones.lemma_13_11 Ω hΩ Ai Aj hi hj X
 
 end QSampVerif

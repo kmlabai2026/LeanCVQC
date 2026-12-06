@@ -1,4 +1,5 @@
 import Definitions.Def_QSampVerif_Multigraph
+import Solutions.Sol_QSampVerif_lemma_3_16
 
 set_option autoImplicit false
 
@@ -19,6 +20,7 @@ theorem lemma_3_16 {V : Type*} [Fintype V] [DecidableEq V] (G : Multigraph V) (�
     (S : Finset V) (s : V → Bool) :
     α * (min (Finset.univ.filter fun v => v ∉ S ∧ s v = false).card
         (Finset.univ.filter fun v => v ∉ S ∧ s v = true).card : ℕ) - (Δ : ℝ) * S.card ≤
-      (G.disagreements S s : ℝ) := by sorry
+      (G.disagreements S s : ℝ) :=
+  VerifiedMilestones.lemma_3_16 G Δ hΔ α hα hG S s
 
 end QSampVerif

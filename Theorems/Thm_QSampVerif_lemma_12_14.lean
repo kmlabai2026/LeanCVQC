@@ -1,4 +1,5 @@
 import Definitions.Def_QSampVerif_physTest
+import Solutions.Sol_QSampVerif_lemma_12_14
 
 set_option autoImplicit false
 
@@ -32,6 +33,7 @@ theorem lemma_12_14 {ι₀ ι₁ ι₂ ι₃ : Type*} [Fintype ι₀] [Decidable
       0 ≤ (physTest M C D (Φ b) A B ξ (zPhase k) (zPhase l)).re ∧
       (physTest M C D (Φ b) A B ξ (zPhase k) (zPhase l)).re ≤ 1) ∧
     ‖Matrix.trace (M * C * (Φ false (A * ξ * Bᴴ) - Φ true (A * ξ * Bᴴ)) * Dᴴ)‖ ≤
-      ∑ k, ∑ l, η k l := by sorry
+      ∑ k, ∑ l, η k l :=
+  VerifiedMilestones.lemma_12_14 ξ hξ hξtr M hM hMI A B hA hB C D hC hD Φ hΦ η hη hp
 
 end QSampVerif

@@ -1,4 +1,5 @@
 import Definitions.Def_QSampVerif_cssGroup
+import Solutions.Sol_QSampVerif_lemma_3_13
 
 set_option autoImplicit false
 
@@ -52,6 +53,7 @@ theorem lemma_3_13 :
         (∀ a b : Bool, act (transversalCNOT (7 ^ v))
             (tensorVec (encodedState (enc v) (inWire v) a) (encodedState (enc v) (inWire v) b)) =
           tensorVec (encodedState (enc v) (inWire v) a)
-            (encodedState (enc v) (inWire v) (xor a b))) := by sorry
+            (encodedState (enc v) (inWire v) (xor a b))) :=
+  VerifiedMilestones.lemma_3_13
 
 end QSampVerif

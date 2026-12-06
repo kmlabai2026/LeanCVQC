@@ -1,4 +1,5 @@
 import Mathlib
+import Solutions.Sol_QSampVerif_lemma_3_18
 
 set_option autoImplicit false
 
@@ -38,6 +39,7 @@ theorem lemma_3_18 {Ω : Type*} {m0 : MeasurableSpace Ω} (P : Measure Ω) [IsPr
         ∏ i ∈ Finset.Icc 1 (min n N), c i) ℱ P) ∧
     ∀ (h : ℝ) (A : Set Ω), MeasurableSet[ℱ N] A → A ⊆ {ω | D N ω ≤ h} →
       ∫⁻ ω in A, ENNReal.ofReal (Real.exp (s * B N ω)) ∂P ≤
-        ENNReal.ofReal (Real.exp (v * h) * ∏ n ∈ Finset.Icc 1 N, c n) := by sorry
+        ENNReal.ofReal (Real.exp (v * h) * ∏ n ∈ Finset.Icc 1 N, c n) :=
+  VerifiedMilestones.lemma_3_18 P ℱ N B D hB hD hB0 hD0 s v hs hv c hc hint hinc
 
 end QSampVerif

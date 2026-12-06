@@ -1,4 +1,5 @@
 import Definitions.Def_QSampVerif_Resampler
+import Solutions.Sol_QSampVerif_lemma_14_1
 
 set_option autoImplicit false
 
@@ -27,6 +28,7 @@ theorem lemma_14_1 :
             (∑ y, ρ (some y)) * C.pushSomeQ z + (1 - ∑ y, ρ (some y)) * deltaNone z) ∧
         (∀ Y : Option (Qubits C.outW.length) → ℝ,
           (R C).apply (fun z => if z = none then 0 else Y z) =
-            fun z => (∑ y, Y (some y)) * C.pushSomeQ z) := by sorry
+            fun z => (∑ y, Y (some y)) * C.pushSomeQ z) :=
+  VerifiedMilestones.lemma_14_1
 
 end QSampVerif

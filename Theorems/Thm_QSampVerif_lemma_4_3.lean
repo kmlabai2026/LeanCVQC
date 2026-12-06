@@ -1,4 +1,5 @@
 import Definitions.Def_QSampVerif_updateCZ
+import Solutions.Sol_QSampVerif_lemma_4_3
 
 set_option autoImplicit false
 
@@ -23,6 +24,7 @@ theorem lemma_4_3 (x₁ x₂ : ZMod 2) (t₁ t₂ : ZMod 8) :
       (padXT x₁ t₁ ⊗ₖ padXT x₂ t₂) * controlled pauliZ =
         ω • (controlled pauliZ *
           (padXT (updateCZ x₁ t₁ x₂ t₂).1 (updateCZ x₁ t₁ x₂ t₂).2.1 ⊗ₖ
-            padXT (updateCZ x₁ t₁ x₂ t₂).2.2.1 (updateCZ x₁ t₁ x₂ t₂).2.2.2)) := by sorry
+            padXT (updateCZ x₁ t₁ x₂ t₂).2.2.1 (updateCZ x₁ t₁ x₂ t₂).2.2.2)) :=
+  VerifiedMilestones.lemma_4_3 x₁ x₂ t₁ t₂
 
 end QSampVerif
