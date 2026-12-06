@@ -89,8 +89,9 @@ private theorem originalRosterAfterFourCCZOutside_blank_iff (x : Qubits ambient)
 
 /-- Replacing hidden pad words on the original unchanged wire
 placement preserves the physical embedding of the two prepared banks. -/
-theorem originalRosterAfterFourCCZPlacement_eq_of_wirePlacement {keys' : List Str}
-    (Q : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys')
+theorem originalRosterAfterFourCCZPlacement_eq_of_wirePlacement {bits' base' sourceRounds' : ℕ}
+    {π' : Equiv.Perm (Fin (3*7^v))} {tapes' keys' : List Str}
+    (Q : FourRosterReplay v d bits' base' ambient sourceRounds' gates reports π' jobs tapes' keys')
     (hPlace : R.originalWirePlacement = Q.originalWirePlacement) :
     R.originalRosterAfterFourCCZPlacement = Q.originalRosterAfterFourCCZPlacement := by
   ext x z
@@ -101,8 +102,9 @@ theorem originalRosterAfterFourCCZPlacement_eq_of_wirePlacement {keys' : List St
     rw [R.originalRosterAfterFourCCZOutside_blank_iff,Q.originalRosterAfterFourCCZOutside_blank_iff,hPlace]
   simp only [hOutside]
 
-theorem originalRosterAfterFourCCZOuter_eq_of_wirePlacement {keys' : List Str}
-    (Q : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys')
+theorem originalRosterAfterFourCCZOuter_eq_of_wirePlacement {bits' base' sourceRounds' : ℕ}
+    {π' : Equiv.Perm (Fin (3*7^v))} {tapes' keys' : List Str}
+    (Q : FourRosterReplay v d bits' base' ambient sourceRounds' gates reports π' jobs tapes' keys')
     (hPlace : R.originalWirePlacement = Q.originalWirePlacement)
     {S O : Type*} [Fintype S] (η : S → ℂ)
     (G : Matrix O (FourOriginalRosterWords d (originalRosterWidth jobs v)

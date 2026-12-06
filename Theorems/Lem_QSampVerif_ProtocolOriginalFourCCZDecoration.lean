@@ -68,8 +68,9 @@ private theorem originalRosterAfterFourCCZDecoration_four (x : Qubits ambient) (
 
 /-- The public physical decoration depends on the shared placement,
 so it gives one ciphertext-side permutation across CCZ key fibers. -/
-theorem originalRosterAfterFourCCZDecoration_eq_of_wirePlacement {keys' : List Str}
-    (Q : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys')
+theorem originalRosterAfterFourCCZDecoration_eq_of_wirePlacement {bits' base' sourceRounds' : ℕ}
+    {π' : Equiv.Perm (Fin (3*7^v))} {tapes' keys' : List Str}
+    (Q : FourRosterReplay v d bits' base' ambient sourceRounds' gates reports π' jobs tapes' keys')
     (hPlace : R.originalWirePlacement = Q.originalWirePlacement) :
     R.originalRosterAfterFourCCZDecoration = Q.originalRosterAfterFourCCZDecoration := by
   apply Equiv.ext

@@ -129,6 +129,13 @@ private def fourRosterFinalWords (jobs : List PreparationTreeKind) (v depth : �
     change (bitsEquiv _).symm (bitsEquiv _ (z i (e.symm ()))) = z i l
     rw [Equiv.symm_apply_apply,hl]
 
+/-- The terminal original Four register has exactly one word for every retained root job. -/
+def fourOriginalRosterTerminalWordEquiv (jobs : List PreparationTreeKind) (v depth : ℕ) :
+    (∀ i : FourJobs jobs, Word (originalRosterWidth jobs v i)) ≃
+      FourOriginalRosterWords depth (originalRosterWidth jobs v) (Last jobs depth) :=
+  let split := Equiv.piCongrRight (fun i : FourJobs jobs => bitsEquiv (originalRosterWidth jobs v i))
+  (split.trans (Equiv.piCurry (fun (_ : FourJobs jobs) _ => Bool)).symm).trans (fourRosterFinalWords jobs v depth)
+
 /-- The final original Four chart keeps all surviving words and the
 complete reference on the complement of those word positions. -/
 def originalRosterRootPhysicalBasis :

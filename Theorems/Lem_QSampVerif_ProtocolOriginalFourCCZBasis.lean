@@ -78,8 +78,9 @@ theorem originalRosterAfterFourCCZBasis_outside (x : Qubits ambient)
 
 /-- The read of the joint active words depends on the selected wires,
 independently of the recorded pads on those wires. -/
-theorem originalRosterAfterFourCCZWords_eq_of_wirePlacement {keys' : List Str}
-    (Q : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys')
+theorem originalRosterAfterFourCCZWords_eq_of_wirePlacement {bits' base' sourceRounds' : ℕ}
+    {π' : Equiv.Perm (Fin (3*7^v))} {tapes' keys' : List Str}
+    (Q : FourRosterReplay v d bits' base' ambient sourceRounds' gates reports π' jobs tapes' keys')
     (hPlace : R.originalWirePlacement = Q.originalWirePlacement) (x : Qubits ambient) :
     (R.originalRosterAfterFourCCZBasis x).1 = (Q.originalRosterAfterFourCCZBasis x).1 := by
   apply Prod.ext

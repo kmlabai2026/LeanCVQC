@@ -24,8 +24,9 @@ noncomputable def originalRosterPublicDecorationNext (cap : ℕ) (tail : Transcr
     (gadgetTerminalProgram v (R.gadgetPlace ⟨tail.length,h⟩) gates reports).take cap
   else []
 
-theorem originalRosterPublicDecorationNext_eq_of_wirePlacement {keys' : List Str}
-    (Q : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys')
+theorem originalRosterPublicDecorationNext_eq_of_wirePlacement {bits' base' sourceRounds' : ℕ}
+    {π' : Equiv.Perm (Fin (3*7^v))} {tapes' keys' : List Str}
+    (Q : FourRosterReplay v d bits' base' ambient sourceRounds' gates reports π' jobs tapes' keys')
     (hPlace : R.originalWirePlacement = Q.originalWirePlacement) (cap : ℕ) :
     R.originalRosterPublicDecorationNext cap = Q.originalRosterPublicDecorationNext cap := by
   funext tail
