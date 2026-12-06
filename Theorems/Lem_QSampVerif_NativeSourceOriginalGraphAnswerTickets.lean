@@ -25,6 +25,63 @@ noncomputable def nativeSourceGraphUnusedReply {r m : ℕ} [NeZero r]
     | .inl _ => false
     | .inr j => if h : addr (.inr j) ∉ marks then unused ⟨j,h⟩ else false
 
+/-- The physical unused first-reply table completes exactly the
+pristine unused bits with the original marked unused replies. -/
+theorem nativeSourceOriginalGraphUnusedAnswers_complete {S : QFHEScheme} {κ L r m N : ℕ} [NeZero r]
+    (P : Prover) (pick : ℕ → Bool) (marks : Finset (RSPTagVertex r))
+    (hFull : (rspSourceKeepWindows pick (r*r) N).before.length = r*r) (hFit : m ≤ r*r) :
+    let windows := rspSourceKeepWindows pick (r*r) N
+    let order := nativeSourcePristineRetainedOrder pick hFull
+    let addr := nativeSourceGraphPrefixAddresses hFit
+    let unused := Finset.univ.filter (fun i : Fin (r*r-m) => addr (.inr i) ∈ marks)
+    ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
+      (hMarked : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks)
+      (path : NativeSourceLowFixedPath P S κ L windows family),
+    let index (j : Fin (r*r-m)) := order (addr (.inr j))
+    let word (j : ↥unused) := nativeSourceLowActiveKeptLabel (family (index j.val)) (path.raw (index j.val)).2 0
+    ∀ (active : Fin m → Bool) (free : {j : Fin (r*r-m) // addr (.inr j) ∉ marks} → Bool),
+    let answer (i : Fin windows.before.length) := if hi : i.val < m then active ⟨i.val,hi⟩
+      else nativeSourceGraphUnusedReply hFit marks free (order.symm i)
+    let free' (j : {i : Fin (r*r-m) // i ∉ unused}) :=
+      free ⟨j.val,by simpa only [unused,Finset.mem_filter,Finset.mem_univ,true_and] using j.property⟩
+    (fun j : Fin (r*r-m) => if family (index j) = none then answer (index j)
+      else nativeSourceLowActiveKeptLabel (family (index j)) (path.raw (index j)).2 0) =
+      nativeSourceComputationMarkedAnswers unused word free' := by
+  intro windows order addr unused family hMarked path index word active free answer free'
+  funext j
+  have hIndex : m ≤ (index j).val := by
+    change m ≤ (rspTagVertexOrder r ((rspTagVertexOrder r).symm (finCongr (Nat.add_sub_of_le hFit) (finSumFinEquiv (.inr j))))).val
+    rw [Equiv.apply_symm_apply,finSumFinEquiv_apply_right]
+    change m ≤ m+j.val
+    omega
+  have hm : (family (index j)).isSome = true ↔ addr (.inr j) ∈ marks := by
+    rw [hMarked]
+    exact Equiv.symm_apply_apply order (addr (.inr j)) ▸ Iff.rfl
+  unfold nativeSourceComputationMarkedAnswers
+  simp only [Equiv.piEquivPiSubtypeProd_symm_apply]
+  by_cases hj : addr (.inr j) ∈ marks
+  · have hMember : j ∈ unused := by simpa only [unused,Finset.mem_filter,Finset.mem_univ,true_and] using hj
+    have hSome := hm.mpr hj
+    have hn : family (index j) ≠ none := by
+      intro h
+      rw [h] at hSome
+      exact Bool.false_ne_true hSome
+    rw [if_neg hn,dif_pos hMember]
+  · have hMember : j ∉ unused := by simpa only [unused,Finset.mem_filter,Finset.mem_univ,true_and] using hj
+    have hn : family (index j) = none := by
+      cases he : family (index j) with
+      | none => rfl
+      | some a => exact (hj (hm.mp (by simp only [he,Option.isSome_some]))).elim
+    rw [if_pos hn,dif_neg hMember]
+    change answer (index j) = free ⟨j,hj⟩
+    unfold answer nativeSourceGraphUnusedReply
+    rw [dif_neg (Nat.not_lt_of_ge hIndex)]
+    change (match addr.symm (order.symm (order (addr (.inr j)))) with
+      | .inl _ => false
+      | .inr k => if h : addr (.inr k) ∉ marks then free ⟨k,h⟩ else false) = _
+    rw [Equiv.symm_apply_apply,Equiv.symm_apply_apply]
+    exact dif_pos hj
+
 /-- The first-reply word of the physical ticket refill agrees with
 the exact canonical pristine assignment at every unmarked source site. -/
 theorem nativeSourceOriginalGraphAnswerTickets_pristine {r m N : ℕ} [NeZero r]

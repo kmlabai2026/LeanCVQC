@@ -19,10 +19,10 @@ theorem graphTickets_spectatorCompletion {S : QFHEScheme} {κ L bits N r : ℕ} 
     (coins : ℕ → RSPAttemptCoins S κ L bits) (plans : List MBQCCopyPlan)
     (marks : Finset (RSPTagVertex r)) (tags : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
     (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input)
-    (copied : Fin (r*r) → Bool) (ψ₀ : QState P.n) :
-    let K := modes.length
+    (copied : Fin (r*r) → Bool) (ψ₀ : QState P.n)
+    (K : ℕ) (hK : K = modes.length) :
     let m := mbqcPlanVertices plans
-    let pick := rspIndexedChoice calibration K defect coins
+    let pick := rspIndexedChoice calibration modes.length defect coins
     let windows := rspSourceKeepWindows pick K N
     ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
       (path : NativeSourceLowFixedPath P S κ L windows family)
@@ -46,12 +46,17 @@ theorem graphTickets_spectatorCompletion {S : QFHEScheme} {κ L bits N r : ℕ} 
     let unused (j : Fin (r*r-m)) : Bool :=
       let i := Fin.cast hFull.symm (rspTagVertexOrder r (addr (.inr j)))
       if family i = none then answer i else nativeSourceLowActiveKeptLabel (family i) (path.raw i).2 0
-    ∀ s : RSPTagVertex r → Bool,
+    (∀ s : RSPTagVertex r → Bool,
       nativeSourceGraphSpectatorKet hSize marks s (B.graphLabels marks tags) ψ₀ =
       nativeSourceGraphSpectatorKet hSize marks s
-        (nativeSourceGraphSpectatorLabelCompletion hSize (A.graphLabels marks tags) unused) ψ₀ := by
-  intro K m pick windows family path hSlot hFull hFit site ticket answer request refill hOld hKeep hRefill
-    Index A B hSize addr unused s
+        (nativeSourceGraphSpectatorLabelCompletion hSize (A.graphLabels marks tags) unused) ψ₀) ∧
+    (∀ u : Qubits m, (∏ j : Fin m, let read := B.graphLabels marks tags (addr (.inl j)) 0
+      (computationSiteLabel read.1 read.2).unpadded (u j)) =
+      ∏ j : Fin m, (computationSiteLabel ((modes.getD j.val .computational).axis 0) false).unpadded (u j)) := by
+  subst K
+  intro m pick windows family path hSlot hFull hFit site ticket answer request refill hOld hKeep hRefill
+    Index A B hSize addr unused
+  let K := modes.length
   let old := rspIndexedRequest calibration defect modes coins
   have hWindow := rspSourceKeepWindows_spec pick K N
   have hPickOld : sourceRequestPrepares path.request = pick :=
@@ -118,6 +123,19 @@ theorem graphTickets_spectatorCompletion {S : QFHEScheme} {κ L bits N r : ℕ} 
     refine hNewFirst.trans (Eq.trans ?_ (nativeSourceGraphSpectatorLabelCompletion_unused hSize (A.graphLabels marks tags) unused j).symm)
     exact congrArg₂ Prod.mk ((congrArg (fun req => sourceRequestAxes req 0) hRequest).trans
       (congrArg Prod.fst hOldFirst).symm) hReply
-  exact nativeSourceGraphSpectatorKet_congr hSize marks s _ _ ψ₀ hFirst (fun v j => hAux.1 v j)
+  refine ⟨fun s => nativeSourceGraphSpectatorKet_congr hSize marks s _ _ ψ₀ hFirst (fun v j => hAux.1 v j),?_⟩
+  have hMode (j : Fin m) :
+      let i := j.castLE (hSize.trans hFull.symm.le)
+      ∃ c : Fin 4, sourceRequestAxes (refill.request (windows.before.get i).2) 0 = (modes.getD j.val .computational).axis c := by
+    intro i
+    refine ⟨bitsEquivFin 2 (ticket j).1.1,?_⟩
+    have h := originalGraphReticket_request_at (N := N) calibration defect modes coins ticket hFit j
+    change request (site j) = .prepare _ at h
+    rw [hClock] at h
+    change sourceRequestAxes (request ((windows.before.get (j.castLE hSlot)).2)) 0 = _
+    rw [h]
+    rfl
+  exact refill.graphClearKet_of_modes hFull hWindow.2 (hSchedule refill hPickNew) hRefill hSize
+    input hInput false copied marks tags (fun j => modes.getD j.val .computational) hMode
 
 end QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath
