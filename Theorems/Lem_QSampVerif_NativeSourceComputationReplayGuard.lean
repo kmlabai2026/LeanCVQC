@@ -1,0 +1,65 @@
+import Theorems.Lem_QSampVerif_NativeSourceLowPathResampling
+
+set_option autoImplicit false
+set_option maxHeartbeats 5300000
+set_option maxRecDepth 11300
+
+namespace QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath
+
+open QAlgorithms QAlgorithms.Complexity NativeMeasurement
+open scoped Classical
+
+/-- In the original source schedule the score and the public Bell
+question are constant when only fresh retained answers are resampled.
+The exact retained attempt addresses and all test openings are shared. -/
+theorem withFreshLabels_score_bellQuestion
+    {P : Prover} {S : QFHEScheme} {κ L : ℕ} {windows : RSPKeepWindows}
+    {family : Fin windows.before.length → Option SourceDefectFamily}
+    (p : NativeSourceLowFixedPath P S κ L windows family) (C₀ d K N r : ℕ)
+    (hClock : windows.flatten = List.range N)
+    (hKeep : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares p.request) K N)
+    (request : ℕ → RSPAttemptRequest) (fresh : ∀ i, NativeSourceLowFreshLabel (family i))
+    (hReq : p.request = request) :
+    let q := p.withFreshLabels request fresh
+    rspAttemptChecks C₀ d K (q.log K) = rspAttemptChecks C₀ d K (p.log K) ∧
+      rspVerifierTagMessage r (q.log K) = rspVerifierTagMessage r (p.log K) := by
+  intro q
+  have hQReq : q.request = p.request := hReq.symm
+  have hPrep (i : Fin windows.before.length) : sourceRequestPrepares p.request (windows.before.get i).2 = true := by
+    have hMem : (windows.before.get i).2 ∈ rspKeptIndices (sourceRequestPrepares p.request) K N := by
+      rw [← hKeep]
+      exact List.mem_map.mpr ⟨windows.before.get i,List.get_mem _ _,rfl⟩
+    exact (List.mem_filter.mp (List.mem_of_mem_take hMem)).2
+  have hPrepQ (i : Fin windows.before.length) : sourceRequestPrepares q.request (windows.before.get i).2 = true := by
+    rw [hQReq]
+    exact hPrep i
+  obtain ⟨rowsL,hClockL,hRecordsL,hValidL,hOpenL⟩ := q.openedRows hPrepQ
+  obtain ⟨rowsR,hClockR,hRecordsR,hValidR,hOpenR⟩ := p.openedRows hPrep
+  have hOpen : rowsL.map NativeSourceOpenedRow.opening = rowsR.map NativeSourceOpenedRow.opening :=
+    hOpenL.trans ((p.withFreshLabels_openings request fresh).trans hOpenR.symm)
+  have hCounts := nativeSourceOpenedRows_sameCounts K N p.decode q.request p.request rowsL rowsR
+    (hClockL.trans hClock) (hClockR.trans hClock) hOpen hValidL hValidR
+    (congrArg sourceRequestPrepares hQReq) (fun i _ => congrFun hQReq i)
+  dsimp only at hCounts
+  rw [hRecordsL,hRecordsR] at hCounts
+  let leftLog := q.log K
+  let rightLog := p.log K
+  change (leftLog.attempts,leftLog.tests,leftLog.wins) = (rightLog.attempts,rightLog.tests,rightLog.wins) at hCounts
+  have hAttempts (w : NativeSourceLowFixedPath P S κ L windows family) (hw : w.request = p.request) :
+      ((w.log K).retained.reverse.map fun row => unary row.attempt) = (windows.before.map Prod.snd).map unary := by
+    have hLen : w.trailing.1.length = N := by rw [w.shape.2,hClock,List.length_range]
+    change ((nativeSourceGroupedLog K w.request w.trailing.1).retained.reverse.map fun row => unary row.attempt) = _
+    rw [nativeSourceGroupedLog_eq_protected]
+    simp only [nativeSourceProtectedLog,List.reverse_reverse,List.map_map,Function.comp_def,hLen,hw,← hKeep]
+  have hAddr := (hAttempts q hQReq).trans (hAttempts p rfl).symm
+  have hSize : leftLog.retained.length = rightLog.retained.length := by
+    simpa only [List.length_map,List.length_reverse] using congrArg List.length hAddr
+  have hTests : leftLog.tests = rightLog.tests := congrArg (fun a : ℕ × ℕ × ℕ => a.2.1) hCounts
+  have hWins : leftLog.wins = rightLog.wins := congrArg (fun a : ℕ × ℕ × ℕ => a.2.2) hCounts
+  constructor
+  · change rspAttemptChecks C₀ d K leftLog = rspAttemptChecks C₀ d K rightLog
+    rw [rspAttemptChecks,rspAttemptChecks,hSize,hTests,hWins]
+  · unfold rspVerifierTagMessage
+    rw [hAddr]
+
+end QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath

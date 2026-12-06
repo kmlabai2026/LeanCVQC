@@ -15,6 +15,27 @@ noncomputable section
 
 attribute [local irreducible] protocolRosterPlansFromTape protocolPreparationFrontSetup
 
+/-- Read the paired original graph term on every complete graph and
+terminal raw path, carrying the same spectator column on both arms. -/
+def protocolNativeGraphSourceCrossReadout {O R B I T : Type*}
+    [Fintype O] [DecidableEq O] [Fintype R] [DecidableEq R] [Fintype I] [Fintype T]
+    (front prior V : ClassicalVerifier) (P : Prover) (lam : ℕ) (C : TargetCircuit)
+    (tape : Str) (start : ℕ) (before : Transcript) (decode : Str → Option O) (o : O)
+    (plans : List MBQCCopyPlan) (next : Transcript → Str)
+    (seed : (Fin (mbqcPlanVertices plans) → Key) × (Fin (mbqcPlanVertices plans) → Bool))
+    (E : MBQCOriginalRosterBasis plans R 0 ≃ B × R) (ψ φ : B → ℂ) (U : Matrix R T ℂ)
+    (aux : Matrix R R ℂ) (K L : I → Matrix (Qubits P.n) (MBQCOriginalRosterBasis plans R 0) ℂ) : ℂ :=
+  let x := commonInput lam C
+  let e := mbqcPlanEdgeRounds plans
+  let t := (mbqcOriginalTerminalSizes plans).sum
+  let side (F : I → Matrix (Qubits P.n) (MBQCOriginalRosterBasis plans R 0) ℂ)
+      (f : B → ℂ) (i : I) (c : T) : MBQCOriginalRosterCoherentSide P.n plans R 0 :=
+    ⟨F i, (fun v => f (E v).1 * U (E v).2 c), fun _ _ => (0,0)⟩
+  ∑ i : I, ∑ c : T, ∑ a : Path P start e, ∑ d : Path P (start+e) t,
+    let h := adaptiveResourceHistory P next start (e+t) (appendPath P start e t a d) []
+    protocolNativeTargetCutOutput front prior V P lam C tape (front.rounds x) (before++h) decode
+      (mbqcOriginalRosterSeedCoherentDensity P plans R front x start a d aux (side K ψ i c) (side L φ i c) seed) o
+
 /-- The original post-Bell source cross density expands directly into
 seeded graph and terminal replay on the original graph chart. Each
 spectator column and source operator pair is shared through graph
@@ -36,8 +57,6 @@ theorem protocolNativeTargetCutOutput_graphSourceCross_afterBell {O R B I T : Ty
     let start := 2*N+1
     let bits := N*rspAttemptCoinWidth S p.security p.depth p.bits
     let m := mbqcPlanVertices plans
-    let e := mbqcPlanEdgeRounds plans
-    let t := (mbqcOriginalTerminalSizes plans).sum
     let before := sourceHistory++[(bellQuestion,bellReply)]
     let seed := originalRSPGraphSeed plans log tape bits
     let book := (mbqcOriginalRosterInputKeysEquiv plans).symm seed.1
@@ -47,17 +66,15 @@ theorem protocolNativeTargetCutOutput_graphSourceCross_afterBell {O R B I T : Ty
       (aux : Matrix R R ℂ) (K L : I → Matrix (Qubits P.n) (MBQCOriginalRosterBasis plans R 0) ℂ),
       let Pad := mbqcOriginalRosterPadBank book aux
       let clear := ((Matrix.vecMulVec ψ (star φ)) ⊗ₖ (U * Uᴴ)).submatrix E E
-      let left (i : I) (c : T) : MBQCOriginalRosterCoherentSide P.n plans R 0 :=
+      let _left (i : I) (c : T) : MBQCOriginalRosterCoherentSide P.n plans R 0 :=
         ⟨K i, (fun x => ψ (E x).1 * U (E x).2 c), fun _ _ => (0,0)⟩
-      let right (i : I) (c : T) : MBQCOriginalRosterCoherentSide P.n plans R 0 :=
+      let _right (i : I) (c : T) : MBQCOriginalRosterCoherentSide P.n plans R 0 :=
         ⟨L i, (fun x => φ (E x).1 * U (E x).2 c), fun _ _ => (0,0)⟩
       protocolNativeTargetCutOutput front prior V P lam C tape start before decode
         (nativeSourceCrossLinear K L (Pad * clear * Padᴴ)) o =
-        ∑ i : I, ∑ c : T, ∑ a : Path P start e, ∑ d : Path P (start+e) t,
-          let stepHistory := adaptiveResourceHistory P next start (e+t) (appendPath P start e t a d) []
-          protocolNativeTargetCutOutput front prior V P lam C tape (front.rounds x) (before++stepHistory) decode
-            (mbqcOriginalRosterSeedCoherentDensity P plans R front x start a d aux (left i c) (right i c) seed) o := by
-  intro x plans p N start bits m e t before seed book next hReal hKeep E ψ φ U aux K L Pad clear left right
+      protocolNativeGraphSourceCrossReadout front prior V P lam C tape start before decode o plans next seed E ψ φ U aux K L := by
+  intro x plans p N start bits m before seed book next hReal hKeep E ψ φ U aux K L Pad clear left right
+  unfold protocolNativeGraphSourceCrossReadout
   let read := protocolNativeTargetCutOutput front prior V P lam C tape start before decode
   have form := nativeSourceGraphSpectator_orientedCross E ψ φ U Pad K L
   change read (nativeSourceCrossLinear K L (Pad * clear * Padᴴ)) o = _
