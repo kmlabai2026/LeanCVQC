@@ -46,6 +46,72 @@ private theorem originalGraphFour_reindex {A B C Y : Type*} [Fintype A] [Fintype
       (Fintype.card C : ℂ)⁻¹ • ∑ c : C, (Fintype.card B : ℂ)⁻¹ • ∑ b : B, read (E.symm (b,c)) := by
   simpa only [Prod.mk.eta,Equiv.symm_apply_apply] using hsum (fun b c => read (E.symm (b,c)))
 
+/-- The exact positive output and reference budget of the original
+Four continuation with the unopened CCZ complement retained. -/
+abbrev OriginalGraphFourUniformResult
+    {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}
+    {Pprep : ℕ → TargetCircuit → Prover} {suffix offset physicalBase : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Str) :
+    let x := commonInput lam C
+    let μ := protocolScale lam C.encode.length
+    let v := Nat.clog 3 (μ^3)
+    let d := Nat.clog 2 (μ^3+2*(8*μ)+1)
+    let jobs := Jobs lam C
+    let CCZ := CCZRows v d jobs
+    let _Ref' := (CCZ → Bool) × Ref
+    let cut := front.rounds x
+    let start := cut+1
+    let N := Cuts jobs d
+    let width := originalRosterWidth jobs v
+    let _pattern (j : FourJobs jobs) := jobs[originalRosterJobIndex jobs j].distillationOrientation v
+    let _Roots := ∀ j, Key (width j)
+    let _D := Path P cut 1
+    let _Raw := Path P start N
+    let _Q := ∀ i : Fin N, Key (3*fourOriginalRosterWidth d width i.val)
+    let _Leaf := Leaves jobs v d
+    let Table := Rows v d jobs → Letter
+    let _basis := originalRosterSelectedGraphSplit v d jobs Ref
+    ∀ (_observe : Table → Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ]
+        (Qubits (compiledTargetCircuit lam C).outW.length → ℂ))
+      (_columns : ∀ j : Fin jobs.length, Fin (jobs[j].realCopies d) → Word (jobs[j].resourceRows v) → ℂ)
+      (_η : Ref → ℂ) (_aux : Matrix Ref Ref ℂ) (_G : Matrix (Qubits P.n) ((Rows v d jobs → Bool) × Ref) ℂ), Prop := by
+  intro x μ v d jobs CCZ Ref' cut start N width pattern Roots D Raw Q Leaf Table basis observe columns η aux G
+  exact
+      let π := protocolPrivatePermutation lam C (offset x).length reference
+      let tapes := protocolPreparationRunTapes lam C (offset x).length reference
+      let auxAt (c : CCZ → Letter) := mbqcOriginalTerminalBankPauli c aux *ᵥ originalRosterCCZGraphComplement columns η
+      let G' := G.submatrix id basis.symm
+      let read (p : Table) :=
+        observe p (amplitudeDensity (G *ᵥ (mbqcOriginalTerminalBankPauli p aux *ᵥ originalRosterGraphColumnVector columns η)))
+      let disclosure := (protocolPreparationReveal lam C (offset x).length reference).take (V.msgBound x)
+      let decode s := nativeOutputWord (compiledTargetCircuit lam C).outW.length (some s)
+      ∃ (css : ∀ i : FourJobs jobs, AddSubgroup (Word (width i))) (s : FourJobs jobs → ℂ)
+        (F : FourOriginalRosterClear d width pattern css s 0)
+        (outer : (CCZ → Letter) → D → Raw → Q →
+          Matrix (Qubits P.n) (FourOriginalRosterWords d width N × Ref') ℂ)
+        (weight : (CCZ → Letter) → D → Raw → Q → ℝ)
+        (w : (CCZ → Letter) → Leaf → Str × Transcript) (pub : (CCZ → Letter) → Transcript → Str),
+        let kept (c : CCZ → Letter) := originalGraphFourKeptOutput P front beforeCCZ V lam C
+          (fun l => (w c l).1) (fun l => (w c l).2) disclosure decode css (pub c)
+        let rootColumn (c : CCZ → Letter) (root : Roots) :=
+          (fourOriginalRosterIdealRoots d width pattern css s).padded (fun j _ => root j) (auxAt c)
+        ProtocolNativeOriginalGraphFourLiteralHistories S b front prior V Pprep suffix offset physicalBase family
+          lam C P reference observe w pub ∧
+        (∀ i l, (F i).columns l = columns (originalRosterJobIndex jobs i) (fourLeafIndex d i l.val)) ∧
+        (∀ i, let j := originalRosterJobIndex jobs i
+          mixedSingleWalsh (publicFrameSplit (pattern i))
+            (jobs[j].plainResourceColumn v ((secrets tapes).getD j.val false) π) = cssAmplitudes (css i) (s i)) ∧
+        (∀ c c' a r q, outer c a r q = outer c' a r q ∧ weight c a r q = weight c' a r q) ∧
+        (∀ c a r q, 0 ≤ weight c a r q ∧ weight c a r q ≤ F.weight) ∧
+        (∀ c, (∑ a : D, ∑ r : Raw, ∑ q : Q, weight c a r q *
+          ((Fintype.card Roots : ℝ)⁻¹ * ∑ root, bornWeight (outer c a r q *ᵥ rootColumn c root))) ≤
+          F.weight * refMass (liveReference (FourOriginalRosterWords d width 0) (amplitudeDensity (auxAt c))) G') ∧
+        (Fintype.card Table : ℂ)⁻¹ • (∑ p, read p) =
+          (Fintype.card (CCZ → Letter) : ℂ)⁻¹ • ∑ c, ∑ a : D, ∑ r : Raw,
+            (Fintype.card Roots : ℂ)⁻¹ • ∑ root, ∑ q : Q,
+              (weight c a r q : ℂ) • kept c a r root (amplitudeDensity (outer c a r q *ᵥ rootColumn c root))
+
 /-- The output and reference budget of a clean original Four graph
 branch, with the same unopened CCZ complement at each Four pad. -/
 def ProtocolNativeOriginalGraphFourUniformSpec
@@ -88,36 +154,9 @@ def ProtocolNativeOriginalGraphFourUniformSpec
           z • jobs[j].plainResourceColumn v ((secrets tapes).getD j.val false) π) →
       (∀ i, (Finset.univ.filter fun l => fault i l = true).card < 2^d) →
       ∀ (η : Ref → ℂ) (aux : Matrix Ref Ref ℂ) (G : Matrix (Qubits P.n) ((Rows v d jobs → Bool) × Ref) ℂ),
-      let auxAt (c : CCZ → Letter) := mbqcOriginalTerminalBankPauli c aux *ᵥ originalRosterCCZGraphComplement columns η
-      let G' := G.submatrix id basis.symm
-      let read (p : Table) :=
-        observe p (amplitudeDensity (G *ᵥ (mbqcOriginalTerminalBankPauli p aux *ᵥ originalRosterGraphColumnVector columns η)))
-      let disclosure := (protocolPreparationReveal lam C (offset x).length reference).take (V.msgBound x)
-      let decode s := nativeOutputWord (compiledTargetCircuit lam C).outW.length (some s)
-      ∃ (css : ∀ i : FourJobs jobs, AddSubgroup (Word (width i))) (s : FourJobs jobs → ℂ)
-        (F : FourOriginalRosterClear d width pattern css s 0)
-        (outer : (CCZ → Letter) → D → Raw → Q →
-          Matrix (Qubits P.n) (FourOriginalRosterWords d width N × Ref') ℂ)
-        (weight : (CCZ → Letter) → D → Raw → Q → ℝ)
-        (w : (CCZ → Letter) → Leaf → Str × Transcript) (pub : (CCZ → Letter) → Transcript → Str),
-        let kept (c : CCZ → Letter) := originalGraphFourKeptOutput P front beforeCCZ V lam C
-          (fun l => (w c l).1) (fun l => (w c l).2) disclosure decode css (pub c)
-        let rootColumn (c : CCZ → Letter) (root : Roots) :=
-          (fourOriginalRosterIdealRoots d width pattern css s).padded (fun j _ => root j) (auxAt c)
-        ProtocolNativeOriginalGraphFourLiteralHistories S b front prior V Pprep suffix offset physicalBase family
-          lam C P reference observe w pub ∧
-        (∀ i, let j := originalRosterJobIndex jobs i
-          mixedSingleWalsh (publicFrameSplit (pattern i))
-            (jobs[j].plainResourceColumn v ((secrets tapes).getD j.val false) π) = cssAmplitudes (css i) (s i)) ∧
-        (∀ c c' a r q, outer c a r q = outer c' a r q ∧ weight c a r q = weight c' a r q) ∧
-        (∀ c a r q, 0 ≤ weight c a r q ∧ weight c a r q ≤ F.weight) ∧
-        (∀ c, (∑ a : D, ∑ r : Raw, ∑ q : Q, weight c a r q *
-          ((Fintype.card Roots : ℝ)⁻¹ * ∑ root, bornWeight (outer c a r q *ᵥ rootColumn c root))) ≤
-          F.weight * refMass (liveReference (FourOriginalRosterWords d width 0) (amplitudeDensity (auxAt c))) G') ∧
-        (Fintype.card Table : ℂ)⁻¹ • (∑ p, read p) =
-          (Fintype.card (CCZ → Letter) : ℂ)⁻¹ • ∑ c, ∑ a : D, ∑ r : Raw,
-            (Fintype.card Roots : ℂ)⁻¹ • ∑ root, ∑ q : Q,
-              (weight c a r q : ℂ) • kept c a r root (amplitudeDensity (outer c a r q *ᵥ rootColumn c root))
+        OriginalGraphFourUniformResult (S := S) (b := b) (front := front) (beforeCCZ := beforeCCZ)
+          (prior := prior) (V := V) (Pprep := Pprep) (suffix := suffix) (offset := offset) (physicalBase := physicalBase)
+          (family := family) lam C P reference observe columns η aux G
 
 /-- The uniform selected graph-pad observer reduces to the actual
 accepted Four histories on every fixed unopened CCZ pad table. The
@@ -134,7 +173,9 @@ theorem protocolNativeOriginalGraph_fourUniform
       (physicalBase := physicalBase) (family := family) (Ref := Ref) lam C P reference := by
   unfold ProtocolNativeOriginalGraphFourUniformSpec
   intro x μ v d jobs CCZ Ref' cut start N width pattern Roots D Raw Q Leaf Table basis
-    hFour hPrior hTarget observe hRep columns fault π tapes hClean hLow η aux G auxAt G' read disclosure decode
+    hFour hPrior hTarget observe hRep columns fault π tapes hClean hLow η aux G
+  unfold OriginalGraphFourUniformResult
+  intro _π _tapes auxAt G' read disclosure decode
   let E := originalRosterSelectedGraphPadSplit v d jobs
   unfold ProtocolNativeOriginalGraphPadFamily at hRep
   dsimp only at hRep
@@ -254,7 +295,7 @@ theorem protocolNativeOriginalGraph_fourUniform
   have hCommon (c c' : CCZ → Letter) (a : D) (r : Raw) (q : Q) :
       outer c a r q = outer c' a r q ∧ weight c a r q = weight c' a r q :=
     ⟨(hCells c a r q).1.trans (hCells c' a r q).1.symm,(hCells c a r q).2.trans (hCells c' a r q).2.symm⟩
-  refine ⟨css,s,F,outer,weight,w,pub,hLiteral,hCommonFrame,hCommon,hWeight,hMass,?_⟩
+  refine ⟨css,s,F,outer,weight,w,pub,hLiteral,hColumns,hCommonFrame,hCommon,hWeight,hMass,?_⟩
   refine (originalGraphFour_reindex E (originalRosterSelectedGraphPadSplit_average v d jobs) read).trans ?_
   apply congrArg ((Fintype.card (CCZ → Letter) : ℂ)⁻¹ • ·)
   exact Finset.sum_congr rfl fun c _ => hFormula c

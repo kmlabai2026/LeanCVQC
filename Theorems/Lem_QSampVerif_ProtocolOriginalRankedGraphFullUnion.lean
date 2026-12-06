@@ -121,6 +121,21 @@ theorem originalAcceptedGraphHigh_fullRoster_le {R O : Type*} [Fintype R] [Finty
   have hTransport := (congrArg (fun sum : O → ℂ => acceptedL1 ((c : ℂ) • sum)) hSelect).symm.le.trans h
   simpa only [exceptional,c,Complex.ofReal_inv,Complex.ofReal_natCast] using hTransport
 
+/-- The exact ranked preparation bound at the original strict cutoff
+is within the exponential factor used in the final resource error. -/
+theorem originalRankedGraphHigh_exponential (cutoff : ℕ) :
+    (3/4 : ℝ)^(cutoff+1) ≤ Real.exp (-(cutoff : ℝ)/16) := by
+  have hBase : (3/4 : ℝ) ≤ Real.exp (-(1/4)) := by
+    linarith [Real.add_one_le_exp (-(1/4 : ℝ))]
+  calc
+    _ ≤ ((3/4 : ℝ)^cutoff)*1 := by
+      rw [pow_succ]
+      exact mul_le_mul_of_nonneg_left (by norm_num) (by positivity)
+    _ = (3/4 : ℝ)^cutoff := mul_one _
+    _ ≤ Real.exp (-(1/4))^cutoff := pow_le_pow_left₀ (by norm_num) hBase _
+    _ = Real.exp (-(1/4)*(cutoff : ℝ)) := by rw [← Real.exp_nat_mul]; congr 1; ring
+    _ ≤ _ := Real.exp_le_exp.mpr (by linarith only [Nat.cast_nonneg (α := ℝ) cutoff])
+
 end
 
 end QSampVerif.HNTest.NativeMeasurement
