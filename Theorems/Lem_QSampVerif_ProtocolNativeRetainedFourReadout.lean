@@ -17,6 +17,18 @@ open scoped Classical Matrix
 
 attribute [local irreducible] protocolScale protocolRosterPlansFromTape protocolPreparationFrontSetup protocolCCZRecordedKeys
 
+
+/-- The literal final verifier output from an arbitrary original cut,
+decoded in the compiled target wire order. -/
+noncomputable def protocolNativeRetainedFourOutput (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit)
+    (P : Prover) (clock : ℕ) (tape : Str) (tr : Transcript) :
+    Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] (Qubits (compiledTargetCircuit lam C).outW.length → ℂ) :=
+  let x := commonInput lam C
+  let width := (compiledTargetCircuit lam C).outW.length
+  let next (q : Transcript) := (V.next (V.view x tape q)).take (V.msgBound x)
+  let out (q : Transcript) := (V.output (V.view x tape q)).bind (fun s => nativeOutputWord width (some s))
+  nativeAcceptedOutput P next out clock (V.rounds x-clock) tr
+
 /-- The original readout after a passing Four window is a function of
 the retained Four roots, the original CCZ leaves and the shared physical
 placement. The two already completed histories may differ. Each later
@@ -65,9 +77,6 @@ theorem protocolNativeRetainedFourReadout
     let _endDecoration := beforeCCZ.rounds x
     let finish := prior.rounds x
     let count := (targetReadRounds lam C).length
-    let width := (compiledTargetCircuit lam C).outW.length
-    let next (tape : Str) (tr : Transcript) := (V.next (V.view x tape tr)).take (V.msgBound x)
-    let out (tape : Str) (tr : Transcript) := (V.output (V.view x tape tr)).bind (fun s => nativeOutputWord width (some s))
     let p (tape : Str) := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length
       (protocolRosterPlansFromTape lam C boundary tape)
     let sourceRounds (tape : Str) := 2*rspAttemptCount (p tape).calibration (p tape).modes.length (p tape).defect+1
@@ -95,11 +104,16 @@ theorem protocolNativeRetainedFourReadout
         L.literalVerdicts (front := front) (V := beforeCCZ) x left i.val = true) →
       (∀ i : Fin (FourRosterReplay.rounds jobs depth),
         R.literalVerdicts (front := front) (V := beforeCCZ) x right i.val = true) →
-      nativeAcceptedOutput P (next leftTape) (out leftTape) endFour (V.rounds x-endFour) left =
-        nativeAcceptedOutput P (next rightTape) (out rightTape) endFour (V.rounds x-endFour) right := by
-  intro x μ v depth bits boundary base ambient gates reports jobs cut four endFour endDecoration finish count width
-    next out p sourceRounds perm tapes keys L R hBank hOrder hFinish hOutputClock hBounds hGates hDisclosureL hDisclosureR
+      protocolNativeRetainedFourOutput V lam C P endFour leftTape left =
+        protocolNativeRetainedFourOutput V lam C P endFour rightTape right := by
+  intro x μ v depth bits boundary base ambient gates reports jobs cut four endFour endDecoration finish count
+    p sourceRounds perm tapes keys L R hBank hOrder hFinish hOutputClock hBounds hGates hDisclosureL hDisclosureR
     hPrefixL hPrefixR hLenL hLenR hFrontL hFrontR hFourCtxL hFourCtxR hGoodL hGoodR
+  let width := (compiledTargetCircuit lam C).outW.length
+  let next (tape : Str) (tr : Transcript) := (V.next (V.view x tape tr)).take (V.msgBound x)
+  let out (tape : Str) (tr : Transcript) := (V.output (V.view x tape tr)).bind (fun s => nativeOutputWord width (some s))
+  change nativeAcceptedOutput P (next leftTape) (out leftTape) endFour (V.rounds x-endFour) left =
+    nativeAcceptedOutput P (next rightTape) (out rightTape) endFour (V.rounds x-endFour) right
   let decorate := protocolGadgetTerminalRounds lam C
   let ccz := protocolCCZDistillationRounds lam C
   have hOffset : offset x = unary boundary := by
