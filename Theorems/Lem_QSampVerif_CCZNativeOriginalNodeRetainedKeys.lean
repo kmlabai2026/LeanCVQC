@@ -50,6 +50,54 @@ theorem originalNodeRetainedTape_readMasks (π : Equiv.Perm (Positions v))
     t.1 = s.1 ∧ t.2.1 = s.2.1 ∧ t.2.2.1 = s.2.2.1 :=
   ⟨rfl,rfl,rfl⟩
 
+/-- Recover the original inputs from independent chronological fibers
+by reversing the decoder, syndrome and use key updates. -/
+theorem originalNodeRetainedTapeEquiv_symm (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b : Fin 14 → UseDecodedRecord) (bell : Fin 11 → BellLabel)
+    (u : UseTape v) (s : Word v × Word v) (d : BellTape v) (r : Lower v)
+    (i : OriginalDecoderInactiveSlot → Pad (Positions v)) (p : RegisterKeys v 3) :
+    let last := (originalDecoderFinalActivePadTape π bell).symm (i,p)
+    let pair := (originalDecoderInputPadTape v).symm (d,last)
+    let syn := (nativeOriginalSyndromePadTape v).symm (s,pair.1)
+    let use := (nodeSyndromeInputKeyEquiv v).symm syn
+    let old := (nativeCCZOriginalLayerTapeEquiv π split tr b).symm (u,use.1,r)
+    (originalNodeRetainedTapeEquiv π split tr b bell).symm (u,s,d,r,i,p) = (old,use.2,pair.2) := by
+  intro last pair syn use old
+  let E := nativeCCZOriginalLayerTapeEquiv π split tr b
+  let C := originalDecoderInputPadTape v
+  let L := originalDecoderFinalActivePadTape π bell
+  let T := originalNodeRetainedTapeEquiv π split tr b bell
+  have hUse : E old = (u,use.1,r) := E.apply_symm_apply _
+  have hKey : interleaveSyndromeKeys (nativeUseLayerSyndromeKeys v use.1) use.2 = syn :=
+    (nodeSyndromeInputKeyEquiv_apply use.1 use.2).symm.trans
+      ((nodeSyndromeInputKeyEquiv v).apply_symm_apply syn)
+  have hSyn := nativeOriginalSyndromePadTape_symm (v := v) (s,pair.1)
+  change (nativeOriginalSyndromeMaskEquiv v (syndromeReportKeys (runSyndromeKeys syn)),
+      syndromeDataKeys (runSyndromeKeys syn)) = (s,pair.1) at hSyn
+  have hBell : C pair = (d,last) := C.apply_symm_apply _
+  have hLast : L last = (i,p) := L.apply_symm_apply _
+  have hTape := originalNodePauliTapeEquiv_apply π split tr b old use.2 pair.2
+  dsimp only at hTape
+  change originalNodePauliTapeEquiv π split tr b (old,use.2,pair.2) =
+    ((E old).1,
+      nativeOriginalSyndromeMaskEquiv v (syndromeReportKeys (runSyndromeKeys
+        (interleaveSyndromeKeys (nativeUseLayerSyndromeKeys v (E old).2.1) use.2))),
+      (C (syndromeDataKeys (runSyndromeKeys (interleaveSyndromeKeys
+        (nativeUseLayerSyndromeKeys v (E old).2.1) use.2)),pair.2)).1,
+      (E old).2.2,
+      (C (syndromeDataKeys (runSyndromeKeys (interleaveSyndromeKeys
+        (nativeUseLayerSyndromeKeys v (E old).2.1) use.2)),pair.2)).2) at hTape
+  have hs₁ : nativeOriginalSyndromeMaskEquiv v (syndromeReportKeys (runSyndromeKeys syn)) = s := congrArg Prod.fst hSyn
+  have hs₂ : syndromeDataKeys (runSyndromeKeys syn) = pair.1 := congrArg Prod.snd hSyn
+  rw [hUse,hKey,hs₁,hs₂,Prod.eta pair,hBell] at hTape
+  apply T.injective
+  rw [T.apply_symm_apply]
+  unfold T originalNodeRetainedTapeEquiv
+  simp only [Equiv.trans_apply,hTape,Equiv.prodCongr_apply,Prod.map_apply,Equiv.refl_apply]
+  change (u,s,d,r,i,p) = (u,s,d,r,L last)
+  rw [hLast]
+
 /-- Average the original joint pad tape with all guards still in the
 integrand. The new coordinates expose the three chronological read
 histories, everything retired at this node, and the original live
