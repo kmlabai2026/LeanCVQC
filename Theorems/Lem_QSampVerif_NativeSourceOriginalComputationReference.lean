@@ -73,6 +73,59 @@ theorem NativeSourceOrientationHistory.signedCoreDensity_computationAnswers
   have h := X.signedCoreDensity_filledComputation marks a right trailing bank (fun i _ => hTrace i) hPristine state hBank
   simpa only [state,label,Fin.cons_zero,Fin.cons_succ] using h
 
+/-- Average the original first answers at the pristine positions of a
+fixed raw source cell. The trace-one marked inputs allow the same sum
+to use the full maximally mixed computation reference. -/
+theorem nativeSourceOrientationReference_averagePristineAnswers
+    {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
+    (marks : Finset (RSPTagVertex r)) (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (X : ({v : RSPTagVertex r // v ∉ marks} → Bool) → NativeSourceOrientationHistory S κ L n r I)
+    (trailing : ({v : RSPTagVertex r // v ∉ marks} → Bool) →
+      Matrix (Qubits (nativeSourceWidth n (r*r))) (Qubits (nativeSourceWidth n (r*r))) ℂ)
+    (axis : RSPTagVertex r → Axis) :
+    let C := {v : RSPTagVertex r // v ∉ marks} → Bool
+    let base : C := fun _ => false
+    let D := marks.map (rspTagVertexOrder r).toEmbedding
+    let E := nativeSourceMajorityOperatorBasis n r
+    let op (w : C) := fun p => (nativeSourceOrientationPathOperator (X w).calls D I (X w).defect
+      (X w).copied (trailing w) p).submatrix id E
+    let aux (w : C) := (X w).input ⊗ₖ orientationProduct (fun p : RSPTagVertex r × Fin 8 =>
+      orientedSourceTagState ((X w).orientation marks p.1) ((X w).labels marks a p.1 p.2.succ))
+    (∀ w, op w = op base) → (∀ w, aux w = aux base) →
+    (∀ w, (X w).orientation marks = (X base).orientation marks) →
+    (∀ (w : C) (v : RSPTagVertex r) (hv : v ∉ marks), (X w).labels marks a v 0 = (axis v,w ⟨v,hv⟩)) →
+    (Fintype.card C : ℝ)⁻¹ * ∑ w : C, ((X w).signedCoreDensity marks a (X w).defect (trailing w)).trace.re =
+      ∑ p, refMass (liveReference (RSPTagVertex r → Bool) (aux base)) (op base p) := by
+  intro C base D E op aux hOp hAux hOrient hLabel
+  let A := RSPTagVertex r
+  let s := (X base).orientation marks
+  let restrict (w : A → Bool) : C := fun v => w v.val
+  let read (w : C) := ((X w).signedCoreDensity marks a (X w).defect (trailing w)).trace.re
+  have hCore (w : A → Bool) : read (restrict w) = (nativeSourceCrossLinear (op base) (op base)
+      (orientationProduct (fun v => orientedSourceTagState (s v) (axis v,w v)) ⊗ₖ aux base)).trace.re := by
+    let z := restrict w
+    have h := (X z).signedCoreDensity_computationAnswers marks a (X z).defect (trailing z) axis w (hLabel z)
+    change (X z).signedCoreDensity marks a (X z).defect (trailing z) = nativeSourceCrossLinear (op z) (op z)
+      (orientationProduct (fun v => orientedSourceTagState ((X z).orientation marks v) (axis v,w v)) ⊗ₖ aux z) at h
+    rw [hOp z,hAux z,hOrient z] at h
+    exact congrArg (fun M => M.trace.re) h
+  have hAvg := nativeSourceReferenceMass_averageAnswers s axis (op base) (aux base)
+  simp_rw [← hCore] at hAvg
+  let Z := {v : A // ¬ v ∉ marks} → Bool
+  let F : (A → Bool) ≃ C × Z := Equiv.piEquivPiSubtypeProd (fun v : A => v ∉ marks) (fun _ => Bool)
+  have hSum : (∑ w : A → Bool, read (restrict w)) = ∑ b : C × Z, read b.1 :=
+    F.sum_comp (fun b => read b.1)
+  have hCard : (Fintype.card (A → Bool) : ℝ) = (Fintype.card C : ℝ) * Fintype.card Z := by
+    rw [Fintype.card_congr F,Fintype.card_prod,Nat.cast_mul]
+  have hZ : (Fintype.card Z : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  rw [hSum,Fintype.sum_prod_type,hCard,mul_inv_rev] at hAvg
+  simp only [Finset.sum_const,Finset.card_univ,nsmul_eq_mul,← Finset.mul_sum] at hAvg
+  calc
+    (Fintype.card C : ℝ)⁻¹ * ∑ w : C, read w =
+        ((Fintype.card Z : ℝ)⁻¹ * (Fintype.card C : ℝ)⁻¹) * ((Fintype.card Z : ℝ) * ∑ w : C, read w) := by
+      field_simp [hZ]
+    _ = _ := hAvg
+
 end
 
 end QSampVerif.HNTest.NativeLabel
