@@ -265,6 +265,43 @@ theorem OriginalPackedGraphSourceBook.onCommonCell_fields {S : QFHEScheme}
   cases hModes
   exact ⟨rfl,HEq.rfl,fun _ => rfl⟩
 
+/-- The source Kraus coordinates are retained when the actual
+mode book is installed on the common packed source cell. -/
+def nativeSourcePristineGraphRawCell_originalBook_rawArmEquiv {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] {N N' K m m' : ℕ}
+    (hN : N = N') (hm : m = m') (hK : K = p.side*p.side)
+    (hSize : m ≤ p.side*p.side) (modes : List RSPComputationMode) (hModes : modes.length = K)
+    (cipher : ∀ n, Fin n → RSPAttemptCipherCoins S p.security p.depth) (reference : Question 9)
+    (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily)
+    (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize (cipher N) reference T f) :
+    let actual := nativeSourcePristineGraphRawCell_originalBook P p hN hm hK hSize modes hModes cipher reference T f cell
+    cell.OriginalRawArm ≃ actual.OriginalRawArm := by
+  intro actual
+  subst N'
+  subst m'
+  cases hModes
+  exact Equiv.refl _
+
+/-- On the exact shared Kraus coordinate, the transported coefficient
+is the literal original operator of the private book. -/
+theorem OriginalPackedGraphSourceBook.onCommonCell_apply {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] {N N' K m m' : ℕ}
+    (hN : N = N') (hm : m = m') (hK : K = p.side*p.side)
+    (hSize : m ≤ p.side*p.side) (modes : List RSPComputationMode) (hModes : modes.length = K)
+    (cipher : ∀ n, Fin n → RSPAttemptCipherCoins S p.security p.depth) (reference : Question 9)
+    (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily)
+    (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize (cipher N) reference T f) (side : Bool) (L : Type*) :
+    let actual := nativeSourcePristineGraphRawCell_originalBook P p hN hm hK hSize modes hModes cipher reference T f cell
+    ∀ (book : OriginalPackedGraphSourceBook actual modes side L) (ν : L) (z : cell.OriginalRawArm),
+      let shared := onCommonCell P p hN hm hK hSize modes hModes cipher reference T f cell side L book
+      let carry := nativeSourcePristineGraphRawCell_originalBook_rawArmEquiv P p hN hm hK hSize modes hModes cipher reference T f cell
+      shared.coefficient ν z = book.coefficient ν (carry z) := by
+  intro actual book ν z shared carry
+  subst N'
+  subst m'
+  cases hModes
+  rfl
+
 end
 
 end QSampVerif.HNTest.NativeMeasurement

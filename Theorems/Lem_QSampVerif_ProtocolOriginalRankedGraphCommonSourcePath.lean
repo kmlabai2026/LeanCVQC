@@ -216,6 +216,14 @@ theorem originalSectorPass_sign (cell : NativeSourcePristineGraphRawCell P p N K
     (h : cell.originalSectorPass modes majority word neg q) : (cell.originalSector q).2.2 = neg :=
   congrArg (fun sector : Bool × (↥T → Qubits 9) × Bool => sector.2.2) h.1
 
+/-- The admitted sector has the same majority as the recorded source
+orientation used by the original graph prover. -/
+theorem originalSectorPass_majority (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f)
+    (modes : List RSPComputationMode) (majority : Bool) (word : ↥T → Qubits 9) (neg : Bool) {t : ℕ} (q : Fin t → Fin 4)
+    (h : cell.originalSectorPass modes majority word neg q) :
+    nativeSourceMajority p.side cell.marked (nativeSourceCopiedOrientation cell.marked cell.2.2.2.2.2.2.2.1) = majority :=
+  congrArg Prod.fst h.1
+
 /-- The genuine active marked positions retain their original
 physical order when they are read on the common raw source chart. -/
 def originalActiveSlots (cell : NativeSourcePristineGraphRawCell P p N K m hK hSize cipher reference T f) : Finset (Fin m) :=
