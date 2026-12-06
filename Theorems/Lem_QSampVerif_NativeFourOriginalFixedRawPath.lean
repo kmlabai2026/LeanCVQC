@@ -121,6 +121,45 @@ private theorem fourOriginalPaddedCut_cast {ambient d n : ℕ} {pattern : Fin n 
   subst last
   exact F.padded_accepted_twirl hs hOrder aux live step select msg raw G
 
+/-- Peel one measured key on the exact local cut of an original Four
+job, leaving the complete spectator and original raw response fixed. -/
+theorem nativeFourOriginalFixedRawCut_eq {ambient d n : ℕ} (pattern : Fin n → Bool)
+    (V : AddSubgroup (Word n)) (s : ℂ) (hs : s ≠ 0) {S : Type*} [Fintype S] [DecidableEq S] (aux : S → ℂ)
+    (step : ℕ → RoundStep ambient) (msg : ℕ → Str) (raw : ∀ k, Qubits (step k).outW.length)
+    (select : ∀ k, Qubits (step k).outW.length → Word (3*n))
+    (k : ℕ) (hk : k < (Order d).length) (F : Clear pattern V s d k)
+    (G : Matrix (Qubits ambient) (FourOriginalTreeWords d n k × S) ℂ) (live : FourOriginalTreeKeys d n (k+1)) :
+    (Fintype.card (Key (3*n)) : ℂ)⁻¹ • (∑ pad : Key (3*n),
+      if supportedCSSReport V (trapBlock (select k (raw k)+pad.1)) then
+        amplitudeDensity (answerOperator (step k) (msg k) (raw k) *ᵥ
+          (G *ᵥ F.padded ((fourOriginalKeyAtCut pattern k hk).symm (live,pad)) aux)) else 0) =
+    ∑ q : Key (3*n), ∑ y : Word (3*n), if supportedCSSReport V (trapBlock y) then
+      amplitudeDensity (fourOriginalFixedRawResidual pattern step msg raw select k G F q *ᵥ
+        (fourOriginalClearAdvance pattern V s k F q y).padded live aux) else 0 := by
+  let e := List.take_succ_eq_append_getElem hk
+  have h := fourOriginalPaddedCut_cast hs (fourOriginalTree_prefix hk) e aux F live (step k)
+    (select k) (msg k) (raw k) G
+  dsimp only at h
+  refine h.trans ?_
+  apply Finset.sum_congr rfl
+  intro q _
+  rw [← (fourReportWordEquiv n).sum_comp]
+  simp only [fourReportWordEquiv,Equiv.coe_fn_mk,fourOriginalFixedRawResidual,fourOriginalClearAdvance,dif_pos hk]
+  rfl
+
+/-- The original local residual spends the entire joint reference over
+all raw replies and their Pauli labels, without observing the other words. -/
+theorem fourOriginalFixedRawResidual_reference {ambient d n : ℕ} (pattern : Fin n → Bool)
+    {V : AddSubgroup (Word n)} {s : ℂ} {S : Type*} [Fintype S] [DecidableEq S]
+    (step : RoundStep ambient) (msg : Str) (select : Qubits step.outW.length → Word (3*n))
+    (k : ℕ) (hk : k < (Order d).length) (F : Clear pattern V s d k)
+    (G : Matrix (Qubits ambient) (FourOriginalTreeWords d n k × S) ℂ) (Ω : Matrix S S ℂ) :
+    (∑ raw : Qubits step.outW.length, ∑ q : Key (3*n), refMass (liveReference (FourOriginalTreeWords d n (k+1)) Ω)
+      (fourOriginalFixedRawResidual pattern (fun _ => step) (fun _ => msg) (fun _ => raw) (fun _ => select) k G F q)) =
+      refMass (liveReference (FourOriginalTreeWords d n k) Ω) G := by
+  simp only [fourOriginalFixedRawResidual,dif_pos hk]
+  exact nativeFourLiveResponse_reference _ _ pattern step select msg G _ Ω
+
 /-- Peel the original independent pad tape in the complete native Four
 clock. The exact plaintext and ciphertext frontiers at every cut are the
 retained physical words of the original bottom-up schedule. -/

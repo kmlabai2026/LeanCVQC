@@ -52,7 +52,7 @@ private theorem liveReference_regrouped {L A B S : Type*}
   by_cases ha : (e x).1 = (e y).1 <;> by_cases hb : (e x).2 = (e y).2 <;> simp [ha,hb,← hEq]
   ring
 
-private theorem liveReference_reindex {L A B S O : Type*}
+theorem liveReference_reindex {L A B S O : Type*}
     [Fintype L] [Fintype A] [Fintype B] [Fintype S] [Fintype O]
     [DecidableEq L] [DecidableEq A] [DecidableEq B]
     (e : L ≃ A × B) (Ω : Matrix S S ℂ) (G : Matrix O (L × S) ℂ) :
