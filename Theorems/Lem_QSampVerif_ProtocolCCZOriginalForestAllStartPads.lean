@@ -23,6 +23,19 @@ private abbrev Jobs (lam : ℕ) (C : TargetCircuit) := protocolPreparationJobs l
 private abbrev Graph (lam : ℕ) (C : TargetCircuit) :=
   OriginalRosterCCZRows (V lam C) (D lam C) (Jobs lam C) → ZMod 2 × ZMod 2
 
+/-- The source graph word and retained Four root word represented by
+an original occupied physical pad table at the initial CCZ boundary. -/
+def originalGraphFourStartPadWord {ambient lam : ℕ} {C : TargetCircuit}
+    (R : NativeCCZRun (V lam C) (D lam C) ambient) (hJobs : R.jobs = Jobs lam C)
+    (member : Fin (cczRootJobIndices R.jobs).length → CCZPublicMembers (D lam C))
+    (p : R.originalCCZForestSlots lam C 0 member → Pad (Positions (V lam C))) :
+    Graph lam C × TargetOriginalFourRootPads (V lam C) lam C :=
+  ((targetOriginalForestPadBanks R hJobs).trans (targetOriginalForestPhysicalPadEquiv R)).symm
+    (fun a => p ⟨a,by
+      change a ∈ R.originalCCZForestSlots lam C 0 member
+      rw [R.originalCCZForestSlots_zero]
+      trivial⟩)
+
 /-- Realizations at every original retained graph/Four pad pair give
 the unrestricted uniform physical input family at the zero boundary.
 Both independent unopened target and Section 10 pads are retained. -/
@@ -40,19 +53,19 @@ theorem originalCCZPhysicalBoundaryFamily_zero_of_startPads_with
         w.run.originalCCZForestStartPads w.layout w.jobs hSlots =
           targetOriginalForestPhysicalPadEquiv w.run (targetOriginalForestPadBanks w.run w.jobs (graph,root)) ∧ keep graph root w) :
     let Occupied := R.originalCCZForestSlots lam C 0 member
-    let pad (p : Occupied → Pad (Positions (V lam C))) (a : R.OriginalCCZForestSlot lam C) :=
-      p ⟨a,by
-        change a ∈ R.originalCCZForestSlots lam C 0 member
-        rw [R.originalCCZForestSlots_zero]
-        trivial⟩
-    let E := (targetOriginalForestPadBanks R hJobs).trans (targetOriginalForestPhysicalPadEquiv R)
-    let word (p : Occupied → Pad (Positions (V lam C))) := E.symm (pad p)
+    let word (p : Occupied → Pad (Positions (V lam C))) := originalGraphFourStartPadWord R hJobs member p
     ∃ L : OriginalCCZPhysicalBoundaryFamily R member 0 Vfy x start gates reports split tracks lam C,
       (∀ p, keep (word p).1 (word p).2 (L.witness p)) ∧
       ∀ p, L.fresh p = targetOriginalFreshPacketPadEquiv (V lam C) lam C
         (targetOriginalFourPadBanksEquiv (V lam C) (D lam C) lam C
           ((L.witness p).layout.fourReplay gates reports hSlots).originalRosterKeyTape.1).1 := by
-  intro Occupied pad E word
+  intro Occupied word
+  let pad (p : Occupied → Pad (Positions (V lam C))) (a : R.OriginalCCZForestSlot lam C) :=
+    p ⟨a,by
+      change a ∈ R.originalCCZForestSlots lam C 0 member
+      rw [R.originalCCZForestSlots_zero]
+      trivial⟩
+  let E := (targetOriginalForestPadBanks R hJobs).trans (targetOriginalForestPhysicalPadEquiv R)
   have hW (p : Occupied → Pad (Positions (V lam C))) := hStart (word p).1 (word p).2
   let witness (p : Occupied → Pad (Positions (V lam C))) := (hW p).choose
   let fresh (p : Occupied → Pad (Positions (V lam C))) :=
