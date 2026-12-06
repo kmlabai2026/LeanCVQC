@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeOriginalForestTargetObserver
 import Theorems.Lem_QSampVerif_ProtocolCCZOriginalForestObserver
+import Theorems.Lem_QSampVerif_ProtocolTargetOriginalForestStartFresh
 
 set_option autoImplicit false
 set_option maxHeartbeats 1550000
@@ -54,6 +55,7 @@ structure ProtocolOriginalForestTargetData
   fresh_eq : fresh = targetOriginalFreshPacketPadEquiv (V lam C) lam C
     (targetOriginalFourPadBanksEquiv (V lam C) (D lam C) lam C
       (A.layout.fourReplay (protocolFourGateSlots lam C) (protocolFourReportSlots lam C) slots).originalRosterKeyTape.1).1
+  layout_orders : A.layout.originalTargetCCZOrder = orders
 
 variable {place : Place Pprep lam C} {orders : TargetCCZIndex lam C → Fin 3 → Bool} {slots : Slots lam C}
 
@@ -66,7 +68,7 @@ theorem ProtocolOriginalForestTargetData.extend
     (hRun : B.run = A.run) (hLayout : B.layout = A.layout)
     (hTape : B.tape = A.tape) (hPrefix : A.prior <+: B.prior) (hFresh : b = a) :
     ProtocolOriginalForestTargetData prior bank retained offset place orders slots B b := by
-  refine ⟨h.view.extend hRun hLayout hTape hPrefix,?_,hLayout ▸ h.place_eq,?_,?_⟩
+  refine ⟨h.view.extend hRun hLayout hTape hPrefix,?_,hLayout ▸ h.place_eq,?_,?_,?_⟩
   · rw [hRun]
     exact h.clock
   · intro i
@@ -74,6 +76,8 @@ theorem ProtocolOriginalForestTargetData.extend
     exact h.orders_eq i
   · rw [hFresh,hLayout]
     exact h.fresh_eq
+  · rw [hLayout]
+    exact h.layout_orders
 
 /-- The actual terminal `hEnd` relation of the original physical
 suffix consumes the original target data and each live pad witness. -/
