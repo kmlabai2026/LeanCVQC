@@ -178,6 +178,8 @@ def ProtocolNativePristineSeedReadoutOnSchedule {O : Type*} [Fintype O] [Decidab
       (observe : Ax → Row → End → (A → ZMod 2 × ZMod 2) → Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] (O → ℂ)),
       protocolNativeGraphOriginalRecordedObserverSupported (Ref := Ref) (A := A) front prior V graphProver
         lam C (2*N) r decode plans hCols w priorLog selected observe →
+      protocolNativeGraphOriginalRecordedObserverRepresents (Ref := Ref) (A := A) front prior V graphProver
+        lam C (2*N) r decode plans hCols w priorLog selected observe →
       (∀ (tickets : Fin m → Ticket) (fresh : ∀ i, NativeSourceLowFreshLabel (defects i)),
         let axes (j : Fin m) := (p.modes.getD j.val .computational).axis (bitsEquivFin 2 (tickets j).1.1)
         axisL axes = sourceOp tickets fresh false ∧ axisR axes = sourceOp tickets fresh true) →

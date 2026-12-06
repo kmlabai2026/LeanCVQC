@@ -253,6 +253,9 @@ def ProtocolNativePristineCanonicalRawCellRecorded {O : Type*} [Fintype O] [Deci
     let observerLaw (w : Seed m → Str × Transcript) (observe : Observer) :=
       protocolNativeGraphOriginalRecordedObserverSupported (Ref := Ref) (A := A) front prior V graphProver
         lam C (2*N) r decode plans hCols w priorLog selected observe
+    let representsLaw (w : Seed m → Str × Transcript) (observe : Observer) :=
+      protocolNativeGraphOriginalRecordedObserverRepresents (Ref := Ref) (A := A) front prior V graphProver
+        lam C (2*N) r decode plans hCols w priorLog selected observe
     let axisLaw (axisL axisR : (Fin m → Axis) → Raw → Src) :=
       ∀ (tickets : Fin m → Ticket) (fresh : ∀ i, NativeSourceLowFreshLabel (family i)),
         let axes (j : Fin m) := (p.modes.getD j.val .computational).axis (bitsEquivFin 2 (tickets j).1.1)
@@ -280,7 +283,7 @@ def ProtocolNativePristineCanonicalRawCellRecorded {O : Type*} [Fintype O] [Deci
       ∃ (log : Seed m → RSPAttemptLog) (w : Seed m → Str × Transcript)
         (left right : Letters → Raw → Src) (allowL allowR : Letters → Prop)
         (axisL axisR : (Fin m → Axis) → Raw → Src) (observe : Observer),
-        sourceLaw log w ∧ observerLaw w observe ∧ axisLaw axisL axisR ∧
+        sourceLaw log w ∧ observerLaw w observe ∧ representsLaw w observe ∧ axisLaw axisL axisR ∧
           coefficientLaw left right allowL allowR axisL axisR ∧ outputLaw read left right allowL allowR observe
     let withRecord (read : O → ℂ) :=
       ∀ (log : Seed m → RSPAttemptLog) (w : Seed m → Str × Transcript),
@@ -328,7 +331,7 @@ theorem protocolNativePristineCanonicalRawCell_recorded {O : Type*} [Fintype O] 
     request hAxis path base address marked markedReply mode Comp Unused AxisBook Pad Mask pathKeep small input hInput I recordedMajority
     physical current record passed priorLog hKeepBase D chargedSites equator comp Letters describe originalHistory orientation minority
     hMinor pauli missing unusedMarked free completion ψ η Ref Raw Src Den sourceOp E normalized graphProver spectator R hCols bell Ax Row End
-    A instA selected Observer sourceLaw observerLaw axisLaw coefficientLaw outputLaw witness withRecord
+    A instA selected Observer sourceLaw observerLaw representsLaw axisLaw coefficientLaw outputLaw witness withRecord
   let _ : NeZero r := inst
   let _ : Fintype A := instA
   have hChart := nativeSourcePristineComputationCell_graphBase P p N m hK hSize reference (fun _ => 0) bg cipher
@@ -360,8 +363,8 @@ theorem protocolNativePristineCanonicalRawCell_recorded {O : Type*} [Fintype O] 
     let hSlots := @hGivenMarks cipher pick hPick family base hSlot hFull hMarked hRequest
     let hPositive := hSlots small hKeepBase log w hFamily
     apply hPositive
-    intro left right allowL allowR axisL axisR observe hObserver hPhysical hCoefficient hOutcome
-    refine ⟨log,w,left,right,allowL,allowR,axisL,axisR,observe,hFamily,hObserver,hPhysical,hCoefficient,?_⟩
+    intro left right allowL allowR axisL axisR observe hObserver hRepresents hPhysical hCoefficient hOutcome
+    refine ⟨log,w,left,right,allowL,allowR,axisL,axisR,observe,hFamily,hObserver,hRepresents,hPhysical,hCoefficient,?_⟩
     intro o
     let coefficient : ℂ := (Fintype.card Comp : ℂ)*(2 : ℂ)^marked.card
     have hFirst := hValue o
@@ -370,7 +373,7 @@ theorem protocolNativePristineCanonicalRawCell_recorded {O : Type*} [Fintype O] 
     exact (hRead o).trans (hFirst.trans hScaled)
   cases retainWitness
   · intro consume
-    obtain ⟨log,w,left,right,allowL,allowR,axisL,axisR,observe,hFamily,hObserver,hPhysical,hCoefficient,hOutcome⟩ := stored
+    obtain ⟨log,w,left,right,allowL,allowR,axisL,axisR,observe,hFamily,hObserver,_,hPhysical,hCoefficient,hOutcome⟩ := stored
     exact consume log w hFamily left right allowL allowR axisL axisR observe hObserver hPhysical hCoefficient hOutcome
   · exact stored
 

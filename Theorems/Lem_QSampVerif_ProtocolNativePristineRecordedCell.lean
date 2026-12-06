@@ -174,6 +174,8 @@ def ProtocolNativePristineSeedReadoutRecorded {O : Type*} [Fintype O] [Decidable
       (observe : Ax → Row → End → (A → ZMod 2 × ZMod 2) → Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] (O → ℂ)),
       protocolNativeGraphOriginalRecordedObserverSupported (Ref := Ref) (A := A) front prior V graphProver
         lam C (2*N) r decode plans hCols w priorLog selected observe →
+      protocolNativeGraphOriginalRecordedObserverRepresents (Ref := Ref) (A := A) front prior V graphProver
+        lam C (2*N) r decode plans hCols w priorLog selected observe →
       (∀ (tickets : Fin m → Ticket) (fresh : ∀ i, NativeSourceLowFreshLabel (defects i)),
         let axes (j : Fin m) := (p.modes.getD j.val .computational).axis (bitsEquivFin 2 (tickets j).1.1)
         axisL axes = sourceOp tickets fresh false ∧ axisR axes = sourceOp tickets fresh true) →
@@ -272,7 +274,8 @@ theorem protocolNativePristineAuthenticatedSeedMean_recordedCell {O : Type*} [Fi
     graphProver lam C referenceTape priorLog decode R hCols w log hFamily
   let observe := hRecords.choose
   have hSupported := hRecords.choose_spec.1
-  refine hContinue L Q allowL allowR axisL axisR observe hSupported hAxis ?_ ?_
+  have hRepresents := hRecords.choose_spec.2.1
+  refine hContinue L Q allowL allowR axisL axisR observe hSupported hRepresents hAxis ?_ ?_
   · intro book key axes guard
     let oldGuard := (fun j : ↥marked => (nativeSourceComputationKeyAxisReply (mode j.val) (key j.val)).2) = word'
     have hBook := hCoeff book
@@ -298,7 +301,7 @@ theorem protocolNativePristineAuthenticatedSeedMean_recordedCell {O : Type*} [Fi
     have hR (s : Seed m) : allowR (describe (EKey.symm s.1)) ↔ allow s := by
       have h : allowR (describe (EKey.symm s.1)) ↔ oldGuard (EKey (EKey.symm s.1)) := (hCoeff (EKey.symm s.1)).2.1
       exact h.trans (hKey s)
-    have hAt := hRecords.choose_spec.2 (I := Raw) E ψ (spectator u)
+    have hAt := hRecords.choose_spec.2.2 (I := Raw) E ψ (spectator u)
       (mbqcOriginalGraphMarkedEmbedding plans equator) (mbqcOriginalGraphMarkedEmbedding plans comp)
       (mbqcOriginalGraphMarkedEmbedding plans equator) (mbqcOriginalGraphMarkedEmbedding plans comp)
       (fun ν z => normalized (L ν z)) (fun ν z => normalized (Q ν z)) allow allowL allowR hL hR

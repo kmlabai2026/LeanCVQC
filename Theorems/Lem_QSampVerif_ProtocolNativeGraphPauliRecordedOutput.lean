@@ -46,6 +46,29 @@ def protocolNativeGraphOriginalRecordedObserverSupported {A O Ref : Type*}
       observe a edge terminal table =
         protocolNativeTargetCutOutput front prior V P lam C (w s).1 (front.rounds x) history decode
 
+/-- Every genuine accepted seed of a passing original raw row is
+represented at its exact selected pad, with the original continuation. -/
+def protocolNativeGraphOriginalRecordedObserverRepresents {A O Ref : Type*}
+    [Fintype O] [DecidableEq O] [Fintype Ref] [DecidableEq Ref]
+    (front prior V : ClassicalVerifier) (P : Prover) (lam : ℕ) (C : TargetCircuit)
+    (stop r : ℕ) [NeZero r] (decode : Str → Option O) (plans : List MBQCCopyPlan)
+    (hCols : ∀ i : Fin plans.length, 0 < plans[i].shape.columns)
+    (w : Seed plans → Str × Transcript) (priorLog : RSPAttemptLog)
+    (selected : A ↪ (Σ i : Fin plans.length, Fin plans[i].shape.rows))
+    (observe : Outcome P.steps[stop]? → Path P (stop+1) (mbqcPlanEdgeRounds plans) →
+      Path P (stop+1+mbqcPlanEdgeRounds plans) (mbqcOriginalTerminalSizes plans).sum → SelectedRead A P O) : Prop :=
+  let x := commonInput lam C
+  let cap := V.msgBound x
+  let msg := (rspVerifierTagMessage r priorLog).take cap
+  let start := stop+1
+  ∀ a edge terminal, rspTagReplyAccepted r priorLog ((reply P.steps[stop]? a).take cap) = true →
+    ∀ s : Seed plans,
+      let tail := originalGraphSeedHistory P plans front x start edge terminal (List.ofFn s.1) (List.ofFn s.2)
+      let history := (w s).2++[(msg,reply P.steps[stop]? a)]++tail
+      validateCopies plans 0 (List.ofFn s.1) (List.ofFn s.2) front x tail = true →
+        observe a edge terminal (mbqcOriginalRosterSeedTerminalPads P plans Ref front x start hCols edge s ∘ selected) =
+          protocolNativeTargetCutOutput front prior V P lam C (w s).1 (front.rounds x) history decode
+
 /-- The same tape witness makes each recorded reader a positive,
 trace-bounded observer for both arms of the graph output. -/
 theorem protocolNativeGraphOriginalRecordedObserverSupported.toSelectedGraphObserver {A O Ref : Type*}
@@ -105,6 +128,8 @@ theorem protocolNativeGraphSourcePauliSeedReadout_originalRecords {A O Ref : Typ
     ∃ observe : Outcome bell → Row → End → SelectedRead A P O,
       protocolNativeGraphOriginalRecordedObserverSupported (Ref := Ref) front prior V P lam C stop r decode
         plans hCols w priorLog selected observe ∧
+      protocolNativeGraphOriginalRecordedObserverRepresents (Ref := Ref) front prior V P lam C stop r decode
+        plans hCols w priorLog selected observe ∧
       ∀ {B I : Type*} [Fintype I] {e₁ z₁ e₂ z₂ : ℕ}
         (E : MBQCOriginalRosterBasis plans Ref 0 ≃ B × Ref) (ψ : B → ℂ) (η : Ref → ℂ)
         (equator₁ : Fin e₁ ↪ Inputs plans) (comp₁ : Fin z₁ ↪ Inputs plans)
@@ -139,7 +164,7 @@ theorem protocolNativeGraphSourcePauliSeedReadout_originalRecords {A O Ref : Typ
     unfold observe
     rw [dif_pos h]
     exact (hRaw a edge terminal h).choose_spec.2
-  refine ⟨observe,hSupported,?_⟩
+  refine ⟨observe,hSupported,hRepresents,?_⟩
   intro B I hI e₁ z₁ e₂ z₂ E ψ η equator₁ comp₁ equator₂ comp₂ K L allow allowL allowR book descriptionsL descriptionsR hL hR
   unfold protocolNativeGraphSourcePauliSeedReadout
   exact protocolNativeGraphSourceBellReadout_recordedMean front prior V P lam C stop bits r decode plans hCols
