@@ -37,7 +37,8 @@ def mbqcOriginalRosterSeedTerminalPads (P : Prover) (plans : List MBQCCopyPlan)
     (mbqcOriginalRosterMaskTapeEquiv plans S cap mode step seed.2).1)
   (key opened.1).1
 
-private theorem adaptiveResourceHistory_appendPath (P : Prover) (next : Transcript → Str) (s a b : ℕ)
+/-- Replay the two original raw path intervals in their chronological order. -/
+theorem adaptiveResourceHistory_appendPath (P : Prover) (next : Transcript → Str) (s a b : ℕ)
     (x : Path P s a) (y : Path P (s+a) b) :
     adaptiveResourceHistory P next s (a+b) (appendPath P s a b x y) [] =
       adaptiveResourceHistory P next (s+a) b y (adaptiveResourceHistory P next s a x []) := by
