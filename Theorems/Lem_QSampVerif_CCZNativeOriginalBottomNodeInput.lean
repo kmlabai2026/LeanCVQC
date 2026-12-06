@@ -28,15 +28,22 @@ private theorem originalNodeLoadedOutside_eq
   simp only [Equiv.trans_apply,Equiv.apply_symm_apply]
   rfl
 
+/-- The clear child product and one joint outside amplitude in the
+original node's passive carrier. -/
+def originalNodeChildrenClearInput (clear : Fin 14 → RegisterBasis v 3 → ℂ) (external : QState ambient) :
+    (Fin 14 → RegisterBasis v 3) → P.OriginalNodePassiveSpectators node member → ℂ :=
+  fun u r =>
+    (∏ i : Fin 14, clear i (u i)) *
+    external ((P.fullNodeBankBasis node member).symm (0,r.2))
+
 /-- The arbitrary input of the first original node uses the fourteen
 clear selected leaf columns and the same untouched outside factor.
 All original child pads remain in the physical packet encryption. -/
 def originalBottomNodeClearInput (hBottom : node.1.val+1 = depth)
     (clear : Columns v depth (cczGlobalJobs depth before after)) (external : QState ambient) :
     (Fin 14 → RegisterBasis v 3) → P.OriginalNodePassiveSpectators node member → ℂ :=
-  fun u r =>
-    (∏ i : Fin 14, P.originalCCZLeafClearColumn clear (node.childLeaf i hBottom) (u i)) *
-    external ((P.fullNodeBankBasis node member).symm (0,r.2))
+  P.originalNodeChildrenClearInput node member
+    (fun i => P.originalCCZLeafClearColumn clear (node.childLeaf i hBottom)) external
 
 private theorem originalBottomNodeOutside_at (x : Qubits ambient)
     (a : {w : Fin ambient // w ∉ Set.range (P.fullBankPlace node member)}) :
@@ -55,6 +62,54 @@ private theorem originalBottomNodeExternal_read (external : QState ambient)
   have hY := P.originalBottomNodeOutside_at node member y a
   have hX := P.originalBottomNodeOutside_at node member x a
   exact hY.symm.trans ((congrFun hOut a).trans hX)
+
+/-- The original packet pads on a clear CCZ leaf or retained column. -/
+def originalPaddedChildColumn (π : Equiv.Perm (Positions v))
+    (K : RegisterKeys v 3) (clear : RegisterBasis v 3 → ℂ) (a : RegisterBasis v 3) : ℂ :=
+  (∏ r : Fin 3, sign ((K r).z ⬝ᵥ (a r+(K r).x))) * clear (fun r => rawZIndex π (K r) (a r))
+
+/-- At any original node, the physical enciphered child product and
+the prepared Four auxiliaries carry the same outside factor into the
+encoder. Child columns may come from either the graph or earlier
+original decoder outputs. -/
+theorem originalNodeChildrenCipherColumn_eq
+    (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
+    (hSlots : ∀ k : PreparationTreeKind, 6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (b : Fin 14 → UseDecodedRecord) (child : Fin 14 → RegisterKeys v 3)
+    (clear : Fin 14 → RegisterBasis v 3 → ℂ) (external : QState ambient)
+    (hAway : SupportedAwayFrom (Set.range (P.fullBankPlace node member)) external) :
+    let K (a : CCZNodeAuxPacket) := P.originalPacketPad (.inr (node,a)) hDigits
+    let π := PreparationTreeKind.reportPerm v P.π
+    let order (i : Fin 14) (g : Fin 3) := P.auxNodeOriginalOrder gates reports hDigits hSlots node i g
+    let η := P.originalNodeChildrenClearInput node member clear external
+    let ξ u t := P.originalNodePreparedInactiveColumn node member π K order t * η u t
+    (∀ i, member node i = orderedNativeUseMembers (useDecodedBit (b i).2.2) (order i)) →
+    ∀ x : Qubits ambient,
+      P.originalNodeArbitraryCipherColumn node member split tr π K child b ξ x =
+        ((∏ i : Fin 14, originalPaddedChildColumn π (child i) (clear i)
+          (fun r => P.decoderPacketReport x (node.childPacket member i r))) *
+          ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x) * external x := by
+  intro K π order η ξ hMember x
+  let E := nativeUseLayerInitialEquiv v split tr (P.OriginalNodeLoadedReference node member)
+  let chart := E (P.originalNodeLoadedInputBasis node member split tr x)
+  let kid (i : Fin 14) (r : Fin 3) := P.decoderPacketReport x (node.childPacket member i r)
+  let phase (i : Fin 14) := ∏ r : Fin 3, sign ((child i r).z ⬝ᵥ (kid i r + (child i r).x))
+  let u (i : Fin 14) (r : Fin 3) := rawZIndex π (child i r) (kid i r)
+  have hη : η u (chart.2.1,chart.2.2.2) = (∏ i, clear i (u i)) * external x := by
+    have hOutside := P.originalNodeLoadedOutside_eq node member split tr x
+    change chart.2.2.2 = _ at hOutside
+    change ((∏ i, clear i (u i)) * external ((P.fullNodeBankBasis node member).symm (0,chart.2.2.2))) = _
+    rw [hOutside,P.originalBottomNodeExternal_read node member external hAway x]
+  have hInput := P.originalNodeFourRoots_arbitraryCipherColumn node member gates reports hDigits hSlots
+    split tr child b η hMember x
+  change P.originalNodeArbitraryCipherColumn node member split tr π K child b ξ x =
+    ((∏ i, phase i) * η u (chart.2.1,chart.2.2.2)) *
+      ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x at hInput
+  change _ = ((∏ i : Fin 14, phase i * clear i (u i)) *
+    ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x) * external x
+  rw [hInput,hη,Finset.prod_mul_distrib]
+  ac_rfl
 
 /-- The first original encoder consumes exactly the arbitrary padded
 graph leaves on its fourteen original child addresses, with all
@@ -84,36 +139,24 @@ theorem originalBottomNodeCipherColumn_eq
           (fun r => P.decoderPacketReport x (node.childPacket member i r))) *
           ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x) * external x := by
   intro F leaf row child K π order η ξ hMember hColumns x
-  let E := nativeUseLayerInitialEquiv v split tr (P.OriginalNodeLoadedReference node member)
-  let chart := E (P.originalNodeLoadedInputBasis node member split tr x)
   let kid (i : Fin 14) (r : Fin 3) := P.decoderPacketReport x (node.childPacket member i r)
-  let phase (i : Fin 14) := ∏ r : Fin 3, sign ((child i r).z ⬝ᵥ (kid i r + (child i r).x))
-  let u (i : Fin 14) (r : Fin 3) := rawZIndex π (child i r) (kid i r)
-  let amp (i : Fin 14) := P.originalCCZLeafClearColumn clear (leaf i) (u i)
-  have hLeaf (i : Fin 14) : originalCCZLeafPacketColumn columns (leaf i) (kid i) = phase i * amp i := by
+  let φ (i : Fin 14) := P.originalCCZLeafClearColumn clear (leaf i)
+  have hLeaf (i : Fin 14) : originalCCZLeafPacketColumn columns (leaf i) (kid i) =
+      originalPaddedChildColumn π (child i) (φ i) (kid i) := by
     have hKey (r : Fin 3) : child i r = P.originalPacketPad (.inl (leaf i,r)) hDigits :=
       congrArg (fun p => P.originalPacketPad p hDigits) (node.childPacket_leaf member i r hBottom)
     have h := P.originalCCZLeafPacketColumn_padded gates reports hDigits hSlots columns clear
       (leaf i) (kid i) (hColumns i)
     dsimp only at h
-    simpa only [phase,amp,u,π,hKey] using h
-  have hProd : (∏ i : Fin 14, originalCCZLeafPacketColumn columns (leaf i) (kid i)) =
-      (∏ i, phase i) * ∏ i, amp i := by
-    simp only [hLeaf,Finset.prod_mul_distrib]
-  have hη : η u (chart.2.1,chart.2.2.2) = (∏ i, amp i) * external x := by
-    have hOutside := P.originalNodeLoadedOutside_eq node member split tr x
-    change chart.2.2.2 = _ at hOutside
-    change ((∏ i, amp i) * external ((P.fullNodeBankBasis node member).symm (0,chart.2.2.2))) = _
-    rw [hOutside,P.originalBottomNodeExternal_read node member external hAway x]
-  have hInput := P.originalNodeFourRoots_arbitraryCipherColumn node member gates reports hDigits hSlots
-    split tr child b η hMember x
+    simpa only [originalPaddedChildColumn,φ,π,hKey] using h
+  have hInput := P.originalNodeChildrenCipherColumn_eq node member gates reports hDigits hSlots
+    split tr b child φ external hAway hMember x
   change P.originalNodeArbitraryCipherColumn node member split tr π K child b ξ x =
-    ((∏ i, phase i) * η u (chart.2.1,chart.2.2.2)) *
-      ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x at hInput
+    ((∏ i : Fin 14, originalPaddedChildColumn π (child i) (φ i) (kid i)) *
+      ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x) * external x at hInput
   change _ = ((∏ i : Fin 14, originalCCZLeafPacketColumn columns (leaf i) (kid i)) *
     ∏ j : CCZPreparedAuxJob, P.auxRootColumn gates reports hDigits hSlots node j x) * external x
-  rw [hInput,hη,hProd]
-  ac_rfl
+  simpa only [hLeaf] using hInput
 
 end
 
