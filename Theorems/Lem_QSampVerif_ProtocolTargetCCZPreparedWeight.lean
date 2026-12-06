@@ -11,7 +11,7 @@ open QAlgorithms QAlgorithms.Complexity HonestSourceEval TrapCode TriorthogonalC
 open CCZInjection Distillation GardenHose PauliBinary
 open scoped BigOperators Classical
 
-private theorem targetHadamardPair_weight {v : ℕ} (π : Equiv.Perm (Positions v)) (p q : Pad (Positions v)) :
+theorem targetHadamardPair_weight {v : ℕ} (π : Equiv.Perm (Positions v)) (p q : Pad (Positions v)) :
     (∑ r : BellRecord v, ‖encryptedHadamardResource v π p q r.1 r.2‖ ^ 2) = 1 := by
   let e : Report v ≃ Report v := (Equiv.addRight p.x).trans (Equiv.arrowCongr π.symm (Equiv.refl _))
   have hShift (a : Report v) : e a = rawZIndex π p a := rfl
@@ -26,7 +26,7 @@ private theorem targetHadamardPair_weight {v : ℕ} (π : Equiv.Perm (Positions 
     (fun r : BellRecord v => ‖hadamardOutputResource v π q r.1 r.2‖ ^ 2)).trans
     (hadamardOutputResource_weight v π q)
 
-private theorem targetZeroCipher_weight {v : ℕ} (π : Equiv.Perm (Positions v)) (key : Pad (Positions v)) :
+theorem targetZeroCipher_weight {v : ℕ} (π : Equiv.Perm (Positions v)) (key : Pad (Positions v)) :
     (∑ r : Report v, ‖cipherBasis v π key false r‖ ^ 2) = 1 := by
   unfold cipherBasis
   rw [encrypt_preserves_weight,encodeWithTraps_preserves_weight,Fintype.sum_bool]

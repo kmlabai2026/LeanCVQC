@@ -24,6 +24,13 @@ private abbrev Reports (v : ℕ) := Use v × Tail v × Inactive v × SyndromeRet
 private abbrev Passive := P.OriginalNodePassiveSpectators node member
 private abbrev Placed (v roles ambient : ℕ) := Fin roles × Fin (3*7^v) ↪ Fin ambient
 
+noncomputable def originalCCZPlacedOutsideReference {v ambient bank outside roles : ℕ}
+    (p : Placed v bank ambient) (q : Placed v outside ambient) (all : Placed v roles ambient)
+    (ξ : AmbientPacketReference all → ℂ) :
+    Matrix (AmbientPacketReference p) (AmbientPacketReference p) ℂ :=
+  let E := originalCCZOutsideReferenceChart p q all
+  (liveReference (RegisterBasis v outside) (amplitudeDensity ξ)).submatrix E E
+
 /-- Reinsert the fixed retired report of one original node into the
 coherent exterior of an arbitrary larger frontier. -/
 noncomputable def originalCCZPlacedNextOutsideColumn {roles later : ℕ}
@@ -46,8 +53,7 @@ theorem originalCCZPlacedNextReference {roles outside later : ℕ}
     (hRetired : ∀ z ∈ node.retiredNodePackets member, ∀ u, P.place (z,u) ∉ Set.range next)
     (raw : Reports v) (ξ : AmbientPacketReference all → ℂ) :
     let p := P.fullBankPlace node member
-    let D := originalCCZOutsideReferenceChart p q all
-    let X := (liveReference (RegisterBasis v outside) (amplitudeDensity ξ)).submatrix D D
+    let X := originalCCZPlacedOutsideReference p q all ξ
     let E := P.originalNodeRetiredParentPlacement node member split tr
     let live (a : RegisterBasis v 3 × P.Passive node member) := (a.1,a.2.2)
     let Ω := (liveReference (RegisterBasis v 3) X).submatrix live live
@@ -55,7 +61,7 @@ theorem originalCCZPlacedNextReference {roles outside later : ℕ}
     let Z := amplitudeDensity (P.originalCCZPlacedNextOutsideColumn node member split tr all next raw ξ)
     (Ω ⊗ₖ fixed).submatrix E E =
       (liveReference (RegisterBasis v later) Z).submatrix (ambientPacketBasis next) (ambientPacketBasis next) := by
-  intro p D X E live Ω fixed Z
+  intro p X E live Ω fixed Z
   let a := P.originalNodeDecoderActivePlace node member
   let B := ambientPacketBasis next
   let A := ambientPacketBasis all
@@ -101,15 +107,14 @@ theorem originalCCZPlacedNextReference_charge {n roles outside later : ℕ}
     (raw : Reports v) (ξ : AmbientPacketReference all → ℂ)
     (Q : Matrix (Qubits n) (RegisterBasis v 3 × P.Passive node member) ℂ) :
     let p := P.fullBankPlace node member
-    let D := originalCCZOutsideReferenceChart p q all
-    let X := (liveReference (RegisterBasis v outside) (amplitudeDensity ξ)).submatrix D D
+    let X := originalCCZPlacedOutsideReference p q all ξ
     let M := P.originalNodeRetiredParentAmbient node member split tr raw Q
     let H (a : Alt v) :=
       P.originalNodeRetiredParentInactiveDiagonal node member split tr raw (normalizedBasisForFrontier a)
     let Z := amplitudeDensity (P.originalCCZPlacedNextOutsideColumn node member split tr all next raw ξ)
     let Ω := (liveReference (RegisterBasis v later) Z).submatrix (ambientPacketBasis next) (ambientPacketBasis next)
     (∑ a : Alt v, refMass Ω (M*H a)) = refMass (liveReference (RegisterBasis v 3) (liveReference (Alt v) X)) Q := by
-  intro p D X M H Z Ω
+  intro p X M H Z Ω
   have hNextRef := P.originalCCZPlacedNextReference node member split tr all q next hApart hAll hNext hRetired raw ξ
   dsimp only at hNextRef
   have h := P.originalNodeFrontierParent_reference_sum node member split tr raw Q X

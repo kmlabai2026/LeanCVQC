@@ -36,7 +36,7 @@ private theorem originalCCZOutsideGroupPacket_mem {depth : ℕ} (member : CCZPub
   · exact Or.inl ⟨a.1,a.2,r,rfl⟩
   · exact Or.inr ⟨a.1,a.2,j.nodePacket r,rfl⟩
 
-private theorem magicSource_packet_pair_injective {depth : ℕ} (member : CCZPublicMembers depth) :
+theorem magicSource_packet_pair_injective {depth : ℕ} (member : CCZPublicMembers depth) :
     Function.Injective (fun a : MagicSource depth × Fin 3 => a.1.packet member a.2) := by
   rintro ⟨(a|a),r⟩ ⟨(b|b),s⟩ h
   · obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Sum.inl.inj h)

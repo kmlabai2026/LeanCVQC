@@ -14,13 +14,13 @@ open scoped Classical Matrix
 private noncomputable def targetPacketPhase {v : ℕ} (p : Pad (Positions v)) (x : Report v) : ℂ :=
   PauliBinary.sign (p.z ⬝ᵥ (x+p.x))
 
-private theorem targetCipherBasis_factor {v : ℕ} (π : Equiv.Perm (Positions v)) (p : Pad (Positions v))
+theorem targetCipherBasis_factor {v : ℕ} (π : Equiv.Perm (Positions v)) (p : Pad (Positions v))
     (b : Bool) (x : Report v) :
     cipherBasis v π p b x = targetPacketPhase p x * cipherBasis v (Equiv.refl _) ⟨0,0⟩ b (rawZIndex π p x) := by
   simp only [cipherBasis,encrypt,targetPacketPhase,rawZIndex,zero_dotProduct,PauliBinary.sign_zero,add_zero,Equiv.coe_refl,
     Function.comp_id,one_mul]
 
-private theorem targetHadamardCipher_factor {v : ℕ} (π : Equiv.Perm (Positions v))
+theorem targetHadamardCipher_factor {v : ℕ} (π : Equiv.Perm (Positions v))
     (p q : Pad (Positions v)) (x y : Report v) :
     encryptedHadamardResource v π p q x y = (targetPacketPhase p x * targetPacketPhase q y) *
       encryptedHadamardResource v (Equiv.refl _) ⟨0,0⟩ ⟨0,0⟩ (rawZIndex π p x) (rawZIndex π q y) := by
