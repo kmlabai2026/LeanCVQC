@@ -15,6 +15,30 @@ noncomputable section
 private abbrev Ref (r m : ℕ) (S : Type*) := Qubits (r*r-m) × S
 private abbrev Source (n r : ℕ) [NeZero r] (S : Type*) := Matrix (Qubits n) ((RSPTagVertex r → Bool) × S) ℂ
 
+/-- Every short charged source description is realized by an original
+long key on the same retained graph clock. -/
+theorem originalGraphSourceWord_surjective {K : ℕ} (p : List MBQCCopyPlan) (fit : mbqcPlanVertices p ≤ K)
+    (marks : Finset (Fin K)) (equatorial : Fin K → Prop) :
+    Function.Surjective (originalGraphSourceWord p fit marks equatorial) := by
+  let E := mbqcOriginalRosterInputKeysEquiv p
+  let e := mbqcOriginalGraphMarkedEmbedding p (originalGraphSourceEquator p fit marks equatorial)
+  let c := mbqcOriginalGraphMarkedEmbedding p (originalGraphSourceComp p fit marks equatorial)
+  intro ν
+  obtain ⟨word,hWord⟩ := mbqcOriginalRosterSourceDescriptions_surjective e c ν
+  refine ⟨E word,?_⟩
+  change mbqcOriginalRosterSourceDescriptions e c (E.symm (E word)) = ν
+  rwa [E.symm_apply_apply]
+
+/-- The physical key correspondence fixes the induced letter chart. -/
+theorem originalGraphSourceWord_reindex_unique {K : ℕ} {p q : List MBQCCopyPlan}
+    (hp : mbqcPlanVertices p ≤ K) (hq : mbqcPlanVertices q ≤ K) (marks : Finset (Fin K)) (equatorial : Fin K → Prop)
+    (E F : OriginalGraphSourceLabels p hp marks equatorial ≃ OriginalGraphSourceLabels q hq marks equatorial)
+    (h : ∀ key, E (originalGraphSourceWord p hp marks equatorial key) = F (originalGraphSourceWord p hp marks equatorial key)) : E = F := by
+  apply Equiv.ext
+  intro ν
+  obtain ⟨key,rfl⟩ := originalGraphSourceWord_surjective p hp marks equatorial ν
+  exact h key
+
 /-- Extend a guarded roster family to the common physical source
 chart so that the full private rank law remains available for the
 positive estimates. On active rosters the source coefficient is the
