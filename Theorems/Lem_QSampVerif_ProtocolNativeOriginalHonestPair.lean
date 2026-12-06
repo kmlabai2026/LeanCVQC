@@ -98,13 +98,15 @@ theorem protocolNativeOriginalHonestPair {S : QFHEScheme} (hS : IsSubexpQFHE S)
         TargetInitialFromViewSpec context seed ∧
         ProtocolTargetHonestContinuationSpec M V beforeCCZ prior Pprep offset bank retained seed split tracks ∧
         V.msgBound = prior.msgBound ∧
-        ∀ lam C tape tr, let x := commonInput lam C
-          tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr) := by
+        (∀ lam C tape tr, let x := commonInput lam C
+          tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr)) ∧
+        ProtocolNativeLiteralTargetRuntime V prior Pprep offset bank retained context seed split tracks ∧
+        ProtocolNativeSourceDecodedCallbacks S b V suffix offset family := by
   obtain ⟨b,η,hPositive,hEta,hPower⟩ := hS.powerSecurityWithLoss
   obtain ⟨front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,encodeSource,geometry,physicalBase,bank,retained,family,
     decode,M,alphabet,hFrontPPT,hV,hPrepQPT,hPQPT,hMsg,hCoin,hFit,hFront,hAuth,hCCZ,hFourQuotient,hCCZQuotient,
     hLayout,hImpl,hWidth,hNext,hComplete,hActors,hTargetQuotient,hSource,hProjected,hLabels,hFinish,hBell,hReplyBell,hFour,
-    hDecoder,hAccept,hAcceptPrior,hPriorClock,context,seed,hContext,hSeed,hTargetActor,hPriorMsg,hPriorNext⟩ :=
+    hDecoder,hAccept,hAcceptPrior,hPriorClock,context,seed,hContext,hSeed,hTargetActor,hPriorMsg,hPriorNext,hRuntime,hDecoded⟩ :=
     protocolNativeTargetPhysicalPair hS.1 b split tracks
   let _ := alphabet
   have hCorrect (budget loss : ℝ) : ∃ μ₀ : ℕ, ∀ μ : ℕ, μ₀ ≤ μ →
@@ -122,6 +124,7 @@ theorem protocolNativeOriginalHonestPair {S : QFHEScheme} (hS : IsSubexpQFHE S)
   exact ⟨b,η,hPositive,hEta,hPower,front,beforeCCZ,prior,V,Pprep,P,suffix,setup,offset,config,encodeSource,geometry,
     physicalBase,bank,retained,family,decode,M,alphabet,hHonest,hFrontPPT,hV,hPrepQPT,hPQPT,hMsg,hCoin,hFit,hFront,
     hAuth,hCCZ,hFourQuotient,hCCZQuotient,hLayout,hImpl,hWidth,hNext,hComplete,hActors,hTargetQuotient,hSource,hProjected,hLabels,
-    hFinish,hBell,hReplyBell,hFour,hDecoder,hAccept,hAcceptPrior,hPriorClock,context,seed,hContext,hSeed,hTargetActor,hPriorMsg,hPriorNext⟩
+    hFinish,hBell,hReplyBell,hFour,hDecoder,hAccept,hAcceptPrior,hPriorClock,context,seed,hContext,hSeed,hTargetActor,hPriorMsg,
+    hPriorNext,hRuntime,hDecoded⟩
 
 end QSampVerif.HNTest.NativeMeasurement

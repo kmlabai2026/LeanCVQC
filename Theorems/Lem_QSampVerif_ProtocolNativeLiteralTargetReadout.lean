@@ -1,6 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeTargetCutReadout
-import Theorems.Lem_QSampVerif_ProtocolTargetHonestActor
 import Theorems.Lem_QSampVerif_ProtocolTargetInitializedBank
+import Theorems.Lem_QSampVerif_ProtocolTargetOriginalRuntimeSpec
 
 set_option autoImplicit false
 set_option maxHeartbeats 4500000
@@ -18,39 +18,11 @@ attribute [local irreducible] protocolScale
 accepted Section 10 transcript, the literal verifier and the selected
 physical target readout give the same histogram on every signed matrix. -/
 theorem protocolNativeLiteralTargetReadout_guardedPaths
-    {context bank seed retained roots offset prepare feedback bounds hStep cStep hFeedback : Str → Str}
-    {command send sendContext hadamard ccz terminal : Str → Str} {capacity : Str → ℕ}
+    {context bank seed retained offset : Str → Str}
     (V beforeCCZ prior : ClassicalVerifier) (Pprep : ℕ → TargetCircuit → Prover)
     (hContext : TargetFrontContextSpec prior.rounds bank context) (hSeed : TargetInitialFromViewSpec context seed)
-    (hHadamard : TargetHadamardTranscriptAdvanceSpec hFeedback)
-    (hHStep : ∀ ctx state i live, hStep (tup [tup [tup [ctx,state],unary i],live]) = hFeedback (tup [tup [ctx,unary i],live]))
-    (hRoots : TargetCCZRootFromViewSpec roots) (hPrepare : TargetCCZPrepareRequestSpec roots offset prepare)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
-    (hCCZ : TargetCCZTranscriptAdvanceSpec split tracks feedback) (hCStep : TargetCCZAdvanceFromViewSpec prepare feedback bounds cStep)
-    (hCommand : TargetCCZTranscriptCommandSpec split tracks command)
-    (hSendContext : TargetFrontContextSpec prior.rounds bank sendContext)
-    (hSend : TargetCCZSendFromViewSpec sendContext prepare command bounds send)
-    (hWrap : ∀ (view table : Str) (j : ℕ) (stage : Fin 10),
-      ccz (TargetReadRound.callbackInput (.ccz j stage) (tup [view,table])) =
-        send (tup [TargetReadRound.callbackInput (.ccz j stage) (tup [view,table]),retained view]))
-    (hSendH : TargetHadamardSendSpec context bounds hadamard) (hSendZ : TargetTerminalSendSpec context bounds terminal)
-    (hBounds : ∀ lam C, bounds (commonInput lam C) = tup [unary (Pprep lam C).n,
-      unary (protocolFourGateSlots lam C),unary (protocolFourReportSlots lam C)])
-    (hCapacity : ∀ lam C tape (tr : Transcript) perm roster,
-      let view := V.view (commonInput lam C) tape tr
-      let v := Nat.clog 3 ((protocolScale lam C.encode.length)^3)
-      bank view = tup [perm,tup roster] →
-      capacity view = targetLiveTableCapacity (ambientWidth C.n (targetTicketBits lam C)) (3*7^v) (Pprep lam C).n)
-    (hCallbacks : ProtocolTargetActualCallbacks V prior Pprep context bank retained seed hStep cStep hadamard ccz terminal capacity)
-    (hAbsent : ∀ lam C tape (tr : Transcript),
-      let x := commonInput lam C
-      let view := V.view x tape tr
-      let n := targetCompletedLogicalGates lam C (tr.length-prior.rounds x)
-      let advance (tag : Bool) (payload table : Str) := targetVerifierOption ((if tag then cStep else hStep) (tup [payload,table]))
-      let instructions := targetLiveCompiledInstructions lam C n (tup [context view,retained view])
-      (∀ pre : List (Bool × Str), pre <+: instructions →
-        (encOpt (pre.foldl (targetLiveAdvance advance) (some (seed view)))).length ≤ capacity view) →
-      targetLiteralLive context retained seed hStep cStep V lam C tape tr n = none → V.output view = none)
+    (hRuntime : ProtocolNativeLiteralTargetRuntime V prior Pprep offset bank retained context seed split tracks)
     (lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup) (tape : Str) (past : Transcript)
     (P : Prover) (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ) (z : Qubits C.outW.length) :
     let x := commonInput lam C
@@ -96,6 +68,9 @@ theorem protocolNativeLiteralTargetReadout_guardedPaths
             (K * ρ * Kᴴ).trace
           else 0
         else 0 := by
+  obtain ⟨roots,prepare,feedback,bounds,hStep,cStep,hFeedback,command,send,sendContext,hadamard,ccz,terminal,capacity,
+    hHadamard,hHStep,hRoots,hPrepare,hCCZ,hCStep,hCommand,hSendContext,hSend,hWrap,hSendH,hSendZ,hBounds,hCapacity,
+    hCallbacks,hAbsent⟩ := hRuntime
   intro x μ v depth ambient gates reports cap start count next output width e B R hJobs hDepth state initial
     place pads order selected callback hasWidth hPerm hRoster hPast hOffset hView
   let live := targetLiteralLive context retained seed hStep cStep V lam C tape
