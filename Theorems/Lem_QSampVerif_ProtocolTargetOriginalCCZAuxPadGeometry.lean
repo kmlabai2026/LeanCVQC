@@ -36,7 +36,7 @@ private theorem targetOriginalCCZAux_jobRecord {lam : ℕ} {C : TargetCircuit} (
     exact (hi rfl).elim
   | ccz a b c => exact targetCCZAuxRosterJob lam C i.val a b c p h
 
-private theorem targetOriginalCCZAux_inInterval {lam : ℕ} {C : TargetCircuit} (i : TargetCCZIndex lam C)
+theorem targetOriginalCCZAux_inInterval {lam : ℕ} {C : TargetCircuit} (i : TargetCCZIndex lam C)
     (p : TargetCCZAuxPacket) :
     targetCCZRosterInterval i (targetInstructionRosterBase lam C i.val.val+p.jobOffset) := by
   let k := targetInstructionRosterBase lam C i.val.val
@@ -117,6 +117,12 @@ def targetOriginalCCZAuxFourPackets (v depth lam : ℕ) (C : TargetCircuit) :
     (hJob.symm ▸ targetOriginalCCZAux_inInterval j q)
   subst j
   exact Prod.ext rfl (TargetCCZAuxPacket.jobRow_injective (Prod.ext (Nat.add_left_cancel hJob) hRow))
+
+theorem targetOriginalCCZAuxFourPackets_job (v depth lam : ℕ) (C : TargetCircuit)
+    (i : TargetCCZIndex lam C) (p : TargetCCZAuxPacket) :
+    (originalRosterJobIndex (Jobs lam C) (targetOriginalCCZAuxFourPackets v depth lam C (i,p)).1.val).val =
+      targetInstructionRosterBase lam C i.val.val+p.jobOffset :=
+  congrArg Fin.val (targetOriginalCCZAuxFourJob_index i p)
 
 theorem targetOriginalCCZAuxFourPackets_row (v depth lam : ℕ) (C : TargetCircuit)
     (i : TargetCCZIndex lam C) (p : TargetCCZAuxPacket) :

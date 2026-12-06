@@ -77,7 +77,7 @@ theorem cczGlobalAuxJob_val (before after : List PreparationTreeKind) {depth : �
     (cczGlobalAuxJob before after node s).val =
       cczNodeRosterBase (before.length+cczEvaluationJobs.length) (cczTreeNodeOrdinal node).val+s.job.val := rfl
 
-private theorem cczGlobalAuxJob_same (before after : List PreparationTreeKind) {depth : ℕ}
+theorem cczGlobalAuxJob_same (before after : List PreparationTreeKind) {depth : ℕ}
     (node next : CCZTreeNode depth) (s t : CCZPreparedAuxPacket)
     (e : (cczGlobalAuxJob before after node s).val = (cczGlobalAuxJob before after next t).val) :
     node = next ∧ s.job.val = t.job.val := by
@@ -87,7 +87,7 @@ private theorem cczGlobalAuxJob_same (before after : List PreparationTreeKind) {
   have ho : (cczTreeNodeOrdinal node).val = (cczTreeNodeOrdinal next).val := by omega
   exact ⟨cczTreeNodeOrdinal_injective _ (Fin.ext ho),by omega⟩
 
-private theorem preparedAuxPacket_injective : Function.Injective
+theorem preparedAuxPacket_injective : Function.Injective
     (fun s : CCZPreparedAuxPacket => (s.job.val,s.packet.val)) := by
   intro s t h
   have hj := congrArg Prod.fst h

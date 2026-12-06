@@ -79,6 +79,9 @@ private def splitPadCoordinates {α β S : Type} (e : α ↪ β) :
 private theorem splitPadCoordinates_first {α β S : Type} (e : α ↪ β) (p : β → S) (a : α) :
     (splitPadCoordinates e p).1 a = p (e a) := rfl
 
+private theorem splitPadCoordinates_other {α β S : Type} (e : α ↪ β) (p : β → S)
+    (a : {a : β // a ∉ Set.range e}) : (splitPadCoordinates e p).2 a = p a.val := rfl
+
 /-- The unused internal Four roots remain in the same coordinate table after opening the target auxiliaries. -/
 abbrev TargetOriginalFourInternalPackets (v depth lam : ℕ) (C : TargetCircuit) :=
   {r : TargetOriginalFourOtherPacket v depth lam C // r ∉ Set.range (targetOriginalCCZAuxFourPackets v depth lam C)}
@@ -106,6 +109,19 @@ theorem targetOriginalFourCompletePadSplit_auxiliary (v depth lam : ℕ) (C : Ta
   have h := splitPadCoordinates_first (targetOriginalCCZAuxFourPackets v depth lam C) w (i,q)
   have h' := targetOriginalFourRootPadSplit_other v depth lam C p j.1
   have h'' := congrArg (fun p => originalFourRootDecoratedPacketPads k v p j.2) h'
+  exact h.trans h''
+
+theorem targetOriginalFourCompletePadSplit_internal (v depth lam : ℕ) (C : TargetCircuit)
+    (p : TargetOriginalFourRootPads v lam C) (j : TargetOriginalFourInternalPackets v depth lam C) :
+    let k := (Jobs lam C)[originalRosterJobIndex (Jobs lam C) j.val.1.val]
+    (targetOriginalFourCompletePadSplit v depth lam C p).2.2 j =
+      originalFourRootDecoratedPacketPads k v (p j.val.1.val) j.val.2 := by
+  intro k
+  let p' := (targetOriginalFourRootPadSplit v depth lam C p).2
+  let w := targetOriginalFourOtherPacketPads v depth lam C p'
+  have h := splitPadCoordinates_other (targetOriginalCCZAuxFourPackets v depth lam C) w j
+  have h' := targetOriginalFourRootPadSplit_other v depth lam C p j.val.1
+  have h'' := congrArg (fun p => originalFourRootDecoratedPacketPads k v p j.val.2) h'
   exact h.trans h''
 
 end

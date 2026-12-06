@@ -30,7 +30,7 @@ private theorem originalFourRootDecoratedPacketPads_cast (v : ℕ) {kind k : Pre
   cases hk
   rfl
 
-private theorem targetCCZRootIndex_base {v depth ambient lam : ℕ} {C : TargetCircuit}
+theorem targetCCZRootIndex_base {v depth ambient lam : ℕ} {C : TargetCircuit}
     (i : TargetCCZIndex lam C) (R : NativeCCZRun v depth ambient) (hJobs : R.jobs = Jobs lam C) :
     let k := Fin.cast (congrArg (fun jobs => (cczRootJobIndices jobs).length) hJobs.symm) (targetCCZRootIndexEquiv lam C i)
     (R.rootAt k).before.length = targetInstructionRosterBase lam C i.val.val := by
