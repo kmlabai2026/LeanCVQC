@@ -22,6 +22,37 @@ private abbrev Cuts (jobs : List PreparationTreeKind) (d : ℕ) :=
 private abbrev Leaves (jobs : List PreparationTreeKind) (v d : ℕ) :=
   ∀ j : FourJobs jobs, Fin (4^d) → Key (FourRosterReplay.originalRosterWidth jobs v j)
 
+/-- The original job secret is read from the shared run tapes and
+is independent of the authenticated recorded leaf words. -/
+theorem FourRosterReplay.originalJobSecret_eq_of_recordedKeys
+    {v depth bits base ambient rounds gates reports : ℕ} {π : Equiv.Perm (Fin (3*7^v))}
+    {jobs : List PreparationTreeKind} {tapes left right : List Str}
+    (L : FourRosterReplay v depth bits base ambient rounds gates reports π jobs tapes left)
+    (R : FourRosterReplay v depth bits base ambient rounds gates reports π jobs tapes right) :
+    L.originalJobSecret = R.originalJobSecret := by
+  funext j
+  rfl
+
+/-- The same per-job CSS reports apply to all recorded keys for a
+fixed set of original run tapes and a fixed trap permutation. -/
+theorem FourRosterReplay.originalRosterCSS_of_recordedKeys
+    {v depth bits base ambient rounds gates reports : ℕ} {π : Equiv.Perm (Fin (3*7^v))}
+    {jobs : List PreparationTreeKind} {tapes left right : List Str}
+    (L : FourRosterReplay v depth bits base ambient rounds gates reports π jobs tapes left)
+    (R : FourRosterReplay v depth bits base ambient rounds gates reports π jobs tapes right)
+    (css : ∀ j : FourJobs jobs, AddSubgroup (Word (FourRosterReplay.originalRosterWidth jobs v j)))
+    (hCSS : ∀ (j : FourJobs jobs) (y : Fin 3 → Word (FourRosterReplay.originalRosterWidth jobs v j)),
+      let u := FourRosterReplay.originalRosterJobIndex jobs j
+      preparationDistillationDecodedChecks jobs[u] (R.originalJobSecret u)
+        (PreparationTreeKind.reportPerm v π) y ↔ supportedCSSReport (css j) y) :
+    ∀ (j : FourJobs jobs) (y : Fin 3 → Word (FourRosterReplay.originalRosterWidth jobs v j)),
+      let u := FourRosterReplay.originalRosterJobIndex jobs j
+      preparationDistillationDecodedChecks jobs[u] (L.originalJobSecret u)
+        (PreparationTreeKind.reportPerm v π) y ↔ supportedCSSReport (css j) y := by
+  intro j y u
+  rw [L.originalJobSecret_eq_of_recordedKeys R]
+  exact hCSS j y
+
 /-- The original leaf-pad average at the authenticated Four frontier
 and its literal target readout. -/
 noncomputable def ProtocolNativeOriginalFourLeafAverageSpec
