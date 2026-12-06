@@ -1,5 +1,8 @@
 import Theorems.Lem_QSampVerif_NativeSourceLowFixedPath
 import Theorems.Lem_QSampVerif_ProtocolNativeOriginalGraphSeedInverse
+import Theorems.Lem_QSampVerif_NativeSourceLowPathOrientation
+import Theorems.Lem_QSampVerif_NativeSourceCoherentGraphBank
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalSourcePrefix
 
 set_option autoImplicit false
 set_option maxHeartbeats 3500000
@@ -8,9 +11,67 @@ set_option maxRecDepth 11900
 namespace QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath
 
 open QAlgorithms QAlgorithms.Complexity NativeMeasurement MarkedSourcePrepass MBQCPadWord
-open scoped Classical
+open scoped Classical Matrix MatrixOrder ComplexOrder
 
 private abbrev Ticket := (Qubits 2 × Bool) × Qubits 4
+
+/-- The physical source-to-graph ket uses the exact first port of its
+original retained attempt, including at marked source positions. -/
+theorem graphLabels_first {P : Prover} {S : QFHEScheme} {κ L : ℕ} {windows : RSPKeepWindows}
+    {family : Fin windows.before.length → Option SourceDefectFamily}
+    (path : NativeSourceLowFixedPath P S κ L windows family) {r N : ℕ} [NeZero r]
+    (hFull : windows.before.length = r*r) (hClock : windows.flatten = List.range N)
+    (hSchedule : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares path.request) (r*r) N)
+    (hKeep : r*r ≤ (path.log (r*r)).retained.length)
+    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input) (side : Bool) (copied : Fin (r*r) → Bool)
+    (marks : Finset (RSPTagVertex r)) (tags : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) (v : RSPTagVertex r) :
+    let X := {path.orientationHistory hFull hKeep input hInput side with copied := copied}
+    let i := Fin.cast hFull.symm (rspTagVertexOrder r v)
+    let clock := (windows.before.get i).2
+    X.graphLabels marks tags v 0 = (sourceRequestAxes (path.request clock) 0,
+      nativeSourceLowActiveKeptLabel (family i) (path.raw i).2 0) := by
+  intro X i clock
+  unfold NativeSourceOrientationHistory.graphLabels
+  simp only [Fin.cons_zero]
+  change ((keptAtTagVertex r (path.log (r*r)) hKeep v).axes 0,(keptAtTagVertex r (path.log (r*r)) hKeep v).label 0) = _
+  rw [path.retainedRow hFull hClock hSchedule hKeep v]
+
+/-- The original graph clear input vector is determined by its public
+preparation modes at the active source addresses. -/
+theorem graphClearKet_of_modes {P : Prover} {S : QFHEScheme} {κ L : ℕ} {windows : RSPKeepWindows}
+    {family : Fin windows.before.length → Option SourceDefectFamily}
+    (path : NativeSourceLowFixedPath P S κ L windows family) {r N m : ℕ} [NeZero r]
+    (hFull : windows.before.length = r*r) (hClock : windows.flatten = List.range N)
+    (hSchedule : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares path.request) (r*r) N)
+    (hKeep : r*r ≤ (path.log (r*r)).retained.length) (hFit : m ≤ r*r)
+    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input) (side : Bool) (copied : Fin (r*r) → Bool)
+    (marks : Finset (RSPTagVertex r)) (tags : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (mode : Fin m → RSPComputationMode)
+    (hMode : ∀ j : Fin m,
+      let i := j.castLE (hFit.trans hFull.symm.le)
+      ∃ c : Fin 4, sourceRequestAxes (path.request (windows.before.get i).2) 0 = (mode j).axis c) :
+    let X := {path.orientationHistory hFull hKeep input hInput side with copied := copied}
+    let addr := nativeSourceGraphPrefixAddresses hFit
+    ∀ w : Qubits m,
+      (∏ j : Fin m, (computationSiteLabel (X.graphLabels marks tags (addr (.inl j)) 0).1
+        (X.graphLabels marks tags (addr (.inl j)) 0).2).unpadded (w j)) =
+      ∏ j : Fin m, (computationSiteLabel ((mode j).axis 0) false).unpadded (w j) := by
+  intro X addr w
+  apply Finset.prod_congr rfl
+  intro j _
+  let i := j.castLE (hFit.trans hFull.symm.le)
+  have hRank : Fin.cast hFull.symm (rspTagVertexOrder r (addr (.inl j))) = i := by
+    rw [nativeSourceGraphPrefixAddresses_active]
+    exact Fin.ext rfl
+  have h := path.graphLabels_first hFull hClock hSchedule hKeep input hInput side copied marks tags (addr (.inl j))
+  dsimp only at h
+  rw [hRank] at h
+  change X.graphLabels marks tags (addr (.inl j)) 0 = _ at h
+  rw [h]
+  obtain ⟨c,hAxis⟩ := hMode j
+  change sourceRequestAxes (path.request (windows.before.get i).2) 0 = _ at hAxis
+  rw [hAxis]
+  simp only [computationSiteLabel_unpadded_axis]
 
 /-- The actual grouped source log reads the first private request and
 reply of a graph slot at its original chronological retained rank. -/

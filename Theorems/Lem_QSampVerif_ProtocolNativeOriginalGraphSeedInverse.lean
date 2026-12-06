@@ -46,6 +46,21 @@ for each actual graph input, in the precise verifier tape order. -/
 def originalRSPGraphSeedWord {m : ℕ} (q : Fin m → Qubits 4) : Qubits (4*m) :=
   fun j => q ((graphSeedBitIndex m).symm j).1 ((graphSeedBitIndex m).symm j).2
 
+/-- The independent four-bit seeds of the actual graph inputs occupy
+the complete original packed tape, in its native chronological order. -/
+def originalRSPGraphSeedWordEquiv (m : ℕ) : (Fin m → Qubits 4) ≃ Qubits (4*m) where
+  toFun := originalRSPGraphSeedWord
+  invFun word j bit := word (graphSeedBitIndex m (j,bit))
+  left_inv table := by
+    funext j bit
+    unfold originalRSPGraphSeedWord
+    dsimp only
+    rw [Equiv.symm_apply_apply]
+  right_inv word := by
+    funext i
+    change word (graphSeedBitIndex m (((graphSeedBitIndex m).symm i).1,((graphSeedBitIndex m).symm i).2)) = word i
+    rw [Prod.eta,Equiv.apply_symm_apply]
+
 theorem originalRSPGraphSeedWord_field {m : ℕ} (q : Fin m → Qubits 4) (i : Fin m) :
     rspInitialPadSeedAt (List.ofFn (originalRSPGraphSeedWord q)) i.val = q i := by
   funext j

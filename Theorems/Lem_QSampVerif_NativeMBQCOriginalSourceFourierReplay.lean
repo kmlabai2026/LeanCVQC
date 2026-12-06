@@ -34,6 +34,40 @@ theorem originalSourceZeroCharge {n : ℕ} {plans : List MBQCCopyPlan} {S : Type
   simp only [mbqcOriginalKeyCharacter,equatorCharacter,ZMod.val_zero,zero_mul,pow_zero,PauliBinary.sign_zero,
     one_mul,Finset.prod_const_one,one_smul]
 
+/-- Place a fixed marked-reply guard in the ciphertext operators before
+the Fourier expansion. A failed guard gives zero on the same original
+adaptive graph and terminal path, including all verifier checks. -/
+theorem mbqcOriginalRosterSeedCoherentDensity_guarded {S : Type*} [Fintype S] [DecidableEq S]
+    (P : Prover) (plans : List MBQCCopyPlan) (V : ClassicalVerifier) (x : Str) (start : ℕ)
+    (a : Path P start (mbqcPlanEdgeRounds plans))
+    (b : Path P (start+mbqcPlanEdgeRounds plans) (mbqcOriginalTerminalSizes plans).sum)
+    (aux : Matrix S S ℂ) (left right : MBQCOriginalRosterCoherentSide P.n plans S 0) (seed : Seed plans)
+    (guard : Prop) [Decidable guard] :
+    mbqcOriginalRosterSeedCoherentDensity P plans S V x start a b aux
+      {left with cipher := if guard then left.cipher else 0}
+      {right with cipher := if guard then right.cipher else 0} seed =
+    if guard then mbqcOriginalRosterSeedCoherentDensity P plans S V x start a b aux left right seed else 0 := by
+  by_cases h : guard
+  · simp only [if_pos h]
+  · simp only [if_neg h]
+    let e := mbqcPlanEdgeRounds plans
+    let t := (mbqcOriginalTerminalSizes plans).sum
+    let key := (mbqcOriginalRosterInputKeysEquiv plans).symm seed.1
+    let next := retainedNext plans (List.ofFn seed.1) (List.ofFn seed.2) V x
+    let path := appendPath P start e t a b
+    let u : MBQCOriginalRosterCoherentSide P.n plans S 0 := {left with cipher := 0}
+    let v : MBQCOriginalRosterCoherentSide P.n plans S 0 := {right with cipher := 0}
+    have hKet : u.ket key aux = 0 := by
+      simp only [u,MBQCOriginalRosterCoherentSide.ket,Matrix.zero_mulVec,smul_zero]
+    have hZero : (adaptivePath P next start (e+t) path [] (u.ket key aux)).2 = 0 := by
+      rw [← adaptivePathKraus_apply,hKet,Matrix.mulVec_zero]
+    unfold mbqcOriginalRosterSeedCoherentDensity
+    change (if validateCopies plans 0 (List.ofFn seed.1) (List.ofFn seed.2) V x
+      (adaptivePath P next start (e+t) path [] (u.ket key aux)).1 = true then
+      Matrix.vecMulVec (adaptivePath P next start (e+t) path [] (u.ket key aux)).2
+        (star (adaptivePath P next start (e+t) path [] (v.ket key aux)).2) else 0) = 0
+    rw [hZero,Matrix.zero_vecMulVec,ite_self]
+
 /-- The actual original accepted seed replay pairs the Fourier-expanded
 source ket and bra on the very same complete raw preparation path.
 The guard and actual adaptive messages are common to all Fourier

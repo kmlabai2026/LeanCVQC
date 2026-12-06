@@ -10,7 +10,7 @@ set_option maxRecDepth 11100
 namespace QSampVerif
 
 open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript MBQCPadWord HNTest HNTest.NativeLabel.MarkedSourcePrepass
-open scoped Classical
+open scoped Classical Matrix ComplexOrder
 
 noncomputable section
 
@@ -176,6 +176,61 @@ theorem mbqcOriginalRosterSourceDescriptions_rankFactor {Y : Type*} [Nonempty Y]
     dsimp only at h
     rw [hKey a comp i,hKey b comp i,hi] at h
     exact h
+
+/-- The reference mass of a guarded physical source family on its
+Fourier description group is bounded by its unguarded mass averaged
+over the complete original key book. -/
+theorem mbqcOriginalRosterSourceDescriptions_guardedReference {plans : List MBQCCopyPlan} {k e z : ℕ}
+    {A B : Type*} [Fintype A] [Fintype B]
+    (equator : Fin e ↪ Vertices plans k) (comp : Fin z ↪ Vertices plans k)
+    (Ω : Matrix A A ℂ) (hΩ : Ω.PosSemidef)
+    (cipher : MBQCOriginalRosterKeys plans k → Matrix B A ℂ) (guard : MBQCOriginalRosterKeys plans k → Prop)
+    [DecidablePred guard] (F : Labels e z → Matrix B A ℂ)
+    (hF : ∀ key, F (mbqcOriginalRosterSourceDescriptions equator comp key) = if guard key then cipher key else 0) :
+    (Fintype.card (Labels e z) : ℝ)⁻¹ * ∑ w : Labels e z, refMass Ω (F w) ≤
+      (Fintype.card (MBQCOriginalRosterKeys plans k) : ℝ)⁻¹ * ∑ key, refMass Ω (cipher key) := by
+  have hAvg := mbqcOriginalRosterSourceDescriptions_average equator comp (fun w => (refMass Ω (F w) : ℂ))
+  have hAvg' : (Fintype.card (MBQCOriginalRosterKeys plans k) : ℝ)⁻¹ *
+      ∑ key, refMass Ω (F (mbqcOriginalRosterSourceDescriptions equator comp key)) =
+      (Fintype.card (Labels e z) : ℝ)⁻¹ * ∑ w : Labels e z, refMass Ω (F w) := by
+    apply Complex.ofReal_injective
+    simpa only [smul_eq_mul,Complex.ofReal_mul,Complex.ofReal_inv,Complex.ofReal_natCast,Complex.ofReal_sum] using hAvg
+  rw [← hAvg']
+  apply mul_le_mul_of_nonneg_left _ (by positivity)
+  refine Finset.sum_le_sum fun key _ => ?_
+  rw [hF]
+  by_cases hk : guard key
+  · rw [if_pos hk]
+  · rw [if_neg hk]
+    simp only [refMass,Matrix.zero_mul,Matrix.trace_zero,Complex.zero_re]
+    exact (RCLike.nonneg_iff.mp (hΩ.mul_mul_conjTranspose_same (cipher key)).trace_nonneg).1
+
+/-- Bound the guarded Fourier reference by the original independent
+first-axis reference average. Both charts use the same original mode
+at each retained graph input rank. -/
+theorem mbqcOriginalRosterSourceDescriptions_axisReference {plans : List MBQCCopyPlan} {e z : ℕ}
+    {A B : Type*} [Fintype A] [Fintype B]
+    (equator : Fin e ↪ Vertices plans 0) (comp : Fin z ↪ Vertices plans 0)
+    (mode : Fin (mbqcPlanVertices plans) → Bool) (Ω : Matrix A A ℂ) (hΩ : Ω.PosSemidef)
+    (cipher : (Fin (mbqcPlanVertices plans) → Axis) → Matrix B A ℂ)
+    (guard : MBQCOriginalRosterKeys plans 0 → Prop) [DecidablePred guard] (F : Labels e z → Matrix B A ℂ) :
+    let m := mbqcPlanVertices plans
+    let E := mbqcOriginalRosterInputKeysEquiv plans
+    let operator (book : MBQCOriginalRosterKeys plans 0) := cipher (fun j =>
+      (nativeSourceComputationKeyAxisReply (mode j) (E book j)).1)
+    (∀ book, F (mbqcOriginalRosterSourceDescriptions equator comp book) = if guard book then operator book else 0) →
+    (Fintype.card (Labels e z) : ℝ)⁻¹ * ∑ w : Labels e z, refMass Ω (F w) ≤
+      (Fintype.card (Fin m → Qubits 2) : ℝ)⁻¹ * ∑ axis : Fin m → Qubits 2, refMass Ω (cipher (fun j =>
+        (if mode j then RSPComputationMode.computational else .equatorial).axis (bitsEquivFin 2 (axis j)))) := by
+  intro m E operator hF
+  refine (mbqcOriginalRosterSourceDescriptions_guardedReference equator comp Ω hΩ operator guard F hF).trans_eq ?_
+  let mass (key : Fin m → Key) := refMass Ω (cipher (fun j => (nativeSourceComputationKeyAxisReply (mode j) (key j)).1))
+  have hSum : (∑ key : MBQCOriginalRosterKeys plans 0, refMass Ω (operator key)) = ∑ key : Fin m → Key, mass key :=
+    E.sum_comp mass
+  rw [hSum,Fintype.card_congr E]
+  have h := nativeSourceComputationKeyTableRegroup_axisAverage mode (fun a => (refMass Ω (cipher a) : ℂ))
+  apply Complex.ofReal_injective
+  simpa only [mass,smul_eq_mul,Complex.ofReal_mul,Complex.ofReal_inv,Complex.ofReal_natCast,Complex.ofReal_sum] using h
 
 end
 

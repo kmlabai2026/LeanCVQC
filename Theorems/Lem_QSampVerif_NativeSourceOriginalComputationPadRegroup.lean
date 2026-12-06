@@ -309,6 +309,48 @@ theorem nativeSourceComputationKeyTableRegroup_markedKeyAverage {J : Type} {Y : 
     _ = v := by
       rw [Finset.sum_const,Finset.card_univ,← Nat.cast_smul_eq_nsmul ℂ,smul_smul,inv_mul_cancel₀ hCard,one_smul]
 
+/-- The average reference depending only on original first axes is
+identical before and after forming the complete long key table. The
+independent free replies and pad components contribute unit mass. -/
+theorem nativeSourceComputationKeyTableRegroup_axisAverage {J : Type} [Fintype J] [DecidableEq J]
+    {Y : Type*} [AddCommMonoid Y] [Module ℂ Y] (mode : J → Bool) (read : (J → Axis) → Y) :
+    let axis (j : J) (bits : Qubits 2) :=
+      (if mode j then RSPComputationMode.computational else .equatorial).axis (bitsEquivFin 2 bits)
+    (Fintype.card (J → Key) : ℂ)⁻¹ • ∑ key : J → Key,
+      read (fun j => (nativeSourceComputationKeyAxisReply (mode j) (key j)).1) =
+    (Fintype.card (J → Qubits 2) : ℂ)⁻¹ • ∑ ticket : J → Qubits 2, read (fun j => axis j (ticket j)) := by
+  intro axis
+  let marked : Finset J := ∅
+  let word : ↥marked → Bool := fun _ => false
+  let A := {j : J // j ∉ marked} → Bool
+  let Pad := J → Qubits 4
+  let E := nativeSourceComputationKeyTableRegroup mode
+  let ticket (x : J → Qubits 2) (a : A) (p : Pad) : J → SourcePadTicket :=
+    fun j => ((x j,nativeSourceComputationMarkedAnswers marked word a j),p j)
+  let value (key : J → Key) := read (fun j => (nativeSourceComputationKeyAxisReply (mode j) (key j)).1)
+  have hGuard (key : J → Key) : (fun j : ↥marked => (nativeSourceComputationKeyAxisReply (mode j.val) (key j.val)).2) =
+      word := by
+    funext j
+    exact False.elim (Finset.notMem_empty _ j.property)
+  have h := nativeSourceComputationKeyTableRegroup_markedKeyAverage mode marked word value
+  change (Fintype.card (J → Qubits 2) : ℂ)⁻¹ • ∑ x : J → Qubits 2,
+    (Fintype.card A : ℂ)⁻¹ • ∑ a : A, (Fintype.card Pad : ℂ)⁻¹ • ∑ p : Pad, value (E (ticket x a p)).1 =
+      (2 : ℂ)^marked.card • ((Fintype.card (J → Key) : ℂ)⁻¹ • ∑ key : J → Key,
+        if (fun j : ↥marked => (nativeSourceComputationKeyAxisReply (mode j.val) (key j.val)).2) = word then
+          value key else 0) at h
+  simp only [hGuard,if_true,marked,Finset.card_empty,pow_zero,one_smul] at h
+  have hValue (x : J → Qubits 2) (a : A) (p : Pad) : value (E (ticket x a p)).1 = read (fun j => axis j (x j)) := by
+    apply congrArg read
+    funext j
+    exact congrArg Prod.fst (nativeSourceComputationKeyRegroup_axisReply (mode j) (ticket x a p j))
+  rw [← h]
+  apply congrArg (((Fintype.card (J → Qubits 2) : ℂ)⁻¹) • ·)
+  refine Finset.sum_congr rfl fun x _ => ?_
+  have hA : (Fintype.card A : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hPad : (Fintype.card Pad : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  simp only [hValue,Finset.sum_const,Finset.card_univ,← Nat.cast_smul_eq_nsmul ℂ,smul_smul,
+    inv_mul_cancel₀ hPad,inv_mul_cancel₀ hA,one_smul]
+
 end
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass

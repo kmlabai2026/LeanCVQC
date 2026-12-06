@@ -109,4 +109,44 @@ theorem reticketGraph_orientationPathOperator {S : QFHEScheme} {κ L bits N m : 
   rw [hReplay] at h
   exact h.symm
 
+/-- A physical source arm on a shared original raw cell admits a
+reference family on the actual first-axis table. The full reply and
+pad tickets can be summed independently in this reference family. -/
+theorem reticketGraph_axisOperator {S : QFHEScheme} {κ L bits N m : ℕ}
+    (P : Prover) (calibration defect : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) :
+    let pick := rspIndexedChoice calibration modes.length defect coins
+    let windows := rspSourceKeepWindows pick modes.length N
+    ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
+      (p : NativeSourceLowFixedPath P S κ L windows family) (hSlots : m ≤ windows.before.length)
+      {K : ℕ} (hLen : windows.before.length = K) (D : Finset (Fin K))
+      (_hD : ∀ i : Fin K, i ∈ D ↔ (family (Fin.cast hLen.symm i)).isSome = true)
+      (copied : Fin K → Bool) (side : Bool),
+    let hFit : m ≤ (rspKeptIndices pick modes.length N).length :=
+      hSlots.trans (by rw [← (rspSourceKeepWindows_spec pick modes.length N).1,List.length_map])
+    let site := originalGraphRetainedAttemptEmbedding pick modes.length N m hFit
+    let axis (q : Fin m → Ticket) (j : Fin m) :=
+      (modes.getD j.val .computational).axis (bitsEquivFin 2 (q j).1.1)
+    let I (i : Fin K) := NativeSourceMarkedSideKrausIndex S κ L (nativeOriginalRetainedStep P windows false i.val)
+    let raw := (∀ i : Fin K, Qubits 9 ⊕ (I i × Qubits 9)) ×
+      ({j : Fin (nativeSourceWidth P.n K) // j ∉ Set.range (nativeSourceLiveCore P.n K)} → Bool)
+    let bank := Qubits (nativeSourceWidth P.n 0) × (NativeSourceUnreadBank K 0 → Qubits 9)
+    let op (q : Fin m → Ticket) (fresh : ∀ i, NativeSourceLowFreshLabel (family i)) :
+        raw → Matrix (Qubits P.n) bank ℂ :=
+      let request := rspIndexedRequest calibration defect modes (originalGraphReticketCoins site q coins)
+      let path := p.withFreshLabels request fresh
+      nativeSourceOrientationPathOperator (fun i => (path.retained (Fin.cast hLen.symm i) side).ideal)
+        D I (fun i => (path.retained (Fin.cast hLen.symm i) side).marked) copied
+        (cast (congrArg (Density P.n) hLen) path.trailing.2)
+    ∃ F : (Fin m → Axis) → raw → Matrix (Qubits P.n) bank ℂ, ∀ q fresh, F (axis q) = op q fresh := by
+  intro pick windows family p hSlots K hLen D hD copied side hFit site axis I raw bank op
+  let Input := (Fin m → Ticket) × (∀ i, NativeSourceLowFreshLabel (family i))
+  let coordinates (x : Input) := axis x.1
+  let source (x : Input) := op x.1 x.2
+  have h : source.FactorsThrough coordinates := by
+    intro a b hAxis
+    exact p.reticketGraph_orientationPathOperator P calibration defect modes coins hSlots hLen D hD
+      a.1 b.1 a.2 b.2 copied side (fun j _ => congrFun hAxis j)
+  exact ⟨Function.extend coordinates source (fun _ => 0), fun q fresh => h.extend_apply _ (q,fresh)⟩
+
 end QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath

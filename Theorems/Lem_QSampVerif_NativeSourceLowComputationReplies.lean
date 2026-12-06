@@ -1,4 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeSourceComputationReplayGuard
+import Theorems.Lem_QSampVerif_NativeSourceOriginalComputationReference
+import Theorems.Lem_QSampVerif_NativeSourceLowPathOrientation
 
 set_option autoImplicit false
 set_option maxRecDepth 11200
@@ -7,7 +9,7 @@ set_option maxHeartbeats 3100000
 namespace QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath
 
 open QAlgorithms QAlgorithms.Complexity NativeMeasurement
-open scoped Classical
+open scoped Classical Matrix MatrixOrder ComplexOrder
 
 variable {P : Prover} {S : QFHEScheme} {κ L : ℕ} {windows : RSPKeepWindows}
 variable {family : Fin windows.before.length → Option SourceDefectFamily}
@@ -79,5 +81,37 @@ theorem withComputationReplies_guards (p : NativeSourceLowFixedPath P S κ L win
     intro i j
     rw [p.withComputationReplies_label request answer i]
     split <;> rfl
+
+/-- The source reference used by both physical graph arms carries the
+same original tag and input density across first-port reticketing. -/
+theorem withComputationReplies_referenceAux (p : NativeSourceLowFixedPath P S κ L windows family)
+    {r N : ℕ} [NeZero r] (hFull : windows.before.length = r*r) (hClock : windows.flatten = List.range N)
+    (hKeep : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares p.request) (r*r) N)
+    (request : ℕ → RSPAttemptRequest) (answer : Fin windows.before.length → Bool)
+    (hReq : sourceRequestPrepares p.request = sourceRequestPrepares request)
+    (hAxes : ∀ (i : Fin windows.before.length) (j : Fin 8),
+      sourceRequestAxes (request (windows.before.get i).2) j.succ =
+        sourceRequestAxes (p.request (windows.before.get i).2) j.succ)
+    (marks : Finset (RSPTagVertex r)) (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input) (copied : Fin (r*r) → Bool)
+    (side : Bool) :
+    let q := p.withFreshLabels request (p.computationReplies answer)
+    ∀ (hp : r*r ≤ (p.log (r*r)).retained.length) (hq : r*r ≤ (q.log (r*r)).retained.length),
+    let left := {p.orientationHistory hFull hp input hInput side with copied := copied}
+    let right := {q.orientationHistory hFull hq input hInput side with copied := copied}
+    (∀ v (j : Fin 8), right.graphLabels marks a v j.succ = left.graphLabels marks a v j.succ) ∧
+      right.computationReferenceAux marks a = left.computationReferenceAux marks a := by
+  intro q hp hq left right
+  have hTags := p.withFreshLabels_tagLabels_of_requests hFull hClock hKeep request (p.computationReplies answer)
+    hReq hAxes marks a (by
+      intro i j
+      rw [p.withComputationReplies_label request answer i]
+      split <;> rfl)
+  have hLabel (v : RSPTagVertex r) (j : Fin 8) : right.labels marks a v j.succ = left.labels marks a v j.succ := by
+    by_cases hv : v ∈ marks
+    · simp only [NativeSourceOrientationHistory.labels,if_pos hv]
+    · simp only [NativeSourceOrientationHistory.labels,if_neg hv,Fin.cons_succ]
+      exact congrFun hTags (v,j)
+  exact ⟨hLabel,right.computationReferenceAux_eq left marks a rfl rfl (fun x => hLabel x.1 x.2)⟩
 
 end QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath
