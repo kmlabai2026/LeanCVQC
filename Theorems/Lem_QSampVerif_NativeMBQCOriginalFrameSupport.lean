@@ -343,13 +343,25 @@ private theorem zeroMarkedOddPath {n e z : ℕ} {p : List MBQCCopyPlan} {S : Typ
         · exact Or.inr ⟨hKeep,j,by omega,by omega,hBit,hAway⟩
     exact ih (k+1) (by omega) tail rows move hNext
 
-private theorem finiteFrame_ofFunction {h : ℕ} (b : Fin h → Bool) :
+/-- Read a finite frame word on its original physical clocks and use
+the even frame beyond the graph cut. -/
+theorem mbqcOriginalFrame_ofArray {h : ℕ} (b : Fin h → Bool) :
     MBQCOriginalCopyChoices.ofArray (fun _ => Bool) 0 h b =
       MBQCOriginalCopyChoices.ofFunction (fun j => if hj : j < h then b ⟨j,hj⟩ else false) 0 h := by
   rw [← MBQCOriginalCopyChoices.ofArray_ofFunction]
   congr 1
   funext j
   simp only [Nat.zero_add,dif_pos j.isLt]
+
+/-- A whole-time read of an admitted frame has odd bits only on
+the actual marked equatorial clocks. -/
+theorem mbqcOriginalMarkedFrame_ofFunction_support {p : List MBQCCopyPlan} {e : ℕ} (E : Fin e ↪ Inputs p)
+    (b : MBQCOriginalFourierChoice (fun j : Fin (mbqcPlanEdgeRounds p) => decide (j.val ∈ mbqcOriginalMarkedFrameClocks E)))
+    (j : ℕ) (hJ : j < mbqcPlanEdgeRounds p)
+    (hOdd : (if hj : j < mbqcPlanEdgeRounds p then b.val ⟨j,hj⟩ else false) = true) :
+    j ∈ mbqcOriginalMarkedFrameClocks E := by
+  have h : b.val ⟨j,hJ⟩ = true := by simpa only [dif_pos hJ] using hOdd
+  exact of_decide_eq_true (b.property ⟨j,hJ⟩ h)
 
 /-- Every physically unsupported chronological Fourier tape vanishes
 at the final original graph cut, even with arbitrary masks and
@@ -377,7 +389,7 @@ theorem mbqcOriginalSourceFourierFrame_clear_zero {n e z : ℕ} {p : List MBQCCo
   let f (k : ℕ) := if hk : k < h then b ⟨k,hk⟩ else false
   change (nativeOriginalCoherentSidePath m accept (mbqcOriginalRosterCoherentAdvance p cap mode step raw angle)
     0 h q d (MBQCOriginalCopyChoices.ofArray (fun _ => Bool) 0 h b) u).clear = 0
-  rw [finiteFrame_ofFunction]
+  rw [mbqcOriginalFrame_ofArray]
   have hInit : MBQCOriginalRosterEquatorMatches u.charge (rosterInitialFrequency (mbqcOriginalRosterSourceCharge E C ν)) :=
     rosterInitialFrequency_matches _
   exact zeroMarkedOddPath cap mode step raw angle E C ν f 0 h

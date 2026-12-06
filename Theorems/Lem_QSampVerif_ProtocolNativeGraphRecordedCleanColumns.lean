@@ -1,5 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeGraphRecordedCopyProduct
 import Theorems.Lem_QSampVerif_ProtocolGraphOriginalFourierArm
+import Theorems.Lem_QSampVerif_ProtocolNativeGraphRecordedTensorRead
+import Theorems.Lem_QSampVerif_ProtocolGraphOriginalPadColumns
 
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
@@ -7,7 +9,7 @@ set_option maxRecDepth 13000
 
 namespace QSampVerif.HNTest.NativeMeasurement.FourRosterReplay
 
-open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript Distillation CCZInjection TrapCode
+open QAlgorithms QAlgorithms.Complexity NativeFixedTranscript Distillation CCZInjection TrapCode PauliBinary
 open scoped Classical Matrix
 
 noncomputable section
@@ -79,6 +81,41 @@ theorem originalRosterGraphRecordedCopyColumns_clean {P : Prover} {S : Type*} [F
       exact congrFun hz _
     refine ⟨z*c,?_⟩
     rw [hCol,hc,smul_smul]
+
+/-- An arbitrary admitted positive tensor branch yields exactly one
+original selected column per real leaf and the original scalar from
+the discarded clear copies. -/
+theorem originalRosterGraphRecordSelectedProduct
+    (factor : ∀ i : I (Plans v d bits π jobs tapes),
+      (Fin (Plans v d bits π jobs tapes)[i].shape.rows → Bool) → ℂ)
+    (a : Drop R.originalRosterTerminalByLeaf → Bool)
+    (y : (Σ j : Leaves d jobs, Fin (jobs[j.1].resourceRows v)) → Bool) :
+    let selected := R.originalRosterTerminalByLeaf
+    (∏ i, factor i (fun j => mbqcOriginalTerminalMergedWord selected a y ⟨i,j⟩)) =
+      originalRosterGraphColumnVector (R.originalRosterGraphRecordColumns factor a)
+        (R.originalRosterGraphRecordSpectator factor a (fun _ : Unit => 1)) (y,()) := by
+  intro selected
+  let plans := Plans v d bits π jobs tapes
+  let U (j : Leaves d jobs) := Fin (jobs[j.1].resourceRows v)
+  let W (i : I plans) := Fin plans[i].shape.rows
+  let copy := R.originalRosterLeafCopyEmbedding
+  let E := mbqcOriginalTerminalSelectionBasis selected Unit
+  let term (i : Drop copy) := factor i.val (fun j => (E.symm (a,(fun _ => false),())).1 ⟨i.val,j⟩)
+  have h := mbqcOriginalSelectedLeafProduct U W copy selected R.originalRosterTerminalByLeaf_copy factor
+    (fun _ : Unit => (1 : ℂ)) a (y,())
+  dsimp only at h
+  simp only [mul_one] at h
+  have hWord (j : Leaves d jobs) :
+      (bitsEquiv (jobs[j.1].resourceRows v)).toFun ((bitsEquiv (jobs[j.1].resourceRows v)).symm (fun a => y ⟨j,a⟩)) =
+        (fun a => y ⟨j,a⟩) := (bitsEquiv (jobs[j.1].resourceRows v)).apply_symm_apply _
+  unfold originalRosterGraphColumnVector mbqcOriginalTerminalLeafProduct
+    originalRosterGraphRecordColumns originalRosterGraphRecordSpectator
+  simp only [id_eq,hWord,mul_one]
+  refine h.trans ?_
+  apply congrArg (fun z : ℂ =>
+    (∏ i, mbqcOriginalSelectedLeafColumn U W copy selected factor a i (fun j => y ⟨i,j⟩)) * z)
+  apply congrArg (fun xs : Finset (Drop copy) => ∏ i ∈ xs, term i)
+  exact congrArg (fun choice : Fintype (Drop copy) => @Finset.univ (Drop copy) choice) (Subsingleton.elim _ _)
 
 end
 

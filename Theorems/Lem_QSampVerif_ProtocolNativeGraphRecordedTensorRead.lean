@@ -121,13 +121,13 @@ theorem selectedPairedOutput_tensor {A J O Q : Type*} [Fintype A] [Fintype J]
 /-- Tracing the original admitted private records is a contraction on
 any normalized copy factors, even with the same fixed guard used for
 the two original coherent arms. -/
-theorem recordedTensorClear_mass_le {J : Type*} [Fintype J]
+theorem recordedTensorClear_mass_le {J Ref : Type*} [Fintype J] [Fintype Ref]
     (r : MBQCOriginalRankedGraphRecord P p S cap start) (copies : J ≃ Copies p)
     (keep : NativeFramedOutcomes r.width r.accepts 0 r.count → Prop) [DecidablePred keep]
     (a : ∀ i : J, EuclideanSpace ℂ (r.RecordedCopyBasis (copies i))) (ha : ∀ i, ‖a i‖ ≤ 1)
-    (η : S → ℂ) (hη : bornWeight η = 1) :
+    (η : Ref → ℂ) (hη : bornWeight η = 1) :
     let D := {d : NativeFramedOutcomes r.width r.accepts 0 r.count // keep d}
-    let ket (d : D) (x : (Rows p → Bool) × S) :=
+    let ket (d : D) (x : (Rows p → Bool) × Ref) :=
       (∏ i, (a i).ofLp (r.decodedCopies d.val (copies i),fun j => x.1 ⟨copies i,j⟩)) * η x.2
     (∑ d : D, bornWeight (ket d)) ≤ 1 := by
   intro D ket
@@ -221,6 +221,89 @@ theorem rankedSelectedPairedOutput_cross_le {Θ A J O Q : Type*} [Fintype Θ] [F
   refine Finset.sum_congr rfl fun θ _ => congrArg ((weight θ : ℂ) • ·) ?_
   exact (record θ).selectedPairedOutput_tensor (hCols θ) (u θ) (v θ) l b η (hLeft θ) (hRight θ)
     (copies θ) (selected θ) (cipher θ) U V aux (observe θ) (hU θ) (hV θ)
+
+
+private abbrev Drop {A I : Type*} (e : A ↪ I) := {i : I // i ∉ Set.range e}
+
+/-- The original selected continuation averaged over the binary pad
+and independent discarded ciphertext word, and summed over all kept
+private decoded records and discarded clear words. -/
+def graphTerminalPositiveRowSum {A I D O Z : Type*} [Fintype A] [Fintype I] [Fintype D]
+    (selected : A ↪ I) (observe : (A → ZMod 2 × ZMod 2) → Matrix O O ℂ →ₗ[ℂ] (Z → ℂ))
+    (ket : (A → ZMod 2 × ZMod 2) → D → (Drop selected → Bool) → (Drop selected → Bool) → O → ℂ) : Z → ℂ :=
+  let _ : Fintype (Drop selected) := Fintype.ofFinite _
+  let _ : DecidableEq (Drop selected) := Classical.decEq _
+  let Pad := A → ZMod 2 × ZMod 2
+  let Discard := Drop selected → Bool
+  ((Fintype.card Pad : ℂ)⁻¹ * (Fintype.card Discard : ℂ)⁻¹) • ∑ p : Pad, ∑ d : D, ∑ z : Discard, ∑ a : Discard,
+    observe p (amplitudeDensity (ket p d z a))
+
+/-- The sum of the selected clear weights including all undisclosed
+clear terminal coordinates remains bounded by one. -/
+theorem recordedTensorSelectedClear_mass_le {A J : Type*} [Fintype A] [Fintype J]
+    (r : MBQCOriginalRankedGraphRecord P p S cap start) (copies : J ≃ Copies p)
+    (selected : A ↪ Rows p)
+    (keep : NativeFramedOutcomes r.width r.accepts 0 r.count → Prop)
+    (u : ∀ i : J, EuclideanSpace ℂ (r.RecordedCopyBasis (copies i))) (hu : ∀ i, ‖u i‖ ≤ 1) :
+    let _ : Fintype (Drop selected) := Fintype.ofFinite _
+    let _ : DecidableEq (Drop selected) := Classical.decEq _
+    let _ : DecidablePred keep := Classical.decPred _
+    let Discard := Drop selected → Bool
+    let D := {d : NativeFramedOutcomes r.width r.accepts 0 r.count // keep d}
+    let ψ (d : D) (a : Discard) (y : A → Bool) :=
+      ∏ i : J, (u i).ofLp (r.decodedCopies d.val (copies i),
+        fun j => mbqcOriginalTerminalMergedWord selected a y ⟨copies i,j⟩)
+    (∑ d : D, ∑ a : Discard, bornWeight (ψ d a)) ≤ 1 := by
+  intro _ _ _ Discard D ψ
+  let η : Unit → ℂ := fun _ => 1
+  have hη : bornWeight η = 1 := by simp [η,bornWeight]
+  let ket (d : D) (x : (Rows p → Bool) × Unit) : ℂ :=
+    (∏ i, (u i).ofLp (r.decodedCopies d.val (copies i),fun j => x.1 ⟨copies i,j⟩)) * η x.2
+  have hMass : (∑ d : D, bornWeight (ket d)) ≤ 1 := r.recordedTensorClear_mass_le copies keep u hu η hη
+  refine le_trans (le_of_eq ?_) hMass
+  refine Finset.sum_congr rfl fun d _ => ?_
+  let E := mbqcOriginalTerminalSelectionBasis selected Unit
+  have he : bornWeight (ket d ∘ E.symm) = bornWeight (ket d) := mbqcBornWeight_reindex E.symm (ket d)
+  rw [← he]
+  simp only [bornWeight,Fintype.sum_prod_type,Fintype.sum_unique,Function.comp_apply,ket,η,mul_one]
+  exact rfl
+
+/-- A positive tensor row applies the actual selected observer to
+its literal decoded clear factors. The original discarded ciphertext
+word slices the same rectangular operator, independently of the
+original discarded clear word. -/
+theorem recordedTensorRead_positiveRows {A J O Q : Type*} [Fintype A] [Fintype J]
+    (r : MBQCOriginalRankedGraphRecord P p S cap start) (copies : J ≃ Copies p)
+    (selected : A ↪ Rows p) (cipher : (Rows p → Bool) → Q)
+    (keep : NativeFramedOutcomes r.width r.accepts 0 r.count → Prop)
+    (observe : (A → ZMod 2 × ZMod 2) → Den P →ₗ[ℂ] (O → ℂ))
+    (u : ∀ i : J, EuclideanSpace ℂ (r.RecordedCopyBasis (copies i)))
+    (N : Matrix (Qubits P.n) Q ℂ) :
+    let _ : Fintype (Drop selected) := Fintype.ofFinite _
+    let _ : DecidableEq (Drop selected) := Classical.decEq _
+    let _ : DecidablePred keep := Classical.decPred _
+    let Pad := A → ZMod 2 × ZMod 2
+    let Discard := Drop selected → Bool
+    let D := {d : NativeFramedOutcomes r.width r.accepts 0 r.count // keep d}
+    let G (z : Discard) := N.submatrix id (cipher ∘ mbqcOriginalTerminalMergedWord selected z)
+    let ψ (d : D) (a : Discard) (y : A → Bool) :=
+      ∏ i : J, (u i).ofLp (r.decodedCopies d.val (copies i),
+        fun j => mbqcOriginalTerminalMergedWord selected a y ⟨copies i,j⟩)
+    let ket (p : Pad) (d : D) (z a : Discard) :=
+      G z *ᵥ (rowTensor (fun i => pauliX ^ (p i).1.val * pauliZ ^ (p i).2.val) *ᵥ ψ d a)
+    r.recordedTensorRead copies selected cipher keep observe (copywiseOuterProduct u u)
+      (Matrix.vecMulVec (ciphertextCoefficients N) (star (ciphertextCoefficients N))) =
+      graphTerminalPositiveRowSum selected observe ket := by
+  intro _ _ _ Pad Discard D G ψ ket
+  unfold recordedTensorRead graphRecordedGaugedBilinear graphTerminalPositiveRowSum
+  simp only [LinearMap.smul_apply,LinearMap.sum_apply]
+  apply congrArg (_ • ·)
+  refine Finset.sum_congr (s₁ := (Finset.univ : Finset Pad)) rfl fun pad _ =>
+    Finset.sum_congr (s₁ := (Finset.univ : Finset D)) rfl fun d _ =>
+    Finset.sum_congr (s₁ := (Finset.univ : Finset Discard)) rfl fun z _ =>
+    Finset.sum_congr (s₁ := (Finset.univ : Finset Discard)) rfl fun a _ => ?_
+  rw [graphRecordedBranchBilinear_cross]
+  rfl
 
 
 end

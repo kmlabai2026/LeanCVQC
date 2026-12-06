@@ -268,7 +268,9 @@ theorem graphTerminalSelectedOperator_effective {I A S O : Type*} [Fintype I] [F
   rfl
 
 
-private def terminalMerge {A I : Type*} (e : A ↪ I) (a : Drop e → Bool) (x : A → Bool) : I → Bool :=
+/-- Extend a selected terminal word by its original discarded
+terminal coordinates. -/
+def mbqcOriginalTerminalMergedWord {A I : Type*} (e : A ↪ I) (a : Drop e → Bool) (x : A → Bool) : I → Bool :=
   ((mbqcOriginalTerminalSelectionBasis e Unit).symm (a,x,())).1
 
 /-- The complete selected-pad observer on one original graph record,
@@ -282,7 +284,7 @@ def graphRecordedGaugedBilinear {D K A I O Z Q : Type*} [Fintype D] [Fintype A] 
   let Pad := A → ZMod 2 × ZMod 2
   let Discard := Drop selected → Bool
   ((Fintype.card Pad : ℂ)⁻¹ * (Fintype.card Discard : ℂ)⁻¹) • ∑ p : Pad, ∑ d : D, ∑ z : Discard, ∑ a : Discard,
-    graphRecordedBranchBilinear (clear d ∘ terminalMerge selected a) (cipher ∘ terminalMerge selected z)
+    graphRecordedBranchBilinear (clear d ∘ mbqcOriginalTerminalMergedWord selected a) (cipher ∘ mbqcOriginalTerminalMergedWord selected z)
       (rowTensor (fun i => pauliX ^ (p i).1.val * pauliZ ^ (p i).2.val)) (observe p)
 
 private theorem terminalDyad_scaled {O : Type*} (c : ℝ) (u v : O → ℂ) :
@@ -330,8 +332,8 @@ theorem graphRecordedGaugedBilinear_cross {J D A I O Z Q S : Type*} [Fintype J] 
     Finset.sum_congr (s₁ := (Finset.univ : Finset Discard)) rfl fun z _ =>
     Finset.sum_congr (s₁ := (Finset.univ : Finset Discard)) rfl fun c _ => ?_
   let P := rowTensor (fun i => pauliX ^ (p i).1.val * pauliZ ^ (p i).2.val)
-  let s := fun x : A → Bool => ∏ j, (a j).ofLp (clear d (terminalMerge selected c x) j)
-  let t := fun x : A → Bool => ∏ j, (b j).ofLp (clear d (terminalMerge selected c x) j)
+  let s := fun x : A → Bool => ∏ j, (a j).ofLp (clear d (mbqcOriginalTerminalMergedWord selected c x) j)
+  let t := fun x : A → Bool => ∏ j, (b j).ofLp (clear d (mbqcOriginalTerminalMergedWord selected c x) j)
   have hL := graphTerminalSelectedOperator_effective selected τ G f z p aux η s
   have hR := graphTerminalSelectedOperator_effective selected τ H g z p aux η t
   dsimp only at hL hR
