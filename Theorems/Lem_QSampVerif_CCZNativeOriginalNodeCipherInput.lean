@@ -78,6 +78,7 @@ private theorem originalNodePreparedJoint_bare
         P.originalLoadedAncillaryAmplitude node member A a.2 *
           (h t.2 * ξ (nativeUseLayerBareMapRef v 0 passive t)) := by
   intro A g passive h ξ
+  rw [P.originalNodeJointLoadedBare_eq_workingColumn]
   exact originalNodeBareWorkingColumn_mulRef v (P.originalLoadedAncillaryAmplitude node member A)
     (h ∘ g) (passive ∘ g) η
 

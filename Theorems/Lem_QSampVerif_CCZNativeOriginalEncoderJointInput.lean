@@ -54,7 +54,24 @@ noncomputable def originalNodeBareWorkingColumn {R : Type*} (v : ℕ)
 
 noncomputable def originalNodeJointLoadedBare
     (η : Children v → P.Ref node member → ℂ) : NativeUseLayerBareRegister v 0 (P.Ref node member) → ℂ :=
-  originalNodeBareWorkingColumn v η
+  fun a =>
+    let x := nativeUseBareInitialEquiv v (P.Ref node member) a
+    originalNodeBareEncoderData v x.1 * η (fun i j => x.1 i (j.castAdd 3)) x.2
+
+private theorem nativeUseBareInitialEquiv_reference {R : Type*} (v : ℕ)
+    (a : NativeUseLayerBareRegister v 0 R) :
+    nativeUseBareInitialEquiv v R a = ((nativeUseBareInitialEquiv v Unit (a.1,())).1,a.2) := rfl
+
+theorem originalNodeJointLoadedBare_eq_workingColumn
+    (η : Children v → P.Ref node member → ℂ) :
+    P.originalNodeJointLoadedBare node member η = originalNodeBareWorkingColumn v η := by
+  funext a
+  let f (x : (Fin 14 → RegisterBasis v 6) × P.Ref node member) :=
+    originalNodeBareEncoderData v x.1 * η (fun i j => x.1 i (j.castAdd 3)) x.2
+  have h := congrArg f (nativeUseBareInitialEquiv_reference v a)
+  dsimp only [f] at h
+  dsimp only [originalNodeJointLoadedBare,originalNodeBareWorkingColumn]
+  exact h
 
 /-- The complete original round-zero response on arbitrary jointly
 loaded children and the original fresh encoder and use resources.
@@ -160,7 +177,10 @@ theorem originalNodeEncoderOuter_namedJointLoaded {n : ℕ}
     let padded := nativeUseLayerOriginalPadMatrix v split tr π p b 0 *ᵥ
       nativeUseLayerFutureTensor v split tr b 0 (P.originalNodeJointLoadedBare node member η)
     answerOperator (F.step 0) (F.msg 0) (F.raw 0) *ᵥ (G *ᵥ initial) =
-      P.originalNodeEncoderOuter node member split tr F G *ᵥ padded :=
-  P.originalNodeEncoderOuter_jointLoaded node member split tr π K child b F G η
+    P.originalNodeEncoderOuter node member split tr F G *ᵥ padded := by
+  dsimp only [originalNodeJointCipherColumn,originalNodeJointLoadedBare,originalNodeBareEncoderData]
+  have H := P.originalNodeEncoderOuter_jointLoaded node member split tr π K child b F G η
+  dsimp only at H
+  exact H
 
 end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
