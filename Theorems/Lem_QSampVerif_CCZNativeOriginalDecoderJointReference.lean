@@ -64,6 +64,21 @@ noncomputable def originalDecoderJointReference {v : ℕ} {Ref : Type*}
     (Ω : Matrix Ref Ref ℂ) (k : ℕ) : Matrix (OriginalDecoderBasis v Ref k) (OriginalDecoderBasis v Ref k) ℂ :=
   (Fintype.card (Bank v k) : ℂ)⁻¹ • decoderOutsideMatrix Ω k
 
+/-- At the end of the original decoder the Bell bank is empty, so
+the joint reference is precisely the original retained reference in
+the final physical chart. -/
+theorem originalDecoderJointReference_terminal {v : ℕ} {Ref : Type*} (Ω : Matrix Ref Ref ℂ) :
+    originalDecoderJointReference (v := v) Ω 11 =
+      Ω.submatrix (originalDecoderFinalBasis v Ref) (originalDecoderFinalBasis v Ref) := by
+  let _ : Unique (Bank v 11) :=
+    ⟨⟨fun i => (Nat.not_le_of_lt i.val.isLt i.property).elim⟩,
+      fun a => funext fun i => (Nat.not_le_of_lt i.val.isLt i.property).elim⟩
+  ext x y
+  have he : x.1 = y.1 := Subsingleton.elim _ _
+  simp only [originalDecoderJointReference,decoderOutsideMatrix,Fintype.card_unique,Nat.cast_one,
+    inv_one,one_smul,Matrix.kroneckerMap_apply,Matrix.one_apply,if_pos he,one_mul,Matrix.submatrix_apply]
+  rfl
+
 theorem originalDecoderJointReference_transport {v : ℕ} {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
     (π : Equiv.Perm (Positions v)) (Ω : Matrix Ref Ref ℂ) (k : ℕ) (hk : k < 11) :
     nativePreparedPacketReference (originalDecoderPrepareAt v Ref π k) (originalDecoderJointReference Ω (k+1)) =

@@ -1,0 +1,120 @@
+import Theorems.Lem_QSampVerif_CCZNativeOriginalNodeGuardPartition
+import Theorems.Lem_QSampVerif_CCZNativeOriginalAdaptiveNodeRecords
+
+set_option autoImplicit false
+set_option maxHeartbeats 1300000
+set_option maxRecDepth 9000
+set_option synthInstance.maxSize 512
+set_option backward.isDefEq.respectTransparency false
+
+namespace QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
+
+open QAlgorithms QAlgorithms.Complexity TrapCode CCZInjection Distillation NativeFixedTranscript
+open scoped Classical Matrix
+
+private abbrev Cuts := 14*10
+private abbrev Rounds := cczDistillationNodeRounds
+private abbrev Labels := (Fin 14 → UseDecodedRecord) × (Fin 11 → BellLabel)
+private abbrev CheckKeys (v : ℕ) := SyndromeRegisters (Pad (Positions v))
+private abbrev OriginalKeys (v : ℕ) := (Fin 14 → OriginalUsePads v) × (CheckKeys v × DecoderPairKeys v)
+private abbrev Use (v : ℕ) := FutureUseMasks (nativeUseLayerGroupWidth v) 0 Cuts
+private abbrev SynWord (v : ℕ) := NativeMeasuredWord (36*(3*7^v))
+private abbrev Lower (v : ℕ) := Fin 14 → UseDiscardedPads (Report v × Report v)
+private abbrev Inactive (v : ℕ) := OriginalDecoderInactiveSlot → Pad (Positions v)
+
+attribute [local irreducible] originalNodeRetainedTapeEquiv nativeCCZOriginalLayerTapeEquiv
+
+/-- One clear refinement of the original guarded node on the physical
+ciphertext workspace. All complete native replies remain unchanged. -/
+noncomputable def originalNodeRefinedPhysicalDensity {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (F : NativePacketPathFields n) (keys : OriginalKeys v) (b : Labels) (ψ : QState n) :
+    Matrix (Qubits n) (Qubits n) ℂ :=
+  let m := nativeUseLayerGroupWidth v
+  let u := nativeCCZOriginalLayerTapeEquiv π split tr b.1 keys.1
+  let t := originalNodeRetainedTapeEquiv π split tr b.1 b.2 keys
+  let s := nodeSyndromeInputKeyEquiv v (u.2.1,keys.2.1)
+  let use := nativeCCZOriginalLayerReadPath cap (originalNodeFieldSuffix F 1) π split tr b.1
+  let K := answerOperator (F.step 0) (F.msg 0) (F.raw 0)
+  originalNodePhysicalAfterUse π cap F s b.2 t.2.2.1
+    (nativePacketPhysicalSuffix m use.step use.msg use.raw use.select use.accept 0 Cuts t.1
+      (amplitudeDensity (K *ᵥ ψ)))
+
+/-- One node's accepted physical density is the sum over its strict
+clear refinements on the identical adaptive transcript window. -/
+theorem originalNodeRefinedPhysicalDensity_sum {v : ℕ}
+    (P : Prover) (next : Transcript → Str) (start h k : ℕ) (a : Path P start h) (initial : Transcript)
+    (hAll : start+h ≤ P.steps.length) (hWin : k+Rounds ≤ h)
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (cap : ℕ)
+    (keys : OriginalKeys v) (ψ : QState P.n) :
+    let F := originalNodeFieldSuffix (NativePacketPathFields.adaptive P next start h a initial) k
+    let records := ((adaptiveRecords P next start h a initial).drop k).take Rounds
+    (∑ b : Labels, originalNodeRefinedPhysicalDensity π split tr cap F keys b ψ) =
+      if ∃ b : Labels, originalNodeTapeGuards π split tr cap F keys.1 keys.2.1 keys.2.2 b then
+        amplitudeDensity (records.foldl replayRecord ψ)
+      else 0 := by
+  intro F records
+  let X := amplitudeDensity (records.foldl replayRecord ψ)
+  let guard (b : Labels) := originalNodeTapeGuards π split tr cap F keys.1 keys.2.1 keys.2.2 b
+  have hRef (b : Labels) : originalNodeRefinedPhysicalDensity π split tr cap F keys b ψ = if guard b then X else 0 := by
+    let u := nativeCCZOriginalLayerTapeEquiv π split tr b.1 keys.1
+    let t := originalNodeRetainedTapeEquiv π split tr b.1 b.2 keys
+    let s := nodeSyndromeInputKeyEquiv v (u.2.1,keys.2.1)
+    have hReplay := originalNodeNativeAdaptive_density P next start h k a initial hAll hWin π split tr b.1 cap
+      t.1 s b.2 t.2.2.1 ψ
+    dsimp only at hReplay
+    let check :=
+      (nativeCCZOriginalLayerReadPath cap (originalNodeFieldSuffix F 1) π split tr b.1).passes 0 Cuts t.1 ∧
+      originalNodeSyndromePasses π cap F s ∧
+      (originalDecoderLiteralReadPath cap (originalNodeFieldSuffix F 143) π b.2).passes 0 11 t.2.2.1
+    by_cases hc : check
+    · rw [if_pos (show guard b from hc)]
+      rwa [if_pos hc] at hReplay
+    · rw [if_neg (show ¬guard b from hc)]
+      rwa [if_neg hc] at hReplay
+  calc
+    _ = ∑ b : Labels, if guard b then X else 0 := Finset.sum_congr rfl (fun b _ => hRef b)
+    _ = _ := originalNodeTapeGuards_sum π split tr cap F keys.1 keys.2.1 keys.2.2 X
+
+attribute [local irreducible] originalNodeRefinedPhysicalDensity
+
+/-- Average the physical node on the original unconditional key tape.
+Each label uses the same complete adaptive window. The six independent
+fibers are its three consumed measurement tapes, both retired pad
+banks and the original live three-packet pad. -/
+theorem originalNodeRefinedPhysicalDensity_average {v : ℕ}
+    (P : Prover) (next : Transcript → Str) (start h k : ℕ) (a : Path P start h) (initial : Transcript)
+    (hAll : start+h ≤ P.steps.length) (hWin : k+Rounds ≤ h)
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (cap : ℕ)
+    (ψ : OriginalKeys v → QState P.n) :
+    let F := originalNodeFieldSuffix (NativePacketPathFields.adaptive P next start h a initial) k
+    let records := ((adaptiveRecords P next start h a initial).drop k).take Rounds
+    let U := Use v
+    let S := SynWord v × SynWord v
+    let B := OriginalDecoderPauliTape v
+    let R := Lower v
+    let I := Inactive v
+    let L := RegisterKeys v 3
+    (Fintype.card (OriginalKeys v) : ℂ)⁻¹ • ∑ keys : OriginalKeys v,
+      (if ∃ b : Labels, originalNodeTapeGuards π split tr cap F keys.1 keys.2.1 keys.2.2 b then
+        amplitudeDensity (records.foldl replayRecord (ψ keys)) else 0) =
+      ∑ b : Labels,
+        let E := originalNodeRetainedTapeEquiv π split tr b.1 b.2
+        ((Fintype.card U : ℂ) * (Fintype.card S : ℂ) * (Fintype.card B : ℂ) * (Fintype.card R : ℂ) *
+          (Fintype.card I : ℂ) * (Fintype.card L : ℂ))⁻¹ •
+          ∑ u : U, ∑ s : S, ∑ d : B, ∑ r : R, ∑ i : I, ∑ l : L,
+            let keys := E.symm (u,s,d,r,i,l)
+            originalNodeRefinedPhysicalDensity π split tr cap F keys b (ψ keys) := by
+  intro F records U S B R I L
+  let w : ℂ := (Fintype.card (OriginalKeys v) : ℂ)⁻¹
+  let D (keys : OriginalKeys v) (b : Labels) := originalNodeRefinedPhysicalDensity π split tr cap F keys b (ψ keys)
+  have hNode (keys : OriginalKeys v) := originalNodeRefinedPhysicalDensity_sum P next start h k a initial
+    hAll hWin π split tr cap keys (ψ keys)
+  calc
+    _ = w • ∑ keys : OriginalKeys v, ∑ b : Labels, D keys b :=
+      congrArg (w • ·) (Finset.sum_congr rfl fun keys _ => (hNode keys).symm)
+    _ = ∑ b : Labels, w • ∑ keys : OriginalKeys v, D keys b := by
+      rw [Finset.sum_comm,Finset.smul_sum]
+    _ = _ := Finset.sum_congr rfl fun b _ => originalNodeRetainedTape_average π split tr b.1 b.2 (fun keys => D keys b)
+
+end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
