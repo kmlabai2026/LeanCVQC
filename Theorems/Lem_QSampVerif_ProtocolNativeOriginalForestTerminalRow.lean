@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeOriginalForestTargetData
 import Theorems.Lem_QSampVerif_ProtocolCCZOriginalForestTargetRow
 import Theorems.Lem_QSampVerif_ProtocolCCZOriginalBoundaryPadView
+import Theorems.Lem_QSampVerif_ProtocolTargetOriginalAmbientExterior
 
 set_option autoImplicit false
 set_option maxHeartbeats 1750000
@@ -70,8 +71,6 @@ theorem protocolOriginalForestTargetData_terminalRow
     let chart := B.selectedPhysicalInput R A.jobs hDepth A.seed
     let geom := R.targetOriginalCCZForestPlace B A.jobs A.roster hDepth A.seed
     let final := R.originalCCZForestPlaceOn geom (R.originalCCZForestSlots lam C R.nodes A.member)
-    let hMem (j : Roots R) := terminalMember A hLast j (cczTreeRoot hDepth)
-    let hRange := R.targetOriginalCCZForestTerminal_range B A.jobs A.roster hDepth A.seed A.member hMem
     let freshPlace := targetOriginalFreshPacketPlacement B R A.jobs A.roster hDepth A.seed
     let plans := preparationRosterPlans v d B.bits B.perm (Jobs lam C) B.tapes
     A.prior.length = start ∧
@@ -95,7 +94,7 @@ theorem protocolOriginalForestTargetData_terminalRow
         (hBlank : SupportedAwayFrom (Set.range final) blank)
         (record : TargetStrictDecodedTape lam C) (n : ℕ) (K : Matrix (Qubits n) (Qubits ambient) ℂ),
         let ξ := R.originalCCZForestExterior final retired blank
-        let η := targetPlacedFrontierOutside chart final hRange ξ
+        let η := targetOriginalAmbientExterior chart (fun x => (∏ j, retired j x) * blank x)
         let b := record.padRefinement (fun p => orders p.1 p.2)
         let key := B.selectedPadInput R A.jobs hDepth A.seed initial
         let G := K * targetOriginalInitialPlacement chart hOut split tracks η
@@ -106,7 +105,8 @@ theorem protocolOriginalForestTargetData_terminalRow
         amplitudeDensity (K *ᵥ φ) =
           amplitudeDensity (G *ᵥ key.initialCipherColumn hOut R.π split tracks b 1 (fun _ : Unit => 1)) ∧
         refMass Ω G = refMass ((liveReference _ (amplitudeDensity ξ)).submatrix E E) K := by
-  intro x R B ambient start cap v d gates reports chart geom final hMem hRange freshPlace plans
+  intro x R B ambient start cap v d gates reports chart geom final freshPlace plans
+  let hMem (j : Roots R) := terminalMember A hLast j (cczTreeRoot hDepth)
   have hLength : A.prior.length = start := A.length.trans ((congrArg (fun n => beforeCCZ.rounds x+n*cczDistillationNodeRounds)
     hLast).trans h.clock)
   obtain ⟨initial,hKeys,hView⟩ := h.view.initial hContext hSeed A.prior (List.prefix_refl _) hLength A.seed A.state
@@ -126,10 +126,15 @@ theorem protocolOriginalForestTargetData_terminalRow
       targetOriginalFreshPacketPadEquiv v lam C
         (targetOriginalFourPadBanksEquiv v d lam C (B.fourReplay gates reports slots).originalRosterKeyTape.1).1 p :=
     congrFun h.fresh_eq p
-  rw [← h.layout_orders]
-  exact R.originalCCZForestPureKet_targetRow B A.jobs A.roster hDepth A.seed slots hOut split tracks h.view.perm
+  have hRow := R.originalCCZForestPureKet_targetRow B A.jobs A.roster hDepth A.seed slots hOut split tracks h.view.perm
     A.member A.keys hFront fault clear hFault hClear (A.physicalPad fresh) hPadRoot initial retired blank hRetired
     record K hFresh hKeys hBlank hMem
+  have hExterior := R.originalCCZForestExterior_target_column B A.jobs A.roster hDepth A.seed
+    A.member retired blank hRetired hMem hBlank
+  dsimp only at hRow hExterior
+  rw [hExterior] at hRow
+  rw [← h.layout_orders]
+  exact hRow
 
 end
 

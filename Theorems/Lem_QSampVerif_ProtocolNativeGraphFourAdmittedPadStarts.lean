@@ -39,6 +39,36 @@ private abbrev Fault (lam : ℕ) (C : TargetCircuit) :=
   Fin (cczRootJobIndices (Jobs lam C)).length → Fin (14^D lam C) → Bool
 private abbrev Roots {v d ambient : ℕ} (R : NativeCCZRun v d ambient) := Fin (cczRootJobIndices R.jobs).length
 
+/-- One admitted original CCZ start retains the exact physical layout,
+fresh key word, and protected callbacks of its passing Four prefix. -/
+structure ProtocolNativeGraphFourAdmittedBoundary
+    {ambient lam start gates reports : ℕ} {C : TargetCircuit} {Vfy prior : ClassicalVerifier} {x : Str}
+    {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
+    (W : OriginalCCZBoundaryRealization (V lam C) (D lam C) ambient lam C Vfy x start gates reports 0 split tracks)
+    (bank retained : Str → Str) (tape reference : Str) (boundary : ℕ) (original : Transcript)
+    (layout : TargetAcceptedLayout (V lam C) (D lam C) ambient lam C)
+    (π : Equiv.Perm (Fin (3*7^V lam C))) (order : List Bool)
+    (slots : ∀ k : PreparationTreeKind, 6*k.resourceRows (V lam C) ≤ gates ∧ 3*k.resourceRows (V lam C) ≤ reports)
+    (c : CCZ lam C) (root : TargetOriginalFourRootPads (V lam C) lam C) : Prop where
+  tape_eq : W.tape = tape
+  private_suffix : W.tape.drop boundary = reference.drop boundary
+  prior_eq : W.prior = original
+  layout_eq : W.layout = layout
+  orders_eq : W.run.orders = order
+  permutation_eq : flatTrapPermutation W.run.π = π
+  target_orders_eq : W.layout.originalTargetCCZOrder = fun i =>
+    targetCCZSecretOrder (targetInstructionRosterBase lam C i.val.val) order
+  initial_eq : W.seed = NativeCCZKeyState.initial ambient W.run.nodes
+  horizon_eq : W.run.horizon = protocolCCZDistillationRounds lam C
+  pads_eq : W.run.originalCCZForestStartPads W.layout W.jobs slots =
+    targetOriginalForestPhysicalPadEquiv W.run (targetOriginalForestPadBanks W.run W.jobs (c,root))
+  read : ∀ t : Transcript, W.prior <+: t →
+    let view := Vfy.view x W.tape t
+    let current := W.run.stateAt split tracks start (Vfy.msgBound x) t
+    bank view = tup [wireList (List.ofFn (flatTrapPermutation W.run.π)),tup W.run.roster] ∧
+    retained view = encOpt (current.map (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState)) ∧
+    prior.output (prior.view x W.tape t) = current.map (fun _ => [])
+
 /-- All physical pad choices at a passing original graph/Four row
 have an actual starting witness for the original CCZ forest. -/
 def ProtocolNativeGraphFourAdmittedPadStarts
@@ -107,21 +137,8 @@ def ProtocolNativeGraphFourAdmittedPadStarts
           let original := adaptiveResourceHistory P next deco count q full
           (beforeCCZ.output (beforeCCZ.view x tape original)).isSome = true ∧
           ∃ W : OriginalCCZBoundaryRealization v d (Pprep lam C).n lam C Vfy x last gates reports 0 split tracks,
-            W.tape = tape ∧ W.tape.drop boundary = reference.drop boundary ∧ W.prior = original ∧
-            W.layout = F.targetAcceptedLayout ∧ W.layout.place = F.originalWirePlacement ∧
-            W.run.orders = FourRosterReplay.secrets tapes ∧ flatTrapPermutation W.run.π = π ∧
-            W.layout.originalTargetCCZOrder = (fun i =>
-              targetCCZSecretOrder (targetInstructionRosterBase lam C i.val.val) (FourRosterReplay.secrets tapes)) ∧
-            W.seed = NativeCCZKeyState.initial (Pprep lam C).n W.run.nodes ∧
-            W.run.horizon = protocolCCZDistillationRounds lam C ∧
-            W.run.originalCCZForestStartPads W.layout W.jobs F.slots =
-              targetOriginalForestPhysicalPadEquiv W.run (targetOriginalForestPadBanks W.run W.jobs (c,root)) ∧
-            ∀ t : Transcript, original <+: t →
-              let view := Vfy.view x tape t
-              let current := W.run.stateAt split tracks last (Vfy.msgBound x) t
-              bank view = tup [wireList (List.ofFn (flatTrapPermutation W.run.π)),tup W.run.roster] ∧
-              retained view = encOpt (current.map (NativeCCZVerifierState.code ∘ NativeCCZKeyState.verifierState)) ∧
-              prior.output (prior.view x tape t) = current.map (fun _ => [])
+            ProtocolNativeGraphFourAdmittedBoundary (prior := prior) W bank retained tape reference boundary original
+              F.targetAcceptedLayout π (FourRosterReplay.secrets tapes) F.slots c root
 
 /-- Choose the authenticated selected-pad representative for each
 retained root and reconstruct the original admitted CCZ prefix. -/
@@ -254,9 +271,10 @@ theorem protocolNativeGraphFour_admittedPadStarts
   have hPad := detail.2.2.2.2.2.2.2.2.2.1
   have hRead := detail.2.2.2.2.2.2.2.2.2.2.1
   have hTargetOrder := congrArg (fun B : TargetAcceptedLayout v d (Pprep lam C).n lam C => B.originalTargetCCZOrder) hWait
-  have hWPlace := congrArg (fun B : TargetAcceptedLayout v d (Pprep lam C).n lam C => B.place) hWait
   have hSuffixW := (congrArg (List.drop boundary) hTape).trans hSuffix
-  exact ⟨hPassOriginal,W,hTape,hSuffixW,hRecord,hWait,hWPlace,hOrders,hPerm.symm,hTargetOrder,hSeed',hHorizon,hPad,hRead⟩
+  refine ⟨hPassOriginal,W,hTape,hSuffixW,hRecord,hWait,hOrders,hPerm.symm,hTargetOrder,hSeed',hHorizon,hPad,?_⟩
+  intro tr hTr
+  exact hTape.symm ▸ hRead tr (hRecord ▸ hTr)
 
 end
 
