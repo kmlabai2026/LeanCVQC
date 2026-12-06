@@ -103,6 +103,10 @@ abbrev OriginalGraphFourUniformResult
         (∀ i, let j := originalRosterJobIndex jobs i
           mixedSingleWalsh (publicFrameSplit (pattern i))
             (jobs[j].plainResourceColumn v ((secrets tapes).getD j.val false) π) = cssAmplitudes (css i) (s i)) ∧
+        (∀ (i : FourJobs jobs) (y : Fin 3 → Word (width i)),
+          let j := originalRosterJobIndex jobs i
+          preparationDistillationDecodedChecks jobs[j] ((secrets tapes).getD j.val false)
+            (PreparationTreeKind.reportPerm v π) y ↔ supportedCSSReport (css i) y) ∧
         (∀ i l, (F i).bad l = fault i l.val) ∧
         (∀ c a r q,
           let past := (w c (fun _ _ => 0)).2
@@ -217,6 +221,13 @@ theorem protocolNativeOriginalGraph_fourUniform
     intro j
     rw [hSecret j]
     exact hFrame i
+  have hCommonCSS (i : FourJobs jobs) (y : Fin 3 → Word (width i)) :
+      let j := originalRosterJobIndex jobs i
+      preparationDistillationDecodedChecks jobs[j] ((secrets tapes).getD j.val false)
+        (PreparationTreeKind.reportPerm v π) y ↔ supportedCSSReport (css i) y := by
+    intro j
+    rw [hSecret j]
+    exact hCSS i y
   let p (c : CCZ → Letter) (l : Leaf) := E.symm (l,c)
   have he (c : CCZ → Letter) (l : Leaf) : E (p c l) = (l,c) := E.apply_symm_apply _
   have hFourPads (c : CCZ → Letter) (l : Leaf) :
@@ -313,7 +324,7 @@ theorem protocolNativeOriginalGraph_fourUniform
   have hCommon (c c' : CCZ → Letter) (a : D) (r : Raw) (q : Q) :
       outer c a r q = outer c' a r q ∧ weight c a r q = weight c' a r q :=
     ⟨(hCells c a r q).1.trans (hCells c' a r q).1.symm,(hCells c a r q).2.trans (hCells c' a r q).2.symm⟩
-  refine ⟨css,s,F,outer,weight,w,pub,hLiteral,hColumns,hCommonFrame,hBad,hOuter,hCommon,hWeight,hMass,?_⟩
+  refine ⟨css,s,F,outer,weight,w,pub,hLiteral,hColumns,hCommonFrame,hCommonCSS,hBad,hOuter,hCommon,hWeight,hMass,?_⟩
   refine (originalGraphFour_reindex E (originalRosterSelectedGraphPadSplit_average v d jobs) read).trans ?_
   apply congrArg ((Fintype.card (CCZ → Letter) : ℂ)⁻¹ • ·)
   exact Finset.sum_congr rfl fun c _ => hFormula c
