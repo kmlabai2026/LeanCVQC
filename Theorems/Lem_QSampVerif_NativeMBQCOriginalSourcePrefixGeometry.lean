@@ -20,6 +20,18 @@ private theorem liveGeometry_coords {r c t r' c' t' : ℕ}
   subst r' c' t'
   exact ⟨rfl,rfl⟩
 
+/-- Transporting an original live vertex preserves its row and column. -/
+theorem mbqcOriginalRosterGeometryVertex_coordinates {p q : List MBQCCopyPlan}
+    (h : p.map MBQCCopyPlan.dimensions = q.map MBQCCopyPlan.dimensions) (k : ℕ)
+    (i : Fin p.length) (v : MBQCOriginalRosterVertex p k i) :
+    let w := mbqcOriginalRosterGeometryVertex h k i v
+    w.val.1.val = v.val.1.val ∧ w.val.2.val = v.val.2.val := by
+  intro w
+  have hDimensions := mbqcOriginalRosterGeometry_copy_dimensions h i
+  unfold w mbqcOriginalRosterGeometryVertex
+  exact liveGeometry_coords (congrArg Prod.fst hDimensions) (congrArg Prod.snd hDimensions)
+    (mbqcOriginalRosterGeometry_copy_progress h k i) _ v
+
 /-- A public geometry change leaves each original retained source
 address fixed at the initial graph cut. -/
 theorem mbqcOriginalRosterVertexOrder_geometry {p q : List MBQCCopyPlan}
@@ -31,10 +43,8 @@ theorem mbqcOriginalRosterVertexOrder_geometry {p q : List MBQCCopyPlan}
   let w := mbqcOriginalRosterGeometryVertex h 0 i v
   have hDims := mbqcOriginalRosterGeometry_copy_dimensions h i
   have hRows : p[i].shape.rows = q[j].shape.rows := congrArg Prod.fst hDims
-  have hCols : p[i].shape.columns = q[j].shape.columns := congrArg Prod.snd hDims
   have hCoords : w.val.1.val = v.val.1.val ∧ w.val.2.val = v.val.2.val := by
-    unfold w mbqcOriginalRosterGeometryVertex
-    exact liveGeometry_coords hRows hCols (mbqcOriginalRosterGeometry_copy_progress h 0 i) _ v
+    exact mbqcOriginalRosterGeometryVertex_coordinates h 0 i v
   have hTake : mbqcPlanVertices (p.take i.val) = mbqcPlanVertices (q.take j.val) := by
     have hj : j.val = i.val := rfl
     simp only [mbqcPlanVertices,List.map_take,hj,h]

@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_NativeMBQCOriginalRosterChargeAddress
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalCoherentClearHistory
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalSourceFourierStart
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalRosterMaskTape
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalSourcePrefixGeometry
 
 set_option autoImplicit false
 set_option maxHeartbeats 6700000
@@ -62,6 +63,85 @@ theorem mbqcOriginalMarkedFrameChoices_card_le {p : List MBQCCopyPlan} {e : ℕ}
     obtain ⟨j,hj,rfl⟩ := Finset.mem_map.mp hx
     exact of_decide_eq_true (Finset.mem_filter.mp hj).2
   exact (Finset.card_map I).symm.trans_le (Finset.card_le_card hSub)
+
+private theorem originalInputClockGeometry {p q : List MBQCCopyPlan}
+    (h : p.map MBQCCopyPlan.dimensions = q.map MBQCCopyPlan.dimensions) (a : Inputs p) :
+    let G := Equiv.sigmaCongr (mbqcOriginalRosterGeometryCopies h) (mbqcOriginalRosterGeometryVertex h 0)
+    mbqcOriginalInputMeasuredClock q (G a) = mbqcOriginalInputMeasuredClock p a ∧
+      (isMeasuredInput q (G a) ↔ isMeasuredInput p a) := by
+  rcases a with ⟨i,v⟩
+  intro G
+  let j := mbqcOriginalRosterGeometryCopies h i
+  let w := mbqcOriginalRosterGeometryVertex h 0 i v
+  have hSizes : mbqcOriginalEdgeSizes p = mbqcOriginalEdgeSizes q :=
+    congrArg (List.map MBQCDimensions.edgeRounds) h
+  have hDimensions := mbqcOriginalRosterGeometry_copy_dimensions h i
+  have hRows : p[i].shape.rows = q[j].shape.rows := congrArg Prod.fst hDimensions
+  have hCols : p[i].shape.columns = q[j].shape.columns := congrArg Prod.snd hDimensions
+  have hCoords := mbqcOriginalRosterGeometryVertex_coordinates h 0 i v
+  change w.val.1.val = _ ∧ w.val.2.val = _ at hCoords
+  constructor
+  · change ((mbqcOriginalEdgeSizes q).take j.val).sum +
+        brickworkHorizontalRound q[j].shape.rows w.val.1.val w.val.2.val =
+      ((mbqcOriginalEdgeSizes p).take i.val).sum +
+        brickworkHorizontalRound p[i].shape.rows v.val.1.val v.val.2.val
+    rw [hCoords.1,hCoords.2,← hRows,← hSizes]
+    rfl
+  · change (w.val.2.val+1 < q[j].shape.columns) ↔ (v.val.2.val+1 < p[i].shape.columns)
+    exact Iff.of_eq (congrArg₂ (fun a b : ℕ => a+1 < b) hCoords.2 hCols.symm)
+
+/-- A fixed marked mode profile has the same supported Fourier clocks
+in every original ranked roster with that physical geometry. -/
+theorem mbqcOriginalMarkedFrameClocks_geometry {p q : List MBQCCopyPlan} {e e' : ℕ}
+    (h : p.map MBQCCopyPlan.dimensions = q.map MBQCCopyPlan.dimensions)
+    (I : Fin e ≃ Fin e') (E : Fin e ↪ Inputs p) (F : Fin e' ↪ Inputs q)
+    (hMark : ∀ i, F (I i) = (Equiv.sigmaCongr (mbqcOriginalRosterGeometryCopies h)
+      (mbqcOriginalRosterGeometryVertex h 0)) (E i)) :
+    mbqcOriginalMarkedFrameClocks F = mbqcOriginalMarkedFrameClocks E := by
+  have hGeometry (i : Fin e) :
+      mbqcOriginalInputMeasuredClock q (F (I i)) = mbqcOriginalInputMeasuredClock p (E i) ∧
+        (isMeasuredInput q (F (I i)) ↔ isMeasuredInput p (E i)) := by
+    rw [hMark]
+    exact originalInputClockGeometry h (E i)
+  ext j
+  simp only [mbqcOriginalMarkedFrameClocks,Finset.mem_image,Finset.mem_filter,Finset.mem_univ,true_and,Function.comp_apply]
+  constructor
+  · rintro ⟨k,hMeasured,hClock⟩
+    let i := I.symm k
+    have hIndex : I i = k := I.apply_symm_apply k
+    have h := hGeometry i
+    rw [hIndex] at h
+    exact ⟨i,h.2.mp hMeasured,h.1.symm.trans hClock⟩
+  · rintro ⟨i,hMeasured,hClock⟩
+    exact ⟨I i,(hGeometry i).2.mpr hMeasured,(hGeometry i).1.trans hClock⟩
+
+/-- Use the same physical frame tape in each original roster of the
+shared marked mode profile. -/
+def mbqcOriginalMarkedFrames_geometry {p q : List MBQCCopyPlan} {e e' : ℕ}
+    (h : p.map MBQCCopyPlan.dimensions = q.map MBQCCopyPlan.dimensions)
+    (E : Fin e ↪ Inputs p) (F : Fin e' ↪ Inputs q)
+    (hClock : mbqcOriginalMarkedFrameClocks F = mbqcOriginalMarkedFrameClocks E) :
+    MBQCOriginalFourierChoice (fun j : Fin (mbqcPlanEdgeRounds p) => decide (j.val ∈ mbqcOriginalMarkedFrameClocks E)) ≃
+      MBQCOriginalFourierChoice (fun j : Fin (mbqcPlanEdgeRounds q) => decide (j.val ∈ mbqcOriginalMarkedFrameClocks F)) := by
+  let hCount : mbqcPlanEdgeRounds p = mbqcPlanEdgeRounds q :=
+    congrArg (fun d : List MBQCDimensions => (d.map MBQCDimensions.edgeRounds).sum) h
+  let T := finCongr hCount
+  have hForward (j : Fin (mbqcPlanEdgeRounds p)) : (T j).val = j.val := rfl
+  have hBackward (j : Fin (mbqcPlanEdgeRounds q)) : (T.symm j).val = j.val := rfl
+  let frame := Equiv.arrowCongr T (Equiv.refl Bool)
+  refine frame.subtypeEquiv ?_
+  intro b
+  constructor
+  · intro hb j hj
+    have ht : b (T.symm j) = true := hj
+    have ha := hb (T.symm j) ht
+    simpa only [hClock,hBackward] using ha
+  · intro hb j hj
+    have hVal : frame b (T j) = b j := by
+      change b (T.symm (T j)) = b j
+      rw [T.symm_apply_apply]
+    have ha := hb (T j) (hVal.trans hj)
+    simpa only [hClock,hForward] using ha
 
 private theorem originalInputMeasuredClock_eq {p : List MBQCCopyPlan} {k r c : ℕ}
     (hk : k < mbqcPlanEdgeRounds p)
