@@ -71,6 +71,62 @@ noncomputable instance nativePacketPauliHistoryFintype {n : ℕ} (width : ℕ �
       (Qubits (step k).outW.length × (NativeMeasuredWord (width k) × NativeMeasuredWord (width k)))
       (nativePacketPauliHistoryFintype width step k) inferInstance
 
+/-- Read the same complete native history as an indexed tape. The
+widths of raw replies and Pauli labels follow the original clock. -/
+def nativePacketPauliHistoryTapeEquiv {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n) :
+    (k : ℕ) → NativePacketPauliHistory width step k ≃
+      (∀ i : Fin k, Qubits (step i.val).outW.length × (NativeMeasuredWord (width i.val) × NativeMeasuredWord (width i.val)))
+  | 0 => { toFun := fun _ i => Fin.elim0 i
+           invFun := fun _ => ()
+           left_inv := fun _ => rfl
+           right_inv := fun _ => funext (fun i => Fin.elim0 i) }
+  | k+1 =>
+    let A := fun i : Fin (k+1) => Qubits (step i.val).outW.length ×
+      (NativeMeasuredWord (width i.val) × NativeMeasuredWord (width i.val))
+    ((nativePacketPauliHistoryTapeEquiv width step k).prodCongr (Equiv.refl _)).trans
+      ((Equiv.prodComm (∀ i : Fin k, A i.castSucc) (A (Fin.last k))).trans (Fin.snocEquiv A))
+
+theorem nativePacketPauliHistoryTapeEquiv_prefix {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (k : ℕ) (prev : NativePacketPauliHistory width step k) (raw : Qubits (step k).outW.length)
+    (q : NativeMeasuredWord (width k) × NativeMeasuredWord (width k)) (i : Fin k) :
+    nativePacketPauliHistoryTapeEquiv width step (k+1) (prev,raw,q) i.castSucc =
+      nativePacketPauliHistoryTapeEquiv width step k prev i := by
+  change Fin.snoc (α := fun j : Fin (k+1) => Qubits (step j.val).outW.length ×
+    (NativeMeasuredWord (width j.val) × NativeMeasuredWord (width j.val)))
+    (nativePacketPauliHistoryTapeEquiv width step k prev) (raw,q) i.castSucc = _
+  exact Fin.snoc_castSucc _ _ _
+
+theorem nativePacketPauliHistoryTapeEquiv_last {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (k : ℕ) (prev : NativePacketPauliHistory width step k) (raw : Qubits (step k).outW.length)
+    (q : NativeMeasuredWord (width k) × NativeMeasuredWord (width k)) :
+    nativePacketPauliHistoryTapeEquiv width step (k+1) (prev,raw,q) (Fin.last k) = (raw,q) := by
+  change Fin.snoc (α := fun j : Fin (k+1) => Qubits (step j.val).outW.length ×
+    (NativeMeasuredWord (width j.val) × NativeMeasuredWord (width j.val)))
+    (nativePacketPauliHistoryTapeEquiv width step k prev) (raw,q) (Fin.last k) = _
+  exact Fin.snoc_last _ _
+
+/-- The nested native history formed by the rows in their original order. -/
+def nativePacketPauliHistoryFromRows {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (raw : ∀ k, Qubits (step k).outW.length) (q : ∀ k, NativeMeasuredWord (width k) × NativeMeasuredWord (width k)) :
+    (k : ℕ) → NativePacketPauliHistory width step k
+  | 0 => ()
+  | k+1 => (nativePacketPauliHistoryFromRows width step raw q k,raw k,q k)
+
+theorem nativePacketPauliHistoryTapeEquiv_fromRows {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (raw : ∀ k, Qubits (step k).outW.length) (q : ∀ k, NativeMeasuredWord (width k) × NativeMeasuredWord (width k))
+    (k : ℕ) (i : Fin k) :
+    nativePacketPauliHistoryTapeEquiv width step k (nativePacketPauliHistoryFromRows width step raw q k) i =
+      (raw i.val,q i.val) := by
+  induction k with
+  | zero => exact Fin.elim0 i
+  | succ k ih =>
+    rw [nativePacketPauliHistoryFromRows]
+    apply Fin.lastCases (motive := fun i => nativePacketPauliHistoryTapeEquiv width step (k+1)
+      (nativePacketPauliHistoryFromRows width step raw q k,raw k,q k) i = (raw i.val,q i.val)) _ _ i
+    · exact nativePacketPauliHistoryTapeEquiv_last width step k _ _ _
+    · intro i'
+      exact (nativePacketPauliHistoryTapeEquiv_prefix width step k _ _ _ i').trans (ih i')
+
 /-- Follow the original adaptive classical policy on complete raw
 reports. The internal Pauli label is never part of the transcript. -/
 def nativePacketPauliTranscript {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n)
@@ -80,6 +136,24 @@ def nativePacketPauliTranscript {n : ℕ} (width : ℕ → ℕ) (step : ℕ → 
   | k+1, (old,raw,_q) =>
     let tr := nativePacketPauliTranscript width step next initial k old
     tr ++ [(next tr,List.ofFn raw)]
+
+/-- The adaptive verifier history determined by the literal raw reply
+tape. The analytical Pauli labels never enter the transcript. -/
+def nativePacketTranscriptFromRows {n : ℕ} (step : ℕ → RoundStep n) (next : Transcript → Str) (initial : Transcript)
+    (raw : ∀ k, Qubits (step k).outW.length) : ℕ → Transcript
+  | 0 => initial
+  | k+1 =>
+    let tr := nativePacketTranscriptFromRows step next initial raw k
+    tr ++ [(next tr,List.ofFn (raw k))]
+
+theorem nativePacketPauliTranscript_fromRows {n : ℕ} (width : ℕ → ℕ) (step : ℕ → RoundStep n)
+    (next : Transcript → Str) (initial : Transcript) (raw : ∀ k, Qubits (step k).outW.length)
+    (q : ∀ k, NativeMeasuredWord (width k) × NativeMeasuredWord (width k)) (k : ℕ) :
+    nativePacketPauliTranscript width step next initial k (nativePacketPauliHistoryFromRows width step raw q k) =
+      nativePacketTranscriptFromRows step next initial raw k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [nativePacketPauliHistoryFromRows,nativePacketPauliTranscript,nativePacketTranscriptFromRows,ih]
 
 /-- Replay the sequence of literal arbitrary-prover Pauli coefficients in
 chronological order, carrying the whole native ciphertext operator. -/
