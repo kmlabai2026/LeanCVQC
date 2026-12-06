@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolTargetNativeClearHistory
 import Theorems.Lem_QSampVerif_ProtocolTargetPhysicalInvariant
 import Theorems.Lem_QSampVerif_CCZNativeLogicalFrames
+import Theorems.Lem_QSampVerif_ProtocolTargetPhysicalPadInput
 
 set_option autoImplicit false
 set_option maxHeartbeats 3200000
@@ -129,5 +130,68 @@ theorem targetCCZGateFreshPad_clear_product {v : ℕ} (π : Equiv.Perm (Position
         (fun y (_ : Unit) => (CCZInjection.magicState (y 0,y 1,y 2) : ℂ)) a ()) x.1 () = _
   rw [applyRegisterPads_encodeRegister]
   rfl
+
+private theorem targetClearGateFresh_eq_of_cczOrders (v lam : ℕ) (C : TargetCircuit)
+    (left right : ℕ → Fin 3 → Bool)
+    (h : ∀ i : TargetCCZIndex lam C, left i.val.val = right i.val.val) (i : ℕ) :
+    targetClearGateFresh v lam C left i = targetClearGateFresh v lam C right i := by
+  change @Eq (targetGateFreshBasisAt v (compiledTargetWord lam C)[i]? → ℂ)
+    (targetClearGateFreshAt v (left i) (compiledTargetWord lam C)[i]?)
+    (targetClearGateFreshAt v (right i) (compiledTargetWord lam C)[i]?)
+  generalize hGate : (compiledTargetWord lam C)[i]? = g
+  cases g with
+  | none => rfl
+  | some g =>
+    cases g with
+    | h q => rfl
+    | ccz a b c =>
+      obtain ⟨hi,hAt⟩ := List.getElem?_eq_some_iff.mp hGate
+      let k : Fin (Last lam C) := ⟨i,hi⟩
+      have hGate' : (compiledTargetWord lam C)[k] = .ccz a b c := hAt
+      have hTag : ¬PhysicalEmitter.gateTag (compiledTargetWord lam C)[k] = false := by
+        simp [hGate',PhysicalEmitter.gateTag]
+      have hOrder : left i = right i := h ⟨k,hTag⟩
+      rw [hOrder]
+
+private theorem targetClearGateFuture_eq_of_cczOrders (v lam : ℕ) (C : TargetCircuit)
+    (left right : ℕ → Fin 3 → Bool)
+    (h : ∀ i : TargetCCZIndex lam C, left i.val.val = right i.val.val) (i n : ℕ) :
+    targetClearGateFuture v lam C left i n = targetClearGateFuture v lam C right i n := by
+  induction n generalizing i with
+  | zero => rfl
+  | succ n ih =>
+    funext x
+    simp only [targetClearGateFuture,targetClearGateFresh_eq_of_cczOrders v lam C left right h i,ih (i+1)]
+
+/-- The exact padded initial target column depends on the physically
+indexed keys and the original CCZ order. Later strict readouts produce
+the same column for every refinement of those original inputs. -/
+theorem TargetPhysicalPadInput.initialColumn_eq_of_cczOrders {v lam : ℕ} {C : TargetCircuit}
+    {R : Type} [Fintype R] (input : TargetPhysicalPadInput v lam C)
+    (hOut : C.outW.Nodup) (π : Equiv.Perm (Positions v))
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (left right : TargetPadRefinement lam C)
+    (hOrders : ∀ i : TargetCCZIndex lam C, left.order i.val = right.order i.val)
+    (T : Matrix R R ℂ) (ξ : R → ℂ) :
+    let B := targetChronologicalBasis v lam C R hOut split tracks
+    let E := Equiv.cast (targetChronologicalBasis_boundary v lam C R hOut split tracks 0 (Nat.zero_le _))
+    let column (b : TargetPadRefinement lam C) : B 0 → ℂ :=
+      let orders (j : ℕ) := if h : j < Last lam C then b.order ⟨j,h⟩ else fun _ => false
+      targetChronologicalPad hOut π split tracks b T (input.tape π split tracks b) 0 *ᵥ
+        (targetClearLoadedGate orders 0 (targetClearInitialCore ξ) ∘ E)
+    column left = column right := by
+  intro B E column
+  let orders (b : TargetPadRefinement lam C) (j : ℕ) := if h : j < Last lam C then b.order ⟨j,h⟩ else fun _ => false
+  have hOrders' (i : TargetCCZIndex lam C) : orders left i.val.val = orders right i.val.val := by
+    simp only [orders,dif_pos i.val.isLt]
+    exact hOrders i
+  have hClear : targetClearLoadedGate (v := v) (lam := lam) (C := C) (orders left) 0 (targetClearInitialCore ξ) =
+      targetClearLoadedGate (v := v) (lam := lam) (C := C) (orders right) 0 (targetClearInitialCore ξ) := by
+    rw [targetClearInitialCore_loaded,targetClearInitialCore_loaded]
+    funext x
+    simp only [targetClearGateState,targetClearGateFuture_eq_of_cczOrders v lam C (orders left) (orders right) hOrders']
+  have hPad := targetChronologicalPad_initial_refinementEquiv hOut π split tracks left right T (input.tape π split tracks left)
+  rw [input.tape_refinement π π split tracks left right] at hPad
+  exact congrArg₂ (fun M f => M *ᵥ (f ∘ E)) hPad hClear
 
 end QSampVerif

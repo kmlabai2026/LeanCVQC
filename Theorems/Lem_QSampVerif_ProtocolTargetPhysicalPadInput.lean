@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolTargetSelectedPadTrace
 import Theorems.Lem_QSampVerif_ProtocolTargetStrictRefinement
+import Theorems.Lem_QSampVerif_ProtocolTargetInitialPadRefinement
 
 set_option autoImplicit false
 set_option synthInstance.maxSize 512
@@ -253,6 +254,74 @@ noncomputable def tapeEquiv (π : Equiv.Perm (Positions v))
           rw [he,hh,hc]
     · intro p
       exact ⟨ofTape π split tracks b p,tape_ofTape π split tracks b p⟩)
+
+private theorem freshAt_refinement (input : TargetPhysicalPadInput v lam C)
+    (π π' : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b d : TargetPadRefinement lam C) (i : Fin (Last lam C)) :
+    targetGateFreshRefinementEquiv π π' split tracks b d i (input.freshAt π split tracks b i) =
+      input.freshAt π' split tracks d i := by
+  cases h : (compiledTargetWord lam C)[i] with
+  | h q =>
+    let L := congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_hadamard π split tracks b i q h)
+    let R := congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_hadamard π' split tracks d i q h)
+    rw [targetGateFreshRefinementEquiv_apply_cast π π' split tracks b d i (L.trans R.symm),
+      input.freshAt_eq π split tracks b i (.h q) h,input.freshAt_eq π' split tracks d i (.h q) h]
+    let data := input.hadamard ⟨i,by rw [h]; rfl⟩
+    change cast (L.trans R.symm) (cast L.symm data) = cast R.symm data
+    exact cast_cast L.symm (L.trans R.symm) data
+  | ccz a c e =>
+    let L := congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_ccz π split tracks b i ![a,c,e] h)
+    let R := congrArg TargetGatePadCut.Fresh (targetCompiledGatePadCut_ccz π' split tracks d i ![a,c,e] h)
+    rw [targetGateFreshRefinementEquiv_apply_cast π π' split tracks b d i (L.trans R.symm),
+      input.freshAt_eq π split tracks b i (.ccz a c e) h,input.freshAt_eq π' split tracks d i (.ccz a c e) h]
+    let data := input.ccz ⟨i,by simp [h,PhysicalEmitter.gateTag]⟩
+    change cast (L.trans R.symm) (cast L.symm data) = cast R.symm data
+    exact cast_cast L.symm (L.trans R.symm) data
+
+private theorem targetFutureRefinement_cast
+    (π π' : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b d : TargetPadRefinement lam C) (i n m : ℕ) (e : n = m)
+    (p : targetFreshPadSuffix (targetCompiledGatePadCut π split tracks b) i n) :
+    cast (congrArg (targetFreshPadSuffix (targetCompiledGatePadCut π' split tracks d) i) e)
+        (targetGateFutureRefinementEquiv π π' split tracks b d i n p) =
+      targetGateFutureRefinementEquiv π π' split tracks b d i m
+        (cast (congrArg (targetFreshPadSuffix (targetCompiledGatePadCut π split tracks b) i) e) p) := by
+  cases e
+  rfl
+
+/-- Changing the future strict refinement preserves the physically
+indexed pad tape, even across two trap permutations. -/
+theorem tape_refinement (input : TargetPhysicalPadInput v lam C)
+    (π π' : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b d : TargetPadRefinement lam C) :
+    targetInitialPadRefinementEquiv π π' split tracks b d (input.tape π split tracks b) = input.tape π' split tracks d := by
+  let cut := targetCompiledGatePadCut π' split tracks d
+  let same (k : ℕ) (_ : k ≤ Last lam C) :=
+    targetGateFutureRefinementEquiv π π' split tracks b d k (Last lam C-k) (input.future π split tracks b k) =
+      input.future π' split tracks d k
+  have hLast : same (Last lam C) le_rfl := by
+    have hUnit : Subsingleton (targetFreshPadSuffix cut (Last lam C) (Last lam C-Last lam C)) := by
+      rw [Nat.sub_self]
+      exact inferInstanceAs (Subsingleton Unit)
+    exact Subsingleton.elim (α := targetFreshPadSuffix cut (Last lam C) (Last lam C-Last lam C)) _ _
+  have hStep (k : ℕ) (hk : k < Last lam C) (hNext : same (k+1) hk) : same k hk.le := by
+    let i : Fin (Last lam C) := ⟨k,hk⟩
+    let e : Last lam C-k = Last lam C-(k+1)+1 := targetGateRemaining_succ i
+    let E := Equiv.cast (congrArg (targetFreshPadSuffix cut k) e)
+    change targetGateFutureRefinementEquiv π π' split tracks b d k (Last lam C-k) (input.future π split tracks b k) =
+      input.future π' split tracks d k
+    apply E.injective
+    change cast (congrArg (targetFreshPadSuffix cut k) e)
+        (targetGateFutureRefinementEquiv π π' split tracks b d k (Last lam C-k) (input.future π split tracks b k)) =
+      cast (congrArg (targetFreshPadSuffix cut k) e) (input.future π' split tracks d k)
+    rw [targetFutureRefinement_cast π π' split tracks b d k _ _ e,
+      show cast (congrArg (targetFreshPadSuffix (targetCompiledGatePadCut π split tracks b) k) e) (input.future π split tracks b k) = _
+        from input.future_succ π split tracks b i,
+      show cast (congrArg (targetFreshPadSuffix cut k) e) (input.future π' split tracks d k) = _
+        from input.future_succ π' split tracks d i]
+    exact Prod.ext (input.freshAt_refinement π π' split tracks b d i) hNext
+  have hZero := Nat.decreasingInduction (motive := same) hStep hLast (Nat.zero_le _)
+  exact Prod.ext rfl hZero
 
 end TargetPhysicalPadInput
 

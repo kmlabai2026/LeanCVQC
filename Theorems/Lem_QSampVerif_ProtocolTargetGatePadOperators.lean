@@ -190,6 +190,17 @@ def targetGateFreshRefinementEquiv {v lam : ℕ} {C : TargetCircuit}
   (Equiv.cast (targetGateFreshKeysAt_actual π split tracks b i)).trans
     (Equiv.cast (targetGateFreshKeysAt_actual π' split tracks d i)).symm
 
+/-- The fresh-key equivalence only transports the type of the same
+original key fields. -/
+theorem targetGateFreshRefinementEquiv_apply_cast {v lam : ℕ} {C : TargetCircuit}
+    (π π' : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b d : TargetPadRefinement lam C) (i : ℕ)
+    (h : (targetCompiledGatePadCut π split tracks b i).Fresh = (targetCompiledGatePadCut π' split tracks d i).Fresh)
+    (p : (targetCompiledGatePadCut π split tracks b i).Fresh) :
+    targetGateFreshRefinementEquiv π π' split tracks b d i p = cast h p := by
+  change cast _ (cast _ p) = cast h p
+  simp only [cast_cast]
+
 /-- Reuse the original fresh key tape under another choice of saved
 strict reports, preserving every packet key in chronological order. -/
 def targetGateFutureRefinementEquiv {v lam : ℕ} {C : TargetCircuit}
