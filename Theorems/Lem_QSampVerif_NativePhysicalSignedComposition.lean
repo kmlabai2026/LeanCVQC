@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeFactorizableAcceptance
 import Theorems.Lem_QSampVerif_SourcePhysicalCoefficientBudget
+import Theorems.Lem_QSampVerif_FiniteNativeSignedOutput
 
 set_option autoImplicit false
 
@@ -182,5 +183,60 @@ theorem nativePhysicalCanonicalCentered_le {O : Type*} [Fintype O]
   refine hCombined.trans ((mul_le_mul_of_nonneg_right hTotal hError).trans_eq ?_)
   unfold error
   ring
+
+/-- The real signed output retains all pairs of Fourier arms on each
+common raw record. Each arm needs only its own normalized reference
+mass for each equatorial choice and assignment. -/
+theorem nativePhysicalCanonicalFourierCentered_le {O : Type*} [Fintype O]
+    {R : ℕ → Type*} [∀ j, Fintype (R j)]
+    (K d t J M distance : ℕ) (h : ℝ) (target : O → ℝ)
+    (phase : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
+      (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → ℂ)
+    (output : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
+      (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool →
+        SourcePhysicalFourierIndex j → SourcePhysicalFourierIndex j → R j → O → ℂ)
+    (left right : (j : ℕ) → (T : Finset (Fin K)) → (↥T → SourceDefectFamily) → Bool →
+      (Fin t → Fin 4) → (Fin j → Bool) → (Fin j → Qubits 9) → Bool → SourcePhysicalFourierIndex j → R j → ℝ)
+    (hPhase : ∀ j T f b q truth answers sign, ‖phase j T f b q truth answers sign‖ ≤ 1)
+    (hLeft : ∀ j T f b q truth answers sign i r, 0 ≤ left j T f b q truth answers sign i r)
+    (hRight : ∀ j T f b q truth answers sign i r, 0 ≤ right j T f b q truth answers sign i r)
+    (hLeftMass : ∀ j T f b q truth answers (a : Finset (Fin j)) (v : Fin a.card → Bool),
+      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, ∑ r, left j T f b q truth answers s ⟨a,v,χ⟩ r) ≤ 1)
+    (hRightMass : ∀ j T f b q truth answers (a : Finset (Fin j)) (v : Fin a.card → Bool),
+      (∑ χ : SourcePhysicalTypeLabels a, ∑ s : Bool, ∑ r, right j T f b q truth answers s ⟨a,v,χ⟩ r) ≤ 1)
+    (hOutput : ∀ j T f b q truth answers s i k r,
+      acceptedL1 (centerAccepted (fun o => (target o : ℂ)) (output j T f b q truth answers s i k r)) ≤
+        (4*(16 : ℝ)^d*nativeFactorizableError J M distance h)*
+          Real.sqrt (left j T f b q truth answers s i r * right j T f b q truth answers s k r)) :
+    let scale : ℝ := (2 : ℝ)^t/(4 : ℝ)^t
+    let Y := ∑ j ∈ Finset.range d, (scale : ℂ) •
+      ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j, ∑ b : Bool, ∑ q : Fin t → Fin 4,
+        ∑ truth : Fin j → Bool, ∑ answers : Fin j → Qubits 9, ∑ f : ↥T → SourceDefectFamily,
+          ((∏ i : ↥T, sourceDefectCoefficient (f i) : ℝ) : ℂ) •
+            ∑ s : Bool, phase j T f b q truth answers s • ∑ i, ∑ k, ∑ r, output j T f b q truth answers s i k r
+    acceptedL1 (centerAccepted (fun o => (target o : ℂ)) (fun o => ((Y o).re : ℂ))) ≤
+      4*(16 : ℝ)^d*((2 : ℝ)^(t+1)*∑ j ∈ Finset.range d, (K.choose j : ℝ)*2^(60*j)) *
+        nativeFactorizableError J M distance h := by
+  intro scale Y
+  let weight j T f b q truth answers s :=
+    (∑ i, Real.sqrt (∑ r, left j T f b q truth answers s i r)) *
+    (∑ k, Real.sqrt (∑ r, right j T f b q truth answers s k r))
+  refine (acceptedL1_centerAccepted_ofReal_re_le target Y).trans ?_
+  apply nativePhysicalCanonicalCentered_le K d t J M distance h (fun o => (target o : ℂ))
+    (fun j T f b q truth answers s => ∑ i, ∑ k, ∑ r, output j T f b q truth answers s i k r) phase weight hPhase
+  · intro j T f b q truth answers
+    exact nativePhysicalFourierCrossSignBudget j
+      (fun s i => ∑ r, left j T f b q truth answers s i r)
+      (fun s i => ∑ r, right j T f b q truth answers s i r)
+      (fun s i => Finset.sum_nonneg fun r _ => hLeft j T f b q truth answers s i r)
+      (fun s i => Finset.sum_nonneg fun r _ => hRight j T f b q truth answers s i r)
+      (hLeftMass j T f b q truth answers) (hRightMass j T f b q truth answers)
+  · intro j T f b q truth answers s
+    have hError : 0 ≤ 4*(16 : ℝ)^d*nativeFactorizableError J M distance h :=
+      mul_nonneg (by positivity) (nativeFactorizableError_nonneg J M distance h)
+    simpa only [weight,mul_assoc] using nativePhysicalCenteredCrossSum_le (fun o => (target o : ℂ))
+      (output j T f b q truth answers s) (left j T f b q truth answers s) (right j T f b q truth answers s)
+      (hLeft j T f b q truth answers s) (hRight j T f b q truth answers s) _ hError
+      (hOutput j T f b q truth answers s)
 
 end QSampVerif
