@@ -124,7 +124,10 @@ theorem originalDecoderPackedReconstructed_amplitude {v : ℕ} {R : Type*} [Fint
     originalDecoderPackedPhysicalFault_encoded π k Q keys input
   exact hActual.trans hRows
 
-private noncomputable def decoderDefaultFintype {v : ℕ} {R : Type*} [Fintype R] :
+/-- The structural enumeration of the packed decoder chart. Fixing it
+before specialization keeps it independent of any transported chart
+enumeration on the particular ambient reference. -/
+noncomputable def decoderDefaultFintype {v : ℕ} {R : Type*} [Fintype R] :
     Fintype (OriginalDecoderBasis v (OriginalDecoderPadReference v R) 0) := inferInstance
 
 /-- The reconstructed physical input identity also holds when the

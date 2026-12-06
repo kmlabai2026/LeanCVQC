@@ -39,7 +39,6 @@ variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
 variable (P : CCZGlobalPreparationLayout v depth ambient before after)
 variable (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
 
-private abbrev Ext := P.OriginalDecoderExternalReference node member
 private abbrev Input := RegisterBasis v 42 × AmbientPacketReference (P.syndromePlace node member)
 
 /-- The arbitrary input after original syndrome contraction and before
@@ -47,7 +46,7 @@ the literal inverse-CNOT command. The input need not lie in any
 code or trap subspace. -/
 noncomputable def originalDecoderArbitrarySyndromeInput
     (π : Equiv.Perm (Positions v)) (k : RegisterKeys v 42) (fresh : DecoderPairKeys v)
-    (ψ : RegisterBasis v 42 → P.Ext node member → ℂ) : P.Input node member → ℂ :=
+    (ψ : RegisterBasis v 42 → P.OriginalDecoderExternalReference node member → ℂ) : P.Input node member → ℂ :=
   let basis (r : AmbientPacketReference (P.syndromePlace node member)) :=
     P.originalDecoderFullInputBasis node member (0,r)
   let t a r := ψ a (basis r).2.2.2 *
@@ -60,10 +59,10 @@ its eleven original Hadamard pairs have the literal padded packed
 amplitude on the unchanged original external reference. -/
 theorem originalDecoderFullSyndromePrepare_arbitraryPacked
     (π : Equiv.Perm (Positions v)) (k : RegisterKeys v 42) (fresh : DecoderPairKeys v)
-    (ψ : RegisterBasis v 42 → P.Ext node member → ℂ) :
+    (ψ : RegisterBasis v 42 → P.OriginalDecoderExternalReference node member → ℂ) :
     let k' := runThreeBlockCnotKeys outerDecoderGates k
     let D := runThreeBlockCnot outerDecoderGates ψ
-    let θ (a : RegisterBasis v 42) (b : Fin 11 → BellRecord v) (r : P.Ext node member) :=
+    let θ (a : RegisterBasis v 42) (b : Fin 11 → BellRecord v) (r : P.OriginalDecoderExternalReference node member) :=
       applyRegisterPads π k' D a r *
         ∏ j : Fin 11, encryptedHadamardResource v π (fresh j).1 (fresh j).2 (b j).1 (b j).2
     P.originalDecoderFullSyndromePrepare node member *ᵥ
