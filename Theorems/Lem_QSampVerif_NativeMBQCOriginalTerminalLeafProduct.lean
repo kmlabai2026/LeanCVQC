@@ -28,6 +28,7 @@ def mbqcOriginalTerminalPaddedColumns {J A : Type*} (width : J → ℕ)
 
 /-- Apply the physical row pads to each carried word column. -/
 theorem mbqcOriginalTerminalLeafProduct_pad {J A S : Type*} [Fintype J] [Fintype A] [Fintype S] [DecidableEq S]
+    [Fintype (A → Bool)]
     (width : J → ℕ) (rows : (Σ j, Fin (width j)) ≃ A)
     (p : A → Letter) (aux : Matrix S S ℂ) (columns : ∀ j, Word (width j) → ℂ) (η : S → ℂ) :
     let padded := mbqcOriginalTerminalPaddedColumns width rows p columns
@@ -69,6 +70,15 @@ theorem mbqcOriginalTerminalLeafProduct_pad {J A S : Type*} [Fintype J] [Fintype
       mbqcOriginalTerminalLeafProduct width id padded (aux *ᵥ η) x :=
     mbqcOriginalTerminalBankPauli_leafColumns width (p ∘ rows) aux columns η x
   exact (congrFun hMul x).symm.trans (hLeaf.trans (congrFun hResult x).symm)
+
+/-- The leaf chart in its native dependent-sum row order. -/
+theorem mbqcOriginalTerminalLeafProduct_pad_id {J S : Type*} [Fintype J] [Fintype S] [DecidableEq S]
+    (width : J → ℕ) [Fintype ((Σ j, Fin (width j)) → Bool)]
+    (p : (Σ j, Fin (width j)) → Letter) (aux : Matrix S S ℂ)
+    (columns : ∀ j, Word (width j) → ℂ) (η : S → ℂ) :
+    mbqcOriginalTerminalBankPauli p aux *ᵥ mbqcOriginalTerminalLeafProduct width id columns η =
+      mbqcOriginalTerminalLeafProduct width id (mbqcOriginalTerminalPaddedColumns width id p columns) (aux *ᵥ η) := by
+  simpa only [Equiv.coe_refl] using mbqcOriginalTerminalLeafProduct_pad width (Equiv.refl _) p aux columns η
 
 end
 

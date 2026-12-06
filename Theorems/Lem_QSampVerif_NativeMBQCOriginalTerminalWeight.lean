@@ -15,7 +15,8 @@ noncomputable section
 private abbrev Bits (I : Type*) := I → Bool
 private abbrev Keys (I : Type*) := I → ZMod 2 × ZMod 2
 
-private theorem terminalRowPad_product_twirl {I S : Type*} [Fintype I] [Fintype S] [DecidableEq S]
+/-- The exact terminal Pauli average of a product with a carried spectator. -/
+theorem mbqcTerminalRowPad_product_twirl {I S : Type*} [Fintype I] [Fintype S] [DecidableEq S]
     (u : Bits I → ℂ) (η : S → ℂ) :
     let ψ (z : Bits I × S) := u z.1 * η z.2
     (Fintype.card (Keys I) : ℂ)⁻¹ • (∑ k : Keys I,
@@ -56,7 +57,7 @@ theorem mbqcTerminalRowPad_product_weight {I S O : Type*} [Fintype I] [Fintype S
       bornWeight (K *ᵥ (P *ᵥ ψ))) =
       bornWeight u * refMass (nativeMeasuredUniformReference (A := Bits I) (amplitudeDensity η)) K := by
   intro ψ
-  have hTwirl := terminalRowPad_product_twirl u η
+  have hTwirl := mbqcTerminalRowPad_product_twirl u η
   have h := congrArg (fun ρ : Matrix (Bits I × S) (Bits I × S) ℂ => refMass ρ K) hTwirl
   have hCast : (Fintype.card (Keys I) : ℂ)⁻¹ = (((Fintype.card (Keys I) : ℝ)⁻¹ : ℝ) : ℂ) := by
     simp only [Complex.ofReal_inv,Complex.ofReal_natCast]
