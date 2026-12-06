@@ -65,6 +65,12 @@ def originalRosterAfterFourCCZPlacement :
     Matrix (Qubits ambient) (OriginalRosterAfterFourCCZWords v d jobs) ℂ :=
   insertReferenceBasis R.originalRosterAfterFourCCZBasis (fun _ => false)
 
+theorem originalRosterAfterFourCCZPlacement_entry (x : Qubits ambient)
+    (z : OriginalRosterAfterFourCCZWords v d jobs) :
+    R.originalRosterAfterFourCCZPlacement x z =
+      if (R.originalRosterAfterFourCCZBasis x).1 = z then
+        (if (R.originalRosterAfterFourCCZBasis x).2 = (fun _ => false) then 1 else 0) else 0 := rfl
+
 theorem originalRosterAfterFourCCZPlacement_isometry :
     R.originalRosterAfterFourCCZPlacementᴴ * R.originalRosterAfterFourCCZPlacement = 1 :=
   insertReferenceBasis_isometry R.originalRosterAfterFourCCZBasis (fun _ => false)

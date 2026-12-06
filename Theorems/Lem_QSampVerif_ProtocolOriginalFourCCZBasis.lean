@@ -47,8 +47,10 @@ def originalRosterCCZAfterFourPlace : OriginalRosterCCZRows v d jobs ↪ R.After
     exact Subtype.ext (congrArg (fun p : PreparedRosterAddress v d jobs =>
       (⟨⟨p.1,p.2.1⟩,p.2.2⟩ : Σ l : PreparationRosterLeaf d jobs, Fin (jobs[l.1].resourceRows v))) he)
 
-abbrev OriginalRosterAfterFourCCZOutside :=
-  {w : R.AfterFourOutside // w ∉ Set.range R.originalRosterCCZAfterFourPlace} → Bool
+abbrev OriginalRosterAfterFourCCZOutsideWire :=
+  {w : R.AfterFourOutside // w ∉ Set.range R.originalRosterCCZAfterFourPlace}
+
+abbrev OriginalRosterAfterFourCCZOutside := R.OriginalRosterAfterFourCCZOutsideWire → Bool
 
 abbrev OriginalRosterAfterFourCCZWords (v d : ℕ) (jobs : List PreparationTreeKind) :=
   FourOriginalRosterWords d (originalRosterWidth jobs v) (Cuts jobs d) × (OriginalRosterCCZRows v d jobs → Bool)
@@ -73,6 +75,50 @@ theorem originalRosterAfterFourCCZBasis_ccz (x : Qubits ambient) (a : OriginalRo
 theorem originalRosterAfterFourCCZBasis_outside (x : Qubits ambient)
     (w : {w : R.AfterFourOutside // w ∉ Set.range R.originalRosterCCZAfterFourPlace}) :
     (R.originalRosterAfterFourCCZBasis x).2 w = x w.val.val := rfl
+
+/-- The read of the joint active words depends on the selected wires,
+independently of the recorded pads on those wires. -/
+theorem originalRosterAfterFourCCZWords_eq_of_wirePlacement {keys' : List Str}
+    (Q : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys')
+    (hPlace : R.originalWirePlacement = Q.originalWirePlacement) (x : Qubits ambient) :
+    (R.originalRosterAfterFourCCZBasis x).1 = (Q.originalRosterAfterFourCCZBasis x).1 := by
+  apply Prod.ext
+  · rw [R.originalRosterAfterFourCCZBasis_four,Q.originalRosterAfterFourCCZBasis_four]
+    funext j l
+    change R.originalRosterRootWord j x = Q.originalRosterRootWord j x
+    simp only [originalRosterRootWord,hPlace]
+  · funext a
+    simp only [originalRosterAfterFourCCZBasis_ccz,hPlace]
+
+theorem originalRosterAfterFourCCZOutside_disjoint
+    (w : {w // w ∉ Set.range R.originalRosterCCZAfterFourPlace}) :
+    w.val.val ∉ forestSelectedWires R.originalWirePlacement isPreparedLeaf := by
+  rintro ⟨a,ha,hw⟩
+  by_cases hc : jobs[a.1] = .ccz
+  · let q : OriginalRosterCCZRows v d jobs := ⟨⟨⟨a.1,a.2.1⟩,a.2.2⟩,not_not_intro hc⟩
+    exact w.2 ⟨q,Subtype.ext hw⟩
+  · let wire := w.val.val
+    have hKeep : wire ∈ forestSelectedWires R.originalWirePlacement (fun a => jobs[a.1] ≠ .ccz ∧ a.2.val = 0) :=
+      ⟨a,⟨hc,ha.resolve_left hc⟩,hw⟩
+    exact w.val.2 ((congrArg (fun t : Set (Fin ambient) => wire ∈ t) R.originalRosterRootPlace_range).mpr hKeep)
+
+/-- Any physical wire outside the selected prepared addresses has its
+unchanged coordinate in the final outside chart. -/
+def originalRosterAfterFourCCZOutsideIndex (w : Fin ambient)
+    (hw : w ∉ forestSelectedWires R.originalWirePlacement isPreparedLeaf) :
+    R.OriginalRosterAfterFourCCZOutsideWire := by
+  have hFour : w ∉ Set.range R.originalRosterRootPlace := by
+    rintro ⟨j,hj⟩
+    exact hw ⟨⟨originalRosterJobIndex jobs j.1,originalRosterRootLeaf d j.1,j.2⟩,Or.inr rfl,hj⟩
+  let four : R.AfterFourOutside := ⟨w,hFour⟩
+  have hCCZ : four ∉ Set.range R.originalRosterCCZAfterFourPlace := by
+    rintro ⟨q,hq⟩
+    exact hw ⟨⟨q.1.1.1,q.1.1.2,q.1.2⟩,Or.inl (not_not.mp q.2),congrArg Subtype.val hq⟩
+  exact ⟨four,hCCZ⟩
+
+theorem originalRosterAfterFourCCZOutsideIndex_val (w : Fin ambient)
+    (hw : w ∉ forestSelectedWires R.originalWirePlacement isPreparedLeaf) :
+    (R.originalRosterAfterFourCCZOutsideIndex w hw).val.val = w := rfl
 
 /-- The geometric CCZ complement from graph preparation is the same
 unopened physical tensor after the Four projections. The carried

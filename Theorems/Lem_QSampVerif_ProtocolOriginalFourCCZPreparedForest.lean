@@ -70,16 +70,47 @@ theorem originalRosterAfterFourCCZBlank_away :
   have hOutside : (R.originalRosterAfterFourCCZBasis x).2 = (R.originalRosterAfterFourCCZBasis y).2 := by
     funext w
     rw [R.originalRosterAfterFourCCZBasis_outside,R.originalRosterAfterFourCCZBasis_outside]
-    apply h
-    rintro ⟨a,ha,hw⟩
-    by_cases hc : jobs[a.1] = .ccz
-    · let q : OriginalRosterCCZRows v d jobs := ⟨⟨⟨a.1,a.2.1⟩,a.2.2⟩,not_not_intro hc⟩
-      exact w.2 ⟨q,Subtype.ext hw⟩
-    · let wire := w.val.val
-      have hKeep : wire ∈ forestSelectedWires R.originalWirePlacement (fun a => jobs[a.1] ≠ .ccz ∧ a.2.val = 0) :=
-        ⟨a,⟨hc,ha.resolve_left hc⟩,hw⟩
-      exact w.val.2 ((congrArg (fun t : Set (Fin ambient) => wire ∈ t) R.originalRosterRootPlace_range).mpr hKeep)
+    exact h _ (R.originalRosterAfterFourCCZOutside_disjoint w)
   rw [hOutside]
+
+private theorem originalRosterAfterFourCCZOutside_blank_iff (x : Qubits ambient) :
+    (R.originalRosterAfterFourCCZBasis x).2 = (fun _ => false) ↔
+      ∀ w ∉ forestSelectedWires R.originalWirePlacement isPreparedLeaf, x w = false := by
+  constructor
+  · intro h w hw
+    let outside := R.originalRosterAfterFourCCZOutsideIndex w hw
+    have hValue := (R.originalRosterAfterFourCCZBasis_outside x outside).symm.trans (congrFun h outside)
+    rw [R.originalRosterAfterFourCCZOutsideIndex_val] at hValue
+    exact hValue
+  · intro h
+    funext w
+    rw [R.originalRosterAfterFourCCZBasis_outside]
+    exact h _ (R.originalRosterAfterFourCCZOutside_disjoint w)
+
+/-- Replacing hidden pad words on the original unchanged wire
+placement preserves the physical embedding of the two prepared banks. -/
+theorem originalRosterAfterFourCCZPlacement_eq_of_wirePlacement {keys' : List Str}
+    (Q : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys')
+    (hPlace : R.originalWirePlacement = Q.originalWirePlacement) :
+    R.originalRosterAfterFourCCZPlacement = Q.originalRosterAfterFourCCZPlacement := by
+  ext x z
+  rw [R.originalRosterAfterFourCCZPlacement_entry,Q.originalRosterAfterFourCCZPlacement_entry,
+    R.originalRosterAfterFourCCZWords_eq_of_wirePlacement Q hPlace]
+  have hOutside : (R.originalRosterAfterFourCCZBasis x).2 = (fun _ => false) ↔
+      (Q.originalRosterAfterFourCCZBasis x).2 = (fun _ => false) := by
+    rw [R.originalRosterAfterFourCCZOutside_blank_iff,Q.originalRosterAfterFourCCZOutside_blank_iff,hPlace]
+  simp only [hOutside]
+
+theorem originalRosterAfterFourCCZOuter_eq_of_wirePlacement {keys' : List Str}
+    (Q : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys')
+    (hPlace : R.originalWirePlacement = Q.originalWirePlacement)
+    {S O : Type*} [Fintype S] (η : S → ℂ)
+    (G : Matrix O (FourOriginalRosterWords d (originalRosterWidth jobs v)
+      ((fourPreparationJobIndices jobs).length * (fourTreeNodeOrder d).length) ×
+      ((OriginalRosterCCZRows v d jobs → Bool) × S)) ℂ) :
+    R.originalRosterAfterFourCCZOuter η G = Q.originalRosterAfterFourCCZOuter η G := by
+  unfold originalRosterAfterFourCCZOuter
+  rw [R.originalRosterAfterFourCCZPlacement_eq_of_wirePlacement Q hPlace]
 
 /-- The physical clean cut is the original prepared roster, with the
 actual CNOT decoration on the Four roots, arbitrary CCZ leaves, and

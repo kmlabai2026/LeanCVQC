@@ -66,6 +66,47 @@ private theorem originalRosterAfterFourCCZDecoration_four (x : Qubits ambient) (
   exact congrArg (fun q : OriginalRosterAfterFourCCZWords v d jobs × R.OriginalRosterAfterFourCCZOutside =>
     q.1.1 j l) (R.originalRosterAfterFourCCZDecoration_basis x)
 
+/-- The public physical decoration depends on the shared placement,
+so it gives one ciphertext-side permutation across CCZ key fibers. -/
+theorem originalRosterAfterFourCCZDecoration_eq_of_wirePlacement {keys' : List Str}
+    (Q : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys')
+    (hPlace : R.originalWirePlacement = Q.originalWirePlacement) :
+    R.originalRosterAfterFourCCZDecoration = Q.originalRosterAfterFourCCZDecoration := by
+  apply Equiv.ext
+  intro x
+  let y := R.originalRosterAfterFourCCZDecoration x
+  let z := Q.originalRosterAfterFourCCZDecoration x
+  let D := originalFourCCZWordDecoration v d jobs
+  have hY := R.originalRosterAfterFourCCZDecoration_basis x
+  have hZ := Q.originalRosterAfterFourCCZDecoration_basis x
+  have hActive : (R.originalRosterAfterFourCCZBasis y).1 = (R.originalRosterAfterFourCCZBasis z).1 := by
+    have hLeft : (R.originalRosterAfterFourCCZBasis y).1 = D (R.originalRosterAfterFourCCZBasis x).1 :=
+      congrArg Prod.fst hY
+    have hRight : (Q.originalRosterAfterFourCCZBasis z).1 = D (Q.originalRosterAfterFourCCZBasis x).1 :=
+      congrArg Prod.fst hZ
+    exact hLeft.trans ((congrArg D (R.originalRosterAfterFourCCZWords_eq_of_wirePlacement Q hPlace x)).trans
+      (hRight.symm.trans (R.originalRosterAfterFourCCZWords_eq_of_wirePlacement Q hPlace z).symm))
+  apply R.originalRosterAfterFourCCZBasis.injective
+  refine Prod.ext hActive ?_
+  funext w
+  let wire := w.val.val
+  have hNotR := R.originalRosterAfterFourCCZOutside_disjoint w
+  have hNotQ : wire ∉ forestSelectedWires Q.originalWirePlacement isPreparedLeaf := by
+    rw [← hPlace]
+    exact hNotR
+  let w' := Q.originalRosterAfterFourCCZOutsideIndex wire hNotQ
+  have hY' := congrArg (fun q : OriginalRosterAfterFourCCZWords v d jobs × R.OriginalRosterAfterFourCCZOutside =>
+    q.2 w) hY
+  have hZ' := congrArg (fun q : OriginalRosterAfterFourCCZWords v d jobs × Q.OriginalRosterAfterFourCCZOutside =>
+    q.2 w') hZ
+  change (R.originalRosterAfterFourCCZBasis y).2 w = (R.originalRosterAfterFourCCZBasis x).2 w at hY'
+  change (Q.originalRosterAfterFourCCZBasis z).2 w' = (Q.originalRosterAfterFourCCZBasis x).2 w' at hZ'
+  rw [R.originalRosterAfterFourCCZBasis_outside,R.originalRosterAfterFourCCZBasis_outside] at hY'
+  rw [Q.originalRosterAfterFourCCZBasis_outside,Q.originalRosterAfterFourCCZBasis_outside,
+    Q.originalRosterAfterFourCCZOutsideIndex_val] at hZ'
+  rw [R.originalRosterAfterFourCCZBasis_outside,R.originalRosterAfterFourCCZBasis_outside]
+  exact hY'.trans hZ'.symm
+
 /-- The joint prepared input supplies exactly the original decorated
 Four rows and the same unopened CCZ rows. -/
 def originalRosterAfterFourCCZDecoratedCipher (columns : Columns v d jobs) : QState ambient :=
