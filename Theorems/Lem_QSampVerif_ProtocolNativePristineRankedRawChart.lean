@@ -193,6 +193,82 @@ theorem protocolNativePristineRankedMarkedSector_rawCells
   exact nativeSourceCanonicalPristineLowReadout_graphRawCells P p N m h.2.2.2.2 _ (fun _ => default)
     reference (fun _ => 0) t marks.1 marks.2 read
 
+/-- The ranked raw chart can use the exact selected plan vertex count
+for its pad, mask and active-clock words. -/
+theorem protocolNativePristineRankedMarkedSector_planRawCells
+    {S : QFHEScheme} {b : ℕ} {front prior V : ClassicalVerifier}
+    {suffix setup offset config source : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config source family)
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Question 9) (width : ℕ)
+    (roster : PreparationExactCoins (protocolPreparationCoinSlots lam C) × PreparationPermutations (protocolPreparationCoinSlots lam C))
+    (T : Finset (Fin ((protocolPreparationPublicSetup lam C).side*(protocolPreparationPublicSetup lam C).side)))
+    (f : ↥T → SourceDefectFamily) (majority : Bool) (q : Fin (256*(8*protocolScale lam C.encode.length)) → Fin 4)
+    (word : ↥T → Qubits 9) (neg : Bool) (o : Qubits width) :
+    let bits := protocolCoinPrecision (protocolScale lam C.encode.length)
+    let slots := protocolPreparationCoinSlots lam C
+    let after := List.ofFn (encodePreparationCoins slots bits roster.1 roster.2)
+    let x := commonInput lam C
+    let boundary := (offset x).length
+    let tape := List.replicate boundary false++after
+    let plans := protocolRosterPlansFromTape lam C boundary tape
+    let m := mbqcPlanVertices plans
+    let Pad := Fin m → Qubits 4
+    let Mask := Qubits m
+    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+    let h := protocolPreparationFrontSetup_valid (family lam C) b lam C (suffix x).length plans
+    let _ : NeZero p.side := ⟨h.2.2.2.1.ne'⟩
+    let hGeo := protocolRosterPlansFromTape_geometry lam C boundary tape
+    let hs := (protocolPreparationPublicSetup_sameSizes (family lam C) b lam C (suffix x).length plans hGeo).1
+    let hK := (congrArg (fun n : ℕ => n*n) hs).trans h.2.2.2.2.symm
+    let marks := nativeSourceCastFamily hK T f
+    let hSize : mbqcPlanVertices plans ≤ p.side*p.side := by
+      have hVertices : mbqcPlanVertices plans = mbqcVertexCount (protocolPreparationGeometry lam C) :=
+        congrArg mbqcVertexCount hGeo
+      rw [← hs,hVertices]
+      exact protocolPreparationPublic_fits lam C
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let t : ℕ := 256*(8*protocolScale lam C.encode.length)
+    let read (pad : Pad) (mask : Mask) :=
+      let later := List.ofFn (originalRSPGraphSeedWord pad)++List.ofFn mask++after
+      let physical := protocolNativePristinePhysicalSourceBranch (S := S) front prior V P lam C p N plans hSize later
+        (fun s => nativeOutputWord width (some s)) (fun i => if i = o then 1 else 0) t q
+      nativeSourcePristineMarkedSectorBranch P p N h.2.2.2.2 marks.1 q physical majority (nativeSourceCastFamilyReply hK T f word) neg
+    protocolNativePristineRankedMarkedSector S b front prior V suffix offset family lam C P reference width
+      roster T f majority q word neg o =
+    nativeSourceCanonicalPristineGraphRawMean P p N m h.2.2.2.2
+      hSize
+      (fun _ => default) reference (fun _ => 0) t marks.1 marks.2 read := by
+  intro bits slots after x boundary tape plans m Pad Mask p h inst hGeo hs hK marks hSize N t read
+  let _ : NeZero p.side := inst
+  have hOriginal := protocolNativePristineRankedMarkedSector_rawCells (prior := prior) (V := V) hFront lam C P reference width roster T f majority q word neg o
+  refine hOriginal.trans ?_
+  let mean (m' : ℕ) (hFit : m' ≤ p.side*p.side) :=
+    let read' (pad : Fin m' → Qubits 4) (mask : Qubits m') :=
+      let later := List.ofFn (originalRSPGraphSeedWord pad)++List.ofFn mask++after
+      let physical := protocolNativePristinePhysicalSourceBranch (S := S) front prior V P lam C p N plans hSize later
+        (fun s => nativeOutputWord width (some s)) (fun i => if i = o then 1 else 0) t q
+      nativeSourcePristineMarkedSectorBranch P p N h.2.2.2.2 marks.1 q physical majority (nativeSourceCastFamilyReply hK T f word) neg
+    nativeSourceCanonicalPristineGraphRawMean P p N m' h.2.2.2.2 hFit (fun _ => default) reference (fun _ => 0)
+      t marks.1 marks.2 read'
+  have hMove (a b : ℕ) (ha : a ≤ p.side*p.side) (hb : b ≤ p.side*p.side) (he : a = b) :
+      mean a ha = mean b hb := by subst b; rfl
+  exact hMove _ _ _ _ (congrArg mbqcVertexCount hGeo).symm
+
+/-- Each reported marked index in the canonical source family refers
+to a marked physical raw record under the full retained schedule. -/
+theorem nativeSourcePristineCanonicalGraphFamily_marked {K r : ℕ} {windows : RSPKeepWindows}
+    (hK : K = r*r) (hFull : windows.before.length = r*r)
+    (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) :
+    let family (i : Fin windows.before.length) :=
+      if h : Fin.cast (hFull.trans hK.symm) i ∈ T then some (f ⟨Fin.cast (hFull.trans hK.symm) i,h⟩) else none
+    ∀ i : ↥T, (family (Fin.cast (hK.trans hFull.symm) i.val)).isSome = true := by
+  intro family i
+  have hIndex : Fin.cast (hFull.trans hK.symm) (Fin.cast (hK.trans hFull.symm) i.val) = i.val := Fin.ext rfl
+  have hMem : Fin.cast (hFull.trans hK.symm) (Fin.cast (hK.trans hFull.symm) i.val) ∈ T := hIndex.symm ▸ i.property
+  unfold family
+  rw [dif_pos hMem]
+  rfl
+
 /-- The original first-axis split and the literal retained site identify
 the same attempt, also when the public mode count and square are named separately. -/
 theorem nativeSourcePristineGraphClock_sameAttempt (pick : ℕ → Bool) (K K' N m : ℕ) (h : K = K')
