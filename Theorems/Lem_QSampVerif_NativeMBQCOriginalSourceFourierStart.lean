@@ -57,6 +57,14 @@ def mbqcOriginalRosterSourceCharge {plans : List MBQCCopyPlan} {k e z : ℕ}
     MBQCOriginalRosterCharacters plans k :=
   fun j v => (embedFrequency equator ν.1 ⟨j,v⟩,embedFrequency comp ν.2 ⟨j,v⟩)
 
+/-- A vertex outside the equatorial source embedding has zero
+equatorial frequency, independently of its computational charge. -/
+theorem mbqcOriginalRosterSourceCharge_equator_zero {plans : List MBQCCopyPlan} {k e z : ℕ}
+    (equator : Fin e ↪ Vertices plans k) (comp : Fin z ↪ Vertices plans k) (ν : Labels e z)
+    (v : Vertices plans k) (hv : v ∉ Set.range equator) :
+    (mbqcOriginalRosterSourceCharge equator comp ν v.1 v.2).1 = 0 :=
+  embedFrequency_away equator ν.1 v hv
+
 /-- Source character insertion has zero charge on a whole original
 copy when every marked physical vertex belongs to another copy. -/
 theorem mbqcOriginalRosterSourceCharge_zero_of_away {plans : List MBQCCopyPlan} {k e z : ℕ}
