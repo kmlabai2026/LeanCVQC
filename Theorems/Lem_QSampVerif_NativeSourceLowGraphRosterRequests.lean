@@ -1,0 +1,202 @@
+import Theorems.Lem_QSampVerif_NativeSourceLowGraphReticketOperators
+
+set_option autoImplicit false
+set_option maxHeartbeats 1700000
+
+namespace QSampVerif.HNTest.NativeLabel
+
+open QAlgorithms QAlgorithms.Complexity
+open NativeMeasurement
+open scoped Classical
+
+/-- At a common original source clock, the test request uses the same
+test coin in every private roster. A retained request is determined
+by its actual first axis and eight unchanged tag axes. -/
+theorem rspIndexedRequest_eq_of_clockAxis {S : QFHEScheme} {κ L bits : ℕ}
+    (calibration defect : ℕ) (leftModes rightModes : List RSPComputationMode)
+    (left right : ℕ → RSPAttemptCoins S κ L bits) (i : ℕ)
+    (hLen : leftModes.length = rightModes.length)
+    (hKeep : ∀ j, (left j).keep = (right j).keep)
+    (hTest : (left i).test = (right i).test) (hTags : (left i).tags = (right i).tags) :
+    let pick := rspIndexedChoice calibration leftModes.length defect left
+    let slot := (rspKeptIndices pick leftModes.length i).length
+    (pick i = true →
+      (leftModes.getD slot .computational).axis (bitsEquivFin 2 (left i).equatorial) =
+        (rightModes.getD slot .computational).axis (bitsEquivFin 2 (right i).equatorial)) →
+    rspIndexedRequest calibration defect leftModes left i = rspIndexedRequest calibration defect rightModes right i := by
+  intro pick slot hAxis
+  have hPick : rspIndexedChoice calibration rightModes.length defect right = pick := by
+    funext j
+    unfold pick rspIndexedChoice
+    rw [hLen,hKeep j]
+  unfold rspIndexedRequest
+  rw [hPick,← hLen]
+  change rspAttemptRequestAtCount calibration defect leftModes slot (left i) =
+    rspAttemptRequestAtCount calibration defect rightModes slot (right i)
+  unfold rspAttemptRequestAtCount
+  rw [← hLen,← hKeep i]
+  change (if pick i then RSPAttemptRequest.prepare _ else RSPAttemptRequest.test _) =
+    (if pick i then RSPAttemptRequest.prepare _ else RSPAttemptRequest.test _)
+  cases hi : pick i
+  · simp only [Bool.false_eq_true,if_false,hTest]
+  · simp only [if_true,rspPreparationAxes,hTags,hAxis hi]
+
+private abbrev Ticket := (Qubits 2 × Bool) × Qubits 4
+
+/-- One physical source clock reads the same preparation or test
+request across the original rosters whenever its actual marked axis
+agrees. A clock outside the graph uses the common mode suffix. -/
+theorem originalGraphReticket_request_roster {S : QFHEScheme} {κ L bits N m : ℕ}
+    (calibration defect : ℕ) (leftModes rightModes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (left right : Fin m → Ticket)
+    (hLen : leftModes.length = rightModes.length)
+    (hTail : leftModes.drop m = rightModes.drop m) :
+    let K := leftModes.length
+    let pick := rspIndexedChoice calibration K defect coins
+    ∀ (hFit : m ≤ (rspKeptIndices pick K N).length),
+    let site := originalGraphRetainedAttemptEmbedding pick K N m hFit
+    ∀ (i : ℕ), i < N →
+      (∀ j : Fin m, site j = i →
+        (leftModes.getD j.val .computational).axis (bitsEquivFin 2 (left j).1.1) =
+          (rightModes.getD j.val .computational).axis (bitsEquivFin 2 (right j).1.1)) →
+      rspIndexedRequest calibration defect leftModes (originalGraphReticketCoins site left coins) i =
+        rspIndexedRequest calibration defect rightModes (originalGraphReticketCoins site right coins) i := by
+  intro K pick hFit site i hi hActive
+  let cL := originalGraphReticketCoins site left coins
+  let cR := originalGraphReticketCoins site right coins
+  let slot := (rspKeptIndices pick K i).length
+  refine rspIndexedRequest_eq_of_clockAxis calibration defect leftModes rightModes cL cR i
+    hLen (fun _ => rfl) rfl rfl ?_
+  change pick i = true → (leftModes.getD slot .computational).axis (bitsEquivFin 2 (cL i).equatorial) =
+    (rightModes.getD slot .computational).axis (bitsEquivFin 2 (cR i).equatorial)
+  intro hPick
+  by_cases ha : i ∈ Set.range site
+  · obtain ⟨j,hj⟩ := ha
+    have hRank := (rspKeptIndices_rank pick K N j.val (j.isLt.trans_le hFit)).2.2
+    change (rspKeptIndices pick K (site j)).length = j.val at hRank
+    have hSlot : slot = j.val := by unfold slot; rw [← hj]; exact hRank
+    have hL : (cL i).equatorial = (left j).1.1 := by
+      rw [← hj]
+      change Function.extend site (fun k => (left k).1.1) (fun k => (coins k).equatorial) (site j) = _
+      exact site.injective.extend_apply (fun k => (left k).1.1) (fun k => (coins k).equatorial) j
+    have hR : (cR i).equatorial = (right j).1.1 := by
+      rw [← hj]
+      change Function.extend site (fun k => (right k).1.1) (fun k => (coins k).equatorial) (site j) = _
+      exact site.injective.extend_apply (fun k => (right k).1.1) (fun k => (coins k).equatorial) j
+    simpa only [hSlot,hL,hR] using hActive j hj
+  · have hBound : m ≤ slot := by
+      by_contra! h
+      have hK : (rspKeptIndices pick K N).length ≤ K := by rw [rspKeptIndices_count]; exact min_le_left ..
+      have hMem : i ∈ rspKeptIndices pick K N := (rspKeptIndices_mem_at pick K hi).2 ⟨hPick,h.trans_le (hFit.trans hK)⟩
+      obtain ⟨j,hj⟩ := List.mem_iff_get.mp hMem
+      have hRank := (rspKeptIndices_rank pick K N j.val j.isLt).2.2
+      change (rspKeptIndices pick K ((rspKeptIndices pick K N).get j)).length = j.val at hRank
+      have hjm : j.val < m := by rw [hj] at hRank; exact hRank ▸ h
+      exact ha ⟨⟨j.val,hjm⟩,hj⟩
+    have hModes : leftModes.getD slot .computational = rightModes.getD slot .computational := by
+      have h := congrArg (fun modes : List RSPComputationMode => modes.getD (slot-m) .computational) hTail
+      simpa only [List.getD_eq_getElem?_getD,List.getElem?_drop,Nat.add_sub_of_le hBound] using h
+    have hCoin : (cL i).equatorial = (cR i).equatorial := by
+      change Function.extend site (fun j => (left j).1.1) (fun j => (coins j).equatorial) i =
+        Function.extend site (fun j => (right j).1.1) (fun j => (coins j).equatorial) i
+      rw [Function.extend_apply' _ _ _ ha,Function.extend_apply' _ _ _ ha]
+    rw [hModes,hCoin]
+
+namespace NativeSourceLowFixedPath
+
+private abbrev Density (n k : ℕ) := Matrix (Qubits (nativeSourceWidth n k)) (Qubits (nativeSourceWidth n k)) ℂ
+
+/-- The original source ciphertext operator is common to different
+private rosters at fixed physical tickets on the marked graph sites.
+The pristine requests may use each roster's own graph input modes. -/
+theorem reticketGraphRoster_orientationPathOperator {S : QFHEScheme} {κ L bits N m : ℕ}
+    (P : Prover) (calibration defect : ℕ) (leftModes rightModes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits)
+    (hLen : leftModes.length = rightModes.length) (hTail : leftModes.drop m = rightModes.drop m) :
+    let K₀ := leftModes.length
+    let pick := rspIndexedChoice calibration K₀ defect coins
+    let windows := rspSourceKeepWindows pick K₀ N
+    ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
+      (path : NativeSourceLowFixedPath P S κ L windows family) (hSlots : m ≤ windows.before.length)
+      {K : ℕ} (hGrid : windows.before.length = K) (D : Finset (Fin K))
+      (_hD : ∀ i : Fin K, i ∈ D ↔ (family (Fin.cast hGrid.symm i)).isSome = true),
+    let hFit : m ≤ (rspKeptIndices pick K₀ N).length :=
+      hSlots.trans (by rw [← (rspSourceKeepWindows_spec pick K₀ N).1,List.length_map])
+    let site := originalGraphRetainedAttemptEmbedding pick K₀ N m hFit
+    ∀ (left right : Fin m → Ticket) (a b : ∀ i, NativeSourceLowFreshLabel (family i))
+      (copied : Fin K → Bool) (side : Bool),
+    let I (i : Fin K) := NativeSourceMarkedSideKrausIndex S κ L (nativeOriginalRetainedStep P windows false i.val)
+    let fill (mode : List RSPComputationMode) (q : Fin m → Ticket) (fresh : ∀ i, NativeSourceLowFreshLabel (family i)) :=
+      path.withFreshLabels (rspIndexedRequest calibration defect mode (originalGraphReticketCoins site q coins)) fresh
+    let op (p : NativeSourceLowFixedPath P S κ L windows family) :=
+      nativeSourceOrientationPathOperator (fun i => (p.retained (Fin.cast hGrid.symm i) side).ideal)
+        D I (fun i => (p.retained (Fin.cast hGrid.symm i) side).marked) copied
+        (cast (congrArg (Density P.n) hGrid) p.trailing.2)
+    (∀ j : Fin m, (family (j.castLE hSlots)).isSome = true →
+      (leftModes.getD j.val .computational).axis (bitsEquivFin 2 (left j).1.1) =
+        (rightModes.getD j.val .computational).axis (bitsEquivFin 2 (right j).1.1)) →
+    op (fill leftModes left a) = op (fill rightModes right b) := by
+  intro K₀ pick windows family path hSlots K hGrid D hD hFit site left right a b copied side I fill op hAxis
+  let L := fill leftModes left a
+  let request := rspIndexedRequest calibration defect rightModes (originalGraphReticketCoins site right coins)
+  have hChron := rspSourceKeepWindows_spec pick K₀ N
+  have hSite (j : Fin m) : site j = (windows.before.get (j.castLE hSlots)).2 :=
+    originalGraphRetainedAttemptEmbedding_window pick K₀ N m hSlots j
+  have hRank (j : Fin windows.before.length) :
+      (rspKeptIndices pick K₀ N).get (Fin.cast (by rw [← hChron.1,List.length_map]) j) =
+        (windows.before.get j).2 := by
+    have hl : j.val < (windows.before.map Prod.snd).length := by rw [List.length_map]; exact j.isLt
+    have hr : j.val < (rspKeptIndices pick K₀ N).length := by rw [← hChron.1,List.length_map]; exact j.isLt
+    have hList : windows.before.map Prod.snd = rspKeptIndices pick K₀ N := hChron.1
+    have h := congrArg (fun row : List ℕ => row[j.val]?) hList
+    change (windows.before.map Prod.snd)[j.val]? = (rspKeptIndices pick K₀ N)[j.val]? at h
+    rw [List.getElem?_eq_getElem hl,List.getElem?_eq_getElem hr] at h
+    change (rspKeptIndices pick K₀ N)[j.val]'hr = _
+    calc
+      _ = (windows.before.map Prod.snd)[j.val]'hl := (Option.some.inj h).symm
+      _ = _ := by rw [List.getElem_map]; rfl
+  have hNodup : (rspKeptIndices pick K₀ N).Nodup := (List.nodup_range.filter _).take
+  have hMarked (j : Fin windows.before.length) (hj : (family j).isSome = true) :
+      L.request (windows.before.get j).2 = request (windows.before.get j).2 := by
+    have hAt := rspKeptIndices_rank pick K₀ N j.val (by rw [← hChron.1,List.length_map]; exact j.isLt)
+    change (rspKeptIndices pick K₀ N).get (Fin.cast (by rw [← hChron.1,List.length_map]) j) < N ∧ _ at hAt
+    rw [hRank j] at hAt
+    refine originalGraphReticket_request_roster calibration defect leftModes rightModes coins left right hLen hTail
+      hFit _ hAt.1 ?_
+    intro k hk
+    have hEq : k.castLE hSlots = j := by
+      apply Fin.ext
+      have he := (hRank (k.castLE hSlots)).trans ((hSite k).symm.trans (hk.trans (hRank j).symm))
+      exact congrArg (fun j : Fin (rspKeptIndices pick K₀ N).length => j.val) (hNodup.get_inj_iff.mp he)
+    exact hAxis k (hEq.symm ▸ hj)
+  have hUnkept (i : ℕ) (hi : i < N) (hOff : i ∈ windows.before.flatMap Prod.fst++windows.after) :
+      L.request i = request i := by
+    refine originalGraphReticket_request_roster calibration defect leftModes rightModes coins left right hLen hTail
+      hFit i hi (fun j hj => ?_)
+    have hIn : i ∈ windows.before.map Prod.snd := by
+      rw [← hj,hSite]
+      exact List.mem_map_of_mem (f := Prod.snd) (List.get_mem windows.before _)
+    exact False.elim (List.disjoint_left.mp (rspKeepWindows_unretained_disjoint windows N hChron.2) hOff hIn)
+  have hBefore (i : Fin windows.before.length) (j : ℕ) (hj : j ∈ (windows.before.get i).1) :
+      L.request j = request j := by
+    apply hUnkept j _ (List.mem_append_left _ (List.mem_flatMap.mpr ⟨_,List.get_mem _ i,hj⟩))
+    apply List.mem_range.mp
+    rw [← hChron.2]
+    exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨_,List.get_mem _ i,List.mem_append_left _ hj⟩)
+  have hAfter (j : ℕ) (hj : j ∈ windows.after) : L.request j = request j := by
+    apply hUnkept j _ (List.mem_append_right _ hj)
+    apply List.mem_range.mp
+    rw [← hChron.2]
+    exact List.mem_append_right _ hj
+  have hReplay : L.withFreshLabels request b = fill rightModes right b := by
+    unfold L fill withFreshLabels
+    dsimp only
+    rw [Equiv.apply_symm_apply]
+  have h := L.withFreshLabels_orientationPathOperator hGrid request b D hD hBefore hMarked hAfter copied side
+  change op (L.withFreshLabels request b) = op L at h
+  rw [hReplay] at h
+  exact h.symm
+
+end NativeSourceLowFixedPath
+
+end QSampVerif.HNTest.NativeLabel
