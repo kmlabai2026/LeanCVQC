@@ -19,6 +19,25 @@ private theorem targetNativeOutputWord_cast {m n : ℕ} (h : m = n) (z : Qubits 
   cases h
   exact nativeOutputWord_some m s z
 
+/-- Reading the native compiled-width symbol has the exact same effect
+as reading its literal original output string. -/
+theorem targetNativeAcceptedOutput_compiled_decode (lam : ℕ) (C : TargetCircuit) (P : Prover)
+    (next : Transcript → Str) (output : Transcript → Option Str) (start count : ℕ)
+    (past : Transcript) (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ) (z : Qubits C.outW.length) :
+    let width := (compiledTargetCircuit lam C).outW.length
+    let e := Equiv.cast (congrArg Qubits (compiledTarget_outputWidth lam C))
+    nativeAcceptedOutput P next (fun tr => nativeOutputWord width (output tr)) start count past ρ (e z) =
+      nativeAcceptedOutput P next output start count past ρ (List.ofFn z) := by
+  intro width e
+  have hFlag : (fun tr => decide (nativeOutputWord width (output tr) = some (e z))) =
+      fun tr => decide (output tr = some (List.ofFn z)) := by
+    funext tr
+    have hChosen : nativeOutputWord width (output tr) = some (e z) ↔ output tr = some (List.ofFn z) :=
+      targetNativeOutputWord_cast (compiledTarget_outputWidth lam C) z (output tr)
+    simp only [hChosen]
+  change (adaptiveEffect P next _ start count past * ρ).trace = (adaptiveEffect P next _ start count past * ρ).trace
+  rw [hFlag]
+
 /-- The final leg of each retained original branch reads the literal
 decoded word in the target wire order. The equivalence also transports
 its weight to the output type of the compiled circuit. -/
@@ -56,14 +75,8 @@ theorem protocolNativeWeightedTargetCuts_trace_nativeOutput
   have hTerminal (last : Transcript) (F : Matrix (Qubits P.n) (Qubits P.n) ℂ) (z : Qubits C.outW.length) :
       nativeAcceptedOutput P next out (prior.rounds x) targetCount last F (e z) =
       nativeAcceptedOutput P next output (prior.rounds x) targetCount last F (List.ofFn z) := by
-    have hFlag : (fun tr => decide (out tr = some (e z))) = fun tr => decide (output tr = some (List.ofFn z)) := by
-      funext tr
-      have hChosen : nativeOutputWord width (output tr) = some (e z) ↔ output tr = some (List.ofFn z) :=
-        targetNativeOutputWord_cast (compiledTarget_outputWidth lam C) z (output tr)
-      simp only [out,hDecode,hChosen]
-    change (adaptiveEffect P next _ (prior.rounds x) targetCount last * F).trace =
-      (adaptiveEffect P next _ (prior.rounds x) targetCount last * F).trace
-    rw [hFlag]
+    rw [show out = (fun tr => nativeOutputWord width (output tr)) from funext hDecode]
+    exact targetNativeAcceptedOutput_compiled_decode lam C P next output (prior.rounds x) targetCount last F z
   have hSum (last : Transcript) (F : Matrix (Qubits P.n) (Qubits P.n) ℂ) :
       (nativeAcceptedWeightedEffect P next out (prior.rounds x) targetCount last weight * F).trace =
       ∑ z : Qubits C.outW.length, (weight (e z) : ℂ) *

@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativePacketPauliSuffix
+import Theorems.Lem_QSampVerif_NativeAdaptiveResponseKraus
 
 set_option autoImplicit false
 set_option maxHeartbeats 1350000
@@ -80,6 +81,16 @@ private theorem nativePacketTrace_dyad {n : ℕ} (ψ : QState n) :
   apply Finset.sum_congr rfl
   intro x _
   rw [Complex.star_def,Complex.mul_conj,Complex.ofReal_re,Complex.normSq_eq_norm_sq]
+
+/-- A pure input's forward trace on a fixed native Kraus path equals
+its original Born weight, without any normalization of the branch. -/
+theorem adaptivePathKraus_trace_dyad (P : Prover) (next : Transcript → Str)
+    (start count : ℕ) (a : Path P start count) (past : Transcript) (ψ : QState P.n) :
+    let K := adaptivePathKraus P next start count a past
+    (K * Matrix.vecMulVec ψ (star ψ) * Kᴴ).trace.re = bornWeight (adaptivePath P next start count a past ψ).2 := by
+  intro K
+  rw [Matrix.mul_vecMulVec,Matrix.vecMulVec_mul,← Matrix.star_mulVec]
+  exact (nativePacketTrace_dyad (K *ᵥ ψ)).trans (congrArg bornWeight (adaptivePathKraus_apply P next start count a past ψ))
 
 /-- Split the actual accepted output of the arbitrary prover into its
 literal physical packet paths. Each path uses its original transcript,
