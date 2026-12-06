@@ -49,7 +49,9 @@ private theorem originalBottomNodeOutside_at (x : Qubits ambient)
     (a : {w : Fin ambient // w ∉ Set.range (P.fullBankPlace node member)}) :
     (P.fullNodeBankBasis node member x).2 a = x a.1 := rfl
 
-private theorem originalBottomNodeExternal_read (external : QState ambient)
+/-- The canonical fill of the current full bank leaves any outside
+amplitude on the same original coordinates. -/
+theorem originalNodeFullBankOutside_read (external : QState ambient)
     (hAway : SupportedAwayFrom (Set.range (P.fullBankPlace node member)) external) (x : Qubits ambient) :
     external ((P.fullNodeBankBasis node member).symm (0,(P.fullNodeBankBasis node member x).2)) = external x := by
   let B := P.fullNodeBankBasis node member
@@ -100,7 +102,7 @@ theorem originalNodeChildrenCipherColumn_eq
     have hOutside := P.originalNodeLoadedOutside_eq node member split tr x
     change chart.2.2.2 = _ at hOutside
     change ((∏ i, clear i (u i)) * external ((P.fullNodeBankBasis node member).symm (0,chart.2.2.2))) = _
-    rw [hOutside,P.originalBottomNodeExternal_read node member external hAway x]
+    rw [hOutside,P.originalNodeFullBankOutside_read node member external hAway x]
   have hInput := P.originalNodeFourRoots_arbitraryCipherColumn node member gates reports hDigits hSlots
     split tr child b η hMember x
   change P.originalNodeArbitraryCipherColumn node member split tr π K child b ξ x =
