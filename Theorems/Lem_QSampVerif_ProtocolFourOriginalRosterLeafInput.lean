@@ -9,6 +9,7 @@ set_option cleanup.letToHave false
 namespace QSampVerif.HNTest.NativeMeasurement.FourRosterReplay
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval Distillation TrapCode PauliBinary
+open FourOriginalClearFrontier
 open scoped Classical Matrix
 
 noncomputable section
@@ -55,6 +56,37 @@ private def fourRosterLeafEquiv (jobs : List PreparationTreeKind) (d : ℕ) :
 variable {v d bits base ambient sourceRounds gates reports : ℕ}
     {π : Equiv.Perm (Fin (3*7^v))} {jobs : List PreparationTreeKind} {tapes keys : List Str}
     (R : FourRosterReplay v d bits base ambient sourceRounds gates reports π jobs tapes keys)
+
+/-- The original strict check and its honest column share one normalized
+CSS description at every selected mixed-width Four job. -/
+theorem originalRosterCSS_normalized :
+    let width := originalRosterWidth jobs v
+    let pattern (i : FourJobs jobs) := jobs[originalRosterJobIndex jobs i].distillationOrientation v
+    ∃ (V : ∀ i, AddSubgroup (Word (width i))) (s : FourJobs jobs → ℂ),
+      (∀ i, s i ≠ 0) ∧
+      (∀ i, vectorWeight (mixedSingleWalsh (publicFrameSplit (pattern i)) (cssAmplitudes (V i) (s i))) = 1) ∧
+      ∀ i, let j := originalRosterJobIndex jobs i
+        mixedSingleWalsh (publicFrameSplit (pattern i))
+          (jobs[j].plainResourceColumn v (R.originalJobSecret j) π) = cssAmplitudes (V i) (s i) ∧
+        ∀ r : Fin 3 → Word (width i),
+          preparationDistillationDecodedChecks jobs[j] (R.originalJobSecret j) (PreparationTreeKind.reportPerm v π) r ↔
+            supportedCSSReport (V i) r := by
+  intro width pattern
+  obtain ⟨V,s,hFrame⟩ := R.originalRosterCSS_exists
+  have hUnit (i : FourJobs jobs) :
+      vectorWeight (mixedSingleWalsh (publicFrameSplit (pattern i)) (cssAmplitudes (V i) (s i))) = 1 := by
+    let W : (Word (width i) → ℂ) → Word (width i) → ℂ := mixedSingleWalsh (publicFrameSplit (pattern i))
+    let u := jobs[originalRosterJobIndex jobs i].plainResourceColumn v (R.originalJobSecret (originalRosterJobIndex jobs i)) π
+    have he : W (W u) = W (cssAmplitudes (V i) (s i)) := congrArg W (hFrame i).1
+    have hu : W (cssAmplitudes (V i) (s i)) = u := he.symm.trans (mixedSingleWalsh_involutive _ u)
+    exact (congrArg (fun u : Word (width i) → ℂ => vectorWeight u) hu).trans
+      ((jobs[originalRosterJobIndex jobs i]).plainResourceColumn_weight v (R.originalJobSecret (originalRosterJobIndex jobs i)) π)
+  refine ⟨V,s,?_,hUnit,hFrame⟩
+  intro i hi
+  have hZero : cssAmplitudes (V i) (s i) = 0 := by funext z; simp [cssAmplitudes,hi]
+  have h := (mixedSingleWalsh_weight (publicFrameSplit (pattern i)) (cssAmplitudes (V i) (s i))).symm.trans (hUnit i)
+  have hh := (congrArg (fun u : Word (width i) → ℂ => vectorWeight u) hZero).symm.trans h
+  simp only [vectorWeight,Pi.zero_apply,norm_zero,zero_pow (by decide : 2 ≠ 0),Finset.sum_const_zero,zero_ne_one] at hh
 
 /-- The entering Four words occupy their actual selected physical
 prepared-copy wires. CCZ leaves remain in the outside reference. -/

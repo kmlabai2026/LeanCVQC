@@ -56,6 +56,21 @@ theorem NativePacketReadPath.physicalSuffix_eq_replay {n : ℕ} {m : ℕ → ℕ
       simp only [NativePacketReadPath.passes,hp,true_and,NativePacketReadPath.records,List.foldl_cons,next,replayRecord]
     · simp only [LinearMap.zero_apply,NativePacketReadPath.passes,hp,false_and,if_false]
 
+/-- Two later linear readouts that agree on an accepted private branch
+give the same contribution from its physical path instrument. -/
+theorem NativePacketReadPath.physicalSuffix_readout_congr {n : ℕ} {m : ℕ → ℕ} {A : Type*}
+    [AddCommMonoid A] [Module ℂ A] (R : NativePacketReadPath n m) (k h : ℕ)
+    (pad : FutureUseMasks m k h) (ψ : QState n)
+    (left right : Matrix (Qubits n) (Qubits n) ℂ →ₗ[ℂ] A)
+    (hReadout : R.passes k h pad → left = right) :
+    let ρ := nativePacketPhysicalSuffix m R.step R.msg R.raw R.select R.accept k h pad (Matrix.vecMulVec ψ (star ψ))
+    left ρ = right ρ := by
+  intro ρ
+  by_cases hp : R.passes k h pad
+  · rw [hReadout hp]
+  · have hZero : ρ = 0 := (R.physicalSuffix_eq_replay k h pad ψ).trans (if_neg hp)
+    rw [hZero,map_zero,map_zero]
+
 /-- Apply the exact packet replay to an original arbitrary prover path.
 A successful physical verification check is an equality on that actual
 public trace, with the same literal message and reply bytes at every cut. -/
