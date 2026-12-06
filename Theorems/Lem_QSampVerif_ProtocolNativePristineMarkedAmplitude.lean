@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolNativePristineCenteredAmplitude
 import Theorems.Lem_QSampVerif_NativeSourceCanonicalActualDensity
+import Theorems.Lem_QSampVerif_ProtocolNativePristinePhysicalSource
 
 set_option autoImplicit false
 set_option maxHeartbeats 2200000
@@ -10,7 +11,7 @@ set_option cleanup.letToHave false
 namespace QSampVerif.HNTest.NativeMeasurement
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeFixedTranscript NativeLabel
-open NativeLabel.MarkedSourcePrepass
+open NativeLabel.MarkedSourcePrepass TriorthogonalCCZ
 open scoped Classical
 
 attribute [local irreducible] protocolPreparationFrontSetup protocolRosterPlansFromTape
@@ -134,6 +135,91 @@ theorem protocolNativePristineTailMarkedAmplitude_branchwise
   exact nativeSourceCanonicalPristineLowReadout_congr_density P p N h.2.2.2.2 setup (fun _ => default)
     reference (fun _ => 0) (256*(p.defect : ℝ)) marks.1 marks.2
     (fun _ _ _ _ _ _ _ _ _ => read) (branch setup) (agree setup)
+
+/-- One original public marked term equals the physical Pauli sum on
+the selected source setup, with exact majority, proposed answers and
+minority signs. Each term uses the original verifier's accepted output. -/
+theorem protocolNativePristineTailMarkedAmplitude_pauliReadout
+    {S : QFHEScheme} {b : ℕ} {front prior V : ClassicalVerifier}
+    {suffix setup offset config source : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config source family)
+    (hSuffix : ProtocolNativeSourceSuffixCallbacks S b V suffix offset family)
+    (hCap : V.msgBound = front.msgBound)
+    (hAcceptFront : ∀ lam C tape tr, let x := commonInput lam C
+      (V.output (V.view x tape tr)).isSome = true →
+        (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true)
+    (hNext : ∀ lam C tape tr, let x := commonInput lam C
+      tr.length < front.rounds x → V.next (V.view x tape tr) = front.next (front.view x tape tr))
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Question 9) (width : ℕ) (later : Str)
+    (weight : Qubits width → ℝ)
+    (T : Finset (Fin ((protocolPreparationPublicSetup lam C).side*(protocolPreparationPublicSetup lam C).side)))
+    (f : ↥T → SourceDefectFamily) :
+    let x := commonInput lam C
+    let base := List.replicate (protocolNativeSourceCoinWidth S b lam C) false++later
+    let plans := protocolRosterPlansFromTape lam C (offset x).length base
+    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+    let h := protocolPreparationFrontSetup_valid (family lam C) b lam C (suffix x).length plans
+    let _ : NeZero p.side := ⟨h.2.2.2.1.ne'⟩
+    let hGeo := protocolRosterPlansFromTape_geometry lam C (offset x).length base
+    let hs := (protocolPreparationPublicSetup_sameSizes (family lam C) b lam C (suffix x).length plans hGeo).1
+    let hK := (congrArg (fun n : ℕ => n*n) hs).trans h.2.2.2.2.symm
+    let hSize : mbqcPlanVertices plans ≤ p.side*p.side := by
+      have hVertices : mbqcPlanVertices plans = mbqcVertexCount (protocolPreparationGeometry lam C) :=
+        congrArg mbqcVertexCount hGeo
+      rw [← hs,hVertices]
+      exact protocolPreparationPublic_fits lam C
+    let marks := castSourceFamily hK T f
+    let N := rspAttemptCount p.calibration p.modes.length p.defect
+    let t : ℕ := 256*p.defect
+    let B := Fin N → NativeSourceSetupWithoutTags p.bits
+    let decode (s : Str) := nativeOutputWord width (some s)
+    let physical := protocolNativePristinePhysicalSourceBranch (S := S) front prior V P lam C p N plans hSize later decode weight t
+    let majority := nativeSourceCanonicalMajority (S := S) P p N
+    let answers := nativeSourceCanonicalMarkedAnswers (S := S) P p N h.2.2.2.2 marks.1
+    let phase (T₀ : Finset (RSPTagVertex p.side)) (s : Fin (p.side*p.side) → Bool) :=
+      nativeSourceMinorityPauliSign (nativeSourceMinoritySites p.side T₀ (nativeSourceCopiedOrientation T₀ s))
+    let scale : ℝ := 2^t/(4 : ℝ)^t
+    front.rounds x ≤ prior.rounds x → V.rounds x = prior.rounds x+(targetReadRounds lam C).length →
+    (∀ tape tr, (V.output (V.view x tape tr)).isSome = true →
+      (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true) →
+    (protocolNativePristineTailMarkedAmplitude S b front prior V suffix offset family lam C P reference width later weight T f).re =
+      (Fintype.card B : ℝ)⁻¹ * ∑ setup : B, scale * ∑ b : Bool, ∑ q : Fin t → Fin 4,
+        ∑ word : ↥marks.1 → Qubits 9, ∑ neg : Bool, (if neg then -1 else 1) *
+          (nativeSourceCanonicalPristineLowReadout P p N h.2.2.2.2 setup (fun _ => default) reference (fun _ => 0)
+            t marks.1 marks.2 (fun pick T₀ hFull modes hMarked path hKeep s a log ρ =>
+              if (majority pick T₀ hFull modes hMarked path hKeep s a log ρ,
+                  answers pick T₀ hFull modes hMarked path hKeep s a log ρ, decide (phase T₀ s q = -1)) = (b,word,neg)
+              then physical q pick T₀ hFull modes hMarked path hKeep s a log ρ else 0)).re := by
+  intro x base plans p h side hGeo hs hK hSize marks N t B decode physical majority answers phase scale hTime hClock hPrior
+  let read : NativeSourceCanonicalBranchReader (S := S) P p N ℂ :=
+    fun pick T₀ hFull modes hMarked path hKeep s a log ρ =>
+      let Y := (scale : ℂ)*∑ q, phase T₀ s q*physical q pick T₀ hFull modes hMarked path hKeep s a log ρ
+      if majority pick T₀ hFull modes hMarked path hKeep s a log ρ then star Y else Y
+  have hPlans (log : RSPAttemptLog) (w : Str × Transcript) (hReal :
+      ProtocolSourceLogRealized S p (V.msgBound x) later log w) :
+      plans = protocolRosterPlansFromTape lam C (offset x).length w.1 :=
+    (protocolNativePristineSourceRealized_plans (V := V) hFront lam C later log w hReal).1
+  have hEntry := protocolNativePristinePhysicalSourceBranch_amplitude hFront hSuffix hCap hAcceptFront hNext P lam C
+    plans later decode weight t hPlans hTime hClock hPrior side hSize
+  have hMarkedRead := protocolNativePristineTailMarkedAmplitude_branchwise S b front prior V suffix offset family lam C P
+    reference width later weight T f (fun _ : B => read) (by
+      intro _ pick T₀ hFull modes hMarked path hKeep s a hSmall
+      have hSmall' : tagMinority T₀ (nativeSourceCopiedOrientation T₀ s) < t := by exact_mod_cast hSmall
+      exact hEntry pick T₀ hFull modes hMarked path hKeep s a hSmall'.le)
+  have hCast : (t : ℝ) = 256*(p.defect : ℝ) := by simp [t,Nat.cast_mul]
+  rw [hMarkedRead,Complex.smul_re,Complex.re_sum]
+  simp only [smul_eq_mul]
+  apply congrArg (((Fintype.card B : ℝ)⁻¹) * ·)
+  refine Finset.sum_congr rfl fun setup _ => ?_
+  have hSectors := nativeSourceCanonicalPristineLowReadout_pauliSectors P p N h.2.2.2.2 setup (fun _ => default)
+    reference (fun _ => 0) t marks.1 marks.2 physical
+  have hLow : nativeSourceCanonicalPristineLowReadout P p N h.2.2.2.2 setup (fun _ => default)
+      reference (fun _ => 0) (256*(p.defect : ℝ)) marks.1 marks.2 read =
+      nativeSourceCanonicalPristineLowReadout P p N h.2.2.2.2 setup (fun _ => default)
+        reference (fun _ => 0) t marks.1 marks.2 read := (congrArg (fun η : ℝ =>
+          nativeSourceCanonicalPristineLowReadout P p N h.2.2.2.2 setup (fun _ => default)
+            reference (fun _ => 0) η marks.1 marks.2 read) hCast).symm
+  exact (congrArg Complex.re hLow).trans hSectors
 
 /-- The signed original tail uses exactly the public support sizes and
 the original defect coefficients on every private preparation tape. -/

@@ -81,6 +81,21 @@ def nativeSourceGraphSpectatorKet
   let tag (p : RSPTagVertex r × Fin 8) := nativeOrientedLabelKet (s p.1) (label p.1 p.2.succ)
   fun p => (∏ i, comp i (p.1 i)) * (ψ₀ p.2.1 * ∏ j, tag j (p.2.2 j))
 
+/-- Replacing the first computation descriptions on the graph prefix
+preserves the original spectator, which reads the computation labels
+beyond the graph and all original checked tag labels. -/
+theorem nativeSourceGraphSpectatorKet_congr
+    (hFit : m ≤ r*r) (marks : Finset (RSPTagVertex r)) (s : RSPTagVertex r → Bool)
+    (left right : RSPTagVertex r → Fin 9 → Axis × Bool) (ψ₀ : QState n)
+    (hUnused : ∀ i : Fin (r*r-m),
+      let v := nativeSourceGraphPrefixAddresses hFit (.inr i)
+      left v 0 = right v 0)
+    (hTag : ∀ v (j : Fin 8), left v j.succ = right v j.succ) :
+    nativeSourceGraphSpectatorKet hFit marks s left ψ₀ = nativeSourceGraphSpectatorKet hFit marks s right ψ₀ := by
+  funext p
+  unfold nativeSourceGraphSpectatorKet
+  simp only [hUnused,hTag]
+
 /-- The exact original source graph reference is a normalized pure
 spectator when the original source prover starts in a normalized ket.
 Private computation pads appear only in the explicitly retained graph. -/

@@ -18,6 +18,18 @@ def computationSiteLabel (w : Axis) (b : Bool) : RSPComputationLabel :=
 theorem computationSiteLabel_record (p : RSPRetainedPreparation) :
     computationSiteLabel (p.axes 0) (p.label 0) = rspComputationLabel p := rfl
 
+/-- At a fixed original preparation mode, the clear computation ket
+is independent of the private first-axis coin and reply. -/
+theorem computationSiteLabel_unpadded_axis (mode : RSPComputationMode) (choice : Fin 4) (answer : Bool) :
+    (computationSiteLabel (mode.axis choice) answer).unpadded =
+      (computationSiteLabel (mode.axis 0) false).unpadded := by
+  cases mode
+  · rfl
+  · have h (c : Fin 4) (a : Bool) : computationSiteLabel (RSPComputationMode.equatorial.axis c) a =
+        .equatorial (rspEquatorPhase c a) := rspComputationLabel_equatorial ⟨0, fun _ => _, fun _ => a⟩ c rfl
+    rw [h,h]
+    rfl
+
 def RSPComputationLabel.conjugate : RSPComputationLabel → RSPComputationLabel
   | .computational b => .computational b
   | .equatorial u => .equatorial (-u)
