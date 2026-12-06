@@ -18,6 +18,31 @@ attribute [local irreducible] originalNodeRetainedTapeEquiv originalNodeUsePads 
 private abbrev Rounds := cczDistillationNodeRounds
 private abbrev Labels := (Fin 14 → UseDecodedRecord) × (Fin 11 → BellLabel)
 
+/-- Read the original clipped replies from the same adaptive native
+path used by its strict guard and full ciphertext replay. -/
+theorem originalNodeClippedReplies_adaptive {v depth ambient : ℕ} (R : NativeCCZRun v depth ambient)
+    (P : Prover) (next : Transcript → Str) (start cap : ℕ) (prior : Transcript)
+    (j : Fin (cczRootJobIndices R.jobs).length) (node : CCZTreeNode depth) :
+    let rank := (R.literalForestNodeEquiv (j,node)).val
+    let begin := start+rank*Rounds
+    prior.length = begin → ∀ a : Path P begin Rounds,
+      let τ := adaptiveResourceHistory P next begin Rounds a prior
+      let F := originalNodeFieldSuffix (NativePacketPathFields.adaptive P next begin Rounds a prior) 0
+      ∀ k : Fin Rounds, R.acceptedNodeClippedReplies start cap τ j node k = (List.ofFn (F.raw k.val)).take cap := by
+  intro rank begin hPrior a τ F k
+  let fields := NativePacketPathFields.adaptive P next begin Rounds a prior
+  have h := NativePacketPathFields.adaptive_raw_at P next begin Rounds a prior k.val k.isLt
+  dsimp only at h
+  change _ = (τ.getD (prior.length+k.val) ([],[])).2 at h
+  have hFields : List.ofFn (F.raw k.val) = List.ofFn (fields.raw k.val) :=
+    congrArg (fun i => List.ofFn (fields.raw i)) (Nat.zero_add k.val)
+  rw [hFields,show List.ofFn (fields.raw k.val) = _ from h,List.getD_eq_getElem?_getD,hPrior]
+  have hi : start+(rank*Rounds+k.val) = begin+k.val := (Nat.add_assoc ..).symm
+  change (((τ[start+(rank*Rounds+k.val)]?).map Prod.snd).getD []).take cap =
+    ((τ[begin+k.val]?.getD ([],[])).2).take cap
+  rw [hi]
+  cases τ[begin+k.val]? <;> rfl
+
 /-- On a fixed literal raw node path, condition the original admitted
 readout on its selected members and its surviving pad. The unique
 passing decoded refinement gives exactly that same physical density. -/
@@ -71,20 +96,7 @@ theorem originalNodeRetainedKeyReadout_eq {v depth ambient lam reports : ℕ} {C
     rw [← hPrior]
     exact List.take_append_length
   have hAt : R.stateAt split tracks start cap (τ.take (start+rank*Rounds)) = some seed := hTakeStart.symm ▸ hSeed
-  have hRaw (k : Fin Rounds) : R.acceptedNodeClippedReplies start cap τ j node k =
-      (List.ofFn (F.raw k.val)).take cap := by
-    let fields := NativePacketPathFields.adaptive prover next begin Rounds a prior
-    have h := NativePacketPathFields.adaptive_raw_at prover next begin Rounds a prior k.val k.isLt
-    dsimp only at h
-    change _ = (τ.getD (prior.length+k.val) ([],[])).2 at h
-    have hFields : List.ofFn (F.raw k.val) = List.ofFn (fields.raw k.val) :=
-      congrArg (fun i => List.ofFn (fields.raw i)) (Nat.zero_add k.val)
-    rw [hFields,show List.ofFn (fields.raw k.val) = _ from h,List.getD_eq_getElem?_getD,hPrior]
-    have hi : start+(rank*Rounds+k.val) = begin+k.val := (Nat.add_assoc ..).symm
-    change (((τ[start+(rank*Rounds+k.val)]?).map Prod.snd).getD []).take cap =
-      ((τ[begin+k.val]?.getD ([],[])).2).take cap
-    rw [hi]
-    cases τ[begin+k.val]? <;> rfl
+  have hRaw := R.originalNodeClippedReplies_adaptive prover next start cap prior j node hPrior a
   have hGuard : admissible ↔ ∃ b : Labels, pick b ∧ guard b := by
     constructor
     · rintro ⟨s,hs,hm,hk⟩

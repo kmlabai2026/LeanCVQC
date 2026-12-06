@@ -24,6 +24,52 @@ private abbrev Inactive (v : ℕ) := OriginalDecoderInactiveSlot → Pad (Positi
 
 attribute [local irreducible] originalNodeRetainedTapeEquiv nativeCCZOriginalLayerTapeEquiv
 
+/-- Original strict key decoding reads the scheduled lengths and raw
+words independently of the verifier commands carried by the fields. -/
+theorem originalNodeTapeGuards_changeMessage {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (F : NativePacketPathFields n) (msg : ℕ → Str) (k : OriginalKeys v) (b : Labels) :
+    originalNodeTapeGuards π split tr cap {F with msg := msg} k.1 k.2.1 k.2.2 b =
+      originalNodeTapeGuards π split tr cap F k.1 k.2.1 k.2.2 b := by
+  cases F
+  rfl
+
+/-- Inverting the original node pad tape, its three chronological
+read masks determine all strict guards. The outgoing retained pad and
+both retired key fibers are independent of those guard decisions. -/
+theorem originalNodeTapeGuards_retainedTape {v n : ℕ}
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (F : NativePacketPathFields n) (b : Labels) (u : Use v) (s : SynWord v × SynWord v)
+    (d : OriginalDecoderPauliTape v) (r : Lower v) (i : Inactive v) (l : RegisterKeys v 3) :
+    let p := (originalNodeRetainedTapeEquiv π split tr b.1 b.2).symm (u,s,d,r,i,l)
+    originalNodeTapeGuards π split tr cap F p.1 p.2.1 p.2.2 b ↔
+      (nativeCCZOriginalLayerReadPath cap (originalNodeFieldSuffix F 1) π split tr b.1).passes 0 Cuts u ∧
+      (36*(3*7^v) ≤ ((List.ofFn (F.raw 141)).take cap).length ∧
+        zeroSyndromeAccepted v π ((nativeOriginalSyndromeMaskEquiv v).symm s)
+          (nativeOriginalSyndromeWord v (nativeOriginalSyndromeSelector v cap (F.raw 141)))) ∧
+      (originalDecoderLiteralReadPath cap (originalNodeFieldSuffix F 143) π b.2).passes 0 11 d := by
+  intro p
+  let E := originalNodeRetainedTapeEquiv π split tr b.1 b.2
+  let M := nativeCCZOriginalLayerTapeEquiv π split tr b.1
+  let K := nodeSyndromeInputKeyEquiv v ((M p.1).2.1,p.2.1)
+  have he : E p = (u,s,d,r,i,l) := E.apply_symm_apply _
+  have hRead := originalNodeRetainedTape_readMasks π split tr b.1 b.2 p
+  have hp := originalNodePauliTapeEquiv_apply π split tr b.1 p.1 p.2.1 p.2.2
+  dsimp only at hRead hp
+  have hSyn : (nativeOriginalSyndromeMaskEquiv v) (syndromeReportKeys (runSyndromeKeys K)) = s := by
+    have hs : (E p).2.1 = s := by rw [he]
+    refine Eq.trans ?_ (hRead.2.1.symm.trans hs)
+    unfold K
+    rw [nodeSyndromeInputKeyEquiv_apply,hp]
+  have hSyn' : syndromeReportKeys (runSyndromeKeys K) = (nativeOriginalSyndromeMaskEquiv v).symm s :=
+    (nativeOriginalSyndromeMaskEquiv v).eq_symm_apply.mpr hSyn
+  change ((nativeCCZOriginalLayerReadPath cap (originalNodeFieldSuffix F 1) π split tr b.1).passes 0 Cuts (E p).1 ∧
+    originalNodeSyndromePasses π cap F K ∧
+    (originalDecoderLiteralReadPath cap (originalNodeFieldSuffix F 143) π b.2).passes 0 11 (E p).2.2.1) ↔ _
+  rw [he]
+  unfold originalNodeSyndromePasses
+  rw [hSyn']
+
 /-- One clear refinement of the original guarded node on the physical
 ciphertext workspace. All complete native replies remain unchanged. -/
 noncomputable def originalNodeRefinedPhysicalDensity {v n : ℕ}

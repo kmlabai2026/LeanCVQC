@@ -97,6 +97,35 @@ def NativePacketPathFields.adaptive (P : Prover) (next : Transcript → Str) (st
     (a : Path P start h) (tr : Transcript) : NativePacketPathFields P.n :=
   NativePacketPathFields.fromRecords (adaptiveRecords P next start h a tr)
 
+/-- For a fixed original path, changing the adaptive sender or prior
+preserves all scheduled steps and complete raw response words. -/
+theorem NativePacketPathFields.adaptive_changeMessage (P : Prover) (next other : Transcript → Str) (start h : ℕ)
+    (a : Path P start h) (tr tr' : Transcript) :
+    let X := NativePacketPathFields.adaptive P next start h a tr
+    let Y := NativePacketPathFields.adaptive P other start h a tr'
+    {X with msg := Y.msg} = Y := by
+  intro X Y
+  let takeRaw (r : RoundRecord P.n) := (r.1,r.2.2)
+  have hRaw : (adaptiveRecords P next start h a tr).map takeRaw =
+      (adaptiveRecords P other start h a tr').map takeRaw := by
+    induction h generalizing start tr tr' with
+    | zero => rfl
+    | succ h ih =>
+      obtain ⟨a,tail⟩ := a
+      simp only [adaptiveRecords,List.map_cons,takeRaw]
+      exact congrArg (List.cons (P.steps[start]?,reply P.steps[start]? a)) (ih (start+1) tail _ _)
+  let l := adaptiveRecords P next start h a tr
+  let r := adaptiveRecords P other start h a tr'
+  let fallback : RoundRecord P.n := (none,[],[])
+  have he : (fun k => takeRaw (l.getD k fallback)) = (fun k => takeRaw (r.getD k fallback)) := by
+    funext k
+    have hh := congrArg (fun (q : List (Option (RoundStep P.n) × Str)) => q.getD k (takeRaw fallback)) hRaw
+    simpa only [List.getD_map] using hh
+  let make (data : ℕ → Option (RoundStep P.n) × Str) (msg : ℕ → Str) : NativePacketPathFields P.n :=
+    ⟨fun k => (data k).1.getD ⟨[],[],[]⟩,msg,fun k j => (data k).2.getD j.val false⟩
+  change make (fun k => takeRaw (l.getD k fallback)) Y.msg = make (fun k => takeRaw (r.getD k fallback)) Y.msg
+  exact congrArg (make · Y.msg) he
+
 /-- The adaptive field reader uses the actual scheduled step, with the
 empty response clock only when the original schedule has run out. -/
 theorem NativePacketPathFields.adaptive_step (P : Prover) (next : Transcript → Str) (start h : ℕ)
