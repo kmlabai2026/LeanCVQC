@@ -9,22 +9,23 @@ namespace QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath
 open QAlgorithms QAlgorithms.Complexity NativeMeasurement
 open scoped Classical
 
-/-- In the original source schedule the score and the public Bell
-question are constant when only fresh retained answers are resampled.
-The exact retained attempt addresses and all test openings are shared. -/
-theorem withFreshLabels_score_bellQuestion
+/-- Changing retained first requests and fresh retained answers keeps
+the score and public Bell question if the original keep schedule,
+test requests and test openings agree. -/
+theorem withFreshLabels_score_bellQuestion_of_requests
     {P : Prover} {S : QFHEScheme} {κ L : ℕ} {windows : RSPKeepWindows}
     {family : Fin windows.before.length → Option SourceDefectFamily}
     (p : NativeSourceLowFixedPath P S κ L windows family) (C₀ d K N r : ℕ)
     (hClock : windows.flatten = List.range N)
     (hKeep : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares p.request) K N)
     (request : ℕ → RSPAttemptRequest) (fresh : ∀ i, NativeSourceLowFreshLabel (family i))
-    (hReq : p.request = request) :
+    (hReq : sourceRequestPrepares p.request = sourceRequestPrepares request)
+    (hTest : ∀ j, sourceRequestPrepares p.request j = false → p.request j = request j) :
     let q := p.withFreshLabels request fresh
     rspAttemptChecks C₀ d K (q.log K) = rspAttemptChecks C₀ d K (p.log K) ∧
       rspVerifierTagMessage r (q.log K) = rspVerifierTagMessage r (p.log K) := by
   intro q
-  have hQReq : q.request = p.request := hReq.symm
+  have hQReq : sourceRequestPrepares q.request = sourceRequestPrepares p.request := hReq.symm
   have hPrep (i : Fin windows.before.length) : sourceRequestPrepares p.request (windows.before.get i).2 = true := by
     have hMem : (windows.before.get i).2 ∈ rspKeptIndices (sourceRequestPrepares p.request) K N := by
       rw [← hKeep]
@@ -39,13 +40,14 @@ theorem withFreshLabels_score_bellQuestion
     hOpenL.trans ((p.withFreshLabels_openings request fresh).trans hOpenR.symm)
   have hCounts := nativeSourceOpenedRows_sameCounts K N p.decode q.request p.request rowsL rowsR
     (hClockL.trans hClock) (hClockR.trans hClock) hOpen hValidL hValidR
-    (congrArg sourceRequestPrepares hQReq) (fun i _ => congrFun hQReq i)
+    hQReq (fun i hi => (hTest i ((congrFun hQReq i).symm.trans hi)).symm)
   dsimp only at hCounts
   rw [hRecordsL,hRecordsR] at hCounts
   let leftLog := q.log K
   let rightLog := p.log K
   change (leftLog.attempts,leftLog.tests,leftLog.wins) = (rightLog.attempts,rightLog.tests,rightLog.wins) at hCounts
-  have hAttempts (w : NativeSourceLowFixedPath P S κ L windows family) (hw : w.request = p.request) :
+  have hAttempts (w : NativeSourceLowFixedPath P S κ L windows family)
+      (hw : sourceRequestPrepares w.request = sourceRequestPrepares p.request) :
       ((w.log K).retained.reverse.map fun row => unary row.attempt) = (windows.before.map Prod.snd).map unary := by
     have hLen : w.trailing.1.length = N := by rw [w.shape.2,hClock,List.length_range]
     change ((nativeSourceGroupedLog K w.request w.trailing.1).retained.reverse.map fun row => unary row.attempt) = _
@@ -62,18 +64,37 @@ theorem withFreshLabels_score_bellQuestion
   · unfold rspVerifierTagMessage
     rw [hAddr]
 
-/-- The original private Bell check uses the retained tag ports only.
-Resampling the computation coordinate in each raw row therefore keeps
-its verdict on every original Bell reply, also after the checked tag
-assignment is inserted. -/
-theorem withFreshLabels_tagParity
+/-- In the original source schedule the score and public Bell question
+are constant when only fresh retained answers are resampled. -/
+theorem withFreshLabels_score_bellQuestion
+    {P : Prover} {S : QFHEScheme} {κ L : ℕ} {windows : RSPKeepWindows}
+    {family : Fin windows.before.length → Option SourceDefectFamily}
+    (p : NativeSourceLowFixedPath P S κ L windows family) (C₀ d K N r : ℕ)
+    (hClock : windows.flatten = List.range N)
+    (hKeep : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares p.request) K N)
+    (request : ℕ → RSPAttemptRequest) (fresh : ∀ i, NativeSourceLowFreshLabel (family i))
+    (hReq : p.request = request) :
+    let q := p.withFreshLabels request fresh
+    rspAttemptChecks C₀ d K (q.log K) = rspAttemptChecks C₀ d K (p.log K) ∧
+      rspVerifierTagMessage r (q.log K) = rspVerifierTagMessage r (p.log K) :=
+  p.withFreshLabels_score_bellQuestion_of_requests C₀ d K N r hClock hKeep request fresh
+    (congrArg sourceRequestPrepares hReq) (fun i _ => congrFun hReq i)
+
+/-- The original private Bell check is determined by the retained tag
+ports and the original keep schedule. Resampling the computation axes
+and first answers preserves every Bell verdict on the same checked tags. -/
+theorem withFreshLabels_tagParity_of_requests
     {P : Prover} {S : QFHEScheme} {κ L r N : ℕ} [NeZero r] {windows : RSPKeepWindows}
     {family : Fin windows.before.length → Option SourceDefectFamily}
     (p : NativeSourceLowFixedPath P S κ L windows family) (hLen : windows.before.length = r*r)
     (hClock : windows.flatten = List.range N)
     (hKeep : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares p.request) (r*r) N)
     (request : ℕ → RSPAttemptRequest) (fresh : ∀ i, NativeSourceLowFreshLabel (family i))
-    (hReq : p.request = request) (marks : Finset (RSPTagVertex r))
+    (hReq : sourceRequestPrepares p.request = sourceRequestPrepares request)
+    (hAxes : ∀ (i : Fin windows.before.length) (j : Fin 8),
+      sourceRequestAxes (request (windows.before.get i).2) j.succ =
+        sourceRequestAxes (p.request (windows.before.get i).2) j.succ)
+    (marks : Finset (RSPTagVertex r))
     (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) (reply : Str) :
     let q := p.withFreshLabels request fresh
     (∀ (i : Fin windows.before.length) (j : Fin 8),
@@ -82,7 +103,7 @@ theorem withFreshLabels_tagParity
     rspTagReplyAccepted r ((q.log (r*r)).withCheckedTags r marks a) reply =
       rspTagReplyAccepted r ((p.log (r*r)).withCheckedTags r marks a) reply := by
   intro q hTagAnswers
-  have hQReq : q.request = p.request := hReq.symm
+  have hQReq : sourceRequestPrepares q.request = sourceRequestPrepares p.request := hReq.symm
   have hKeepQ : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares q.request) (r*r) N := by
     rw [hQReq]
     exact hKeep
@@ -100,10 +121,30 @@ theorem withFreshLabels_tagParity
         nativeSourceLowActiveKeptLabel (family i) (q.raw i).2 j.succ) =
         (sourceRequestAxes (p.request (windows.before.get i).2) j.succ,
           nativeSourceLowActiveKeptLabel (family i) (p.raw i).2 j.succ)
-      rw [hQReq,hTagAnswers i j]
+      exact Prod.ext (hAxes i j) (hTagAnswers i j)
     rw [RSPAttemptLog.withCheckedTags_tag r marks (q.log (r*r)) a hQ,
       RSPAttemptLog.withCheckedTags_tag r marks (p.log (r*r)) a hP,hLabel]
   unfold rspTagReplyAccepted
   rw [hTags]
+
+/-- Fresh retained answers leave the original private Bell verdict
+fixed when the retained requests are shared. -/
+theorem withFreshLabels_tagParity
+    {P : Prover} {S : QFHEScheme} {κ L r N : ℕ} [NeZero r] {windows : RSPKeepWindows}
+    {family : Fin windows.before.length → Option SourceDefectFamily}
+    (p : NativeSourceLowFixedPath P S κ L windows family) (hLen : windows.before.length = r*r)
+    (hClock : windows.flatten = List.range N)
+    (hKeep : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares p.request) (r*r) N)
+    (request : ℕ → RSPAttemptRequest) (fresh : ∀ i, NativeSourceLowFreshLabel (family i))
+    (hReq : p.request = request) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) (reply : Str) :
+    let q := p.withFreshLabels request fresh
+    (∀ (i : Fin windows.before.length) (j : Fin 8),
+      nativeSourceLowActiveKeptLabel (family i) (q.raw i).2 j.succ =
+        nativeSourceLowActiveKeptLabel (family i) (p.raw i).2 j.succ) →
+    rspTagReplyAccepted r ((q.log (r*r)).withCheckedTags r marks a) reply =
+      rspTagReplyAccepted r ((p.log (r*r)).withCheckedTags r marks a) reply :=
+  p.withFreshLabels_tagParity_of_requests hLen hClock hKeep request fresh (congrArg sourceRequestPrepares hReq)
+    (fun i j => congrArg (fun f => sourceRequestAxes (f (windows.before.get i).2) j.succ) hReq.symm) marks a reply
 
 end QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath

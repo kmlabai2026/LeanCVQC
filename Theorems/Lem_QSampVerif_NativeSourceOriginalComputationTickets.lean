@@ -105,6 +105,27 @@ theorem nativeSourceOriginalComputationSetup_controls
     have hChoice : rspIndexedChoice C₀ modes.length d (coins left) = rspIndexedChoice C₀ modes.length d (coins right) := hPick
     rw [hChoice,hLocal]
 
+/-- The original retained tag coordinates stay fixed when fresh
+first computation axes are supplied from the same keep/test tape. -/
+theorem nativeSourceOriginalComputationSetup_tagAxes
+    {S : QFHEScheme} {κ L bits N : ℕ}
+    (bg : Fin N → SourceKeepTest bits) (left right : Fin N → Qubits 2)
+    (tags : Fin N → Fin 8 → Axis) (cipher : Fin N → RSPAttemptCipherCoins S κ L)
+    (C₀ d : ℕ) (modes : List RSPComputationMode) :
+    let coins (q : Fin N → Qubits 2) :=
+      rspSourceSectionCoins (nativeSourceSetupFromTagAxes bits N (fun i => (bg i,q i)) tags) cipher
+    let request (q : Fin N → Qubits 2) := rspIndexedRequest C₀ d modes (coins q)
+    ∀ i (j : Fin 8), sourceRequestAxes (request left i) j.succ = sourceRequestAxes (request right i) j.succ := by
+  intro coins request i j
+  have hData : ((coins left i).keep,(coins left i).test,(coins left i).tags) =
+      ((coins right i).keep,(coins right i).test,(coins right i).tags) := by
+    unfold coins rspSourceSectionCoins
+    split <;> rfl
+  obtain ⟨hKeep,hTest,hTag⟩ := by simpa only [Prod.mk.injEq] using hData
+  unfold request rspIndexedRequest rspAttemptRequestAtCount
+  rw [hKeep,hTest,hTag]
+  split <;> rfl
+
 /-- Give the actual kept first-axis seed together with its proposed
 first answer and the original post-source four-bit seed the uniform
 long-key coordinates used by the original preparation. In the

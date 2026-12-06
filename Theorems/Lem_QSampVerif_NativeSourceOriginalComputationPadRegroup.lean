@@ -74,6 +74,34 @@ theorem nativeSourceComputationKeyRegroup_description (computational : Bool) (q 
     rw [h]
     cases q.1.2 <;> decide
 
+/-- Recover the original first request axis and first reply from its
+long key and preparation mode. -/
+def nativeSourceComputationKeyAxisReply (computational : Bool) (key : Key) : Axis × Bool :=
+  if computational then (Z,decide (key.1 = 1))
+  else
+    let first := rspEquatorPhaseEquiv.symm (equatorPadExponent key.1 key.2)
+    (RSPComputationMode.equatorial.axis first.1,first.2)
+
+theorem nativeSourceComputationKeyRegroup_axisReply (computational : Bool) (q : SourcePadTicket) :
+    let mode := if computational then RSPComputationMode.computational else .equatorial
+    nativeSourceComputationKeyAxisReply computational (nativeSourceComputationKeyRegroup computational q).1 =
+      (mode.axis (bitsEquivFin 2 q.1.1),q.1.2) := by
+  intro mode
+  let k := (nativeSourceComputationKeyRegroup computational q).1
+  have h := nativeSourceComputationKeyRegroup_description computational q
+  change nativeSourceComputationTicketLabel computational q =
+    (if computational then .computational (decide (k.1 = 1)) else .equatorial (equatorPadExponent k.1 k.2)) at h
+  cases computational
+  · have he : rspEquatorPhase (bitsEquivFin 2 q.1.1) q.1.2 = equatorPadExponent k.1 k.2 :=
+      RSPComputationLabel.equatorial.inj h
+    change (RSPComputationMode.equatorial.axis (rspEquatorPhaseEquiv.symm (equatorPadExponent k.1 k.2)).1,
+      (rspEquatorPhaseEquiv.symm (equatorPadExponent k.1 k.2)).2) = _
+    rw [← he]
+    exact congrArg (fun v => (RSPComputationMode.equatorial.axis v.1,v.2))
+      (rspEquatorPhaseEquiv.symm_apply_apply (bitsEquivFin 2 q.1.1,q.1.2))
+  · have he : q.1.2 = decide (k.1 = 1) := RSPComputationLabel.computational.inj h
+    exact congrArg (fun v => (Z,v)) he.symm
+
 /-- Every addressed active retained source call uses a distinct
 uniform pad. The first-axis, answer and graph seed regrouping
 preserves the whole original spare coin table. -/
@@ -87,6 +115,20 @@ theorem nativeSourceComputationKeyTableRegroup_key {J : Type} (mode : J → Bool
     (nativeSourceComputationKeyTableRegroup mode q).1 = fun j =>
       rspInitialPadKeyOfCoins (nativeSourceComputationTicketLabel (mode j) (q j)) (q j).2 :=
   funext (fun j => nativeSourceComputationKeyRegroup_key (mode j) (q j))
+
+/-- Every inverse of the same initial long key book supplies the same
+actual first requests and replies at the original graph positions. -/
+theorem nativeSourceComputationKeyTableRegroup_inverseAxisReply {J : Type} (mode : J → Bool)
+    (key : J → Key) (spare : ∀ j, SourcePadSpare (mode j)) (j : J) :
+    let q := (nativeSourceComputationKeyTableRegroup mode).symm (key,spare) j
+    let slot := if mode j then RSPComputationMode.computational else .equatorial
+    (slot.axis (bitsEquivFin 2 q.1.1),q.1.2) = nativeSourceComputationKeyAxisReply (mode j) (key j) := by
+  intro q slot
+  let E := nativeSourceComputationKeyTableRegroup mode
+  have hKey : (nativeSourceComputationKeyRegroup (mode j) q).1 = key j :=
+    congrFun (congrArg Prod.fst (E.apply_symm_apply (key,spare))) j
+  exact (nativeSourceComputationKeyRegroup_axisReply (mode j) q).symm.trans
+    (congrArg (nativeSourceComputationKeyAxisReply (mode j)) hKey)
 
 /-- The real original early/late private computation coordinates
 give the exact joint uniform initial long key book, with the original
@@ -207,6 +249,42 @@ theorem nativeSourceComputationKeyTableRegroup_markedAverage {J : Type} {Y : Typ
       simp only [← Finset.smul_sum,smul_smul]
       rw [mul_comm ((Fintype.card Ax : ℂ)⁻¹) ((2 : ℂ)^T.card)]
 
+/-- A readout using the original first requests and replies can
+enforce the marked-answer condition directly on the uniform key book. -/
+theorem nativeSourceComputationKeyTableRegroup_markedKeyAverage {J : Type} {Y : Type*} [Fintype J]
+    [AddCommMonoid Y] [Module ℂ Y] (mode : J → Bool) (T : Finset J) (word : ↥T → Bool)
+    (read : (J → Key) → Y) :
+    let A := {j : J // j ∉ T} → Bool
+    let E := nativeSourceComputationKeyTableRegroup mode
+    let ticket (axis : J → Qubits 2) (free : A) (pad : J → Qubits 4) : J → SourcePadTicket :=
+      fun j => ((axis j,nativeSourceComputationMarkedAnswers T word free j),pad j)
+    (Fintype.card (J → Qubits 2) : ℂ)⁻¹ • ∑ axis : J → Qubits 2,
+      (Fintype.card A : ℂ)⁻¹ • ∑ free : A,
+        (Fintype.card (J → Qubits 4) : ℂ)⁻¹ • ∑ pad : J → Qubits 4, read (E (ticket axis free pad)).1 =
+    (2 : ℂ)^T.card • ((Fintype.card (J → Key) : ℂ)⁻¹ • ∑ key : J → Key,
+      if (fun j : ↥T => (nativeSourceComputationKeyAxisReply (mode j) (key j)).2) = word then read key else 0) := by
+  intro A E ticket
+  let F := Equiv.piEquivPiSubtypeProd (fun j => j ∈ T) (fun _ => Bool)
+  let Spare := ∀ j, SourcePadSpare (mode j)
+  let keyWord (key : J → Key) (j : ↥T) := (nativeSourceComputationKeyAxisReply (mode j) (key j)).2
+  have hWord (key : J → Key) (spare : Spare) :
+      (F (fun j => ((E.symm (key,spare)) j).1.2)).1 = keyWord key := by
+    funext j
+    exact congrArg Prod.snd (nativeSourceComputationKeyTableRegroup_inverseAxisReply mode key spare j.val)
+  have h := nativeSourceComputationKeyTableRegroup_markedAverage mode T word (fun key (_ : Spare) => read key)
+  refine h.trans (congrArg (((2 : ℂ)^T.card) • ·) (congrArg (((Fintype.card (J → Key) : ℂ)⁻¹) • ·) ?_))
+  refine Finset.sum_congr rfl fun key _ => ?_
+  let v := if keyWord key = word then read key else 0
+  have hCard : (Fintype.card Spare : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  change (Fintype.card Spare : ℂ)⁻¹ • ∑ spare : Spare, (if
+    (F (fun j => (E.symm (key,spare) j).1.2)).1 = word then read key else 0) = v
+  calc
+    _ = (Fintype.card Spare : ℂ)⁻¹ • ∑ _ : Spare, v := by
+      apply congrArg (((Fintype.card Spare : ℂ)⁻¹) • ·)
+      refine Finset.sum_congr rfl fun spare _ => ?_
+      exact congrArg (fun w => if w = word then read key else 0) (hWord key spare)
+    _ = v := by
+      rw [Finset.sum_const,Finset.card_univ,← Nat.cast_smul_eq_nsmul ℂ,smul_smul,inv_mul_cancel₀ hCard,one_smul]
 
 end
 
