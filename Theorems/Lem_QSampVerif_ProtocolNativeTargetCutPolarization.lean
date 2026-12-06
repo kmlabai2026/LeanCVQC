@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_ProtocolNativeTargetCutDensity
 import Theorems.Lem_QSampVerif_ProtocolNativePristineTargetCuts
+import Theorems.Lem_QSampVerif_ProtocolNativeGroupedConjugation
 import Theorems.Lem_QSampVerif_NativeQPIPSecretAverage
 
 set_option autoImplicit false
@@ -49,6 +50,31 @@ theorem protocolNativeTargetCutOutput_weighted {O : Type*} [Fintype O] [Decidabl
       ∑ o, (weight o : ℂ) * protocolNativeTargetCutOutput front prior V P lam C tape start history decode ρ o := by
   simp only [protocolNativeTargetCutOutput_apply, Finset.mul_sum]
   rw [protocolNativeTargetCutTransfer_weighted, Finset.sum_comm]
+
+/-- Changing the majority orientation conjugates the entire signed
+output on the original transcript, including both literal guards. -/
+theorem protocolNativeTargetCutOutput_conjugated {O : Type*} [Fintype O] [DecidableEq O]
+    (front prior V : ClassicalVerifier) (P : Prover) (lam : ℕ) (C : TargetCircuit)
+    (tape : Str) (start : ℕ) (history : Transcript) (decode : Str → Option O)
+    (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ) (o : O) :
+    let x := commonInput lam C
+    history.length = start → start ≤ front.rounds x → front.rounds x ≤ prior.rounds x →
+    V.rounds x = prior.rounds x+(targetReadRounds lam C).length →
+    (∀ τ, (V.output (V.view x tape τ)).isSome = true →
+      (front.output (front.view x tape (τ.take (front.rounds x)))).isSome = true) →
+    (∀ τ, (V.output (V.view x tape τ)).isSome = true →
+      (prior.output (prior.view x tape (τ.take (prior.rounds x)))).isSome = true) →
+    protocolNativeTargetCutOutput front prior V P.conjugated lam C tape start history decode (ρ.map star) o =
+      star (protocolNativeTargetCutOutput front prior V P lam C tape start history decode ρ o) := by
+  intro x hHistory hStart hTime hClock hFront hPrior
+  let weight (i : O) : ℝ := if i = o then 1 else 0
+  have hCut (Q : Prover) := protocolNativeWeightedTargetCuts_eq_literal front prior V Q lam C tape start history decode
+    weight hHistory hStart hTime hClock hFront hPrior
+  change (protocolNativeWeightedTargetCuts front prior V P.conjugated lam C tape start history decode weight * ρ.map star).trace =
+    star (protocolNativeWeightedTargetCuts front prior V P lam C tape start history decode weight * ρ).trace
+  rw [← hCut P.conjugated, ← hCut P, nativeAcceptedWeightedEffect_conjugated, ← nativeMatrix_mapStar_mul]
+  simp only [Matrix.trace, Matrix.diag, Matrix.map_apply]
+  exact (map_sum (starRingEnd ℂ) _ Finset.univ).symm
 
 /-- Read the original grouped source log through the very same linear
 continuation. An unrealizable log contributes zero to every word. -/

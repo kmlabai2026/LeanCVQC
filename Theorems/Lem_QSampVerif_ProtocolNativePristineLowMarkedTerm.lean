@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_ProtocolNativePristineLowAverage
 import Theorems.Lem_QSampVerif_NativeSourceCanonicalLowPayoffs
 import Theorems.Lem_QSampVerif_NativeSourceLowWindowCompensator
 import Theorems.Lem_QSampVerif_ProtocolNativeCheckedOrientationOutput
+import Theorems.Lem_QSampVerif_NativeSourceMajorityInput
 
 set_option autoImplicit false
 set_option maxRecDepth 13300
@@ -63,25 +64,147 @@ noncomputable def nativeSourceCanonicalPristineLowParts {S : QFHEScheme}
       nativeSourcePristineLowParts P S p.security p.depth pick reference marks hFull (sourceFirstDecoder p.evalCode)
         kept req hReq input hInput t effect modes hMarked initial
 
-/-- The signed low term exposes each admitted raw orientation and its
-checked labels before applying the complex terminal trace. -/
+/-- Each admitted raw orientation carries the original retained path,
+the agreement of its marked sites, and its complete checked labels. -/
+abbrev NativeSourceCanonicalBranchReader {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (B : Type*) :=
+  ∀ (pick : ℕ → Bool) (marks : Finset (RSPTagVertex p.side))
+    (hFull : (rspSourceKeepWindows pick (p.side*p.side) N).before.length = p.side*p.side)
+    (modes : Fin (rspSourceKeepWindows pick (p.side*p.side) N).before.length → Option SourceDefectFamily)
+    (_hMarked : ∀ i, (modes i).isSome = true ↔ (nativeSourcePristineRetainedOrder pick hFull).symm i ∈ marks)
+    (path : NativeSourceLowFixedPath P S p.security p.depth (rspSourceKeepWindows pick (p.side*p.side) N) modes),
+  p.side*p.side ≤ (path.log (p.side*p.side)).retained.length →
+  (Fin (p.side*p.side) → Bool) → (Fin (NativeSourceCheckedCount p.side marks) → RSPTagPairLabel) →
+  RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ → B
+
+/-- Sum the low source term before evaluating its terminal trace. -/
 noncomputable def nativeSourceCanonicalPristineLowReadout {S : QFHEScheme} {B : Type*} [AddCommMonoid B] [Module ℝ B]
     (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
     (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
     (reference : Question 9) (anchor : Fin N → Fin 9) (t : ℝ) (T : Finset (Fin p.modes.length))
-    (f : ↥T → SourceDefectFamily)
-    (read : ∀ (pick : ℕ → Bool) (marks : Finset (RSPTagVertex p.side))
-      (_hFull : (rspSourceKeepWindows pick (p.side*p.side) N).before.length = p.side*p.side)
-      (modes : Fin (rspSourceKeepWindows pick (p.side*p.side) N).before.length → Option SourceDefectFamily)
-        (path : NativeSourceLowFixedPath P S p.security p.depth (rspSourceKeepWindows pick (p.side*p.side) N) modes),
-      p.side*p.side ≤ (path.log (p.side*p.side)).retained.length →
-      (Fin (p.side*p.side) → Bool) → (Fin (NativeSourceCheckedCount p.side marks) → RSPTagPairLabel) →
-      RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ → B) : B :=
+    (f : ↥T → SourceDefectFamily) (read : NativeSourceCanonicalBranchReader (S := S) P p N B) : B :=
   withNativeSourceCanonicalPristineChart 0 P p N hK setupCoins cipher anchor T f
     fun pick marks hFull kept req hReq input hInput modes hMarked initial =>
       nativeSourcePristineLowFold P S p.security p.depth pick reference marks hFull (sourceFirstDecoder p.evalCode)
         kept req hReq modes hMarked initial fun path hKeep =>
-      path.smallOrientationFold hFull hKeep input hInput marks t (read pick marks hFull modes path hKeep)
+      path.smallOrientationFold hFull hKeep input hInput marks t (read pick marks hFull modes hMarked path hKeep)
+
+theorem nativeSourceCanonicalPristineLowReadout_map {S : QFHEScheme} {B D : Type*}
+    [AddCommMonoid B] [Module ℝ B] [AddCommMonoid D] [Module ℝ D]
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (t : ℝ) (T : Finset (Fin p.modes.length))
+    (f : ↥T → SourceDefectFamily) (read : NativeSourceCanonicalBranchReader (S := S) P p N B) (g : B →ₗ[ℝ] D) :
+    g (nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f read) =
+      nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f
+        (fun pick marks hFull modes hMarked path hKeep s a log ρ =>
+          g (read pick marks hFull modes hMarked path hKeep s a log ρ)) := by
+  unfold nativeSourceCanonicalPristineLowReadout withNativeSourceCanonicalPristineChart
+  dsimp only
+  split
+  · rw [nativeSourcePristineLowFold_map]
+    simp only [NativeSourceLowFixedPath.smallOrientationFold_map]
+  · exact map_zero g
+
+/-- A classification of the actual raw source paths partitions their
+signed readout without changing the weight or phase of any branch. -/
+theorem nativeSourceCanonicalPristineLowReadout_split {S : QFHEScheme} {B I : Type*}
+    [AddCommMonoid B] [Module ℝ B] [Fintype I] [DecidableEq I]
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (t : ℝ) (T : Finset (Fin p.modes.length))
+    (f : ↥T → SourceDefectFamily) (classify : NativeSourceCanonicalBranchReader (S := S) P p N I)
+    (read : NativeSourceCanonicalBranchReader (S := S) P p N B) :
+    nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f read =
+      ∑ i : I, nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f
+        (fun pick marks hFull modes hMarked path hKeep s a log ρ =>
+          if classify pick marks hFull modes hMarked path hKeep s a log ρ = i then
+            read pick marks hFull modes hMarked path hKeep s a log ρ else 0) := by
+  let eval (i : I) : (I → B) →ₗ[ℝ] B := LinearMap.proj i
+  let total : (I → B) →ₗ[ℝ] B := ∑ i, eval i
+  let tag : NativeSourceCanonicalBranchReader (S := S) P p N (I → B) :=
+    fun pick marks hFull modes hMarked path hKeep s a log ρ i =>
+      if classify pick marks hFull modes hMarked path hKeep s a log ρ = i then
+        read pick marks hFull modes hMarked path hKeep s a log ρ else 0
+  let Y := nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f tag
+  have hTotal : total Y = nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f read := by
+    unfold Y
+    rw [nativeSourceCanonicalPristineLowReadout_map]
+    congr 1
+    funext pick marks hFull modes hMarked path hKeep s a log ρ
+    simp only [total, eval, tag, LinearMap.sum_apply, LinearMap.proj_apply,
+      Finset.sum_ite_eq, Finset.mem_univ, if_true]
+  rw [← hTotal]
+  simp only [total,LinearMap.sum_apply]
+  apply Finset.sum_congr rfl
+  intro i _
+  exact nativeSourceCanonicalPristineLowReadout_map P p N hK setupCoins cipher reference anchor t T f tag (eval i)
+
+/-- The proposed answer word reads the original retained raw reply at
+each marked source position. Unmarked and trailing replies do not
+enter the proposal. -/
+def nativeSourceCanonicalMarkedAnswers {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (T : Finset (Fin p.modes.length)) : NativeSourceCanonicalBranchReader (S := S) P p N (↥T → Qubits 9) :=
+  fun _ _ hFull modes _ path _ _ _ _ _ i =>
+    let j := Fin.cast (hK.trans hFull.symm) i.val
+    nativeSourceLowActiveKeptLabel (modes j) (path.raw j).2
+
+/-- Reconstructing the marked answer word costs exactly one factor
+of 512 for each marked original source position. -/
+theorem nativeSourceCanonicalPristineLowReadout_answer_reconstruction {S : QFHEScheme} {B : Type*}
+    [AddCommMonoid B] [Module ℝ B]
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (t : ℝ) (T : Finset (Fin p.modes.length))
+    (f : ↥T → SourceDefectFamily) (read : NativeSourceCanonicalBranchReader (S := S) P p N B) :
+    let record := nativeSourceCanonicalMarkedAnswers (S := S) P p N hK T
+    nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f read =
+      (512 : ℝ)^T.card • (((512 : ℝ)^T.card)⁻¹ • ∑ guess : ↥T → Qubits 9,
+        nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f
+          (fun pick marks hFull modes hMarked path hKeep s a log ρ =>
+            if record pick marks hFull modes hMarked path hKeep s a log ρ = guess then
+              read pick marks hFull modes hMarked path hKeep s a log ρ else 0)) := by
+  intro record
+  rw [smul_smul, mul_inv_cancel₀ (by positivity), one_smul]
+  exact nativeSourceCanonicalPristineLowReadout_split P p N hK setupCoins cipher reference anchor t T f record read
+
+/-- The graph orientation uses the actual copied source bits at the
+pristine sites. The submitted orientation of a marked site is erased. -/
+def nativeSourceCopiedOrientation {r : ℕ} [NeZero r]
+    (marks : Finset (RSPTagVertex r)) (s : Fin (r*r) → Bool) (v : RSPTagVertex r) : Bool :=
+  if v ∈ marks then false else s (rspTagVertexOrder r v)
+
+def nativeSourceCanonicalMajority {S : QFHEScheme}
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) : NativeSourceCanonicalBranchReader (S := S) P p N Bool :=
+  fun _ marks _ _ _ _ _ s _ _ _ => nativeSourceMajority p.side marks (nativeSourceCopiedOrientation marks s)
+
+/-- Only the admitted small-minority paths need an identity between
+the two physical continuation formulas. -/
+theorem nativeSourceCanonicalPristineLowReadout_congr {S : QFHEScheme} {B : Type*}
+    [AddCommMonoid B] [Module ℝ B]
+    (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
+    (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth)
+    (reference : Question 9) (anchor : Fin N → Fin 9) (t : ℝ) (T : Finset (Fin p.modes.length))
+    (f : ↥T → SourceDefectFamily) (left right : NativeSourceCanonicalBranchReader (S := S) P p N B)
+    (agree : ∀ pick marks hFull modes hMarked path hKeep s a log ρ,
+      (tagMinority marks (nativeSourceCopiedOrientation marks s) : ℝ) < t →
+      left pick marks hFull modes hMarked path hKeep s a log ρ =
+      right pick marks hFull modes hMarked path hKeep s a log ρ) :
+    nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f left =
+      nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f right := by
+  unfold nativeSourceCanonicalPristineLowReadout withNativeSourceCanonicalPristineChart
+  dsimp only
+  split
+  · simp only [nativeSourcePristineLowFold]
+    refine Finset.sum_congr rfl fun path _ => congrArg (_ • ·) ?_
+    simp only [NativeSourceLowFixedPath.smallOrientationFold]
+    refine Finset.sum_congr rfl fun s hs => congrArg (_ • ·) ?_
+    apply Finset.sum_congr rfl
+    intro a _
+    apply agree
+    exact (Finset.mem_filter.mp hs).2
+  · rfl
 
 theorem nativeSourceCanonicalPristineLowParts_re {S : QFHEScheme}
     (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
@@ -90,7 +213,7 @@ theorem nativeSourceCanonicalPristineLowParts_re {S : QFHEScheme}
     (f : ↥T → SourceDefectFamily) (effect : RSPAttemptLog → Matrix (Qubits P.n) (Qubits P.n) ℂ) :
     (nativeSourceCanonicalPristineLowParts P p N hK setupCoins cipher reference anchor t T f effect).2 =
     (nativeSourceCanonicalPristineLowReadout P p N hK setupCoins cipher reference anchor t T f
-      (fun _ _ _ _ _ _ _ _ log ρ => (effect log * ρ).trace)).re := by
+      (fun _ _ _ _ _ _ _ _ _ log ρ => (effect log * ρ).trace)).re := by
   unfold nativeSourceCanonicalPristineLowParts nativeSourceCanonicalPristineLowReadout withNativeSourceCanonicalPristineChart
   dsimp only
   split

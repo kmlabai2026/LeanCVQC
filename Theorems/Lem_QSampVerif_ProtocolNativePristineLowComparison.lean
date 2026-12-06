@@ -38,7 +38,7 @@ noncomputable def protocolNativePristineLowAmplitude {S : QFHEScheme}
   ∑ j ∈ Finset.range p.defect, ∑ T ∈ (Finset.univ : Finset (Fin p.modes.length)).powersetCard j,
     ∑ f : ↥T → SourceDefectFamily, (∏ i : ↥T, sourceDefectCoefficient (f i)) •
       (w • ∑ b : B, nativeSourceCanonicalPristineLowReadout P p N hK b cipher reference anchor t T f
-        (fun _ _ _ _ _ _ _ _ => read))
+        (fun _ _ _ _ _ _ _ _ _ => read))
 
 theorem protocolNativePristineLowValue_re {S : QFHEScheme}
     (P : Prover) (p : RSPPublicSetup) [NeZero p.side] (N : ℕ) (hK : p.modes.length = p.side*p.side)
