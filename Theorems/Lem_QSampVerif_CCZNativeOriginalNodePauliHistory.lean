@@ -23,10 +23,22 @@ def originalCCZNodeRawSplit (P : Prover) (start : ℕ) :
     Path P start Rounds ≃
       (((Path P start 1 × Path P (start+1) Use) × Path P (start+141) 1) ×
         Path P (start+142) 1) × Path P (start+143) 11 :=
-  (appendPathEquiv P start 143 11).symm.trans
-    ((appendPathEquiv P start 142 1).symm.prodCongr (Equiv.refl _)) |>.trans
-      (((appendPathEquiv P start 141 1).symm.prodCongr (Equiv.refl _)).prodCongr (Equiv.refl _)) |>.trans
-      ((((appendPathEquiv P start 1 Use).symm.prodCongr (Equiv.refl _)).prodCongr (Equiv.refl _)).prodCongr (Equiv.refl _))
+  let regroup := (Equiv.prodAssoc _ _ _).trans
+    ((Equiv.prodAssoc _ _ _).trans (Equiv.prodAssoc _ _ _))
+  let tail := (Equiv.refl _).prodCongr (appendPathEquiv P (start+142) 1 11) |>.trans
+    (appendPathEquiv P (start+141) 1 12)
+  let use := (Equiv.refl _).prodCongr tail |>.trans (appendPathEquiv P (start+1) Use 13)
+  (regroup.trans (((Equiv.refl _).prodCongr use).trans (appendPathEquiv P start 1 153))).symm
+
+theorem originalCCZNodeRawSplit_symm_apply (P : Prover) (start : ℕ) (first : Path P start 1)
+    (uses : Path P (start+1) Use) (syn : Path P (start+141) 1) (inv : Path P (start+142) 1)
+    (bell : Path P (start+143) 11) :
+    (originalCCZNodeRawSplit P start).symm ((((first,uses),syn),inv),bell) =
+      appendPath P start 1 153 first (appendPath P (start+1) Use 13 uses
+        (appendPath P (start+141) 1 12 syn (appendPath P (start+142) 1 11 inv bell))) := by
+  change appendPathEquiv P start 1 153 (first,appendPathEquiv P (start+1) Use 13
+    (uses,appendPathEquiv P (start+141) 1 12 (syn,appendPathEquiv P (start+142) 1 11 (inv,bell)))) = _
+  simp only [appendPathEquiv_apply]
 
 def originalSingleReply (P : Prover) (start : ℕ) :
     Path P start 1 ≃ Qubits (nativePacketProverStep P start).outW.length :=
@@ -82,6 +94,22 @@ noncomputable def originalCCZNodeAdaptiveHistoryEquiv (v : ℕ) (P : Prover) (st
     left_inv := by rintro ⟨⟨⟨⟨⟨a,u⟩,s⟩,i⟩,b⟩,q,t,d⟩; rfl
     right_inv := by rintro ⟨⟨a,u,q⟩,s,t,i,b,d⟩; rfl }
   (e.prodCongr (Equiv.refl _)).trans (reindex.trans (M.prodCongr N))
+
+/-- The reference reindexing uses each exact original scheduled raw block. -/
+theorem originalCCZNodeAdaptiveHistoryEquiv_apply_split
+    (v : ℕ) (P : Prover) (start : ℕ) (first : Path P start 1) (a : Path P (start+1) Use)
+    (syn : Path P (start+141) 1) (inv : Path P (start+142) 1) (bell : Path P (start+143) 11)
+    (q : FutureUseMasks (nativeUseLayerGroupWidth v) 0 Use) (s : Syn v × Syn v) (d : OriginalDecoderPauliTape v) :
+    let all := (originalCCZNodeRawSplit P start).symm ((((first,a),syn),inv),bell)
+    originalCCZNodeAdaptiveHistoryEquiv v P start (all,q,s,d) =
+      ((originalSingleReply P start first,nativePacketProverPauliPathEquiv P
+        (nativeUseLayerGroupWidth v) (start+1) Use (a,q)),originalSingleReply P (start+141) syn,s,
+        originalSingleReply P (start+142) inv,
+        nativePacketProverPauliPathEquiv P (fun _ => BellWidth v) (start+143) 11 (bell,d)) := by
+  intro all
+  unfold originalCCZNodeAdaptiveHistoryEquiv
+  simp only [Equiv.trans_apply,Equiv.prodCongr_apply]
+  rfl
 
 /-- An original strict Bell refinement includes the final nonempty
 native reply. Thus the attacker has every scheduled original step in

@@ -46,7 +46,8 @@ theorem originalNodeCompressedCiphertextOperator_useHistory
       m step (fun k _ => nativeCCZOriginalLayerSelector v cap k) next earlier
       (fun k _ => nativeUseLayerPrepareAt v split tr k) (L.originalNodeEncoderOuter node member split tr F G) Use history
     let records (i : Fin 14) := (useBankRawRecordEquiv v).symm (nativeCCZOriginalLayerRaw v cap useFields i)
-    L.originalNodeCompressedCiphertextOperator node member split tr cap F q s d (L.originalNodeEncoderOuter node member split tr F G) =
+    (fun i : Fin 14 => (useBankRawRecordEquiv v).symm (nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1) i)) = records ∧
+      L.originalNodeCompressedCiphertextOperator node member split tr cap F q s d (L.originalNodeEncoderOuter node member split tr F G) =
       L.originalNodeCiphertextTail node member cap F s d (L.originalNodeUseTerminalOuter node member split tr records K) := by
   intro word F earlier m history step fields useFields K records
   let I := originalNodeFieldSuffix F 1
@@ -94,6 +95,7 @@ theorem originalNodeCompressedCiphertextOperator_useHistory
     apply congrArg (nativeUseLayerWordEquiv v j).symm
     unfold targetCCZGroupNativeSelector
     rw [hRaw j]
+  refine ⟨congrArg (fun f i => (useBankRawRecordEquiv v).symm (f i)) hRawTable,?_⟩
   change L.originalNodeCiphertextTail node member cap F s d
     (L.originalNodeUseTerminalOuter node member split tr
       (fun i => (useBankRawRecordEquiv v).symm (nativeCCZOriginalLayerRaw v cap I i))

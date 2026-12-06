@@ -151,20 +151,19 @@ theorem originalNodeAdaptiveReference_total {n : ℕ}
   simp only [hPoint]
   exact P.originalNodeAdaptiveEncoderUse_reference node member split tr cap step next initial Ω₀ G
 
-/-- Sum the actual original round-zero and 140-use records before the
-syndrome clock, using their literal outgoing ciphertext operator and
-complete continuing transcript. -/
-noncomputable def originalNodeAdaptiveUseReferenceSum {n : ℕ}
+/-- Complete continuing transcript, physical use reports, and ciphertext
+operator of a single encoder and fourteen-use history. -/
+noncomputable def originalNodeAdaptiveUseResult {n : ℕ}
     [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
     (cap : ℕ) (step : ℕ → RoundStep n) (next : Transcript → Str) (initial : Transcript)
     (G : Matrix (Qubits n) (Qubits ambient) ℂ)
-    (read : Transcript → (Fin 14 → UseBankReports v) →
-      Matrix (Qubits n) (NativeUseLayerRegister v split tr End (P.Load node member)) ℂ → ℝ) : ℝ :=
+    (r : Qubits (step 0).outW.length)
+    (h : NativePacketPauliHistory (nativeUseLayerGroupWidth v) (fun j => step (1+j)) End) :
+    Transcript × Raw v × Matrix (Qubits n) (NativeUseLayerRegister v split tr End (P.Load node member)) ℂ :=
   let m := nativeUseLayerGroupWidth v
   let s := step 0
   let use (j : ℕ) := step (1+j)
-  letI := nativePacketPauliHistoryFintype m use End
   let select (j : ℕ) (_ : Transcript) := fun raw : Qubits (use j).outW.length => nativeCCZOriginalLayerSelector v cap j raw
   let C (j : ℕ) := NativeUseLayerRegister v split tr j (P.Load node member)
   let fields (r : Qubits s.outW.length) : NativePacketPathFields n := ⟨fun _ => s,fun _ => next initial,fun _ => r⟩
@@ -179,7 +178,24 @@ noncomputable def originalNodeAdaptiveUseReferenceSum {n : ℕ}
     (useBankRawRecordEquiv v).symm (nativeCCZOriginalLayerRaw v cap (useFields r h) i)
   let tail (r : Qubits s.outW.length) (h : NativePacketPauliHistory m use End) :=
     nativePacketPauliTranscript m use next (start r) End h
-  ∑ r : Qubits s.outW.length, ∑ h : NativePacketPauliHistory m use End, read (tail r h) (records r h) (K r End h)
+  (tail r h,records r h,K r End h)
+
+/-- Sum the actual original round-zero and 140-use records before the
+syndrome clock, using their literal outgoing ciphertext operator and
+complete continuing transcript. -/
+noncomputable def originalNodeAdaptiveUseReferenceSum {n : ℕ}
+    [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (step : ℕ → RoundStep n) (next : Transcript → Str) (initial : Transcript)
+    (G : Matrix (Qubits n) (Qubits ambient) ℂ)
+    (read : Transcript → (Fin 14 → UseBankReports v) →
+      Matrix (Qubits n) (NativeUseLayerRegister v split tr End (P.Load node member)) ℂ → ℝ) : ℝ :=
+  let m := nativeUseLayerGroupWidth v
+  let use (j : ℕ) := step (1+j)
+  letI := nativePacketPauliHistoryFintype m use End
+  ∑ r : Qubits (step 0).outW.length, ∑ h : NativePacketPauliHistory m use End,
+    let result := P.originalNodeAdaptiveUseResult node member split tr cap step next initial G r h
+    read result.1 result.2.1 result.2.2
 
 theorem originalNodeAdaptiveUseReferenceSum_eq {n : ℕ}
     [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
