@@ -232,7 +232,7 @@ theorem referenceMass_geometry (r : MBQCOriginalRankedGraphRecord P p S cap star
     frame_cast_count hc r.frame
   have hBase := (mbqcOriginalRosterGraphTerminal_referenceGeometry P h cap start (mode p) (mode q)
     cp cq r.raw r.terminal u v hCipher hCharge Ω r.angles r.masks
-    (MBQCOriginalCopyChoices.ofFunction (fun j => (0 : W (r.width j))) 0 r.count) z r.frames r.correction).2
+    (MBQCOriginalCopyChoices.ofFunction (fun j => (0 : W (r.width j))) 0 r.count) z r.frames r.correction).2.1
   let rhs := mbqcOriginalDecodedWordsRun t.width t.advance 0 r.count mask z r.frames v
   let G := (t.response * rhs.cipher.submatrix id (mbqcOriginalRosterTerminalFlatEquiv q S hEnd cq).symm) *
     mbqcOriginalTerminalBankUndo t.correction

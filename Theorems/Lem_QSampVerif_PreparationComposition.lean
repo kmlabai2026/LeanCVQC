@@ -176,19 +176,18 @@ theorem acceptedPreparationCross_le {I A B O : Type*} [Fintype I] [DecidableEq I
         (by unfold budget; positivity)
     _ = _ := by unfold budget; ring
 
-/-- Polarize the secret-dependent copy states before averaging native
-histories, using a single phase choice for each affected copy. Every local
-state stays bounded separately at each secret, and the ciphertext operators
-and their reference masses stay independent of that secret. -/
-theorem acceptedPreparationCross_varyingSecrets_le {Θ I A B O : Type*} [Fintype I] [DecidableEq I]
-    {R : I → Type*} [∀ i, Fintype (R i)] [Fintype A] [Fintype B] [Fintype O]
+/-- The secret average permits different local record alphabets on
+different physical rosters. Only the actual polarized factors are used
+in the positive estimate, preserving all their dependence on secrets. -/
+theorem acceptedPreparationCross_dependentCopies_le {Θ I A B O : Type*} [Fintype I] [DecidableEq I]
+    {R : Θ → I → Type*} [∀ θ i, Fintype (R θ i)] [Fintype A] [Fintype B] [Fintype O]
     [DecidableEq A] [DecidableEq B] (S U : Finset I) (d : ℕ) (hS : S.card ≤ d) (hU : U.card ≤ d)
-    (a b : Θ → ∀ i, EuclideanSpace ℂ (R i)) (ha : ∀ θ i, ‖a θ i‖ ≤ 1) (hb : ∀ θ i, ‖b θ i‖ ≤ 1)
+    (a b : ∀ θ : Θ, ∀ i, EuclideanSpace ℂ (R θ i)) (ha : ∀ θ i, ‖a θ i‖ ≤ 1) (hb : ∀ θ i, ‖b θ i‖ ≤ 1)
     (hAgree : ∀ θ i, i ∉ S ∪ U → a θ i = b θ i) (F X : Matrix A A ℂ) (K L : Matrix B A ℂ)
-    (target : O → ℂ) (T : (Θ → Matrix (∀ i, R i) (∀ i, R i) ℂ) →ₗ[ℂ] (Matrix B B ℂ →ₗ[ℂ] (O → ℂ)))
+    (target : O → ℂ) (T : ((θ : Θ) → Matrix (∀ i, R θ i) (∀ i, R θ i) ℂ) →ₗ[ℂ] (Matrix B B ℂ →ₗ[ℂ] (O → ℂ)))
     (η : ℝ) (hη : 0 ≤ η)
-    (hPositive : ∀ u : Θ → ∀ i, EuclideanSpace ℂ (R i),
-      (∀ θ i, ‖u θ i‖ ≤ 1) → (∀ θ i, i ∉ S ∪ U → u θ i = a θ i) → ∀ M,
+    (hPositive : ∀ (z : (S ∪ U : Finset I) → Fin 4) M,
+      let u (θ : Θ) := copywisePolarizedVector (S ∪ U) (a θ) (b θ) z
       acceptedL1 (centerAccepted target (T (fun θ => copywiseOuterProduct (u θ) (u θ)) (M * (Fᴴ * X * F) * Mᴴ))) ≤
         2 * η * refMass (Fᴴ * F) M) :
     acceptedL1 (centerAccepted target (T (fun θ => copywiseOuterProduct (a θ) (b θ)) (K * (Fᴴ * X * F) * Lᴴ))) ≤
@@ -206,7 +205,7 @@ theorem acceptedPreparationCross_varyingSecrets_le {Θ I A B O : Type*} [Fintype
         (K * (Fᴴ * X * F) * Lᴴ))) ≤ budget :=
     acceptedL1_operatorCross_le F X K L
       ((centerAccepted target).comp (T (fun θ => copywiseOuterProduct (P zs θ) (P zs θ)))) η
-      (hPositive (P zs) (fun θ => (hθ θ).2 zs) (fun _ _ hi => dif_neg hi))
+      (hPositive zs)
   rw [hPolar, map_sum, LinearMap.sum_apply, map_sum]
   refine (acceptedL1_sum_le _).trans ?_
   simp only [map_smul, LinearMap.smul_apply, acceptedL1_smul]
@@ -218,6 +217,29 @@ theorem acceptedPreparationCross_varyingSecrets_le {Θ I A B O : Type*} [Fintype
       exact mul_le_mul_of_nonneg_right (copywisePolarization_coefficient_bound S U d hS hU)
         (by unfold budget; positivity)
     _ = _ := by unfold budget; ring
+
+/-- Polarize the secret-dependent copy states before averaging native
+histories, using a single phase choice for each affected copy. Every local
+state stays bounded separately at each secret, and the ciphertext operators
+and their reference masses stay independent of that secret. -/
+theorem acceptedPreparationCross_varyingSecrets_le {Θ I A B O : Type*} [Fintype I] [DecidableEq I]
+    {R : I → Type*} [∀ i, Fintype (R i)] [Fintype A] [Fintype B] [Fintype O]
+    [DecidableEq A] [DecidableEq B] (S U : Finset I) (d : ℕ) (hS : S.card ≤ d) (hU : U.card ≤ d)
+    (a b : Θ → ∀ i, EuclideanSpace ℂ (R i)) (ha : ∀ θ i, ‖a θ i‖ ≤ 1) (hb : ∀ θ i, ‖b θ i‖ ≤ 1)
+    (hAgree : ∀ θ i, i ∉ S ∪ U → a θ i = b θ i) (F X : Matrix A A ℂ) (K L : Matrix B A ℂ)
+    (target : O → ℂ) (T : (Θ → Matrix (∀ i, R i) (∀ i, R i) ℂ) →ₗ[ℂ] (Matrix B B ℂ →ₗ[ℂ] (O → ℂ)))
+    (η : ℝ) (hη : 0 ≤ η)
+    (hPositive : ∀ u : Θ → ∀ i, EuclideanSpace ℂ (R i),
+      (∀ θ i, ‖u θ i‖ ≤ 1) → (∀ θ i, i ∉ S ∪ U → u θ i = a θ i) → ∀ M,
+      acceptedL1 (centerAccepted target (T (fun θ => copywiseOuterProduct (u θ) (u θ)) (M * (Fᴴ * X * F) * Mᴴ))) ≤
+        2 * η * refMass (Fᴴ * F) M) :
+    acceptedL1 (centerAccepted target (T (fun θ => copywiseOuterProduct (a θ) (b θ)) (K * (Fᴴ * X * F) * Lᴴ))) ≤
+      4 * 16 ^ d * η * Real.sqrt (refMass (Fᴴ * F) K * refMass (Fᴴ * F) L) := by
+  refine acceptedPreparationCross_dependentCopies_le S U d hS hU a b ha hb hAgree F X K L target T η hη ?_
+  intro zs
+  apply hPositive
+  · exact fun θ => (copywiseOuterProduct_polarization (S ∪ U) (a θ) (b θ) (ha θ) (hb θ) (hAgree θ)).2 zs
+  · exact fun _ _ hi => dif_neg hi
 
 private theorem sqrt_cross_sum_le {J : Type*} [Fintype J] (a b : J → ℝ)
     (ha : ∀ j, 0 ≤ a j) (hb : ∀ j, 0 ≤ b j) :

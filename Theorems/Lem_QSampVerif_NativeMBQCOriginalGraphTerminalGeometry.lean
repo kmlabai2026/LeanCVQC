@@ -139,7 +139,8 @@ theorem mbqcOriginalRosterGraphTerminal_referenceGeometry {S : Type*} [Fintype S
     let G := (A * Pout.cipher.submatrix id (mbqcOriginalRosterTerminalFlatEquiv p S hp cp).symm) * mbqcOriginalTerminalBankUndo (S := S) τ
     let H := (B * Qout.cipher.submatrix id (mbqcOriginalRosterTerminalFlatEquiv q S hq cq).symm) *
       mbqcOriginalTerminalBankUndo (S := S) (τ ∘ row.symm)
-    G = H.submatrix id E ∧ refMass (liveReference (Rows p → Bool) Ω) G = refMass (liveReference (Rows q → Bool) Ω) H := by
+    G = H.submatrix id E ∧ refMass (liveReference (Rows p → Bool) Ω) G = refMass (liveReference (Rows q → Bool) Ω) H ∧
+      mbqcOriginalRosterGeometryCharacters h endClock Pout.charge = Qout.charge := by
   intro step D D' eP eQ hTime hCount tail' m m' hWidths hFamily f pauli d d' b τ
     g angle angle' Pout Qout endClock hp hq row E A B G H
   let transport j := cast (mbqcOriginalRosterCuts_angleGeometry (S := S) h cap mp mq step j) (angle j)
@@ -155,8 +156,9 @@ theorem mbqcOriginalRosterGraphTerminal_referenceGeometry {S : Type*} [Fintype S
   have hRun : Qtransport = Qout := mbqcOriginalRosterDecodedWords_congrAngle q cap mq step raw transport angle' 0 eP
     (fun j _ hj => (hAng j (by simpa only [Nat.zero_add] using hj)).symm) pauli' d' b v
   rw [hRun] at hTransport
-  exact mbqcOriginalRosterTerminalCipher_geometry P h cap start endClock mp mq hp hq cp cq raw tail
+  have hTerminal := mbqcOriginalRosterTerminalCipher_geometry P h cap start endClock mp mq hp hq cp cq raw tail
     Pout.cipher Qout.cipher hTransport.1 Ω f g τ
+  exact ⟨hTerminal.1,hTerminal.2,hTransport.2⟩
 
 end
 

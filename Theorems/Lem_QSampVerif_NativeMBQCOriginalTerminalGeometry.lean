@@ -67,7 +67,8 @@ private theorem originalTerminalVertex_row (plans : List MBQCCopyPlan) {k : ℕ}
     (congrArg edges.take (mbqcOriginalCopyProgress_terminal plans hTime i)).trans (List.take_length (l := edges))
   exact liveVertex_cast_row rfl rfl hProg _ v
 
-private theorem mbqcOriginalRosterGeometryTerminalVertex {p q : List MBQCCopyPlan} {k : ℕ}
+/-- Terminal vertex reindexing keeps the same original copy and row. -/
+theorem mbqcOriginalRosterGeometryTerminalVertex {p q : List MBQCCopyPlan} {k : ℕ}
     (h : p.map MBQCCopyPlan.dimensions = q.map MBQCCopyPlan.dimensions)
     (hp : mbqcPlanEdgeRounds p ≤ k) (hq : mbqcPlanEdgeRounds q ≤ k)
     (i : Fin p.length) (hpCol : 0 < p[i].shape.columns)
