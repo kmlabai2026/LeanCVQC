@@ -138,7 +138,7 @@ theorem protocolNativePristineSourceTest_eventually {S : QFHEScheme} {b : ℕ} {
     let difference (post : Str) := |low extra (n := count extra) post-canonical post|
     have hLiteral := hBell lam C (tape extra) hBellTime P hP q rfl advice (O := Qubits width) decoder tester
       (fun o => D.accept_bounds (some (nativeOutputBits width o))) hRounds
-    have hLocal : difference (after extra) ≤ bellError := hLiteral
+    have hLocal : difference (after extra) ≤ bellError := hLiteral.1
     exact (congrArg difference (hDrop extra).symm).trans_le hLocal
   let realTest := acceptedExpectation D (fun s => outDist V P lam C (some s))
   let lowTest := postWeight*setupWeight * ∑ extra : Tail, ∑ θ : Setup, observed extra θ (List.ofFn extra)

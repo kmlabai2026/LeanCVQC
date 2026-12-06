@@ -118,14 +118,15 @@ theorem protocolNativePristineLowComparison
     let value (θ : Setup) (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) :=
       nativeSourceCanonicalLowPayoffs S reference P p.calibration d p.security p.depth p.modes p.evalCode anchor
         θ cipher T f effect
-    |(Fintype.card Setup : ℝ)⁻¹ * (∑ θ : Setup,
+    let rounded := (Fintype.card Setup : ℝ)⁻¹ * (∑ θ : Setup,
       ∑ j ∈ Finset.range d, ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j,
         ∑ f : ↥T → SourceDefectFamily, (∏ i : ↥T, sourceDefectCoefficient (f i)) * (value θ T f).1)
-      - protocolNativePristineLowValue P p N hK reference anchor cipher effect| ≤
-      Real.exp (-(315/100 : ℝ)*d)+error+roundingPos+roundingSigned := by
+    |rounded-protocolNativePristineLowValue P p N hK reference anchor cipher effect| ≤
+      Real.exp (-(315/100 : ℝ)*d)+error+roundingPos+roundingSigned ∧
+      |rounded| ≤ (1+63*(K : ℝ))^d := by
   intro x K d N cap later sideInstance advice packetSize data gates reports hPackets hReports hNine hStop hRounds
     hK hd hdK reference anchor baseline Setup hFit hTrial error roundingPos roundingSigned hError hRoundPos
-    s pay hMoment hRoundBound hSignedBound effect cipher value
+    s pay hMoment hRoundBound hSignedBound effect cipher value rounded
   let B := Fin N → NativeSourceSetupWithoutTags p.bits
   let A := Fin N → Fin 8 → Axis
   let e := nativeSourceSetupTagArraySplit p.bits N
@@ -234,14 +235,34 @@ theorem protocolNativePristineLowComparison
   let coeff (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily) := ∏ i : ↥T, sourceDefectCoefficient (f i)
   let F (b : B) (a : A) := ∑ j ∈ Finset.range d, ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j,
     ∑ f : ↥T → SourceDefectFamily, coeff T f * signed b a T f
-  let rounded := (Fintype.card Setup : ℝ)⁻¹ * ∑ θ : Setup,
+  let observed (θ : Setup) :=
     ∑ j ∈ Finset.range d, ∑ T ∈ (Finset.univ : Finset (Fin K)).powersetCard j,
       ∑ f : ↥T → SourceDefectFamily, coeff T f * (value θ T f).1
+  have hObserved (θ : Setup) : |observed θ| ≤ (1+63*(K : ℝ))^d := by
+    refine le_trans ?_ (nativeSourceLowCoefficientSum_le K d)
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j hj => ?_)
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun T hT => ?_)
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun f _ => ?_)
+    have ht := ((Finset.mem_powersetCard.mp hT).2).trans_lt (Finset.mem_range.mp hj)
+    rw [abs_mul]
+    exact mul_le_of_le_one_right (abs_nonneg _) (hRanges θ T f ht).1
+  have hRoundedBound : |rounded| ≤ (1+63*(K : ℝ))^d := by
+    let w := (Fintype.card Setup : ℝ)⁻¹
+    have hw : 0 ≤ w := by unfold w; positivity
+    change |w * ∑ θ : Setup, observed θ| ≤ _
+    rw [abs_mul,abs_of_nonneg hw]
+    calc
+      _ ≤ w * ∑ _ : Setup, (1+63*(K : ℝ))^d :=
+        mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun θ _ => hObserved θ)) hw
+      _ = _ := by
+        rw [Finset.sum_const,Finset.card_univ,nsmul_eq_mul,← mul_assoc]
+        have hCard : (0 : ℝ) < Fintype.card Setup := by exact_mod_cast Fintype.card_pos (α := Setup)
+        rw [inv_mul_cancel₀ hCard.ne',one_mul]
   have hRounded : rounded = (Fintype.card Setup : ℝ)⁻¹ * ∑ θ : Setup, F (e θ).1 (axes θ) := by
     apply congrArg (fun z : ℝ => (Fintype.card Setup : ℝ)⁻¹*z)
     apply Finset.sum_congr rfl
     intro θ _
-    simp only [F,signed,← hRepresentative θ]
+    simp only [F,signed,← hRepresentative θ,coeff]
   have hApprox := (nativeSourceLowSignedTagRounding p.bits N K d signed
     (fun b a T f ht => (hRanges (nativeSourceSetupFromTagAxes p.bits N b a) T f ht).1)).trans hSignedBound
   have hApprox' : |rounded-measure F| ≤ roundingSigned := by
@@ -270,6 +291,7 @@ theorem protocolNativePristineLowComparison
     apply Finset.sum_congr rfl
     intro f _
     rw [(hPart T f ht).1,mul_add]
+  refine ⟨?_,hRoundedBound⟩
   change |rounded-Y| ≤ _
   rw [show rounded-Y = (rounded-measure F)+H by rw [hSplit]; ring]
   have hSize : |H| ≤ Real.exp (-(315/100 : ℝ)*d)+(error+roundingPos) := hMinority

@@ -61,11 +61,13 @@ theorem protocolNativePristineLowWindow_eventually
     let state (θ : Setup) := nativeSourceLowFamilyState P S p.security p.depth
       (Matrix.vecMulVec (zeroState P.n) (star (zeroState P.n))) (windows θ) (fun _ => 0)
       sourceDecode (fun j _ => request θ j) (choose θ) p.defect
-    |(Fintype.card Setup : ℝ)⁻¹ * (∑ θ : Setup,
+    let averaged := (Fintype.card Setup : ℝ)⁻¹ * (∑ θ : Setup,
       nativeSourceHistoryObservable P.n (windows θ).before.length
-        (fun h => effect (nativeSourceGroupedLog K (request θ) h)) (state θ)) -
-      protocolNativePristineLowValue (S := S) P p N hK reference (fun _ => 0) (fun _ => default) effect| ≤
-      (4*(1+2*canonicalPreparationConstant)+6)*Real.exp (-(μ : ℝ)) := by
+        (fun h => effect (nativeSourceGroupedLog K (request θ) h)) (state θ))
+    let endpoint := protocolNativePristineLowValue (S := S) P p N hK reference (fun _ => 0) (fun _ => default) effect
+    let constant := 4*(1+2*canonicalPreparationConstant)+6
+    |averaged-endpoint| ≤ constant*Real.exp (-(μ : ℝ)) ∧
+      |endpoint| ≤ (constant+1)*(1+63*(K : ℝ))^p.defect := by
   obtain ⟨νL,hLeft⟩ := protocolOriginalDiagnosticMoment_eventually hS hη hSecure hFrontPPT hFront reference false q
   obtain ⟨νR,hRight⟩ := protocolOriginalDiagnosticMoment_eventually hS hη hSecure hFrontPPT hFront reference true q
   obtain ⟨rate,hRate,hClock⟩ := protocolSourceClock_exp hFrontPPT hFront
@@ -73,7 +75,7 @@ theorem protocolNativePristineLowWindow_eventually
   obtain ⟨νS,hSigned⟩ := nativeSourceLowRoundingBudget_eventually rate hRate
   refine ⟨max (max νL νR) (max νP νS),?_⟩
   intro lam C base hlam P hP μ x plans p hp hValid K hK N later advice O _ _ decode weight hWeight hRounds
-    Setup effect ctx windows request sourceDecode choose state
+    Setup effect ctx windows request sourceDecode choose state averaged endpoint constant
   let sideInstance : NeZero p.side := ⟨hValid.2.2.2.1.ne'⟩
   have hμLam : lam ≤ μ := by unfold μ protocolScale; omega
   have hμ : 1 ≤ μ := by unfold μ protocolScale; omega
@@ -196,6 +198,24 @@ theorem protocolNativePristineLowWindow_eventually
         (4*(1+2*canonicalPreparationConstant)+3)*δ+δ+δ+δ := by unfold δ; ring
     rw [hf]
     linarith only [hDecay]
-  exact hDifference.trans_le (hBound.trans hErrorScale)
+  have hCompare : |averaged-endpoint| ≤ constant*Real.exp (-(μ : ℝ)) :=
+    hDifference.trans_le (hBound.1.trans hErrorScale)
+  refine ⟨hCompare,?_⟩
+  have hAve : |averaged| ≤ (1+63*(K : ℝ))^p.defect :=
+    (congrArg (fun x : ℝ => |(Fintype.card Setup : ℝ)⁻¹*x|) hReadAverage).trans_le hBound.2
+  have hConstant : 0 ≤ constant := by
+    dsimp only [constant]
+    linarith only [hC]
+  have hExp : Real.exp (-(μ : ℝ)) ≤ 1 := Real.exp_le_one_iff.mpr (neg_nonpos.mpr (Nat.cast_nonneg _))
+  have hBase : (1 : ℝ) ≤ (1+63*(K : ℝ))^p.defect :=
+    one_le_pow₀ (le_add_of_nonneg_right (mul_nonneg (by norm_num) (Nat.cast_nonneg _)))
+  calc
+    _ = |averaged+(endpoint-averaged)| := congrArg abs (by ring)
+    _ ≤ |averaged|+|averaged-endpoint| := by
+      simpa only [abs_sub_comm endpoint averaged] using abs_add_le averaged (endpoint-averaged)
+    _ ≤ (1+63*(K : ℝ))^p.defect+constant := add_le_add hAve
+      (hCompare.trans (mul_le_of_le_one_right hConstant hExp))
+    _ ≤ (constant+1)*(1+63*(K : ℝ))^p.defect := by
+      nlinarith only [mul_nonneg hConstant (sub_nonneg.mpr hBase)]
 
 end QSampVerif.HNTest.NativeMeasurement

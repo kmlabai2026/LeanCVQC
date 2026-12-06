@@ -58,6 +58,25 @@ noncomputable def protocolNativePristineSourceTailValue (S : QFHEScheme) (b : �
   protocolNativePristineLowValue (S := S) P p N h.2.2.2.2 reference (fun _ => 0) (fun _ => default)
     (protocolGroupedSourceEffect S p V x P (fun s => nativeOutputWord width (some s)) weight later)
 
+/-- Each original continuation tape reads all terminal weights from the
+same finite signed source output. -/
+theorem protocolNativePristineSourceTailValue_weighted (S : QFHEScheme) (b : ℕ)
+    (V : ClassicalVerifier) (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource)
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Question 9) (width : ℕ)
+    (later : Str) (weight : Qubits width → ℝ) :
+    let value := protocolNativePristineSourceTailValue S b V suffix offset family lam C P reference width later
+    value weight = ∑ o, weight o * value (fun i => if i = o then 1 else 0) := by
+  intro value
+  let x := commonInput lam C
+  let tape := List.replicate (protocolNativeSourceCoinWidth S b lam C) false++later
+  let plans := protocolRosterPlansFromTape lam C (offset x).length tape
+  let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
+  let h : p.Valid := protocolPreparationFrontSetup_valid (family lam C) b lam C (suffix x).length plans
+  let _ : NeZero p.side := ⟨h.2.2.2.1.ne'⟩
+  let N := rspAttemptCount p.calibration p.modes.length p.defect
+  exact protocolNativePristineLowValue_weighted (S := S) P p N h.2.2.2.2 reference (fun _ => 0) (fun _ => default)
+    V x later (fun s => nativeOutputWord width (some s)) weight
+
 /-- Average the canonical singleton output on the actual verifier tail.
 This finite signed output is fixed before the terminal distinguisher. -/
 noncomputable def protocolNativePristineSourceReadout (S : QFHEScheme) (b : ℕ)
@@ -84,16 +103,8 @@ theorem acceptedExpectation_protocolNativePristineSourceReadout (S : QFHEScheme)
   let weight (o : Qubits width) := D.accept (some (nativeOutputBits width o))
   let value (extra : Qubits tailWidth) := protocolNativePristineSourceTailValue S b V suffix offset family lam C P reference width (List.ofFn extra)
   let rows (extra : Qubits tailWidth) (o : Qubits width) := value extra (fun i => if i = o then 1 else 0)
-  have hWeighted (extra : Qubits tailWidth) : value extra weight = ∑ o, weight o * rows extra o := by
-    let x := commonInput lam C
-    let tape := List.replicate (protocolNativeSourceCoinWidth S b lam C) false++List.ofFn extra
-    let plans := protocolRosterPlansFromTape lam C (offset x).length tape
-    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
-    let h : p.Valid := protocolPreparationFrontSetup_valid (family lam C) b lam C (suffix x).length plans
-    let _ : NeZero p.side := ⟨h.2.2.2.1.ne'⟩
-    let N := rspAttemptCount p.calibration p.modes.length p.defect
-    exact protocolNativePristineLowValue_weighted (S := S) P p N h.2.2.2.2 reference (fun _ => 0) (fun _ => default)
-      V x (List.ofFn extra) (fun s => nativeOutputWord width (some s)) weight
+  have hWeighted (extra : Qubits tailWidth) : value extra weight = ∑ o, weight o * rows extra o :=
+    protocolNativePristineSourceTailValue_weighted S b V suffix offset family lam C P reference width (List.ofFn extra) weight
   have hY (o : Qubits width) : (Y o).re = probability * ∑ extra, rows extra o := Complex.ofReal_re _
   change (∑ o, weight o*(Y o).re) = probability * ∑ extra, value extra weight
   rw [show (∑ o, weight o*(Y o).re) = probability * ∑ o, ∑ extra, weight o*rows extra o by
