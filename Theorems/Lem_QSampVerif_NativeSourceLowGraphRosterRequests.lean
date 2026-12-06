@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeSourceLowGraphReticketOperators
 import Theorems.Lem_QSampVerif_NativeSourceComputationReplayGuard
+import Theorems.Lem_QSampVerif_NativeSourceLowComputationReplies
 
 set_option autoImplicit false
 set_option maxHeartbeats 1700000
@@ -9,6 +10,8 @@ namespace QSampVerif.HNTest.NativeLabel
 open QAlgorithms QAlgorithms.Complexity
 open NativeMeasurement NativeLabel.MarkedSourcePrepass
 open scoped Classical
+
+private abbrev Ticket := (Qubits 2 × Bool) × Qubits 4
 
 /-- In the common chronological key chart the physical first axis and
 reply at a marked input are determined by its fixed mode and long key. -/
@@ -35,6 +38,25 @@ theorem originalRSPGraphSeedTickets_modeKey (left right : List RSPComputationMod
   rw [hLeft,hRight,hKey]
   have hBit : mode left i = mode right i := congrArg (fun s : RSPComputationMode => decide (s = .computational)) hMode
   rw [hBit]
+
+/-- The original private tag axes at a retained clock are common
+across the ranked modes and independent first-axis tickets. -/
+theorem originalGraphReticket_tagAxis_roster {S : QFHEScheme} {κ L bits m : ℕ}
+    (calibration defect : ℕ) (left right : List RSPComputationMode)
+    (site : Fin m ↪ ℕ) (leftTicket rightTicket : Fin m → Ticket)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (hLength : left.length = right.length)
+    (clock : ℕ) (j : Fin 8) :
+    sourceRequestAxes (rspIndexedRequest calibration defect left (originalGraphReticketCoins site leftTicket coins) clock) j.succ =
+      sourceRequestAxes (rspIndexedRequest calibration defect right (originalGraphReticketCoins site rightTicket coins) clock) j.succ := by
+  have hLeft : (originalGraphReticketCoins site leftTicket coins clock).keep = (coins clock).keep := rfl
+  have hRight : (originalGraphReticketCoins site rightTicket coins clock).keep = (coins clock).keep := rfl
+  unfold rspIndexedRequest rspAttemptRequestAtCount
+  rw [hLeft,hRight,hLength]
+  by_cases hKeep : rspChoosePreparation calibration right.length defect (coins clock).keep = true
+  · simp only [if_pos hKeep]
+    rfl
+  · simp only [if_neg hKeep]
+    rfl
 
 /-- At a common original source clock, the test request uses the same
 test coin in every private roster. A retained request is determined
@@ -67,8 +89,6 @@ theorem rspIndexedRequest_eq_of_clockAxis {S : QFHEScheme} {κ L bits : ℕ}
   cases hi : pick i
   · simp only [Bool.false_eq_true,if_false,hTest]
   · simp only [if_true,rspPreparationAxes,hTags,hAxis hi]
-
-private abbrev Ticket := (Qubits 2 × Bool) × Qubits 4
 
 /-- One physical source clock reads the same preparation or test
 request across the original rosters whenever its actual marked axis
@@ -278,6 +298,75 @@ theorem reticketGraphRoster_score_bellQuestion {S : QFHEScheme} {κ L bits N m r
     rspAttemptChecks calibration defect K leftLog ∧ rspVerifierTagMessage r ((base.withFreshLabels requestR b).log K) =
       rspVerifierTagMessage r leftLog at h
   simpa only [hRead,rightLog] using h
+
+/-- The same original checked private tag table and Bell verdict are
+used across ranked rosters of one raw cell, including its unused
+pristine first replies. -/
+theorem reticketGraphRoster_checkedBell {S : QFHEScheme} {κ L bits N m r : ℕ} [NeZero r]
+    (P : Prover) (calibration defect : ℕ) (leftModes rightModes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (hLen : leftModes.length = rightModes.length) :
+    let pick := rspIndexedChoice calibration leftModes.length defect coins
+    let windows := rspSourceKeepWindows pick (r*r) N
+    ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
+      (path : NativeSourceLowFixedPath P S κ L windows family) (hSlots : m ≤ windows.before.length)
+      (hFull : windows.before.length = r*r),
+    let hFit : m ≤ (rspKeptIndices pick (r*r) N).length :=
+      hSlots.trans (by rw [← (rspSourceKeepWindows_spec pick (r*r) N).1,List.length_map])
+    let site := originalGraphRetainedAttemptEmbedding pick (r*r) N m hFit
+    ∀ (left right : Fin m → Ticket) (a b : Fin windows.before.length → Bool)
+      (marks : Finset (RSPTagVertex r)) (tags : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel),
+    let requestL := rspIndexedRequest calibration defect leftModes (originalGraphReticketCoins site left coins)
+    let requestR := rspIndexedRequest calibration defect rightModes (originalGraphReticketCoins site right coins)
+    let L := path.withFreshLabels requestL (path.computationReplies a)
+    let R := path.withFreshLabels requestR (path.computationReplies b)
+    let logL := (L.log (r*r)).withCheckedTags r marks tags
+    let logR := (R.log (r*r)).withCheckedTags r marks tags
+    rspAttemptChecks calibration defect (r*r) logR = rspAttemptChecks calibration defect (r*r) logL ∧
+      rspVerifierTagMessage r logR = rspVerifierTagMessage r logL ∧
+      rspTagPrivateLabel r logR = rspTagPrivateLabel r logL ∧
+      ∀ raw, rspTagReplyAccepted r logR raw = rspTagReplyAccepted r logL raw := by
+  intro pick windows family path hSlots hFull hFit site left right a b marks tags requestL requestR L R logL logR
+  have hChoiceL : sourceRequestPrepares L.request = pick :=
+    nativeSourceIndexedRequest_prepares calibration defect leftModes (originalGraphReticketCoins site left coins)
+  have hChoiceR : sourceRequestPrepares requestR = pick := by
+    refine (nativeSourceIndexedRequest_prepares calibration defect rightModes (originalGraphReticketCoins site right coins)).trans ?_
+    funext j
+    unfold pick rspIndexedChoice
+    exact congrArg (fun k => rspChoosePreparation calibration k defect (coins j).keep) hLen.symm
+  have hSchedule := rspSourceKeepWindows_spec pick (r*r) N
+  have hKeep : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares L.request) (r*r) N := by
+    rw [hChoiceL]
+    exact hSchedule.1
+  have hReplay : L.withFreshLabels requestR (path.computationReplies b) = R := by
+    unfold L R withFreshLabels
+    dsimp only
+    rw [Equiv.apply_symm_apply]
+  have hAnswers (i : Fin windows.before.length) (j : Fin 8) :
+      nativeSourceLowActiveKeptLabel (family i) (R.raw i).2 j.succ =
+        nativeSourceLowActiveKeptLabel (family i) (L.raw i).2 j.succ := by
+    have hL := path.withComputationReplies_label requestL a i
+    have hR := path.withComputationReplies_label requestR b i
+    dsimp only at hL hR
+    unfold R L
+    rw [hL,hR]
+    split <;> rfl
+  have hAxes (i : Fin windows.before.length) (j : Fin 8) :
+      sourceRequestAxes (requestR (windows.before.get i).2) j.succ =
+        sourceRequestAxes (L.request (windows.before.get i).2) j.succ :=
+    (originalGraphReticket_tagAxis_roster calibration defect leftModes rightModes site left right coins hLen _ j).symm
+  have hLabels := L.withFreshLabels_tagLabels_of_requests hFull hSchedule.2 hKeep requestR (path.computationReplies b)
+    (hChoiceL.trans hChoiceR.symm) hAxes marks tags
+  dsimp only at hLabels
+  rw [hReplay] at hLabels
+  have hPrivate : rspTagPrivateLabel r logR = rspTagPrivateLabel r logL := hLabels hAnswers
+  have hShared := reticketGraphRoster_score_bellQuestion (N := N) (r := r) P calibration defect leftModes rightModes coins
+    (r*r) hLen path hSlots left right (path.computationReplies a) (path.computationReplies b)
+  refine ⟨?_,?_,hPrivate,?_⟩
+  · simpa only [logR,logL,RSPAttemptLog.withCheckedTags_score] using hShared.1
+  · simpa only [logR,logL,RSPAttemptLog.withCheckedTags_question] using hShared.2
+  · intro raw
+    unfold rspTagReplyAccepted
+    rw [hPrivate]
 
 end NativeSourceLowFixedPath
 
