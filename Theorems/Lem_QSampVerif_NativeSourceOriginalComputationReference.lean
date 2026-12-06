@@ -83,6 +83,16 @@ def NativeSourceOrientationHistory.computationReferenceAux
   X.input ⊗ₖ orientationProduct (fun p : RSPTagVertex r × Fin 8 =>
     orientedSourceTagState (X.orientation marks p.1) (X.labels marks a p.1 p.2.succ))
 
+theorem NativeSourceOrientationHistory.computationReferenceAux_eq
+    {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type}
+    (X Y : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (hInput : X.input = Y.input) (hOrient : X.orientation marks = Y.orientation marks)
+    (hTags : ∀ p : RSPTagVertex r × Fin 8, X.labels marks a p.1 p.2.succ = Y.labels marks a p.1 p.2.succ) :
+    X.computationReferenceAux marks a = Y.computationReferenceAux marks a := by
+  unfold computationReferenceAux
+  simp only [hInput,hOrient,hTags]
+
 /-- One rectangular coefficient on the original computation and tag
 coordinates, indexed by the complete original source record. -/
 def NativeSourceOrientationHistory.computationReferenceOperator
@@ -155,6 +165,33 @@ theorem nativeSourceOrientationReference_averagePristineAnswers
         ((Fintype.card Z : ℝ)⁻¹ * (Fintype.card C : ℝ)⁻¹) * ((Fintype.card Z : ℝ) * ∑ w : C, read w) := by
       field_simp [hZ]
     _ = _ := hAvg
+
+/-- Use the actual retained rows to certify first-answer resampling.
+The reference uses the exact computation basis read by the original
+verifier at the fixed raw branch. -/
+theorem nativeSourceOrientationReference_averageRetainedAnswers
+    {S : QFHEScheme} {κ L n r : ℕ} [NeZero r] {I : Fin (r*r) → Type} [∀ i, Fintype (I i)]
+    (marks : Finset (RSPTagVertex r)) (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (X : ({v : RSPTagVertex r // v ∉ marks} → Bool) → NativeSourceOrientationHistory S κ L n r I)
+    (trailing : ({v : RSPTagVertex r // v ∉ marks} → Bool) →
+      Matrix (Qubits (nativeSourceWidth n (r*r))) (Qubits (nativeSourceWidth n (r*r))) ℂ) :
+    let C := {v : RSPTagVertex r // v ∉ marks} → Bool
+    let base : C := fun _ => false
+    let op (w : C) := (X w).computationReferenceOperator marks (trailing w)
+    let aux (w : C) := (X w).computationReferenceAux marks a
+    let row (w : C) (v : RSPTagVertex r) := keptAtTagVertex r (X w).log (X w).kept v
+    (∀ w, op w = op base) → (∀ w, aux w = aux base) →
+    (∀ w, (X w).orientation marks = (X base).orientation marks) →
+    (∀ (w : C) (v : {v : RSPTagVertex r // v ∉ marks}),
+      (row base v.val).axes = (row w v.val).axes ∧ (row w v.val).label 0 = w v) →
+    nativeSourcePristineAnswerReferenceEq marks a X trailing := by
+  intro C base op aux row hOp hAux hOrient hRow
+  let axis (v : RSPTagVertex r) := (row base v).axes 0
+  refine nativeSourceOrientationReference_averagePristineAnswers marks a X trailing axis hOp hAux hOrient ?_
+  intro w v hv
+  have h := hRow w ⟨v,hv⟩
+  simp only [NativeSourceOrientationHistory.labels,if_neg hv,Fin.cons_zero]
+  exact Prod.ext (congrFun h.1.symm 0) h.2
 
 end
 
