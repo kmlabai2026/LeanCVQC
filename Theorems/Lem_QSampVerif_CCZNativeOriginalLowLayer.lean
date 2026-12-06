@@ -56,6 +56,7 @@ theorem nativeCCZOriginalLiteralLayer_lowWeight_density {v ambient : ℕ} {Ref :
             amplitudeDensity (G' *ᵥ loadedSuffixPlain m C U R A 0 Cuts q y ψ) := by
   intro m C path raw E W U R A terminal pad ψ ideal
   rw [nativeCCZOriginalLiteralLayer_density π split tracks b cap F hWidth G ψ s]
+  unfold nativeCCZOriginalLiteralClearRow
   apply Finset.sum_congr rfl
   intro q _
   by_cases hGood : nativeUseFirstHighPacket v split (nativeUseLayerTapeTable v q) = none

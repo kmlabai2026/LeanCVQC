@@ -50,6 +50,20 @@ private theorem originalLiteralLayer_accept {v ambient : ℕ} (cap : ℕ) (F : N
       (nativeUseLayerOriginalAcceptAt_mem_group v split tracks π raw b j r w).symm
   · simp only [nativeUseLayerOriginalAcceptAt,dif_neg hk,ite_self]
 
+/-- One compatible original clear row on the same terminal packet
+chart as the fully loaded use history. -/
+noncomputable def nativeCCZOriginalLiteralClearRow {v : ℕ} {Ref : Type*} [Fintype Ref] [DecidableEq Ref]
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord)
+    (q : Masks v) (y : FutureUseOutcomes (nativeUseLayerGroupWidth v)
+      (nativeUseLayerOriginalRawAt v split tracks π raw b) (nativeUseLayerOriginalAcceptAt v split tracks π raw b) 0 Cuts)
+    (ψ : NativeUseLayerRegister v split tracks 0 Ref → ℂ) :
+    NativeUseLayerRegister v split tracks (physicalReadPathEnd 0 Cuts) Ref → ℂ :=
+  loadedSuffixPlain (nativeUseLayerGroupWidth v) (fun k => NativeUseLayerRegister v split tracks k Ref)
+    (nativeUseLayerDecodedPrepareAt v split tracks π b)
+    (nativeUseLayerOriginalRawAt v split tracks π raw b) (nativeUseLayerOriginalAcceptAt v split tracks π raw b)
+    0 Cuts q y ψ
+
 /-- The actual arbitrary native fourteen-use density is the sum of the
 exact compatible clear rows under its original physical ciphertext
 operator. Both remaining key banks stay available to the later
@@ -67,7 +81,6 @@ theorem nativeCCZOriginalLiteralLayer_density {v ambient : ℕ} {Ref : Type*} [F
     let raw := nativeCCZOriginalLayerRaw v cap F
     let E := nativeCCZOriginalLayerTapeEquiv π split tracks b
     let W := nativeUseLayerPrepareAt (Ref := Ref) v split tracks
-    let U := nativeUseLayerDecodedPrepareAt (Ref := Ref) v split tracks π b
     let R := nativeUseLayerOriginalRawAt v split tracks π raw b
     let A := nativeUseLayerOriginalAcceptAt v split tracks π raw b
     let terminal := nativeUseLayerTerminalPadAt (Ref := Ref) v split tracks π s.1 s.2
@@ -79,14 +92,16 @@ theorem nativeCCZOriginalLiteralLayer_density {v ambient : ℕ} {Ref : Type*} [F
         let G' := path.fixedDirectPauliOperator (C := C) W 0 Cuts q G *
           terminal (physicalReadPathEnd 0 Cuts)
         ∑ y : FutureUseOutcomes m R A 0 Cuts,
-          amplitudeDensity (G' *ᵥ loadedSuffixPlain m C U R A 0 Cuts q y ψ) := by
-  intro m C path raw E W U R A terminal pad
+          amplitudeDensity (G' *ᵥ nativeCCZOriginalLiteralClearRow π split tracks raw b q y ψ) := by
+  intro m C path raw E W R A terminal pad
+  let U := nativeUseLayerDecodedPrepareAt (Ref := Ref) v split tracks π b
   calc
     _ = nativePacketDirectTwirledSuffix m path.step path.msg path.raw path.select path.accept
           U (fun k => (W k)ᴴ) terminal 0 Cuts G ψ :=
       nativeCCZOriginalLayer_densityAt π split tracks b path G ψ s
     _ = _ := ?_
   rw [path.directTwirledSuffix_complete_histories (C := C) W]
+  unfold nativeCCZOriginalLiteralClearRow
   apply Finset.sum_congr rfl
   intro q _
   let outer := path.fixedDirectPauliOperator (C := C) W 0 Cuts q G *
@@ -108,5 +123,40 @@ theorem nativeCCZOriginalLiteralLayer_density {v ambient : ℕ} {Ref : Type*} [F
       intro y _
       exact congrArg amplitudeDensity (Matrix.mulVec_mulVec _ _ _)
     _ = D R A := congrArg₂ D hRaw hAccept
+
+/-- The exact original-use average can be taken inside the subsequent
+linear ciphertext continuation. In the original node this is its
+guarded syndrome and decoder suffix. -/
+theorem nativeCCZOriginalLiteralLayer_density_map {v ambient : ℕ} {Ref Out : Type*}
+    [Fintype Ref] [DecidableEq Ref]
+    (π : Equiv.Perm (Positions v)) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (b : Fin 14 → UseDecodedRecord)
+    (cap : ℕ) (F : NativePacketPathFields ambient)
+    (hWidth : ∀ k : Fin Cuts, nativeUseLayerGroupWidth v k ≤ ((List.ofFn (F.raw k)).take cap).length)
+    (G : Matrix (Qubits ambient) (NativeUseLayerRegister v split tracks 0 Ref) ℂ)
+    (ψ : NativeUseLayerRegister v split tracks 0 Ref → ℂ) (s : TerminalPad v)
+    (Tail : Matrix (Qubits ambient) (Qubits ambient) ℂ →ₗ[ℂ] Matrix Out Out ℂ) :
+    let m := nativeUseLayerGroupWidth v
+    let C := fun k => NativeUseLayerRegister v split tracks k Ref
+    let path := nativeCCZOriginalLayerReadPath cap F π split tracks b
+    let raw := nativeCCZOriginalLayerRaw v cap F
+    let E := nativeCCZOriginalLayerTapeEquiv π split tracks b
+    let W := nativeUseLayerPrepareAt (Ref := Ref) v split tracks
+    let R := nativeUseLayerOriginalRawAt v split tracks π raw b
+    let A := nativeUseLayerOriginalAcceptAt v split tracks π raw b
+    let terminal := nativeUseLayerTerminalPadAt (Ref := Ref) v split tracks π s.1 s.2
+    let pad (p : Fin 14 → OriginalUsePads v) := nativeUseLayerOriginalPadMatrix (Ref := Ref) v split tracks π p b
+    (Fintype.card (Masks v) : ℂ)⁻¹ • ∑ q : Masks v,
+      Tail (nativePacketPhysicalSuffix m path.step path.msg path.raw path.select path.accept 0 Cuts q
+        (amplitudeDensity (G *ᵥ (pad (E.symm (q,s)) 0 *ᵥ ψ)))) =
+      ∑ q : Masks v,
+        let G' := path.fixedDirectPauliOperator (C := C) W 0 Cuts q G *
+          terminal (physicalReadPathEnd 0 Cuts)
+        ∑ y : FutureUseOutcomes m R A 0 Cuts,
+          Tail (amplitudeDensity (G' *ᵥ nativeCCZOriginalLiteralClearRow π split tracks raw b q y ψ)) := by
+  intro m C path raw E W R A terminal pad
+  rw [← map_sum,← map_smul,nativeCCZOriginalLiteralLayer_density π split tracks b cap F hWidth G ψ s]
+  simp only [map_sum]
+  dsimp only [path,raw,W,terminal,R,A,C,m]
 
 end QSampVerif.CCZInjection
