@@ -9,8 +9,8 @@ set_option maxRecDepth 13300
 namespace QSampVerif.MBQCOriginalRankedGraphRecord
 
 open QAlgorithms QAlgorithms.Complexity HNTest HNTest.RSPMBQCSharedReplay
-open NativeFixedTranscript CCZInjection
-open scoped Classical
+open NativeFixedTranscript CCZInjection Distillation
+open scoped Classical Matrix
 
 noncomputable section
 
@@ -47,6 +47,33 @@ theorem ofPublicTapes_onPath {P : Prover} {plans : List MBQCCopyPlan} {S : Type*
     (ofPublicTapes (P := P) (plans := plans) (S := S) (cap := cap) (start := start) angles correction
       (MBQCOriginalCopyChoices.table (fun _ => false) 0 (mbqcPlanEdgeRounds plans) f)).onPath edge q terminal =
       (ofLiteralPath (P := P) (p := plans) (S := S) (cap := cap) edge terminal angles correction (fun _ => false) q).withFrameTape f := rfl
+
+/-- The original fixed-frame Fourier term carries the same total
+reference before the graph and after the full raw path sum. -/
+theorem fixedFrame_reference_complete {P : Prover} {plans : List MBQCCopyPlan} {S : Type*} [Fintype S] [DecidableEq S]
+    {cap start : ℕ}
+    (angles : MBQCOriginalCopyChoices (fun j => (mbqcOriginalRosterCuts plans S cap
+      (fun i => plans[i].choice.mode) (fun k => nativePacketProverStep P (start+k)) j).Angle) 0 (mbqcPlanEdgeRounds plans))
+    (correction : (Σ i : Fin plans.length, Fin plans[i].shape.rows) → ZMod 4)
+    (frame : MBQCOriginalCopyChoices (fun _ => Bool) 0 (mbqcPlanEdgeRounds plans))
+    (hCols : ∀ i : Fin plans.length, 0 < plans[i].shape.columns)
+    (u : MBQCOriginalRosterCoherentSide P.n plans S 0) (Ω : Matrix S S ℂ) :
+    let count := mbqcPlanEdgeRounds plans
+    let width := fun j => (mbqcOriginalRosterCuts plans S cap
+      (fun i => plans[i].choice.mode) (fun k => nativePacketProverStep P (start+k)) j).width
+    (∑ edge : Path P start count, ∑ q : FutureUseMasks width 0 count,
+      ∑ terminal : Path P (start+count) (mbqcOriginalTerminalSizes plans).sum,
+        let record := ofLiteralPath (P := P) (p := plans) (S := S) (cap := cap) edge terminal angles correction (fun _ => false) q
+        (record.withFrameTape frame).referenceMass hCols u Ω) =
+    refMass (liveReference ((i : Fin plans.length) → MBQCOriginalRosterCopyWords plans 0 i) Ω) u.cipher := by
+  intro count width
+  let template := ofPublicTapes (P := P) (plans := plans) (S := S) (cap := cap) (start := start) angles correction
+    (MBQCOriginalCopyChoices.table (fun _ => false) 0 count frame)
+  have hFull := template.referenceMass_complete_paths hCols u Ω
+  refine Eq.trans ?_ hFull
+  exact Finset.sum_congr rfl fun edge _ => Finset.sum_congr rfl fun q _ => Finset.sum_congr rfl fun terminal _ =>
+    congrArg (fun x : MBQCOriginalRankedGraphRecord P plans S cap start => x.referenceMass hCols u Ω)
+      (ofPublicTapes_onPath edge terminal angles correction frame q).symm
 
 end
 
