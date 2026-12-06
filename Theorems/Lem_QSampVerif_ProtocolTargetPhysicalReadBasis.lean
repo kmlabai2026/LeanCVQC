@@ -115,6 +115,47 @@ noncomputable def targetInitialOutsideMass {v lam ambient : ℕ} {C : TargetCirc
     (input : TargetSelectedPhysicalInput v lam C ambient) (reference : TargetInitialOutside input → ℂ) : ℝ :=
   ∑ r, ‖reference r‖^2
 
+/-- The original full target read depends only on the physical wires of
+its loaded packet bank. -/
+theorem targetPhysicalInitialRead_eq_on_wires {v lam ambient : ℕ} {C : TargetCircuit}
+    (input : TargetSelectedPhysicalInput v lam C ambient) (x y : Qubits ambient)
+    (h : ∀ w ∈ input.initialWires, x w = y w) :
+    targetPhysicalInitialRead input x = targetPhysicalInitialRead input y := by
+  have hFresh (i : Fin (Last lam C)) : targetPhysicalFreshRead input i x = targetPhysicalFreshRead input i y := by
+    cases hGate : (compiledTargetWord lam C)[i] with
+    | h q =>
+      let j : TargetHadamardIndex lam C := ⟨i,by rw [hGate]; rfl⟩
+      apply (Equiv.cast (targetGateFresh_hadamard v i q hGate)).injective
+      change cast (targetGateFresh_hadamard v i q hGate) (targetPhysicalFreshRead input i x) =
+        cast (targetGateFresh_hadamard v i q hGate) (targetPhysicalFreshRead input i y)
+      rw [targetPhysicalFreshRead_hadamard input i x q hGate,targetPhysicalFreshRead_hadamard input i y q hGate]
+      have hw (r : Fin 2) (p : Positions v) :
+          x (input.hadamard j (r,finProdFinEquiv p)) = y (input.hadamard j (r,finProdFinEquiv p)) :=
+        h _ (Or.inr (Or.inl ⟨j,⟨(r,finProdFinEquiv p),rfl⟩⟩))
+      exact Prod.ext (funext fun p => congrArg packetBit (hw 0 p)) (funext fun p => congrArg packetBit (hw 1 p))
+    | ccz a d e =>
+      let j : TargetCCZIndex lam C := ⟨i,by simp [hGate,PhysicalEmitter.gateTag]⟩
+      apply (Equiv.cast (targetGateFresh_ccz v i a d e hGate)).injective
+      change cast (targetGateFresh_ccz v i a d e hGate) (targetPhysicalFreshRead input i x) =
+        cast (targetGateFresh_ccz v i a d e hGate) (targetPhysicalFreshRead input i y)
+      rw [targetPhysicalFreshRead_ccz input i x a d e hGate,targetPhysicalFreshRead_ccz input i y a d e hGate]
+      refine Prod.ext (funext fun r => funext fun p => ?_) (funext fun r => funext fun p => ?_)
+      · exact congrArg packetBit (h _ (Or.inr (Or.inr (Or.inl ⟨j,⟨(r,finProdFinEquiv p),rfl⟩⟩))))
+      · exact congrArg packetBit (h _ (Or.inr (Or.inr (Or.inr ⟨j,⟨(r,finProdFinEquiv p),rfl⟩⟩))))
+  have hFuture (n i : ℕ) (hFit : i+n ≤ Last lam C) :
+      targetPhysicalFutureRead input x i n hFit = targetPhysicalFutureRead input y i n hFit := by
+    induction n generalizing i with
+    | zero => rfl
+    | succ n ih =>
+      let j : Fin (Last lam C) := ⟨i,by omega⟩
+      have hTail : i+1+n ≤ Last lam C := by omega
+      exact Prod.ext (hFresh j) (ih (i+1) hTail)
+  have hLive (r : Fin (Width lam C)) (p : Positions v) :
+      x (input.initial (r,finProdFinEquiv p)) = y (input.initial (r,finProdFinEquiv p)) :=
+    h _ (Or.inl ⟨(r,finProdFinEquiv p),rfl⟩)
+  exact Prod.ext (funext fun r => funext fun p => congrArg packetBit (hLive r p))
+    (Prod.ext (hFuture (Last lam C) 0 (by simp)) rfl)
+
 private theorem targetPacketBit_injective : Function.Injective packetBit := by
   intro x y h
   cases x <;> cases y <;> simp [packetBit] at h ⊢
