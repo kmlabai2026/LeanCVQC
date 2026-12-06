@@ -46,6 +46,77 @@ private theorem flattenedResource_cast {a b : PreparationTreeKind} (h : a = b) (
   subst b
   rfl
 
+/-- A selected CCZ leaf's original roster word is the same finite
+register as its three authenticated packet reports. -/
+def originalCCZLeafRegisterEquiv (kind : PreparationTreeKind) (hk : kind = .ccz) (v : ℕ) :
+    (Fin (kind.resourceRows v) → ZMod 2) ≃ RegisterBasis v 3 := by
+  subst kind
+  exact (bitsEquiv _).trans (PreparationTreeKind.ccz.resourceReportEquiv v)
+
+private theorem originalCCZLeafRegisterEquiv_word (kind : PreparationTreeKind) (hk : kind = .ccz)
+    (v : ℕ) (x : Qubits (kind.resourceRows v)) (r : Fin 3) :
+    originalCCZLeafRegisterEquiv kind hk v ((bitsEquiv _).symm x) r =
+      kind.resourceReportEquiv v x (Fin.cast (congrArg PreparationTreeKind.logicalWires hk.symm) r) := by
+  subst kind
+  change PreparationTreeKind.ccz.resourceReportEquiv v ((bitsEquiv _) ((bitsEquiv _).symm x)) r = _
+  rw [Equiv.apply_symm_apply]
+  exact congrArg (PreparationTreeKind.ccz.resourceReportEquiv v x) (Fin.ext rfl)
+
+private abbrev RosterColumns (v depth : ℕ) (jobs : List PreparationTreeKind) :=
+  ∀ j : Fin jobs.length, Fin (jobs[j].realCopies depth) → (Fin (jobs[j].resourceRows v) → ZMod 2) → ℂ
+
+/-- Express any selected CCZ leaf column in the original Section 10
+three-packet chart. This preserves arbitrary complex amplitudes. -/
+def originalCCZLeafPacketColumn (columns : RosterColumns v depth (cczGlobalJobs depth before after))
+    (leaf : Fin (14^depth)) : RegisterBasis v 3 → ℂ :=
+  let addr := originalCCZRosterLeaf (before := before) (after := after) leaf
+  let h := cczGlobalLeafJob_kind depth before after
+  columns addr.1 addr.2 ∘ (originalCCZLeafRegisterEquiv _ h v).symm
+
+private theorem originalCCZLeafRosterReport (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
+    (hSlots : ∀ k : PreparationTreeKind, 6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
+    (leaf : Fin (14^depth)) (x : Qubits ambient) (r : Fin 3) :
+    let R := P.fourRosterReplay gates reports hDigits hSlots
+    let addr := originalCCZRosterLeaf (before := before) (after := after) leaf
+    let k := (cczGlobalJobs depth before after)[addr.1]
+    let hk := cczGlobalLeafJob_kind depth before after
+    let bit (q : Fin (k.resourceRows v)) := x (R.originalWirePlacement ⟨addr.1,(addr.2,q)⟩)
+    k.resourceReportEquiv v bit (Fin.cast (congrArg PreparationTreeKind.logicalWires hk.symm) r) =
+      P.decoderPacketReport x (.inl (leaf,r)) := by
+  intro R addr k hk bit
+  funext p
+  change packetBit (x (R.originalWirePlacement ⟨addr.1,(addr.2,k.flattenedResource v
+    (Fin.cast (congrArg PreparationTreeKind.logicalWires hk.symm) r,p))⟩)) =
+    packetBit (x (P.place (.inl (leaf,r),finProdFinEquiv p)))
+  apply congrArg (packetBit ∘ x)
+  have hw := congrArg (fun q : Fin (k.resourceRows v) => R.originalWirePlacement ⟨addr.1,(addr.2,q)⟩)
+    (flattenedResource_cast hk v r p)
+  exact hw.trans ((P.originalCCZLeafWires_roster leaf (PreparationTreeKind.ccz.flattenedResource v (r,p))).symm.trans
+    (P.originalCCZLeafWires_at leaf r p))
+
+/-- Reexpress an arbitrary CCZ input on the original roster using the
+same three authenticated reports read by the Section 10 evaluator. -/
+theorem originalCCZLeafPacketColumn_placed (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
+    (hSlots : ∀ k : PreparationTreeKind, 6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
+    (columns : RosterColumns v depth (cczGlobalJobs depth before after))
+    (leaf : Fin (14^depth)) (x : Qubits ambient) :
+    let R := P.fourRosterReplay gates reports hDigits hSlots
+    forestColumn R.originalWirePlacement columns (originalCCZRosterLeaf (before := before) (after := after) leaf) x =
+      originalCCZLeafPacketColumn columns leaf (fun r => P.decoderPacketReport x (.inl (leaf,r))) := by
+  intro R
+  let addr := originalCCZRosterLeaf (before := before) (after := after) leaf
+  let hk := cczGlobalLeafJob_kind depth before after
+  let E := originalCCZLeafRegisterEquiv _ hk v
+  let bit (q : Fin ((cczGlobalJobs depth before after)[addr.1].resourceRows v)) :=
+    x (R.originalWirePlacement ⟨addr.1,(addr.2,q)⟩)
+  let word := (bitsEquiv _).symm bit
+  have hReport : E word = fun r => P.decoderPacketReport x (.inl (leaf,r)) := by
+    funext r
+    exact (originalCCZLeafRegisterEquiv_word _ hk v bit r).trans
+      (P.originalCCZLeafRosterReport gates reports hDigits hSlots leaf x r)
+  have hWord := (E.symm_apply_apply word).symm.trans (congrArg E.symm hReport)
+  exact congrArg (columns addr.1 addr.2) hWord
+
 /-- The selected original CCZ leaf is the native magic input with the
 same terminal pad obtained from the accepted global nested roster. -/
 theorem preparedForest_cczLeaf (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
@@ -68,16 +139,8 @@ theorem preparedForest_cczLeaf (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys
   let bit (q : Fin (k.resourceRows v)) := x (R.originalWirePlacement ⟨j,(l,q)⟩)
   have hWord := preparedCCZ_pktWord k hk v bank leaf.val (R.originalJobSecret j) P.π bit
   have hReport (r : Fin 3) : k.resourceReportEquiv v bit (Fin.cast (congrArg PreparationTreeKind.logicalWires hk.symm) r) =
-      P.decoderPacketReport x (.inl (leaf,r)) := by
-    funext p
-    change packetBit (x (R.originalWirePlacement ⟨j,(l,k.flattenedResource v
-      (Fin.cast (congrArg PreparationTreeKind.logicalWires hk.symm) r,p))⟩)) =
-      packetBit (x (P.place (.inl (leaf,r),finProdFinEquiv p)))
-    apply congrArg (packetBit ∘ x)
-    have hw := congrArg (fun q : Fin (k.resourceRows v) => R.originalWirePlacement ⟨j,(l,q)⟩)
-      (flattenedResource_cast hk v r p)
-    exact hw.trans ((P.originalCCZLeafWires_roster leaf (PreparationTreeKind.ccz.flattenedResource v (r,p))).symm.trans
-      (P.originalCCZLeafWires_at leaf r p))
+      P.decoderPacketReport x (.inl (leaf,r)) :=
+    P.originalCCZLeafRosterReport gates reports hDigits hSlots leaf x r
   change R.preparedLeaf j l ((bitsEquiv _).symm bit) = _
   have hFirst := congrFun (R.preparedLeaf_ccz j l hk) ((bitsEquiv _).symm bit)
   have hKeys : (fun r : Fin 3 => nativePreparedPacketKeys k v bank leaf.val 0

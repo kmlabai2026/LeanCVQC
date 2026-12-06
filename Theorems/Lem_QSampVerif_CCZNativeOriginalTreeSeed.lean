@@ -65,13 +65,19 @@ private def cczLeafIndex (depth : ℕ) :
   ⟨originalCCZRosterLeaf (before := before) (after := after),fun _ _ h =>
     Fin.ext (congrArg (fun a => a.2.val) h)⟩
 
+private theorem mem_classical_filter_univ {J : Type*} [Fintype J] (p : J → Prop) (a : J) :
+    a ∈ @Finset.filter _ p (fun b => Classical.propDecidable (p b)) Finset.univ ↔ p a :=
+  (@Finset.mem_filter _ p (fun b => Classical.propDecidable (p b)) Finset.univ a).trans
+    (by simp only [Finset.mem_univ,true_and])
+
 private theorem cczLeafSet :
-    Finset.univ.filter
-        (fun a : Σ j : Fin (cczGlobalJobs depth before after).length,
-          Fin ((cczGlobalJobs depth before after)[j].realCopies depth) => a.1 = cczGlobalLeafJob depth before after) =
+    @Finset.filter
+        (PreparationRosterLeaf depth (cczGlobalJobs depth before after))
+        (fun a => a.1 = cczGlobalLeafJob depth before after)
+        (fun a => Classical.propDecidable (a.1 = cczGlobalLeafJob depth before after)) Finset.univ =
       Finset.univ.map (cczLeafIndex (before := before) (after := after) depth) := by
   ext a
-  rw [Finset.mem_filter,Finset.mem_map]
+  rw [mem_classical_filter_univ,Finset.mem_map]
   simp only [Finset.mem_univ,true_and]
   constructor
   · obtain ⟨j,l⟩ := a
@@ -88,6 +94,102 @@ private theorem cczLeafSet :
     rfl
   · rintro ⟨l,rfl⟩
     rfl
+
+private abbrev RosterColumns (v depth : ℕ) (jobs : List PreparationTreeKind) :=
+  ∀ j : Fin jobs.length, Fin (jobs[j].realCopies depth) → (Fin (jobs[j].resourceRows v) → ZMod 2) → ℂ
+
+/-- Separate the original CCZ input bank, each node's Four auxiliaries,
+and the untouched target auxiliaries on their common original roster. -/
+theorem selectedCCZInterval_partition
+    (columns : RosterColumns v depth (cczGlobalJobs depth before after)) (x : Qubits ambient) :
+    let F := P.fourRosterReplay gates reports hDigits hSlots
+    let kept (a : PreparationRosterLeaf depth (cczGlobalJobs depth before after)) :=
+      FourRosterReplay.isPreparedLeaf a ∧ before.length < a.1.val ∧ a.1.val < before.length+cczEvaluationJobs.length
+    let width := (gatePreparationJobs (cczDistillationNodes depth) true).length
+    forestSelectedProduct F.originalWirePlacement
+      (fun a => FourRosterReplay.isPreparedLeaf a ∧ before.length ≤ a.1.val ∧ a.1.val < before.length+width) columns x =
+      forestSelectedProduct F.originalWirePlacement (fun a => a.1 = cczGlobalLeafJob depth before after) columns x *
+      forestSelectedProduct F.originalWirePlacement isTreeAuxRoot columns x *
+      forestSelectedProduct F.originalWirePlacement kept columns x := by
+  intro F kept width
+  let all (a : Σ j : Fin (cczGlobalJobs depth before after).length,
+        Fin ((cczGlobalJobs depth before after)[j].realCopies depth)) :=
+    FourRosterReplay.isPreparedLeaf a ∧ before.length ≤ a.1.val ∧ a.1.val < before.length+width
+  let magic (a : Σ j : Fin (cczGlobalJobs depth before after).length,
+        Fin ((cczGlobalJobs depth before after)[j].realCopies depth)) := a.1 = cczGlobalLeafJob depth before after
+  let treeAux := isTreeAuxRoot (before := before) (after := after) (depth := depth)
+  let M := @Finset.filter _ magic (fun a => Classical.propDecidable (magic a)) Finset.univ
+  let A := @Finset.filter _ treeAux (fun a => Classical.propDecidable (treeAux a)) Finset.univ
+  let K := @Finset.filter _ kept (fun a => Classical.propDecidable (kept a)) Finset.univ
+  have hLen (n : ℕ) : (List.replicate n cczDistillationNodeJobs).flatten.length = n*271 := by
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate_succ,List.flatten_cons,List.length_append,ih,Nat.succ_mul,
+        CCZPreparedAuxPacket.cczDistillationNodeJobs_length,Nat.add_comm]
+  have hWidth : width = cczEvaluationJobs.length+271*cczDistillationNodes depth := by
+    dsimp only [width,gatePreparationJobs,if_true,List.length_append]
+    rw [List.length_append,hLen,Nat.mul_comm]
+  have hParts : @Finset.filter _ all (fun a => Classical.propDecidable (all a)) Finset.univ = M ∪ A ∪ K := by
+    ext a
+    simp only [M,A,K,treeAux,mem_classical_filter_univ,Finset.mem_union]
+    unfold all magic kept isTreeAuxRoot
+    rw [hWidth]
+    have hBound : 0 < cczEvaluationJobs.length := by decide
+    have hIndex : a.1 = cczGlobalLeafJob depth before after ↔ a.1.val = before.length :=
+      ⟨fun h => congrArg Fin.val h,fun h => Fin.ext h⟩
+    constructor
+    · rintro ⟨hS,hL,hR⟩
+      by_cases hZero : a.1.val = before.length
+      · exact Or.inl (Or.inl (hIndex.mpr hZero))
+      · by_cases hLow : a.1.val < before.length+cczEvaluationJobs.length
+        · exact Or.inr ⟨hS,by omega,hLow⟩
+        · exact Or.inl (Or.inr ⟨hS,by omega,by omega⟩)
+    · rintro ((hMagic | hAux) | hKept)
+      · have hTrue : FourRosterReplay.isPreparedLeaf a := Or.inl (by
+          exact (congrArg (cczGlobalJobs depth before after).get hMagic).trans
+              (cczGlobalLeafJob_kind depth before after))
+        have hZero := hIndex.mp hMagic
+        exact ⟨hTrue,by omega,by omega⟩
+      · exact ⟨hAux.1,by omega,by have := hAux.2.2; omega⟩
+      · exact ⟨hKept.1,by omega,by omega⟩
+  have hMA : Disjoint M A := by
+    apply Finset.disjoint_left.mpr
+    intro a hm ha
+    have hLow := ((mem_classical_filter_univ treeAux a).mp ha).2.1
+    have hZero : a.1.val = before.length := congrArg Fin.val ((mem_classical_filter_univ magic a).mp hm)
+    have hSize : 0 < cczEvaluationJobs.length := by decide
+    omega
+  have hMK : Disjoint (M ∪ A) K := by
+    apply Finset.disjoint_left.mpr
+    intro a ha hk
+    have hKeep := (mem_classical_filter_univ kept a).mp hk
+    have hNear := hKeep.2
+    change before.length < a.1.val ∧ a.1.val < before.length+cczEvaluationJobs.length at hNear
+    rcases Finset.mem_union.mp ha with hm | ha
+    · have hZero : a.1.val = before.length := congrArg Fin.val ((mem_classical_filter_univ magic a).mp hm)
+      omega
+    · have hLow := ((mem_classical_filter_univ treeAux a).mp ha).2.1
+      omega
+  let col := fun a => forestColumn F.originalWirePlacement columns a x
+  change (∏ a ∈ @Finset.filter _ all (fun a => Classical.propDecidable (all a)) Finset.univ, col a) = _
+  rw [hParts,Finset.prod_union hMK,Finset.prod_union hMA]
+  unfold forestSelectedProduct
+  rfl
+
+/-- All original CCZ leaf columns in a block, read in physical
+three-packet coordinates, with arbitrary complex amplitudes. -/
+theorem selectedCCZLeafRoster_packetProduct
+    (columns : RosterColumns v depth (cczGlobalJobs depth before after)) (x : Qubits ambient) :
+    let F := P.fourRosterReplay gates reports hDigits hSlots
+    forestSelectedProduct F.originalWirePlacement (fun a => a.1 = cczGlobalLeafJob depth before after) columns x =
+      ∏ leaf : Fin (14^depth),
+        originalCCZLeafPacketColumn columns leaf (fun r => P.decoderPacketReport x (.inl (leaf,r))) := by
+  intro F
+  unfold forestSelectedProduct
+  rw [cczLeafSet (before := before) (after := after) (depth := depth),Finset.prod_map]
+  apply Finset.prod_congr rfl
+  intro leaf _
+  exact P.originalCCZLeafPacketColumn_placed gates reports hDigits hSlots columns leaf x
 
 /-- The root's full original prepared block splits into its exact
 analytic tree seed and the still-unopened future target resources. -/
@@ -112,76 +214,18 @@ theorem selectedCCZInterval_treeSeed
         (fun l r => P.originalPacketPad (.inl (l,r)) hDigits) x *
       forestSelectedProduct F.originalWirePlacement kept F.preparedLeaf x := by
   intro F kept width
-  let all (a : Σ j : Fin (cczGlobalJobs depth before after).length,
-        Fin ((cczGlobalJobs depth before after)[j].realCopies depth)) :=
-    FourRosterReplay.isPreparedLeaf a ∧ before.length ≤ a.1.val ∧ a.1.val < before.length+width
-  let magic (a : Σ j : Fin (cczGlobalJobs depth before after).length,
-        Fin ((cczGlobalJobs depth before after)[j].realCopies depth)) := a.1 = cczGlobalLeafJob depth before after
-  let M := Finset.univ.filter magic
-  let A := Finset.univ.filter (isTreeAuxRoot (before := before) (after := after) (depth := depth))
-  let K := @Finset.filter _ kept (fun a => Classical.propDecidable (kept a)) Finset.univ
-  have hLen (n : ℕ) : (List.replicate n cczDistillationNodeJobs).flatten.length = n*271 := by
-    induction n with
-    | zero => rfl
-    | succ n ih => simp only [List.replicate_succ,List.flatten_cons,List.length_append,ih,Nat.succ_mul,
-        CCZPreparedAuxPacket.cczDistillationNodeJobs_length,Nat.add_comm]
-  have hWidth : width = cczEvaluationJobs.length+271*cczDistillationNodes depth := by
-    dsimp only [width,gatePreparationJobs,if_true,List.length_append]
-    rw [List.length_append,hLen,Nat.mul_comm]
-  have hParts : @Finset.filter _ all (fun a => Classical.propDecidable (all a)) Finset.univ = M ∪ A ∪ K := by
-    ext a
-    simp only [M,A,K,Finset.mem_filter,Finset.mem_univ,true_and,Finset.mem_union]
-    unfold all magic kept isTreeAuxRoot
-    rw [hWidth]
-    have hBound : 0 < cczEvaluationJobs.length := by decide
-    have hIndex : a.1 = cczGlobalLeafJob depth before after ↔ a.1.val = before.length :=
-      ⟨fun h => congrArg Fin.val h,fun h => Fin.ext h⟩
-    constructor
-    · rintro ⟨hS,hL,hR⟩
-      by_cases hZero : a.1.val = before.length
-      · exact Or.inl (Or.inl (hIndex.mpr hZero))
-      · by_cases hLow : a.1.val < before.length+cczEvaluationJobs.length
-        · exact Or.inr ⟨hS,by omega,hLow⟩
-        · exact Or.inl (Or.inr ⟨hS,by omega,by omega⟩)
-    · rintro ((hMagic | hAux) | hKept)
-      · have hTrue : FourRosterReplay.isPreparedLeaf a := Or.inl (by
-          exact (congrArg (cczGlobalJobs depth before after).get hMagic).trans
-              (cczGlobalLeafJob_kind depth before after))
-        have hZero := hIndex.mp hMagic
-        exact ⟨hTrue,by omega,by omega⟩
-      · exact ⟨hAux.1,by omega,by have := hAux.2.2; omega⟩
-      · exact ⟨hKept.1,by omega,by omega⟩
-  have hMA : Disjoint M A := by
-    apply Finset.disjoint_left.mpr
-    intro a hm ha
-    have hLow := (Finset.mem_filter.mp ha).2.2.1
-    have hZero : a.1.val = before.length := congrArg Fin.val (Finset.mem_filter.mp hm).2
-    have hSize : 0 < cczEvaluationJobs.length := by decide
-    omega
-  have hMK : Disjoint (M ∪ A) K := by
-    apply Finset.disjoint_left.mpr
-    intro a ha hk
-    let instKept : DecidablePred kept := fun a => Classical.propDecidable (kept a)
-    have hKeep : kept a := (Finset.mem_filter.mp (show a ∈ Finset.univ.filter kept from hk)).2
-    have hNear := hKeep.2
-    change before.length < a.1.val ∧ a.1.val < before.length+cczEvaluationJobs.length at hNear
-    rcases Finset.mem_union.mp ha with hm | ha
-    · have hZero : a.1.val = before.length := congrArg Fin.val (Finset.mem_filter.mp hm).2
-      omega
-    · have hLow := (Finset.mem_filter.mp ha).2.2.1
-      omega
-  let col := fun a => forestColumn F.originalWirePlacement F.preparedLeaf a x
-  change (∏ a ∈ @Finset.filter _ all (fun a => Classical.propDecidable (all a)) Finset.univ, col a) = _
-  rw [hParts,Finset.prod_union hMK,Finset.prod_union hMA]
-  have hMagic : (∏ a ∈ M, col a) = P.treeLiveAmplitude member split tracks (PreparationTreeKind.reportPerm v P.π) R
+  have hPartition := P.selectedCCZInterval_partition gates reports hDigits hSlots F.preparedLeaf x
+  dsimp only at hPartition
+  have hMagic : forestSelectedProduct F.originalWirePlacement
+      (fun a => a.1 = cczGlobalLeafJob depth before after) F.preparedLeaf x = P.treeLiveAmplitude member split tracks (PreparationTreeKind.reportPerm v P.π) R
       (fun l r => P.originalPacketPad (.inl (l,r)) hDigits) [] x := by
-    unfold M magic
-    rw [cczLeafSet,Finset.prod_map]
+    unfold forestSelectedProduct
+    rw [cczLeafSet (before := before) (after := after) (depth := depth),Finset.prod_map]
     exact P.preparedForest_cczLeafBank gates reports hDigits hSlots member split tracks R x
-  have hAux : (∏ a ∈ A, col a) = P.treeFreshAmplitude member split tracks (PreparationTreeKind.reportPerm v P.π) R
+  have hAux : forestSelectedProduct F.originalWirePlacement isTreeAuxRoot F.preparedLeaf x = P.treeFreshAmplitude member split tracks (PreparationTreeKind.reportPerm v P.π) R
       (cczTreeNodeOrder depth) x := P.selectedAuxRoster_treeFresh gates reports hDigits hSlots member split tracks R
         hBasic hCtrl hInactive hOrder x
-  rw [hMagic,hAux]
+  rw [hPartition,hMagic,hAux]
   rfl
 
 end

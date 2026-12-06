@@ -126,13 +126,16 @@ private theorem auxRoot_mem_iff (a : Σ j : Fin (cczGlobalJobs depth before afte
 
 /-- Every originally selected auxiliary Four root occurs once, in the
 same public order of node and original job used by the evaluator. -/
-theorem selectedAuxRoster_product (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
+theorem selectedAuxRoster_product_of_columns (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
     (hSlots : ∀ k : PreparationTreeKind, 6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
+    (columns : ∀ j : Fin (cczGlobalJobs depth before after).length,
+      Fin ((cczGlobalJobs depth before after)[j].realCopies depth) →
+        (Fin ((cczGlobalJobs depth before after)[j].resourceRows v) → ZMod 2) → ℂ)
     (x : Qubits ambient) :
     let F := P.fourRosterReplay gates reports hDigits hSlots
-    forestSelectedProduct F.originalWirePlacement isTreeAuxRoot F.preparedLeaf x =
+    forestSelectedProduct F.originalWirePlacement isTreeAuxRoot columns x =
       ∏ node : CCZTreeNode depth, ∏ job : CCZPreparedAuxJob,
-        forestColumn F.originalWirePlacement F.preparedLeaf
+        forestColumn F.originalWirePlacement columns
           (auxRoot (before := before) (after := after) node job) x := by
   intro F
   let chart : CCZTreeNode depth × CCZPreparedAuxJob ↪ (Σ j : Fin (cczGlobalJobs depth before after).length,
@@ -146,6 +149,17 @@ theorem selectedAuxRoster_product (gates reports : ℕ) (hDigits : ∀ d ∈ P.k
   unfold forestSelectedProduct
   rw [hFilter,Finset.prod_map,Fintype.prod_prod_type]
   rfl
+
+theorem selectedAuxRoster_product (gates reports : ℕ) (hDigits : ∀ d ∈ P.keys, d.length ≤ 2)
+    (hSlots : ∀ k : PreparationTreeKind, 6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
+    (x : Qubits ambient) :
+    let F := P.fourRosterReplay gates reports hDigits hSlots
+    forestSelectedProduct F.originalWirePlacement isTreeAuxRoot F.preparedLeaf x =
+      ∏ node : CCZTreeNode depth, ∏ job : CCZPreparedAuxJob,
+        forestColumn F.originalWirePlacement F.preparedLeaf
+          (auxRoot (before := before) (after := after) node job) x :=
+  P.selectedAuxRoster_product_of_columns gates reports hDigits hSlots
+    (P.fourRosterReplay gates reports hDigits hSlots).preparedLeaf x
 
 end CCZGlobalPreparationLayout
 

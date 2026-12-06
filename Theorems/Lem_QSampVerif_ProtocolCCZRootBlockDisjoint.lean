@@ -39,6 +39,18 @@ private theorem ccz_is_first_inside (depth : ℕ) (before after : List Preparati
     rw [he,List.getElem?_cons_succ] at hLocal
     exact (hNot (List.mem_of_getElem? hLocal)).elim
 
+/-- After a root's leaf job, every later preparation in its original
+block is a Four auxiliary. -/
+theorem cczGlobalJob_nonCCZ_of_inside (depth : ℕ) (before after : List PreparationTreeKind)
+    (j : Fin (cczGlobalJobs depth before after).length)
+    (hStart : before.length < j.val)
+    (hEnd : j.val < before.length+(gatePreparationJobs (cczDistillationNodes depth) true).length) :
+    (cczGlobalJobs depth before after)[j] ≠ .ccz := by
+  intro hKind
+  have h : (cczGlobalJobs depth before after)[j.val]? = some .ccz :=
+    (List.getElem?_eq_getElem j.isLt).trans (congrArg some hKind)
+  exact (Nat.ne_of_gt hStart) (ccz_is_first_inside depth before after j.val hStart.le hEnd h)
+
 private theorem ccz_position (jobs : List PreparationTreeKind) (j : Fin (cczRootJobIndices jobs).length) :
     jobs[(cczRootJobIndices jobs)[j]]? = some .ccz := by
   have hMem := List.getElem_mem (h := j.isLt)
