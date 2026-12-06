@@ -40,6 +40,32 @@ theorem NativeSourceOrientationHistory.signedPhysicalMass_withBellEffect
   rw [nativeSourceOrientationFinish_eval,nativeSourceHistoryObservable,Finsupp.lsum_single]
   rfl
 
+/-- The same positive source endpoint supplies the reference budget
+for all copied orientation records of a single physical arm. The actual
+source score or another positive effect may be applied before summing. -/
+theorem NativeSourceOrientationHistory.coreDensity_copiedSelf
+    (x : NativeSourceOrientationHistory S κ L n r I) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (trailing : EndDensity n r) (M : Matrix (Qubits n) (Qubits n) ℂ) (hM : M.PosSemidef) :
+    let D := marks.map (rspTagVertexOrder r).toEmbedding
+    (M * x.coreDensity marks a trailing).trace.re =
+      ∑ s : Fin (r*r) → Bool, nativeSourceFixedOrientationWeight D *
+        (M * ({x with copied := s} : NativeSourceOrientationHistory S κ L n r I).signedCoreDensity
+          marks a x.defect trailing).trace.re := by
+  intro D
+  let y := x.withBellEffect [] trailing M hM
+  have h := x.originalMass_withBellEffect marks a trailing [] M hM
+  change y.originalMass marks a = _ at h
+  rw [← h,y.originalMass_copiedOrientations]
+  refine Finset.sum_congr rfl fun s _ => ?_
+  let z : NativeSourceOrientationHistory S κ L n r I := {x with copied := s}
+  let w : NativeSourceOrientationHistory S κ L n r I := {y with copied := s}
+  have hPhysical := w.physicalMass_signedDiagonal marks a
+  change w.physicalMass marks a = w.signedPhysicalMass marks a w.defect at hPhysical
+  have hSigned := z.signedPhysicalMass_withBellEffect marks a x.defect trailing [] M hM
+  change w.signedPhysicalMass marks a w.defect = _ at hSigned
+  exact congrArg (nativeSourceFixedOrientationWeight D * ·) (hPhysical.trans hSigned)
+
 /-- The signed many-minority contribution measured by the original
 grouped verifier, summed over private checked labels at a fixed raw
 background. The grouped effect already includes the original Bell guard. -/

@@ -88,6 +88,25 @@ theorem nativeSourcePristineLabelEquiv_computation (x : NativeSourcePristineChoi
     (v : NativeSourcePristineSite r marks) :
     (nativeSourcePristineLabelEquiv r marks x).2 v = (x v).2 0 := rfl
 
+/-- Changing the pristine computation answers preserves every private tag
+axis and tag answer in the same original retained row. -/
+theorem nativeSourcePristineLabelEquiv_comp_resample
+    (checked : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+    (unchecked : NativeSourcePristineUncheckedPort r marks → Axis × Bool)
+    (left right : NativeSourcePristineSite r marks → Bool) :
+    let e := nativeSourcePristineLabelEquiv r marks
+    let L := e.symm ((checked,unchecked),left)
+    let R := e.symm ((checked,unchecked),right)
+    (∀ v, (L v).1 = (R v).1) ∧
+    (∀ v (j : Fin 8), (L v).2 j.succ = (R v).2 j.succ) ∧
+    (∀ v, (L v).2 0 = left v) ∧ (∀ v, (R v).2 0 = right v) := by
+  intro e L R
+  refine ⟨fun _ => rfl,fun _ _ => rfl,?_,?_⟩
+  · intro v
+    rw [← nativeSourcePristineLabelEquiv_computation, e.apply_symm_apply]
+  · intro v
+    rw [← nativeSourcePristineLabelEquiv_computation, e.apply_symm_apply]
+
 /-- The checked coordinates of the physical pristine tape are the
 private labels the original verifier reads on those same graph ports. -/
 theorem nativeSourcePristineLabelEquiv_checked_of_log (x : NativeSourcePristineChoice r marks)
