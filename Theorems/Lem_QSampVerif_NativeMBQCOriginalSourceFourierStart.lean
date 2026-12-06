@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalRosterCoherentCut
 import Theorems.Lem_QSampVerif_SourcePhaseCharacters
+import Theorems.Lem_QSampVerif_MBQCSourceFaultSupport
 
 set_option autoImplicit false
 set_option maxHeartbeats 6500000
@@ -55,6 +56,39 @@ def mbqcOriginalRosterSourceCharge {plans : List MBQCCopyPlan} {k e z : ℕ}
     (equator : Fin e ↪ Vertices plans k) (comp : Fin z ↪ Vertices plans k) (ν : Labels e z) :
     MBQCOriginalRosterCharacters plans k :=
   fun j v => (embedFrequency equator ν.1 ⟨j,v⟩,embedFrequency comp ν.2 ⟨j,v⟩)
+
+/-- Source character insertion has zero charge on a whole original
+copy when every marked physical vertex belongs to another copy. -/
+theorem mbqcOriginalRosterSourceCharge_zero_of_away {plans : List MBQCCopyPlan} {k e z : ℕ}
+    (equator : Fin e ↪ Vertices plans k) (comp : Fin z ↪ Vertices plans k) (ν : Labels e z)
+    (i : Fin plans.length) (hE : ∀ a, (equator a).1 ≠ i) (hC : ∀ a, (comp a).1 ≠ i) :
+    mbqcOriginalRosterSourceCharge equator comp ν i = 0 := by
+  funext v
+  have hAway {t : ℕ} (f : Fin t ↪ Vertices plans k) (hF : ∀ a, (f a).1 ≠ i) : ⟨i,v⟩ ∉ Set.range f := by
+    rintro ⟨a,ha⟩
+    exact hF a (congrArg Sigma.fst ha)
+  change (embedFrequency equator ν.1 ⟨i,v⟩,embedFrequency comp ν.2 ⟨i,v⟩) = ((0 : ZMod 8),(0 : ZMod 2))
+  rw [embedFrequency_away _ _ _ (hAway equator hE),embedFrequency_away _ _ _ (hAway comp hC)]
+
+/-- A Fourier component placed at original source slots in the fault
+set has zero charge on every copy outside the compiled touched set. -/
+theorem mbqcOriginalRosterSourceCharge_zero_of_defects {plans : List MBQCCopyPlan} {K e z : ℕ}
+    (hFit : mbqcPlanVertices plans ≤ K) (defects : Finset (Fin K))
+    (equator : Fin e ↪ Vertices plans 0) (comp : Fin z ↪ Vertices plans 0) (ν : Labels e z)
+    (hE : ∀ a, let v := equator a; mbqcCopySourceSlot plans hFit v.1 v.2.val.1 v.2.val.2 ∈ defects)
+    (hC : ∀ a, let v := comp a; mbqcCopySourceSlot plans hFit v.1 v.2.val.1 v.2.val.2 ∈ defects)
+    (i : Fin plans.length) (hi : i ∉ mbqcTouchedCopies plans defects) :
+    mbqcOriginalRosterSourceCharge equator comp ν i = 0 := by
+  have hAway (v : Vertices plans 0)
+      (hv : mbqcCopySourceSlot plans hFit v.1 v.2.val.1 v.2.val.2 ∈ defects) : v.1 ≠ i := by
+    intro h
+    obtain ⟨j,p⟩ := v
+    change j = i at h
+    subst j
+    exact mbqcTouchedCopies_unaffected plans defects i hi p.val.1.val p.val.2.val
+      p.val.1.isLt p.val.2.isLt (mbqcCopySourceSlot plans hFit i p.val.1 p.val.2) rfl hv
+  exact mbqcOriginalRosterSourceCharge_zero_of_away equator comp ν i
+    (fun a => hAway (equator a) (hE a)) (fun a => hAway (comp a) (hC a))
 
 /-- The source Fourier factor of the exact original preparation key
 book is the charged graph entry's physical character product. -/
