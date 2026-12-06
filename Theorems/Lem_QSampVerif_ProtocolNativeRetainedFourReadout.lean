@@ -29,37 +29,13 @@ noncomputable def protocolNativeRetainedFourOutput (V : ClassicalVerifier) (lam 
   let out (q : Transcript) := (V.output (V.view x tape q)).bind (fun s => nativeOutputWord width (some s))
   nativeAcceptedOutput P next out clock (V.rounds x-clock) tr
 
-/-- The original readout after a passing Four window is a function of
-the retained Four roots, the original CCZ leaves and the shared physical
-placement. The two already completed histories may differ. Each later
-decoration and CCZ command and the final target guard uses its original
-verifier view. -/
-theorem protocolNativeRetainedFourReadout
-    {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}
-    {Pprep : ℕ → TargetCircuit → Prover}
-    {suffix setup offset config encodeSource geometry physicalBase bank retained context seed : Str → Str}
-    {fourContext bounds reveal send check fourSend fourCheck terminalSend terminalCommand : Str → Str}
-    {family : ℕ → TargetCircuit → PublicSource}
-    {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
-    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
-    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
-    (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
-    (hCCZ : ProtocolCCZContinuationSpec front beforeCCZ prior Pprep bank retained split tracks)
-    (hCap : V.msgBound = prior.msgBound) (hFrontCap : prior.msgBound = front.msgBound)
-    (hContext : TargetFrontContextSpec prior.rounds bank context) (hSeed : TargetInitialFromViewSpec context seed)
-    (hRuntime : ProtocolNativeLiteralTargetRuntime V prior Pprep offset bank retained context seed split tracks)
-    (hCB : ProtocolFourTypedCallbacks front fourContext bounds fourSend fourCheck)
-    (hState : ProtocolFourStageState front beforeCCZ reveal send check)
-    (hRoute : ProtocolFourRosterRouteSpec beforeCCZ send fourSend check fourCheck)
-    (hTerminal : ProtocolFourTerminalCallbacks fourContext bounds terminalSend terminalCommand)
-    (hTerminalRoute : ProtocolFourTerminalRoute beforeCCZ send terminalSend)
-    (lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup) (P : Prover)
-    (leftTape rightTape : Str) (disclosedL disclosedR left right : Transcript)
-    (hNextPrior : ∀ tape tr, let x := commonInput lam C
-      tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr))
-    (hAcceptPrior : ∀ tape tr, let x := commonInput lam C
-      (V.output (V.view x tape tr)).isSome = true →
-        (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true) :
+/-- The literal paired post-Four verdict and readout law in the
+original verifier's physical keys and absolute clocks. -/
+def ProtocolNativeRetainedFourReadoutSpec (S : QFHEScheme) (b : ℕ)
+    (front beforeCCZ prior V : ClassicalVerifier) (Pprep : ℕ → TargetCircuit → Prover)
+    (suffix offset physicalBase fourContext bounds : Str → Str) (family : ℕ → TargetCircuit → PublicSource)
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (leftTape rightTape : Str)
+    (disclosedL disclosedR left right : Transcript) : Prop :=
     let x := commonInput lam C
     let μ := protocolScale lam C.encode.length
     let v := Nat.clog 3 (μ^3)
@@ -105,7 +81,42 @@ theorem protocolNativeRetainedFourReadout
       (∀ i : Fin (FourRosterReplay.rounds jobs depth),
         R.literalVerdicts (front := front) (V := beforeCCZ) x right i.val = true) →
       protocolNativeRetainedFourOutput V lam C P endFour leftTape left =
-        protocolNativeRetainedFourOutput V lam C P endFour rightTape right := by
+        protocolNativeRetainedFourOutput V lam C P endFour rightTape right
+
+/-- The original readout after a passing Four window is a function of
+the retained Four roots, the original CCZ leaves and the shared physical
+placement. The two already completed histories may differ. Each later
+decoration and CCZ command and the final target guard uses its original
+verifier view. -/
+theorem protocolNativeRetainedFourReadout
+    {S : QFHEScheme} {b : ℕ} {front beforeCCZ prior V : ClassicalVerifier}
+    {Pprep : ℕ → TargetCircuit → Prover}
+    {suffix setup offset config encodeSource geometry physicalBase bank retained context seed : Str → Str}
+    {fourContext bounds reveal send check fourSend fourCheck terminalSend terminalCommand : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource}
+    {split : Fin 8 ≃ Fin 4 ⊕ Fin 4} {tracks : Fin 4 ≃ Bool × Fin 2}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (hAuth : ProtocolAuthenticatedHandoffSpec S config geometry offset physicalBase bank)
+    (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
+    (hCCZ : ProtocolCCZContinuationSpec front beforeCCZ prior Pprep bank retained split tracks)
+    (hCap : V.msgBound = prior.msgBound) (hFrontCap : prior.msgBound = front.msgBound)
+    (hContext : TargetFrontContextSpec prior.rounds bank context) (hSeed : TargetInitialFromViewSpec context seed)
+    (hRuntime : ProtocolNativeLiteralTargetRuntime V prior Pprep offset bank retained context seed split tracks)
+    (hCB : ProtocolFourTypedCallbacks front fourContext bounds fourSend fourCheck)
+    (hState : ProtocolFourStageState front beforeCCZ reveal send check)
+    (hRoute : ProtocolFourRosterRouteSpec beforeCCZ send fourSend check fourCheck)
+    (hTerminal : ProtocolFourTerminalCallbacks fourContext bounds terminalSend terminalCommand)
+    (hTerminalRoute : ProtocolFourTerminalRoute beforeCCZ send terminalSend)
+    (lam : ℕ) (C : TargetCircuit) (hOut : C.outW.Nodup) (P : Prover)
+    (leftTape rightTape : Str) (disclosedL disclosedR left right : Transcript)
+    (hNextPrior : ∀ tape tr, let x := commonInput lam C
+      tr.length < prior.rounds x → V.next (V.view x tape tr) = prior.next (prior.view x tape tr))
+    (hAcceptPrior : ∀ tape tr, let x := commonInput lam C
+      (V.output (V.view x tape tr)).isSome = true →
+        (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true) :
+    ProtocolNativeRetainedFourReadoutSpec S b front beforeCCZ prior V Pprep suffix offset physicalBase
+      fourContext bounds family lam C P leftTape rightTape disclosedL disclosedR left right := by
+  unfold ProtocolNativeRetainedFourReadoutSpec
   intro x μ v depth bits boundary base ambient gates reports jobs cut four endFour endDecoration finish count
     p sourceRounds perm tapes keys L R hBank hOrder hFinish hOutputClock hBounds hGates hDisclosureL hDisclosureR
     hPrefixL hPrefixR hLenL hLenR hFrontL hFrontR hFourCtxL hFourCtxR hGoodL hGoodR
