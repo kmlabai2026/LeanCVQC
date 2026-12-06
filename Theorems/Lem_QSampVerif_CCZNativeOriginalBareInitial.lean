@@ -38,7 +38,9 @@ private theorem nativeUseBareInitialEquiv_local (v : ℕ) (split : Fin 8 ≃ Fin
   subst s
   exact ⟨rfl,rfl⟩
 
-private theorem nativeUseLayerFutureTensor_initial {Ref : Type*} (v : ℕ)
+/-- The bare original input tensor places the working words, all
+future clear resource columns and the unchanged reference. -/
+theorem nativeUseLayerFutureTensor_initial {Ref : Type*} (v : ℕ)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (b : Fin 14 → UseDecodedRecord)
     (ψ : NativeUseLayerBareRegister v 0 Ref → ℂ) (x : NativeUseLayerRegister v split tr 0 Ref) :
     let E := nativeUseLayerInitialEquiv v split tr Ref
