@@ -74,6 +74,31 @@ theorem originalRosterReadPath_rawRows
   · rw [dif_neg hk]
     exact nativePacketLiteralRaw_eq_zero_of_ge P next start (Cuts jobs d) initial a k (Nat.le_of_not_gt hk)
 
+/-- On a common public Four policy, the same original raw path gives the
+same physical instrument across different private prefixes of equal length. -/
+theorem originalRosterReadPath_eq_of_length (left right : Transcript → Str) (start cap : ℕ)
+    (past past' : Transcript) (a : Path P start (Cuts jobs d))
+    (V : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j)))
+    (hLength : past.length = past'.length)
+    (hNext : ∀ u w : Transcript, u.length = w.length → left u = right w) :
+    originalRosterReadPath P left start cap past a V = originalRosterReadPath P right start cap past' a V := by
+  let N := Cuts jobs d
+  let step k := nativePacketProverStep P (start+k)
+  let raw := nativePacketLiteralRaw P start (adaptiveRecords P left start N a past)
+  let raw' := nativePacketLiteralRaw P start (adaptiveRecords P right start N a past')
+  have hRaw : raw = raw' := (originalRosterReadPath_rawRows P left start cap past a V).trans
+    (originalRosterReadPath_rawRows P right start cap past' a V).symm
+  have hMessage : (fun k => left (nativePacketTranscriptFromRows step left past raw k)) =
+      fun k => right (nativePacketTranscriptFromRows step right past' raw' k) := by
+    funext k
+    apply hNext
+    rw [nativePacketTranscriptFromRows_length,nativePacketTranscriptFromRows_length,hLength]
+  let packet (raw : ∀ k, Qubits (step k).outW.length) (msg : ℕ → Str) :
+      NativePacketReadPath P.n (fun k => 3*width jobs v d k) :=
+    ⟨step,msg,raw,fun k b => originalRosterReplyWord (width jobs v d k) ((List.ofFn b).take cap),
+      fourOriginalRosterAccept V (fun k => decide (3*width jobs v d k ≤ ((List.ofFn (raw k)).take cap).length))⟩
+  exact congrArg₂ packet hRaw hMessage
+
 /-- The complete Four read path with the original measured pad tape
 passes exactly when every actual clipped verifier verdict passes. -/
 theorem originalRosterReadPath_passes (next : Transcript → Str)

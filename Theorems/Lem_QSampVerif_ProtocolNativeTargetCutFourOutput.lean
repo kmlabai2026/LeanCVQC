@@ -11,6 +11,35 @@ namespace QSampVerif.HNTest.NativeMeasurement
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval NativeFixedTranscript
 open scoped Classical Matrix
 
+/-- A single original disclosure round has the same full transcript and
+physical response whenever two private tapes send the same disclosure. -/
+theorem adaptiveDisclosure_eq_of_message (P : Prover) (left right : Transcript → Str)
+    (start : ℕ) (history : Transcript) (a : Path P start 1) (h : left history = right history) :
+    adaptiveResourceHistory P left start 1 a history = adaptiveResourceHistory P right start 1 a history ∧
+      adaptivePathKraus P left start 1 a history = adaptivePathKraus P right start 1 a history := by
+  obtain ⟨raw,tail⟩ := a
+  simp only [adaptiveResourceHistory,adaptivePathKraus,adaptiveRecords,List.map_cons,List.map_nil,Matrix.one_mul,h]
+  exact ⟨trivial,trivial⟩
+
+/-- All literal disclosure outcomes preserve the entering reference
+mass together, even for an arbitrary nonlocal ciphertext map. -/
+theorem adaptiveDisclosure_refMass {I : Type*} [Fintype I] (P : Prover) (next : Transcript → Str)
+    (start : ℕ) (history : Transcript) (Ω : Matrix I I ℂ) (G : Matrix (Qubits P.n) I ℂ) :
+    (∑ a : Path P start 1, refMass Ω (adaptivePathKraus P next start 1 a history * G)) = refMass Ω G := by
+  let A (a : Path P start 1) := adaptivePathKraus P next start 1 a history
+  let σ := G * Ω * Gᴴ
+  have hRotate (a : Path P start 1) : refMass Ω (A a * G) = ((A a)ᴴ * A a * σ).trace.re := by
+    unfold refMass
+    rw [Matrix.conjTranspose_mul]
+    have hAssoc : (A a * G) * Ω * (Gᴴ * (A a)ᴴ) = (A a * σ) * (A a)ᴴ := by
+      simp only [σ,Matrix.mul_assoc]
+    rw [hAssoc,Matrix.trace_mul_comm,← Matrix.mul_assoc]
+  change (∑ a : Path P start 1, refMass Ω (A a * G)) = σ.trace.re
+  simp only [hRotate]
+  rw [← Complex.re_sum,← Matrix.trace_sum,← Matrix.sum_mul]
+  change ((∑ a : Path P start 1, (A a)ᴴ * A a) * σ).trace.re = _
+  rw [adaptivePathKraus_gram P next start 1 history,Matrix.one_mul]
+
 /-- On any actual history at the front clock, the paired cut output is
 the complete literal accepted continuation with its original decoder. -/
 theorem protocolNativeTargetCutOutput_front_eq_literal {O : Type*} [Fintype O] [DecidableEq O]

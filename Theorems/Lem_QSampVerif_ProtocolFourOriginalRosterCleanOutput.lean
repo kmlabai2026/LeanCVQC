@@ -17,6 +17,23 @@ private abbrev FourJobs (jobs : List PreparationTreeKind) := Fin (fourPreparatio
 private abbrev Cuts (jobs : List PreparationTreeKind) (d : ℕ) := (fourPreparationJobIndices jobs).length*(fourTreeNodeOrder d).length
 private abbrev Width (jobs : List PreparationTreeKind) (v d k : ℕ) := fourOriginalRosterWidth d (originalRosterWidth jobs v) k
 
+/-- Select a literal accepted readout for each kept key that occurs.
+This keeps the original continuation when consumed pads vary on
+accepting histories with the same kept key. -/
+noncomputable def originalRosterKeptReadout {Raw Leaves Roots A : Type*} [Zero A]
+    (root : Leaves → Roots) (passes : Raw → Leaves → Prop) (readout : Raw → Leaves → A) :
+    Raw → Roots → A :=
+  fun a p => if h : ∃ l, root l = p ∧ passes a l then readout a h.choose else 0
+
+theorem originalRosterKeptReadout_agrees {Raw Leaves Roots A : Type*} [Zero A]
+    (root : Leaves → Roots) (passes : Raw → Leaves → Prop) (readout : Raw → Leaves → A)
+    (hReadout : ∀ a l l', passes a l → passes a l' → root l = root l' → readout a l = readout a l')
+    (a : Raw) (l : Leaves) (hPass : passes a l) :
+    readout a l = originalRosterKeptReadout root passes readout a (root l) := by
+  have h : ∃ p, root p = root l ∧ passes a p := ⟨l,rfl,hPass⟩
+  rw [originalRosterKeptReadout,dif_pos h]
+  exact hReadout a l h.choose hPass h.choose_spec.2 h.choose_spec.1.symm
+
 /-- A public Four window on the original prover paths transforms the
 uniform entering leaf-key average into an exact clean root-key average.
 Every path's weight is charged to the same input reference, and the

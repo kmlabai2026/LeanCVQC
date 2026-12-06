@@ -19,6 +19,23 @@ theorem adaptiveRecords_raw_eq (P : Prover) (left right : Transcript → Str) (i
     rw [adaptiveRecords,adaptiveRecords,List.map_cons,List.map_cons]
     exact congrArg (List.cons (reply P.steps[i]? a)) (ih (i+1) tail _ _)
 
+/-- A public policy that agrees at equal absolute clocks gives identical
+appended records across different original prefix transcripts. -/
+theorem adaptiveRecords_eq_of_length (P : Prover) (left right : Transcript → Str) (i k : ℕ)
+    (a : Path P i k) (past past' : Transcript)
+    (hLength : past.length = past'.length)
+    (hNext : ∀ u v : Transcript, u.length = v.length → left u = right v) :
+    adaptiveRecords P left i k a past = adaptiveRecords P right i k a past' := by
+  induction k generalizing i past past' with
+  | zero => rfl
+  | succ k ih =>
+    obtain ⟨a,tail⟩ := a
+    rw [adaptiveRecords,adaptiveRecords]
+    have hMsg := hNext past past' hLength
+    have hTail := ih (i+1) tail (past++[(left past,reply P.steps[i]? a)])
+      (past'++[(right past',reply P.steps[i]? a)]) (by simp only [List.length_append,List.length_singleton,hLength])
+    exact congrArg₂ List.cons (congrArg (fun m => (P.steps[i]?,m,reply P.steps[i]? a)) hMsg) hTail
+
 /-- If two verifier callbacks agree on the prefixes of one fixed
 complete native path, they induce the same complete records there. -/
 theorem adaptiveRecords_eq_of_prefixCommand (P : Prover) (left right : Transcript → Str) (i k : ℕ)
