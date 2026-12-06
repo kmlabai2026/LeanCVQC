@@ -2,6 +2,7 @@ import Theorems.Lem_QSampVerif_CCZNativeOriginalOutsideBellRow
 import Theorems.Lem_QSampVerif_ProtocolCCZOriginalForestPureNext
 import Theorems.Lem_QSampVerif_ProtocolCCZOriginalForestExterior
 import Theorems.Lem_QSampVerif_CCZNativeOriginalFrontierQuantum
+import Theorems.Lem_QSampVerif_ProtocolCCZOriginalForestSurvivingPads
 
 set_option autoImplicit false
 set_option maxHeartbeats 1250000
@@ -126,8 +127,8 @@ theorem originalCCZForestPureKet_outsideSurvivor {n : ℕ} {before after : List 
     let ext := R.originalCCZForestTreeExternalKet B hJobs k member gates reports hSlots clear old order fresh retired blank j
     let kept := originalPaddedChildColumn R.π key parent
     let raw := (records,tailReport,i,l)
-    let E := L.originalNodeRetiredParentPlacement node (member j) split tr
-    let retired' := Function.update retired j (fun x => if (E x).2 = raw then retired j x else 0)
+    let _E := L.originalNodeRetiredParentPlacement node (member j) split tr
+    let retired' := R.originalCCZForestRetiredUpdate member j node L split tr retired raw
     let out := P.originalArbitraryFrontierOutside (member j) gates reports B.keyDigits hSlots column done tail node (retired j) ext
     P.TreeResidueSupported (member j) done (retired j) →
     ∀ Q : Matrix (Qubits n) (L.OriginalDecoderRetainedBasis node (member j)) ℂ,
@@ -153,12 +154,14 @@ theorem originalCCZForestPureKet_outsideSurvivor {n : ℕ} {before after : List 
       apply Finset.prod_congr rfl
       intro g hg
       have hne : g ≠ j := by simpa using hg
-      simp only [retired',Function.update_of_ne hne]
+      simp only [retired',originalCCZForestRetiredUpdate,Function.update_of_ne hne]
     rw [hOther]
-    simp only [retired',Function.update_self]
-    by_cases hx : (E x).2 = raw
-    · simp only [hx,if_true]
-    · simp only [hx,if_false,mul_zero,zero_mul]
+    simp only [retired',originalCCZForestRetiredUpdate,Function.update_self]
+    by_cases hx : ((L.originalNodeRetiredParentPlacement node (member j) split tr) x).2 = raw
+    · have h : (E x).2 = raw := hx
+      simp only [hx,h,if_true]
+    · have h : (E x).2 ≠ raw := hx
+      simp only [hx,h,if_false,mul_zero,zero_mul]
   have hAdvance := (P.originalArbitraryFrontier_advance (member j) gates reports B.keyDigits hSlots column kept
     (R.originalCCZTreePrefix_next node (j := j)).1 (retired j) (fun _ => 1) ext hRet (fun _ _ _ => rfl)).2
   have hState : (fun x : Qubits ambient => kept (fun r => L.decoderPacketReport x (node.retainedPacket (member j) r)) * out x) =
