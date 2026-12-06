@@ -133,7 +133,7 @@ theorem nativeSourceComputationKeyTableRegroup_inverseAxisReply {J : Type} (mode
 /-- The real original early/late private computation coordinates
 give the exact joint uniform initial long key book, with the original
 spare coordinates carried independently until the callback uses them. -/
-theorem nativeSourceComputationKeyTableRegroup_average {J : Type} [Fintype J]
+theorem nativeSourceComputationKeyTableRegroup_average {J : Type} [Fintype J] [DecidableEq J]
     {Y : Type*} [AddCommMonoid Y] [Module ℂ Y] (mode : J → Bool)
     (f : (J → Key) → (∀ j, SourcePadSpare (mode j)) → Y) :
     let E := nativeSourceComputationKeyTableRegroup mode
@@ -147,13 +147,13 @@ theorem nativeSourceComputationKeyTableRegroup_average {J : Type} [Fintype J]
 
 /-- Complete the first-answer word from the fixed marked replies and
 an independent answer at every pristine active source position. -/
-def nativeSourceComputationMarkedAnswers {J : Type*} (T : Finset J)
+def nativeSourceComputationMarkedAnswers {J : Type*} [DecidableEq J] (T : Finset J)
     (word : ↥T → Bool) (free : {j : J // j ∉ T} → Bool) : J → Bool :=
   (Equiv.piEquivPiSubtypeProd (fun j => j ∈ T) (fun _ => Bool)).symm (word,free)
 
 /-- Completing prescribed marked replies inside the original first
 answer law contributes one factor of two per fixed reply. -/
-theorem nativeSourceComputation_markedAnswers_average {J Y : Type*} [Fintype J] [AddCommMonoid Y] [Module ℂ Y]
+theorem nativeSourceComputation_markedAnswers_average {J Y : Type*} [Fintype J] [DecidableEq J] [AddCommMonoid Y] [Module ℂ Y]
     (T : Finset J) (word : ↥T → Bool) (read : (J → Bool) → Y) :
     let A := {j : J // j ∉ T} → Bool
     let E := Equiv.piEquivPiSubtypeProd (fun j => j ∈ T) (fun _ => Bool)
@@ -180,7 +180,7 @@ theorem nativeSourceComputation_markedAnswers_average {J Y : Type*} [Fintype J] 
 
 /-- A fixed subset of marked replies can be charged to the uniform
 word average when every complete-word contribution is nonnegative. -/
-theorem nativeSourceComputation_markedAnswers_average_le {J : Type*} [Fintype J]
+theorem nativeSourceComputation_markedAnswers_average_le {J : Type*} [Fintype J] [DecidableEq J]
     (T : Finset J) (word : ↥T → Bool) (mass : (J → Bool) → ℝ) (hMass : ∀ w, 0 ≤ mass w) :
     let A := {j : J // j ∉ T} → Bool
     (Fintype.card A : ℝ)⁻¹ * ∑ free : A, mass (nativeSourceComputationMarkedAnswers T word free) ≤
@@ -204,7 +204,7 @@ theorem nativeSourceComputation_markedAnswers_average_le {J : Type*} [Fintype J]
 /-- Push the prescribed original marked first replies through the
 uniform long-key regrouping. The exact indicator on the inverse
 key coordinates is available to both rectangular arms. -/
-theorem nativeSourceComputationKeyTableRegroup_markedAverage {J : Type} {Y : Type*} [Fintype J] [AddCommMonoid Y] [Module ℂ Y]
+theorem nativeSourceComputationKeyTableRegroup_markedAverage {J : Type} {Y : Type*} [Fintype J] [DecidableEq J] [AddCommMonoid Y] [Module ℂ Y]
     (mode : J → Bool) (T : Finset J) (word : ↥T → Bool)
     (read : (J → Key) → (∀ j, SourcePadSpare (mode j)) → Y) :
     let A := {j : J // j ∉ T} → Bool
@@ -274,7 +274,7 @@ theorem nativeSourceComputationKeyTableRegroup_markedAverage {J : Type} {Y : Typ
 
 /-- A readout using the original first requests and replies can
 enforce the marked-answer condition directly on the uniform key book. -/
-theorem nativeSourceComputationKeyTableRegroup_markedKeyAverage {J : Type} {Y : Type*} [Fintype J]
+theorem nativeSourceComputationKeyTableRegroup_markedKeyAverage {J : Type} {Y : Type*} [Fintype J] [DecidableEq J]
     [AddCommMonoid Y] [Module ℂ Y] (mode : J → Bool) (T : Finset J) (word : ↥T → Bool)
     (read : (J → Key) → Y) :
     let A := {j : J // j ∉ T} → Bool
