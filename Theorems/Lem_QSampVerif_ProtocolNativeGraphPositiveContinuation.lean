@@ -78,6 +78,19 @@ theorem ProtocolNativeSelectedGraphObserver.trace_le {A O : Type*} [Fintype O] [
   · rw [h]
     exact (protocolNativeTargetCutOutput_positive_trace front prior V P lam C tape _ history decode ρ hρ).2
 
+/-- The authenticated selected-pad observer preserves positive output
+coordinates, including its exact zero branch. -/
+theorem ProtocolNativeSelectedGraphObserver.positive {A O : Type*} [Fintype O] [DecidableEq O]
+    {front prior V : ClassicalVerifier} {P : Prover} {lam : ℕ} {C : TargetCircuit} {decode : Str → Option O}
+    {observe : (A → ZMod 2 × ZMod 2) → Den P →ₗ[ℂ] (O → ℂ)}
+    (hObserve : ProtocolNativeSelectedGraphObserver front prior V P lam C decode observe)
+    (p : A → ZMod 2 × ZMod 2) (ρ : Den P) (hρ : ρ.PosSemidef) (o : O) :
+    observe p ρ o = ((observe p ρ o).re : ℂ) ∧ 0 ≤ (observe p ρ o).re := by
+  rcases hObserve p with h | ⟨tape,history,h⟩
+  · simp [h]
+  · rw [h]
+    exact (protocolNativeTargetCutOutput_positive_trace front prior V P lam C tape _ history decode ρ hρ).1 o
+
 /-- Each literal retained-pad diagonal is a positive sum over the
 original discarded clear and ciphertext rows. -/
 theorem mbqcOriginalTerminalSelectedCoherentAt_pos {A I S O : Type*}
@@ -124,6 +137,35 @@ def selectedPositiveOutput (r : MBQCOriginalRankedGraphRecord P p S cap start)
   ∑ d : NativeFramedOutcomes r.width r.accepts 0 r.count,
     (Fintype.card (A → ZMod 2 × ZMod 2) : ℂ)⁻¹ • ∑ a : A → ZMod 2 × ZMod 2,
       observe a (r.selectedDiagonal hCols u selected aux d a)
+
+/-- The exact admitted private graph replies and fresh selected pads
+give a nonnegative real accepted output on each positive arm. -/
+theorem selectedPositiveOutput_positive {front prior V : ClassicalVerifier} {lam : ℕ} {C : TargetCircuit}
+    {decode : Str → Option O} (r : MBQCOriginalRankedGraphRecord P p S cap start)
+    (hCols : ∀ i : Fin p.length, 0 < p[i].shape.columns)
+    (u : MBQCOriginalRosterCoherentSide P.n p S 0) (selected : A ↪ Rows p) (aux : Matrix S S ℂ)
+    (observe : (A → ZMod 2 × ZMod 2) → Den P →ₗ[ℂ] (O → ℂ))
+    (hObserve : ProtocolNativeSelectedGraphObserver front prior V P lam C decode observe) (o : O) :
+    let out := r.selectedPositiveOutput hCols u selected aux observe
+    out o = ((out o).re : ℂ) ∧ 0 ≤ (out o).re := by
+  intro out
+  let U := NativeFramedOutcomes r.width r.accepts 0 r.count
+  let W := A → ZMod 2 × ZMod 2
+  let val (d : U) (a : W) := observe a (r.selectedDiagonal hCols u selected aux d a) o
+  let c := (Fintype.card W : ℝ)⁻¹
+  let z := ∑ d : U, c * ∑ a : W, (val d a).re
+  have hCell (d : U) (a : W) : val d a = ((val d a).re : ℂ) ∧ 0 ≤ (val d a).re :=
+    hObserve.positive a _ (mbqcOriginalTerminalSelectedCoherentAt_pos _ _ _ _ _ _ _) o
+  have hz : 0 ≤ z := Finset.sum_nonneg fun d _ => mul_nonneg (by unfold c; positivity)
+    (Finset.sum_nonneg fun a _ => (hCell d a).2)
+  have hOut : out o = (z : ℂ) := by
+    simp only [out,selectedPositiveOutput,Finset.sum_apply,Pi.smul_apply,smul_eq_mul]
+    change (∑ d : U, ((Fintype.card W : ℂ)⁻¹ * ∑ a : W, val d a)) = (z : ℂ)
+    simp only [z,c,Complex.ofReal_sum,Complex.ofReal_mul,Complex.ofReal_inv,Complex.ofReal_natCast]
+    refine Finset.sum_congr rfl fun d _ => congrArg (fun x => (Fintype.card W : ℂ)⁻¹ * x) ?_
+    exact Finset.sum_congr rfl fun a _ => (hCell d a).1
+  rw [hOut,Complex.ofReal_re]
+  exact ⟨rfl,hz⟩
 
 private theorem acceptedL1_sum_le {I O' : Type*} [Fintype I] [Fintype O'] (val : I → O' → ℂ) :
     acceptedL1 (∑ i, val i) ≤ ∑ i, acceptedL1 (val i) := by

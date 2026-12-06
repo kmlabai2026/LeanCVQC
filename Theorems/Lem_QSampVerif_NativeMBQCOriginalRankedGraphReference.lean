@@ -83,7 +83,9 @@ def onHistory (r : MBQCOriginalRankedGraphRecord P p S cap start) (f : r.Hist) (
   terminal := t
   correction := r.correction
 
-private theorem onHistory_masks (r : MBQCOriginalRankedGraphRecord P p S cap start) (f : r.Hist) (t : r.Tail) :
+/-- The installed measured path retains exactly its original
+chronological Pauli tape, including the empty vertical letters. -/
+theorem onHistory_masks (r : MBQCOriginalRankedGraphRecord P p S cap start) (f : r.Hist) (t : r.Tail) :
     (r.onHistory f t).masks = f.masks r.width 0 r.count := by
   let H := f.masks r.width 0 r.count
   have hLabel : (r.onHistory f t).label = mbqcOriginalRecordedPauliTable 0 r.count H := by
