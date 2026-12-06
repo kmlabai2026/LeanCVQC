@@ -51,8 +51,8 @@ theorem originalNodeRetiredFirstHigh_commonCharge {n : ℕ}
     (hMagic : nativePlainMass magic ≤ 1)
     (j : Read split bad)
     (hFirst : firstOneBadHighRead v split bad (nativeUseLayerTapeTable v q) ((nativeOriginalSyndromeMaskEquiv v).symm s)
-      (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d)) = some j) :
-    let raw := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)
+      (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d)) = some j)
+    (raw : Fin 14 → UseRawRecord v := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)) :
     let records (i : Fin 14) := (useBankRawRecordEquiv v).symm (raw i)
     let BF := originalNodeFieldSuffix F 143
     let syn := (nativeOriginalSyndromeMaskEquiv v).symm s
@@ -73,7 +73,7 @@ theorem originalNodeRetiredFirstHigh_commonCharge {n : ℕ}
     P.originalNodeRetiredBellRefinementMass node member split tr π cap BF raw q syn d
         (P.originalNodeClearWorkingInput node member (originalNodeOneBadChildColumn v bad magic η)) Q ≤
       if t.map π.symm.toEmbedding ⊆ (oneBadReadBasis (split := split) (bad := bad) j).unchecked then μ else 0 := by
-  intro raw records BF syn S G' W B K Q L D ξ Ω μ t
+  intro records BF syn S G' W B K Q L D ξ Ω μ t
   cases j with
   | inr j =>
     have h := P.originalNodeOneBadDecoderFirstHigh_fixedTape node member split tr π cap BF raw bad q syn d j
