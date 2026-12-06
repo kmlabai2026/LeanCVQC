@@ -77,6 +77,22 @@ private theorem graphRecordedFrameMean_eq_guardedSum {U B I A T Y : Type*}
     · rw [if_pos h]
     · simp only [graphRecordedFrameWeight,if_neg h,zero_smul]
 
+/-- Only the admitted original Bell replies are read by the recorded
+frame mean. -/
+theorem graphRecordedFrameMean_congr {U B I A T Y : Type*}
+    [Fintype U] [Fintype B] [Fintype I] [Fintype A] [Fintype T]
+    [AddCommMonoid Y] [Module ℝ Y] (scale : ℝ) (pass : B → Prop)
+    (left right : U → B → I → A → T → Y)
+    (h : ∀ u b i θ τ, pass b → left u b i θ τ = right u b i θ τ) :
+    graphRecordedFrameMean scale pass left = graphRecordedFrameMean scale pass right := by
+  unfold graphRecordedFrameMean
+  apply congrArg (scale • ·)
+  apply congrArg ((Fintype.card U : ℝ)⁻¹ • ·)
+  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun b _ => ?_
+  by_cases ha : pass b
+  · simp only [if_pos ha,h u b _ _ _ ha]
+  · simp only [if_neg ha]
+
 /-- Reindex the public angle and terminal correction means on the
 same Bell and raw source records. Both original cardinalities agree. -/
 theorem graphRecordedFrameMean_reindexPublic {U B I A T A' T' Y : Type*}
