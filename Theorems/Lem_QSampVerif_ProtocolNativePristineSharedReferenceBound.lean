@@ -131,4 +131,53 @@ theorem nativeSourcePristineGraphReferenceFold_le_one {S : QFHEScheme}
   · rw [dif_neg hFull,Complex.zero_re]
     exact zero_le_one
 
+/-- The ranked raw source budget follows from the original source
+verifier's normalized positive reference under the same source
+callbacks, actual cipher advice and original score. -/
+theorem protocolNativePristineGraphReferenceFold_le_one_of_original
+    {S : QFHEScheme} {b : ℕ} {front V : ClassicalVerifier}
+    {suffix setup offset config source : Str → Str} {family : ℕ → TargetCircuit → PublicSource}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config source family)
+    (hProj : ProtocolNativeSourceProjectedCallbacks S b V suffix offset family)
+    (hSuffix : ProtocolNativeSourceSuffixCallbacks S b V suffix offset family)
+    (hPrior : ∀ lam C tape tr, let x := commonInput lam C
+      (V.output (V.view x tape tr)).isSome = true →
+        (front.output (front.view x tape (tr.take (front.rounds x)))).isSome = true)
+    (hCap : V.msgBound = front.msgBound)
+    (hNext : ∀ lam C tape tr, let x := commonInput lam C
+      tr.length < front.rounds x → V.next (V.view x tape tr) = front.next (front.view x tape tr))
+    (P : Prover) (lam : ℕ) (C : TargetCircuit) (base : Str) (p : RSPPublicSetup)
+    (hP : p = protocolPreparationFrontSetup (family lam C) b lam C (suffix (commonInput lam C)).length
+      (protocolRosterPlansFromTape lam C (offset (commonInput lam C)).length base)) :
+    let x := commonInput lam C
+    let K := p.modes.length
+    let d := p.defect
+    let N := rspAttemptCount p.calibration K d
+    let cap := V.msgBound x
+    ∀ [_side : NeZero p.side] (_advice : RSPPreparedSourceAdvice S p.security p.depth cap)
+      (packetSize data gates reports : ℕ) (_hPackets : SourcePacketsFit S p.security p.depth packetSize data gates reports),
+    reports ≤ cap → 9 ≤ cap → 2*N+1 ≤ V.rounds x → front.rounds x ≤ V.rounds x →
+    ∀ (hK : K = p.side*p.side) (m : ℕ) (hSize : m ≤ p.side*p.side) (t : ℝ)
+      (reference : Question 9) (anchor : Fin N → Fin 9) (baseline : Fin N → NativeSourceMarkedAdvice S p.security p.depth)
+      (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily), T.card < d →
+    (∀ (θ : Fin N → RSPAttemptSetupCoins p.bits) (i : Fin N) (a : NativeSourceMarkedAdvice S p.security p.depth),
+      let msg := (nativeSourceHistoryInputs_ofAdvice S p.security p.depth θ (sourceStoppedCanonicalTape T f)
+        (fun _ => a)).message S reference p.calibration d p.security p.depth p.modes i false
+      (S.eval (packetEvaluationKey msg) p.evalCode (packetCiphertext msg)).outW.length ≤ cap) →
+    (∀ test : Qubits (p.bits+120), (sourceTrial (sampleSourceCoins (p.bits+120) test)).second.answerBits ≤ cap) →
+    ∀ right,
+    let cipher (i : Fin N) := (baseline i).1
+    let ref := nativeSourcePristineGraphReferenceReader P p N K m hK hSize rfl cipher reference anchor T f right
+    (nativeSourcePristineGraphRawFold P p N K m hK hSize cipher reference t T f
+      (fun bg full outside raw outTags unchecked tail s tags => (ref bg full outside raw outTags unchecked tail s tags : ℂ))).re ≤ 1 := by
+  intro x K d N cap inst advice packetSize data gates reports hPackets hReport hNine hStop hRounds
+    hK m hSize t reference anchor baseline T f hT hFit hTrial right cipher ref
+  let _ : NeZero p.side := inst
+  apply nativeSourcePristineGraphReferenceFold_le_one P p N K m hK hSize rfl cipher reference anchor t T f right
+  intro setupCoins
+  have h := protocolNativePristineMixedReferenceMass_range hFront hProj hSuffix hPrior hCap hNext P lam C base p hP
+    advice packetSize data gates reports hPackets hReport hNine hStop hRounds hK setupCoins
+    reference anchor baseline T f hT hFit hTrial right
+  exact h.2
+
 end QSampVerif.HNTest.NativeMeasurement
