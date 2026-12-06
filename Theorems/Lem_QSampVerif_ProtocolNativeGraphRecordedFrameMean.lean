@@ -77,6 +77,28 @@ private theorem graphRecordedFrameMean_eq_guardedSum {U B I A T Y : Type*}
     · rw [if_pos h]
     · simp only [graphRecordedFrameWeight,if_neg h,zero_smul]
 
+/-- Reindex the public angle and terminal correction means on the
+same Bell and raw source records. Both original cardinalities agree. -/
+theorem graphRecordedFrameMean_reindexPublic {U B I A T A' T' Y : Type*}
+    [Fintype U] [Fintype B] [Fintype I] [Fintype A] [Fintype T] [Fintype A'] [Fintype T']
+    [AddCommMonoid Y] [Module ℝ Y] (scale : ℝ) (pass : B → Prop) (pass' : B → Prop)
+    (hPass : ∀ b, pass' b ↔ pass b) (angle : A ≃ A') (correction : T ≃ T')
+    (value : U → B → I → A' → T' → Y) :
+    graphRecordedFrameMean scale pass' value =
+      graphRecordedFrameMean scale pass (fun u b i θ τ => value u b i (angle θ) (correction τ)) := by
+  unfold graphRecordedFrameMean
+  rw [Fintype.card_congr angle,Fintype.card_congr correction]
+  apply congrArg (scale • ·)
+  apply congrArg ((Fintype.card U : ℝ)⁻¹ • ·)
+  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun b _ => ?_
+  by_cases h : pass b
+  · simp only [if_pos h,if_pos ((hPass b).2 h)]
+    refine Finset.sum_congr rfl fun i _ => congrArg ((Fintype.card A' : ℝ)⁻¹ • ·) ?_
+    rw [← angle.sum_comp]
+    refine Finset.sum_congr rfl fun θ _ => congrArg ((Fintype.card T' : ℝ)⁻¹ • ·) ?_
+    exact (correction.sum_comp (value u b i (angle θ))).symm
+  · simp only [if_neg h,if_neg (fun h' => h ((hPass b).1 h'))]
+
 /-- Move the complete original ranked roster mean into the common
 physical record. The mode profile contributes its exact indicator
 while the original full-roster denominator remains in the row. -/
