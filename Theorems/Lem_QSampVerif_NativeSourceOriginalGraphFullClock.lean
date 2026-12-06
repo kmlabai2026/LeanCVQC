@@ -71,4 +71,38 @@ theorem nativeSourceComputationTicketSplit_symm_reindex {A B : Type*} {N : ℕ}
         (active ∘ h.symm,outside ∘ complement))) _
     exact hL.trans hR.symm
 
+/-- The two independent original axis means on a full retained graph
+prefix use the literal graph ordinals and the same complementary
+attempt coins. No normalization changes when the truncation is removed. -/
+theorem nativeSourceOriginalGraphAxisAverage_full {Y : Type*} [AddCommMonoid Y] [Module ℝ Y]
+    (pick : ℕ → Bool) (K N m : ℕ) (hSlot : m ≤ (rspSourceKeepWindows pick K N).before.length)
+    (value : (Fin N → Qubits 2) → Y) :
+    let I := Fin (min m (rspSourceKeepWindows pick K N).before.length)
+    let old := nativeSourceOriginalGraphAxisClock pick K N m
+    let relabel : Fin m ≃ I := finCongr (Nat.min_eq_left hSlot).symm
+    let clock := relabel.toEmbedding.trans old
+    let U := {j : Fin N // j ∉ Set.range old}
+    let W := {j : Fin N // j ∉ Set.range clock}
+    ((Fintype.card (U → Qubits 2) : ℝ)⁻¹ • ∑ outside : U → Qubits 2,
+      (Fintype.card (I → Qubits 2) : ℝ)⁻¹ • ∑ active : I → Qubits 2,
+        value ((nativeSourceComputationTicketSplit old).symm (active,outside))) =
+    (Fintype.card (W → Qubits 2) : ℝ)⁻¹ • ∑ outside : W → Qubits 2,
+      (Fintype.card (Fin m → Qubits 2) : ℝ)⁻¹ • ∑ active : Fin m → Qubits 2,
+        value ((nativeSourceComputationTicketSplit clock).symm (active,outside)) := by
+  intro I old relabel clock U W
+  let complement : U ≃ W := Equiv.subtypeEquivRight (fun _ => by rw [range_reindex_axisClock relabel old])
+  let A : (Fin m → Qubits 2) ≃ (I → Qubits 2) := relabel.arrowCongr (Equiv.refl _)
+  let B : (W → Qubits 2) ≃ (U → Qubits 2) := complement.symm.arrowCongr (Equiv.refl _)
+  have hA := Fintype.card_congr A
+  have hB := Fintype.card_congr B
+  rw [← hA,← hB]
+  apply congrArg (((Fintype.card (W → Qubits 2) : ℝ)⁻¹) • ·)
+  let row (outside : U → Qubits 2) := (Fintype.card (Fin m → Qubits 2) : ℝ)⁻¹ • ∑ active : I → Qubits 2,
+    value ((nativeSourceComputationTicketSplit old).symm (active,outside))
+  refine (B.sum_comp row).symm.trans ?_
+  refine Finset.sum_congr rfl fun outside _ => congrArg (((Fintype.card (Fin m → Qubits 2) : ℝ)⁻¹) • ·) ?_
+  let cell (active : I → Qubits 2) := value ((nativeSourceComputationTicketSplit old).symm (active,B outside))
+  refine (A.sum_comp cell).symm.trans (Finset.sum_congr rfl fun active _ => ?_)
+  exact congrArg value (nativeSourceComputationTicketSplit_symm_reindex relabel old active outside).symm
+
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
