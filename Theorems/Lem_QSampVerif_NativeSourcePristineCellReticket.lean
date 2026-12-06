@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeSourcePristineComputationCells
 import Theorems.Lem_QSampVerif_NativeSourceLowComputationReplies
+import Theorems.Lem_QSampVerif_NativeSourceOriginalGraphSetupReticket
 
 set_option autoImplicit false
 set_option maxRecDepth 12000
@@ -80,5 +81,67 @@ theorem nativeSourcePristineComputationCell_refill {S : QFHEScheme} {κ L N r : 
   change {p with request := q.request, raw := split.symm ((split p.raw).1,p.computationReplies answer)} = q
   rw [hP,hFresh]
   rfl
+
+/-- The original setup axis split and computation-reply split produce
+exactly the physical graph reticketing of a canonical low-source cell.
+The chronological raw records and the complete private tag tape remain
+shared across both original representations. -/
+theorem nativeSourcePristineComputationCell_graphReticket {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
+    (P : Prover) (calibration defect : ℕ) (modes : List RSPComputationMode)
+    (pick : ℕ → Bool) (reference : Question 9) (marks : Finset (RSPTagVertex r))
+    (hLen : (rspSourceKeepWindows pick (r*r) N).before.length = r*r)
+    (decode : RSPFirstDecoder) (anchor : ℕ → Fin 9)
+    (activeClock : Fin m ↪ Fin N) (site : Fin m ↪ ℕ) (hSite : ∀ j, site j = (activeClock j).val)
+    (bg : Fin N → Qubits bits × Qubits (bits+120)) (cipher : Fin N → RSPAttemptCipherCoins S κ L)
+    (base : Fin m → Qubits 2) (outside : {i : Fin N // i ∉ Set.range activeClock} → Qubits 2)
+    (tickets : Fin m → (Qubits 2 × Bool) × Qubits 4) :
+    let windows := rspSourceKeepWindows pick (r*r) N
+    let first := nativeOriginalRetainedStep P windows false
+    let next := nativeOriginalRetainedStep P windows true
+    let e := nativeSourcePristineAttemptEmbedding marks pick N hLen
+    let order := nativeSourcePristineRetainedOrder pick hLen
+    ∀ (family : Fin windows.before.length → Option SourceDefectFamily)
+      (hMarked : ∀ i, (family i).isSome = true ↔ order.symm i ∈ marks)
+      (raw : ∀ i : Fin windows.before.length, NativeSourceLowWindowBackgroundRaw P S κ L i.val (first i.val) (next i.val)
+        reference (windows.before.get i).1 (family i))
+      (tail : NativeSourceRawWindow (fun j => NativeUnretainedAttemptRecord S κ L
+        (nativeOriginalSourceStep P windows.before.length j false) (nativeOriginalSourceStep P windows.before.length j true)) windows.after)
+      (outsideTags : {i : Fin N // i ∉ Set.range e} → Fin 8 → Axis)
+      (unchecked : NativeSourcePristineUncheckedPort r marks → Axis × Bool)
+      (checked : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
+      (left right : NativeSourcePristineSite r marks → Bool) (answer : Fin windows.before.length → Bool),
+    let chart := nativeSourcePristineLabelEquiv r marks
+    let tags := (nativeSourceExactTagTicketSplit e).symm
+      ((fun v => (chart.symm ((checked,unchecked),left) v).1),outsideTags)
+    let E := nativeSourceComputationTicketSplit activeClock
+    let coins (axes : Fin m → Qubits 2) (tag : Fin N → Fin 8 → Axis) := rspSourceSectionCoins
+      (nativeSourceSetupFromTagAxes bits N (fun j => (bg j,E.symm (axes,outside) j)) tag) cipher
+    let request (axes : Fin m → Qubits 2) (tag : Fin N → Fin 8 → Axis) :=
+      rspIndexedRequest calibration defect modes (coins axes tag)
+    let p := nativeSourcePristineComputationCell P pick reference marks hLen decode anchor (request base)
+      family hMarked raw tail outsideTags unchecked checked left
+    let q := nativeSourcePristineComputationCell P pick reference marks hLen decode anchor (request (fun j => (tickets j).1.1))
+      family hMarked raw tail outsideTags unchecked checked right
+    let replay := rspIndexedRequest calibration defect modes (originalGraphReticketCoins site tickets (coins base tags))
+    (∀ v : NativeSourcePristineSite r marks, answer (order v.val) = right v) →
+    q = p.withFreshLabels replay (p.computationReplies answer) := by
+  intro windows first next e order family hMarked raw tail outsideTags unchecked checked left right answer
+    chart tags E coins request p q replay hAnswer
+  let rightTags := (nativeSourceExactTagTicketSplit e).symm
+    ((fun v => (chart.symm ((checked,unchecked),right) v).1),outsideTags)
+  have hTags : rightTags = tags := by
+    unfold rightTags tags
+    exact congrArg (fun x => (nativeSourceExactTagTicketSplit e).symm (x,outsideTags))
+      (funext (nativeSourcePristineLabelEquiv_comp_resample r marks checked unchecked left right).1).symm
+  have hReplay : q.request = replay := by
+    change rspIndexedRequest calibration defect modes (coins (fun j => (tickets j).1.1) rightTags) = _
+    rw [hTags]
+    exact congrArg (rspIndexedRequest calibration defect modes)
+      (nativeSourceSetupComputation_graphReticket activeClock site hSite bg tags cipher base outside tickets)
+  have hFresh := nativeSourcePristineComputationCell_refill P pick reference marks hLen decode anchor (request base)
+    (request (fun j => (tickets j).1.1)) family hMarked raw tail outsideTags unchecked checked left right answer hAnswer
+  change p.withFreshLabels q.request (p.computationReplies answer) = q at hFresh
+  rw [hReplay] at hFresh
+  exact hFresh.symm
 
 end QSampVerif.HNTest.NativeLabel.MarkedSourcePrepass
