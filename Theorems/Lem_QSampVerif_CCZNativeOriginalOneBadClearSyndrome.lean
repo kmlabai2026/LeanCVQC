@@ -84,6 +84,45 @@ noncomputable def originalClearSyndromePauliScalar {v : ℕ}
   (sign (syndromeXPadPhase Q) * sign (mask.2 ⬝ᵥ (z+mask.1))) *
     referenceSyndromeAmplitude v (Equiv.refl _) (zeroSyndromePads v) Q (nativeOriginalSyndromeWord v z)
 
+private theorem originalSyndromeSign_norm (b : ZMod 2) : ‖sign b‖ = 1 := by
+  have hb : b = 0 ∨ b = 1 := by decide +revert
+  rcases hb with rfl | rfl <;> simp
+
+private theorem originalSyndromeReference_norm {v : ℕ}
+    (q : Syn v) (r : SyndromeRegisters (Report v)) :
+    ‖referenceSyndromeAmplitude v (Equiv.refl _) (zeroSyndromePads v) q r‖ =
+      ‖referenceSyndromeAmplitude v (Equiv.refl _) (zeroSyndromePads v) (zeroSyndromePads v) r‖ := by
+  simp only [referenceSyndromeAmplitude,norm_mul,norm_prod,originalSyndromeSign_norm,one_mul]
+
+private def originalSyndromeRawPerm {v : ℕ} (π : Equiv.Perm (Positions v)) :
+    Equiv.Perm (SyndromeRegisters (Report v)) where
+  toFun := bringSyndromeRawClear π
+  invFun := bringSyndromeRawClear π.symm
+  left_inv r := by apply Prod.ext <;> funext j c u <;> simp [bringSyndromeRawClear]
+  right_inv r := by apply Prod.ext <;> funext j c u <;> simp [bringSyndromeRawClear]
+
+/-- The original clear syndrome coefficient, including its measured
+Pauli phase and exact trap permutation, has total squared norm one.
+The strictly accepted original syndrome reports are a subfamily. -/
+theorem originalClearSyndromePauliScalar_weight {v : ℕ}
+    (π : Equiv.Perm (Positions v)) (q : Syn v) :
+    (∑ s : Word v, ‖originalClearSyndromePauliScalar π s q‖ ^ 2) = 1 := by
+  let E := (nativeOriginalSyndromeWord v).trans (originalSyndromeRawPerm π)
+  let f (r : SyndromeRegisters (Report v)) :=
+    ‖referenceSyndromeAmplitude v (Equiv.refl _) (zeroSyndromePads v) (zeroSyndromePads v) r‖ ^ 2
+  have h (s : Word v) : ‖originalClearSyndromePauliScalar π s q‖ ^ 2 = f (E s) := by
+    simp only [originalClearSyndromePauliScalar,norm_mul,originalSyndromeSign_norm,one_mul,
+      originalSyndromeReference_norm,bringSyndromeWordClear,Equiv.apply_symm_apply,f,E,Equiv.trans_apply]
+    rfl
+  exact (Finset.sum_congr rfl (fun s _ => h s)).trans
+    ((E.sum_comp f).trans (honestSyndrome_weight v (Equiv.refl _) (zeroSyndromePads v)))
+
+theorem originalClearSyndromePauliScalar_accepted_weight_le {v : ℕ}
+    (π : Equiv.Perm (Positions v)) (q : Syn v) :
+    (∑ s ∈ nativeOriginalSyndromeAccept v π, ‖originalClearSyndromePauliScalar π s q‖ ^ 2) ≤ 1 := by
+  rw [← originalClearSyndromePauliScalar_weight π q]
+  exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) (fun _ _ _ => sq_nonneg _)
+
 private theorem syndromeTwoSigns_sq (a b : ZMod 2) : (sign a * sign b) * (sign a * sign b) = 1 := by
   rw [← PauliBinary.sign_add,← PauliBinary.sign_add,show (a+b)+(a+b)=0 from (by decide : ∀ z : ZMod 2, z+z=0) (a+b)]
   exact PauliBinary.sign_zero
