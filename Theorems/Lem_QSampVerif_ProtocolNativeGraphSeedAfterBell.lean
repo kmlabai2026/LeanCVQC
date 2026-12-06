@@ -35,6 +35,23 @@ private theorem originalRSPGraphSeed_keyList (plans : List MBQCCopyPlan) (log : 
     rw [List.getElem_ofFn]
     exact List.getD_eq_getElem _ _ hR
 
+/-- The exact native first graph key table is read from the same
+original retained labels and long pad coins as the seeded replay. -/
+theorem originalRSPGraphSeed_book (plans : List MBQCCopyPlan) (log : RSPAttemptLog) (tape : Str) (bits : ℕ)
+    (V : ClassicalVerifier) (x : Str) (tr : Transcript) :
+    let m := mbqcPlanVertices plans
+    let seed := originalRSPGraphSeed plans log tape bits
+    let keys := rspMBQCKeyList log m (mbqcKeyTape tape bits m)
+    let B := mbqcOriginalRosterReplay plans keys (mbqcMaskTape tape bits m) V x tr
+    mbqcOriginalRosterReplayKeys plans 0 B = (mbqcOriginalRosterInputKeysEquiv plans).symm seed.1 := by
+  intro m seed keys B
+  let E := mbqcOriginalRosterInputKeysEquiv plans
+  apply E.injective
+  rw [Equiv.apply_symm_apply]
+  have hBook := mbqcOriginalRosterInputKeysEquiv_replay plans keys (mbqcMaskTape tape bits m) V x tr
+  change E (mbqcOriginalRosterReplayKeys plans 0 B) = _ at hBook
+  exact hBook
+
 /-- Starting from the paired padded source amplitudes at the actual
 post-Bell cut, split the original accepted output into the literal
 preparation paths and the later continuation on their signed density. -/
