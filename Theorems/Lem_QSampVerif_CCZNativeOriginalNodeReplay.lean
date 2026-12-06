@@ -133,7 +133,7 @@ private theorem literalNodeStatePath (seed mid : NativeCCZKeyState v) (B : Fin 1
     if_neg (by change 143+d.val ≠ 141; omega),if_neg (by change 143+d.val ≠ 142; omega)]
   exact congrArg D (Fin.ext (by change 143+d.val-143 = d.val; omega))
 
-private theorem literalNodeRoundCases (k : Fin cczDistillationNodeRounds) :
+theorem literalNodeRoundCases (k : Fin cczDistillationNodeRounds) :
     k = ⟨0,by decide⟩ ∨ (∃ (i : Fin 14) (g : Fin 10), k = useNodeRound i g) ∨
       k = ⟨141,by decide⟩ ∨ k = ⟨142,by decide⟩ ∨
       ∃ g : Fin 11, k.val = 143+g.val := by
