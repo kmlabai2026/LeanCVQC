@@ -1,3 +1,4 @@
+import Theorems.Lem_QSampVerif_ProtocolCCZOriginalForestSlotTransport
 import Theorems.Lem_QSampVerif_ProtocolCCZOriginalForestOutsideKet
 import Theorems.Lem_QSampVerif_CCZNativeOriginalFrontierCovariance
 
@@ -36,7 +37,7 @@ theorem originalCCZForestTreeOutsideKet_eq_of_physical
       (R.originalCCZReplayBlock B hJobs i).originalPacketPad (.inr (n,a)) B.keyDigits = left (.inl (i,.inr (n,a))))
     (hKeysD : ∀ i n, n ∈ R.originalCCZTreeRest (R.literalForestNodeEquiv (j,node)).val i → ∀ a : CCZNodeAuxPacket,
       (R.originalCCZReplayBlock D hJobs i).originalPacketPad (.inr (n,a)) D.keyDigits = right (.inl (i,.inr (n,a))))
-    (hOrders : ∀ i n, n ∈ R.originalCCZTreeRest (R.literalForestNodeEquiv (j,node)).val i → ∀ a : CCZPreparedAuxJob,
+    (hOrders : ∀ i n, (R.literalForestNodeEquiv (j,node)).val < (R.literalForestNodeEquiv (i,n)).val → ∀ a : CCZPreparedAuxJob,
       (R.originalCCZReplayBlock B hJobs i).auxOriginalOrder gates reports B.keyDigits hSlots n a =
         (R.originalCCZReplayBlock D hJobs i).auxOriginalOrder gates reports D.keyDigits hSlots n a) :
     let past := (R.literalForestNodeEquiv (j,node)).val
@@ -69,7 +70,14 @@ theorem originalCCZForestTreeOutsideKet_eq_of_physical
       (R.originalCCZReplayBlock D hJobs i) (hPlace i) hPerm gates reports B.keyDigits D.keyDigits hSlots n.1 a
       (fun r => (hKeysB i n.1 n.2.1 (a.nodePacket r)).trans
         ((hPads _ (n.2.2 (a.nodePacket r))).trans (hKeysD i n.1 n.2.1 (a.nodePacket r)).symm))
-      (hOrders i n.1 n.2.1 a) x
+      (hOrders i n.1 (by
+        have hRank := (R.mem_originalCCZTreeRest_iff _ i n.1).1 n.2.1
+        refine lt_of_le_of_ne hRank ?_
+        intro hSame
+        have hPair : (j,node) = (i,n.1) := R.literalForestNodeEquiv.injective (Fin.ext hSame)
+        let z : CCZNodeAuxPacket := .inl (0,0)
+        exact (n.2.2 z).2 ⟨.inr (node,z),Or.inl ⟨z,rfl⟩,
+          congrArg (fun q : R.Roots × CCZTreeNode depth => Sum.inl (q.1,Sum.inr (q.2,z))) hPair.symm⟩) a) x
     exact h
   · unfold originalCCZForestOutsideCipherGroup
     apply congrArg (fun k => originalTargetFreshCipher R.π order a k _)

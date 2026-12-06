@@ -29,17 +29,13 @@ theorem originalNodeSelectedOrderEquiv_match (b : UseLabels) (u : Order) :
   intro i
   exact congrFun ((originalNodeSelectedOrderEquiv b).apply_symm_apply u).symm i
 
-/-- Keep the physical selection in the outer index and substitute the
-unique compatible original order in every decoded refinement. Any
-inherited weights may depend on that original private order. -/
-theorem originalNodeSelectedOrder_average {B Y : Type*} [Fintype B] [AddCommMonoid Y] [Module ℂ Y]
+private theorem originalNodeSelectedOrder_sum {B Y : Type*} [Fintype B] [AddCommMonoid Y]
     (labels : B → UseLabels) (read : Order → B → Order → Y) :
-    (Fintype.card Order : ℂ)⁻¹ • ∑ o : Order, ∑ u : Order, ∑ b : B,
-      (if ∀ i, u i = orderedNativeUseMembers (useDecodedBit (labels b i).2.2) (o i) then read u b o else 0) =
-      (Fintype.card Order : ℂ)⁻¹ • ∑ u : Order, ∑ b : B, read u b ((originalNodeSelectedOrderEquiv (labels b)).symm u) := by
+    (∑ o : Order, ∑ u : Order, ∑ b : B,
+      (if ∀ i, u i = orderedNativeUseMembers (useDecodedBit (labels b i).2.2) (o i) then read u b o else 0)) =
+      ∑ u : Order, ∑ b : B, read u b ((originalNodeSelectedOrderEquiv (labels b)).symm u) := by
   let E (b : B) := originalNodeSelectedOrderEquiv (labels b)
   rw [Finset.sum_comm]
-  apply congrArg ((_ : ℂ) • ·)
   apply Finset.sum_congr rfl
   intro u _
   rw [Finset.sum_comm]
@@ -55,5 +51,27 @@ theorem originalNodeSelectedOrder_average {B Y : Type*} [Fintype B] [AddCommMono
   exact (Finset.sum_eq_single_of_mem ((E b).symm u) (Finset.mem_univ _)
     (f := fun o => if o = (E b).symm u then read u b o else 0)
     (fun o _ ho => if_neg ho)).trans (if_pos rfl)
+
+/-- Keep the physical selection in the outer index and substitute the
+unique compatible original order in every decoded refinement. Any
+inherited weights may depend on that original private order. -/
+theorem originalNodeSelectedOrder_average {B Y : Type*} [Fintype B] [AddCommMonoid Y] [Module ℂ Y]
+    (labels : B → UseLabels) (read : Order → B → Order → Y) :
+    (Fintype.card Order : ℂ)⁻¹ • ∑ o : Order, ∑ u : Order, ∑ b : B,
+      (if ∀ i, u i = orderedNativeUseMembers (useDecodedBit (labels b i).2.2) (o i) then read u b o else 0) =
+      (Fintype.card Order : ℂ)⁻¹ • ∑ u : Order, ∑ b : B, read u b ((originalNodeSelectedOrderEquiv (labels b)).symm u) :=
+  congrArg ((_ : ℂ) • ·) (originalNodeSelectedOrder_sum labels read)
+
+/-- A bound independent of the current private order is charged at the
+uniform rate for each actual public member choice. -/
+theorem originalNodeSelectedOrder_mean_le {B : Type*} [Fintype B] (labels : B → UseLabels)
+    (read : Order → B → Order → ℝ) (charge : Order → B → ℝ)
+    (hCharge : ∀ u b o, read u b o ≤ charge u b) :
+    (Fintype.card Order : ℝ)⁻¹ * (∑ o : Order, ∑ u : Order, ∑ b : B,
+      if ∀ i, u i = orderedNativeUseMembers (useDecodedBit (labels b i).2.2) (o i) then read u b o else 0) ≤
+      (Fintype.card Order : ℝ)⁻¹ * ∑ u : Order, ∑ b : B, charge u b := by
+  rw [originalNodeSelectedOrder_sum labels read]
+  apply mul_le_mul_of_nonneg_left _ (by positivity)
+  exact Finset.sum_le_sum fun u _ => Finset.sum_le_sum fun b _ => hCharge u b _
 
 end QSampVerif.TriorthogonalCCZ.NativeCCZRun
