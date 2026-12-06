@@ -12,9 +12,8 @@ prefix for every ticket word. The exact keep schedule depends only on
 the original keep and test coins. -/
 theorem graphTickets_retained_length {S : QFHEScheme} {κ L bits N m : ℕ}
     (P : Prover) (calibration defect : ℕ) (modes : List RSPComputationMode)
-    (coins : ℕ → RSPAttemptCoins S κ L bits) :
-    let K := modes.length
-    let pick := rspIndexedChoice calibration K defect coins
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (K : ℕ) (hK : K = modes.length) :
+    let pick := rspIndexedChoice calibration modes.length defect coins
     let windows := rspSourceKeepWindows pick K N
     ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
       (path : NativeSourceLowFixedPath P S κ L windows family) (hSlot : m ≤ windows.before.length),
@@ -25,12 +24,13 @@ theorem graphTickets_retained_length {S : QFHEScheme} {κ L bits N m : ℕ}
       (fresh : ∀ i, NativeSourceLowFreshLabel (family i)),
     let request := rspIndexedRequest calibration defect modes (originalGraphReticketCoins site tickets coins)
     ((path.withFreshLabels request fresh).log K).retained.length = windows.before.length := by
-  intro K pick windows family path hSlot hFit site tickets fresh request
+  subst K
+  intro pick windows family path hSlot hFit site tickets fresh request
   let replay := path.withFreshLabels request fresh
   have hPrepare : sourceRequestPrepares replay.request = pick :=
     nativeSourceIndexedRequest_prepares calibration defect modes (originalGraphReticketCoins site tickets coins)
-  have hWindow := rspSourceKeepWindows_spec pick K N
-  apply replay.retained_length K N hWindow.2
+  have hWindow := rspSourceKeepWindows_spec pick modes.length N
+  apply replay.retained_length modes.length N hWindow.2
   rw [hPrepare]
   exact hWindow.1
 

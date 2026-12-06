@@ -34,13 +34,13 @@ theorem protocolNativeGraphSourcePhysicalPauliReadout_cellAverage {O : Type*} [F
     (front prior V : ClassicalVerifier) (P : Prover) (lam : ℕ) (C : TargetCircuit) (stop sourceBits : ℕ)
     (decode : Str → Option O) (o : O) (plans : List MBQCCopyPlan)
     (calibration defect : ℕ) (modes : List RSPComputationMode) (hModes : modes.length = r*r)
+    (K : ℕ) (hKMode : K = modes.length)
     (coins : ℕ → RSPAttemptCoins S κ L bits) (marks : Finset (RSPTagVertex r))
     (tags : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel)
     (copied : Fin (r*r) → Bool) (ψ₀ : QState P.n) (conjugate : Bool) (q : Fin t → Fin 4)
     (rwitness : Seed (mbqcPlanVertices plans) → Str × Transcript) (rl : Seed (mbqcPlanVertices plans) → RSPAttemptLog) :
     let m := mbqcPlanVertices plans
-    let K := modes.length
-    let pick := rspIndexedChoice calibration K defect coins
+    let pick := rspIndexedChoice calibration modes.length defect coins
     let windows := rspSourceKeepWindows pick K N
     ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
       (path : NativeSourceLowFixedPath P S κ L windows family) (hSlot : m ≤ windows.before.length)
@@ -76,10 +76,10 @@ theorem protocolNativeGraphSourcePhysicalPauliReadout_cellAverage {O : Type*} [F
     let refill (c : Fin m → Ticket) (u : Unused) := path.withFreshLabels (request c) (path.computationReplies (answer c u))
     let hKeep : ∀ c u, r*r ≤ ((refill c u).log (r*r)).retained.length := by
       intro c u
-      have h := path.graphTickets_retained_length (N := N) P calibration defect modes coins hSlot c
+      have h := path.graphTickets_retained_length (N := N) P calibration defect modes coins K hKMode hSlot c
         (path.computationReplies (answer c u))
       change ((refill c u).log K).retained.length = windows.before.length at h
-      have hLength := congrArg (fun k => ((refill c u).log k).retained.length) hModes.symm
+      have hLength := congrArg (fun k => ((refill c u).log k).retained.length) (hKMode.trans hModes).symm
       exact ((hLength.trans h).trans hFull).ge
     ∀ (hSmall : tagMinority marks (nativeSourceCopiedOrientation marks copied) ≤ t)
       (actual : AxisBook → Comp → Pad → Mask → Str × Transcript),
@@ -120,7 +120,8 @@ theorem protocolNativeGraphSourcePhysicalPauliReadout_cellAverage {O : Type*} [F
         (Fintype.card (Seed m) : ℂ)⁻¹ • ∑ seed : Seed m,
           if (fun j : ↥marked => (nativeSourceComputationKeyAxisReply (mode j.val) (seed.1 j.val)).2) = word then
             read seed u else 0) := by
-  intro m K pick windows family path hSlot hFull D hMarked hRequest hSize hFit site mode addr marked Comp Unused
+  subst K
+  intro m pick windows family path hSlot hFull D hMarked hRequest hSize hFit site mode addr marked Comp Unused
     AxisBook Pad Mask F G word active ticket unused request answer refill hKeep hSmall actual
     input hInput Index X other tail R A E graph hReplay physical read
   have hPhysical (axis : AxisBook) (comp : Comp) (pad : Pad) (mask : Mask) :

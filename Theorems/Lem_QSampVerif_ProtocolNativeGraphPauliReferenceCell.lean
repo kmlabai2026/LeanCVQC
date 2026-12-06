@@ -69,13 +69,14 @@ theorem protocolNativeGraphSourcePauliSeedReadout_referenceCell {O R B I : Type*
       (setup : Fin N → RSPAttemptSetupCoins p.bits) (cipher : Fin N → RSPAttemptCipherCoins S p.security p.depth),
     let coins := rspSourceSectionCoins setup cipher
     let pick := rspIndexedChoice p.calibration K p.defect coins
-    let windows := rspSourceKeepWindows pick K N
+    ∀ (clock : ℕ), clock = K →
+    let windows := rspSourceKeepWindows pick clock N
     ∀ {defects : Fin windows.before.length → Option SourceDefectFamily}
       (path : NativeSourceLowFixedPath P₀ S p.security p.depth windows defects)
       (hSlots : m ≤ windows.before.length) (_hFull : windows.before.length = p.side*p.side),
-    let hFit : m ≤ (rspKeptIndices pick K N).length :=
-      hSlots.trans (by rw [← (rspSourceKeepWindows_spec pick K N).1,List.length_map])
-    let site := originalGraphRetainedAttemptEmbedding pick K N m hFit
+    let hFit : m ≤ (rspKeptIndices pick clock N).length :=
+      hSlots.trans (by rw [← (rspSourceKeepWindows_spec pick clock N).1,List.length_map])
+    let site := originalGraphRetainedAttemptEmbedding pick clock N m hFit
     let mode (j : Fin m) := decide (p.modes.getD j.val .computational = .computational)
     let priorLog := (path.log K).withCheckedTags p.side marks tags
     path.request = rspIndexedRequest p.calibration p.defect p.modes coins →
@@ -97,13 +98,16 @@ theorem protocolNativeGraphSourcePauliSeedReadout_referenceCell {O R B I : Type*
       let seed := ((nativeSourceComputationKeyTableRegroup mode tickets).1,mask)
       (∀ j : Fin m, let i := j.castLE hSlots; (defects i).isSome = true →
         nativeSourceLowActiveKeptLabel (defects i) (path.raw i).2 0 = (tickets j).1.2) →
+      rspAttemptChecks p.calibration p.defect K log = true ∧
       (∃ actual, ProtocolSourceLogRealized S p cap later log actual) ∧
       ∀ actual, ProtocolSourceLogRealized S p cap later log actual →
       ∀ (P : Prover) (o : O) (E : MBQCOriginalRosterBasis plans R 0 ≃ B × R) (ψ : B → ℂ) (η : R → ℂ)
         (F G : I → Matrix (Qubits P.n) (MBQCOriginalRosterBasis plans R 0) ℂ),
       read P actual log o E ψ η F G = read P (rwitness seed) (rl seed) o E ψ η F G := by
   intro x boundary plans p inst K N bits m cap after read A hCode packetSize data gates reports hPackets hReport hNine
-    marks tags setupCoins cipher coins pick windows defects path hSlots hFull hFit site mode priorLog hRequest hDecode hScore
+    marks tags setupCoins cipher coins pick clock hClock
+  subst clock
+  intro windows defects path hSlots hFull hFit site mode priorLog hRequest hDecode hScore
   let _ : NeZero p.side := inst
   have hReference := protocolNativeGraphSourceBellReadout_referenceCell
     (O := O) (R := R) (B := B) (I := I) (T := Unit) hFront hAuth hLayout hRun hFour hCCZ hTarget hMsg hCap hClocks
@@ -121,7 +125,21 @@ theorem protocolNativeGraphSourcePauliSeedReadout_referenceCell {O R B I : Type*
   have hAt := hCell tickets unused mask
   have hMatch := hAt hCompatible
   obtain ⟨hExists,hSame⟩ := hMatch
-  refine ⟨hExists,?_⟩
+  let hMode := (protocolPreparationFrontSetup_valid (family lam C) b lam C (suffix x).length plans).2.2.2.2
+  have hGuard := (path.graphTickets_cell P₀ p.calibration p.defect p.modes hMode coins plans marks tags
+    hSlots hFull tickets unused hRequest).1.1
+  let score (k : ℕ) (u : NativeSourceLowFixedPath P₀ S p.security p.depth windows defects) :=
+    rspAttemptChecks p.calibration p.defect k ((u.log k).withCheckedTags p.side marks tags)
+  change score (p.side*p.side) path' = score (p.side*p.side) path at hGuard
+  have hPriorScore : score K path = true := by
+    unfold score
+    rw [RSPAttemptLog.withCheckedTags_score]
+    exact hScore
+  refine ⟨?_,hExists,?_⟩
+  · change score K path' = true
+    have hKMode : K = p.side*p.side := hMode
+    rw [hKMode] at hPriorScore ⊢
+    exact hGuard.trans hPriorScore
   intro actual hActual P o E ψ η F G
   have h := hSame actual hActual P o E ψ ψ (Matrix.replicateCol Unit η) (1 : Matrix R R ℂ) F G
   unfold read protocolNativeGraphSourcePauliSeedReadout
