@@ -66,6 +66,15 @@ def output [Fintype A] (C : OriginalRankedGraphPairCell master A O q) (leftFrame
   let b := MBQCOriginalCopyChoices.ofFunction rightFrame 0 r.count
   r.selectedPairedOutput C.columns C.left C.right l b C.selected aux (C.guardedObserver f)
 
+/-- An inactive source profile has zero output on each literal
+physical graph path, before averaging the original ranked roster. -/
+theorem output_inactive [Fintype A] (C : OriginalRankedGraphPairCell master A O q) (leftFrame rightFrame : ℕ → Bool)
+    (aux : Matrix S S ℂ) (f : master.LiteralPhysicalPath) (inactive : C.active = false) :
+    C.output leftFrame rightFrame aux f = 0 := by
+  simp only [output,guardedObserver,inactive,Bool.false_eq_true,if_false,
+    MBQCOriginalRankedGraphRecord.selectedPairedOutput,Pi.zero_apply,LinearMap.zero_apply,
+    Finset.sum_const_zero,smul_zero]
+
 end OriginalRankedGraphPairCell
 
 
