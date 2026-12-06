@@ -28,6 +28,15 @@ private theorem nativeUseGroupIdealWeight_eq_base (g : NativeUseGroup) :
     rw [nativeUseGroupIdealWeight, hScale, norm_pow, norm_inv, Complex.norm_ofNat]
     norm_num [groupBellPairs]
 
+/-- One original invocation executes the 28 Bell pairs and three
+direct reads accounted for by its complete decoded record. -/
+theorem nativeUseLocalIdealWeight_eq :
+    (∏ s : Fin 10, nativeUseGroupIdealWeight (nativeUseLayerGroup s)) * (1/8 : ℝ) =
+      (Fintype.card UseDecodedRecord : ℝ)⁻¹ := by
+  have hCount : (∑ s : Fin 10, groupBellPairs (nativeUseLayerGroup s)) = 28 := by decide
+  simp only [nativeUseGroupIdealWeight_eq_base,Finset.prod_pow_eq_pow_sum,hCount,card_useDecodedRecord]
+  norm_num
+
 private noncomputable def layerBellCount (k : ℕ) : ℕ → ℕ
   | 0 => 0
   | h+1 => groupBellPairs (nativeUseLayerGroup k) + layerBellCount (k+1) h
