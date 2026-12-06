@@ -59,6 +59,21 @@ reindexed into the original eleven-Bell measured packet chart. -/
 noncomputable def originalDecoderSyndromePrepare : Matrix (P.After node member) (P.Before node member) ℂ :=
   (1 : Matrix (P.Before node member) (P.Before node member) ℂ).submatrix (P.originalDecoderSyndromePull node member) id
 
+/-- The original inverse CNOT matrix permutes the exact input basis.
+Its pullback changes the data word and preserves every other original
+wire in the syndrome decoder chart. -/
+noncomputable def originalDecoderSyndromeInputPull : P.After node member ≃ P.Before node member :=
+  P.originalDecoderSyndromePull node member
+
+theorem originalDecoderSyndromePrepare_eq_submatrix :
+    P.originalDecoderSyndromePrepare node member =
+      (1 : Matrix (P.Before node member) (P.Before node member) ℂ).submatrix
+        (P.originalDecoderSyndromeInputPull node member) id := rfl
+
+theorem originalDecoderSyndromeInputPull_reference (x : P.After node member) :
+    (P.originalDecoderSyndromeInputPull node member x).2 =
+      ((P.originalDecoderSyndromeBasis node member).symm x).2 := rfl
+
 theorem originalDecoderSyndromePrepare_isometry :
     (P.originalDecoderSyndromePrepare node member)ᴴ * P.originalDecoderSyndromePrepare node member = 1 := by
   let O : Matrix (P.Before node member) (P.Before node member) ℂ := 1

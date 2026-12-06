@@ -33,6 +33,58 @@ original fresh receivers and untouched external reference. -/
 noncomputable def originalDecoderFullSyndromePrepare : Matrix (P.Output node member) (P.Input node member) ℂ :=
   (P.originalDecoderSyndromePrepare node member).submatrix (P.decoderFullReferenceChange node member).symm id
 
+/-- The complete original decoder's basis pullback through its fixed
+inverse CNOT command, on the chart separating both fresh H endpoints. -/
+noncomputable def originalDecoderFullInputPull : P.Output node member ≃ P.Input node member :=
+  (P.decoderFullReferenceChange node member).symm.trans (P.originalDecoderSyndromeInputPull node member)
+
+theorem originalDecoderFullSyndromePrepare_eq_submatrix :
+    P.originalDecoderFullSyndromePrepare node member =
+      (1 : Matrix (P.Input node member) (P.Input node member) ℂ).submatrix
+        (P.originalDecoderFullInputPull node member) id := by
+  unfold originalDecoderFullSyndromePrepare originalDecoderFullInputPull
+  rw [P.originalDecoderSyndromePrepare_eq_submatrix,Matrix.submatrix_submatrix]
+  rfl
+
+theorem originalDecoderFullInputPull_reference (x : P.Output node member) :
+    (P.originalDecoderFullInputPull node member x).2 =
+      ((P.originalDecoderFullInputBasis node member).symm x).2 :=
+  P.originalDecoderSyndromeInputPull_reference node member ((P.decoderFullReferenceChange node member).symm x)
+
+/-- Pull back any joint reference exactly through the original inverse
+CNOT on the concrete decoder chart. -/
+private theorem basisPermutation_reference {A B : Type*} [Fintype A] [Fintype B] [DecidableEq A]
+    (E : B ≃ A) (Ω : Matrix B B ℂ) :
+    let W := (1 : Matrix A A ℂ).submatrix E id
+    Wᴴ * Ω * W = Ω.submatrix E.symm E.symm := by
+  intro W
+  unfold W
+  rw [Matrix.conjTranspose_submatrix,Matrix.conjTranspose_one]
+  change (1 : Matrix A A ℂ).submatrix (Equiv.refl _) E * Ω *
+    (1 : Matrix A A ℂ).submatrix E (Equiv.refl _) = _
+  let X := Ω.submatrix E.symm E.symm
+  have hX : Ω = X.submatrix E E := by
+    ext a b
+    simp only [X,Matrix.submatrix_apply,Equiv.symm_apply_apply]
+  calc
+    _ = (1 : Matrix A A ℂ).submatrix (Equiv.refl _) E * X.submatrix E E *
+        (1 : Matrix A A ℂ).submatrix E (Equiv.refl _) :=
+      congrArg (fun Y => (1 : Matrix A A ℂ).submatrix (Equiv.refl _) E * Y *
+        (1 : Matrix A A ℂ).submatrix E (Equiv.refl _)) hX
+    _ = _ := by
+      rw [Matrix.submatrix_mul_equiv,Matrix.submatrix_mul_equiv,Matrix.one_mul,Matrix.mul_one]
+      rfl
+
+theorem originalDecoderFullSyndromePrepare_reference (Ω : Matrix (P.Output node member) (P.Output node member) ℂ) :
+    let E := P.originalDecoderFullInputPull node member
+    let W := P.originalDecoderFullSyndromePrepare node member
+    Wᴴ * Ω * W = Ω.submatrix E.symm E.symm := by
+  intro E W
+  have hW : W = (1 : Matrix (P.Input node member) (P.Input node member) ℂ).submatrix E id :=
+    P.originalDecoderFullSyndromePrepare_eq_submatrix node member
+  have h := basisPermutation_reference E Ω
+  exact (congrArg (fun Z => Zᴴ * Ω * Z) hW).trans h
+
 theorem originalDecoderFullSyndromePrepare_isometry :
     (P.originalDecoderFullSyndromePrepare node member)ᴴ * P.originalDecoderFullSyndromePrepare node member = 1 := by
   let W := P.originalDecoderSyndromePrepare node member
