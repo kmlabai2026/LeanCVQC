@@ -111,6 +111,13 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
       ({j : Fin (nativeSourceWidth P.n (r*r)) // j ∉ Set.range (nativeSourceLiveCore P.n (r*r))} → Bool)
     let Den := Matrix (Qubits P.n) (MBQCOriginalRosterBasis plans Ref 0) ℂ
     let Src := Matrix (Qubits P.n) ((RSPTagVertex r → Bool) × Workspace P.n r) ℂ
+    let sourceOp (tickets : Fin m → Ticket) (fresh : ∀ i, NativeSourceLowFreshLabel (family i))
+        (side : Bool) (z : Raw) : Src :=
+      let request := rspIndexedRequest calibration defect modes (originalGraphReticketCoins site tickets coins)
+      let p := path.withFreshLabels request fresh
+      (nativeSourceOrientationPathOperator (fun i => (p.retained (Fin.cast hFull.symm i) side).ideal)
+        D Index (fun i => (p.retained (Fin.cast hFull.symm i) side).marked) copied
+        (cast (congrArg (Density P.n) hFull) p.trailing.2) z).submatrix id (nativeSourceMajorityOperatorBasis P.n r)
     let E := mbqcOriginalRosterInputEquiv plans Ref
     let normalized : Src → Den := protocolNativeGraphSourceEntryCipher plans hSize conjugate pauli minority.card t
     ∃ (left right : Letters → Raw → Src) (allowL allowR : Letters → Prop) (A B : (Fin m → Axis) → Raw → Src),
@@ -120,6 +127,9 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
         (allowL (describe book) ↔ guard key) ∧ (allowR (describe book) ↔ guard key) ∧
           (∀ z, left (describe book) z = if guard key then A axes z else 0) ∧
           ∀ z, right (describe book) z = if guard key then B axes z else 0) ∧
+      (∀ (tickets : Fin m → Ticket) (fresh : ∀ i, NativeSourceLowFreshLabel (family i)),
+        let axes (j : Fin m) := (modes.getD j.val .computational).axis (bitsEquivFin 2 (tickets j).1.1)
+        A axes = sourceOp tickets fresh false ∧ B axes = sourceOp tickets fresh true) ∧
       ∀ (seed : (Fin m → Key) × Qubits m) (u : Unused) (o : O), guard seed.1 →
         let letters := describe ((mbqcOriginalRosterInputKeysEquiv plans).symm seed.1)
         let leftArm (z : Raw) := normalized (left letters z)
@@ -133,19 +143,19 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
           decode o plans (witness seed) (logs seed) E ψ (η u) leftArm rightArm := by
   intro m pick windows family path hSlot hFull D hD hRequest hSize hFit site mode marked equator comp Letters describe addr
     word Unused guard order ticket answer label request refill hKeep hRefill hSmall witness logs
-    input hInput Index X₀ X other tail orientation minority hMinor pauli missing unusedMarked free completion ψ η Ref Raw Den Src E normalized
+    input hInput Index X₀ X other tail orientation minority hMinor pauli missing unusedMarked free completion ψ η Ref Raw Den Src sourceOp E normalized
   let referenceLabel (key : Fin m → Key) := label key (fun _ => false)
   have hLeft := path.reticketGraph_guardedFourierOperator P calibration defect modes coins plans (r*r) hModes.symm hSlot
     hFull D hD referenceLabel word copied false
   have hRight := path.reticketGraph_guardedFourierOperator P calibration defect modes coins plans (r*r) hModes.symm hSlot
     hFull D hD referenceLabel word copied true
-  obtain ⟨F,allowL,A,hF⟩ := hLeft
-  obtain ⟨G,allowR,B,hG⟩ := hRight
+  obtain ⟨F,allowL,A,hF,hA⟩ := hLeft
+  obtain ⟨G,allowR,B,hG,hB⟩ := hRight
   let lift (K : Raw → Matrix (Qubits P.n) (Qubits P.n × (NativeSourceUnreadBank (r*r) 0 → Qubits 9)) ℂ) (z : Raw) : Src :=
     (K z).submatrix id (nativeSourceMajorityOperatorBasis P.n r)
   let left (ν : Letters) (z : Raw) : Src := lift (F ν) z
   let right (ν : Letters) (z : Raw) : Src := lift (G ν) z
-  refine ⟨left,right,allowL,allowR,fun a => lift (A a),fun a => lift (B a),?_,?_⟩
+  refine ⟨left,right,allowL,allowR,fun a => lift (A a),fun a => lift (B a),?_,?_,?_⟩
   · intro book key axes
     have hf := hF book
     have hg := hG book
@@ -164,6 +174,8 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
       · rw [if_pos h,if_pos h]
       · rw [if_neg h,if_neg h]
         rfl
+  · intro tickets fresh axes
+    exact ⟨congrArg lift (hA tickets fresh),congrArg lift (hB tickets fresh)⟩
   intro seed unused o hGuard letters leftArm rightArm
   let key := seed.1
   let book := (mbqcOriginalRosterInputKeysEquiv plans).symm key

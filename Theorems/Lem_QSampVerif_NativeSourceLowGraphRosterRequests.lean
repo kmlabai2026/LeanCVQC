@@ -10,6 +10,32 @@ open QAlgorithms QAlgorithms.Complexity
 open NativeMeasurement NativeLabel.MarkedSourcePrepass
 open scoped Classical
 
+/-- In the common chronological key chart the physical first axis and
+reply at a marked input are determined by its fixed mode and long key. -/
+theorem originalRSPGraphSeedTickets_modeKey (left right : List RSPComputationMode) {m : ℕ}
+    (a b : Fin m → MBQCPadWord.Key) (i : Fin m)
+    (hMode : left.getD i.val .computational = right.getD i.val .computational) (hKey : a i = b i) :
+    let mode (p : List RSPComputationMode) (j : Fin m) := decide (p.getD j.val .computational = .computational)
+    let l := originalRSPGraphSeedTickets (mode left) a i
+    let r := originalRSPGraphSeedTickets (mode right) b i
+    ((left.getD i.val .computational).axis (bitsEquivFin 2 l.1.1),l.1.2) =
+      ((right.getD i.val .computational).axis (bitsEquivFin 2 r.1.1),r.1.2) := by
+  intro mode l r
+  have hSlot (p : List RSPComputationMode) :
+      (if mode p i then RSPComputationMode.computational else .equatorial) = p.getD i.val .computational := by
+    unfold mode
+    cases p.getD i.val .computational <;> rfl
+  have hLeft := originalRSPGraphSeedTickets_axisReply (mode left) a i
+  have hRight := originalRSPGraphSeedTickets_axisReply (mode right) b i
+  dsimp only at hLeft hRight
+  rw [hSlot left] at hLeft
+  rw [hSlot right] at hRight
+  change _ = nativeSourceComputationKeyAxisReply (mode left i) (a i) at hLeft
+  change _ = nativeSourceComputationKeyAxisReply (mode right i) (b i) at hRight
+  rw [hLeft,hRight,hKey]
+  have hBit : mode left i = mode right i := congrArg (fun s : RSPComputationMode => decide (s = .computational)) hMode
+  rw [hBit]
+
 /-- At a common original source clock, the test request uses the same
 test coin in every private roster. A retained request is determined
 by its actual first axis and eight unchanged tag axes. -/

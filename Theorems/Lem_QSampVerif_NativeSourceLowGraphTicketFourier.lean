@@ -43,25 +43,25 @@ theorem reticketGraph_guardedFourierOperator {S : QFHEScheme} {κ L bits N : ℕ
       ({j : Fin (nativeSourceWidth P.n K) // j ∉ Set.range (nativeSourceLiveCore P.n K)} → Bool)
     let bank := Qubits (nativeSourceWidth P.n 0) × (NativeSourceUnreadBank K 0 → Qubits 9)
     let guard (key : Fin m → Key) := (fun j : ↥marked => (nativeSourceComputationKeyAxisReply (mode j.val) (key j.val)).2) = word
-    let read (key : Fin m → Key) : raw → Matrix (Qubits P.n) bank ℂ :=
-      let tickets := originalRSPGraphSeedTickets mode key
+    let op (tickets : Fin m → ((Qubits 2 × Bool) × Qubits 4))
+        (fresh : ∀ i, NativeSourceLowFreshLabel (family i)) : raw → Matrix (Qubits P.n) bank ℂ :=
       let request := rspIndexedRequest calibration defect modes (originalGraphReticketCoins site tickets coins)
-      let path := p.withFreshLabels request (labels key)
-      if guard key then
-        nativeSourceOrientationPathOperator (fun i => (path.retained (Fin.cast hLen.symm i) side).ideal)
-          D I (fun i => (path.retained (Fin.cast hLen.symm i) side).marked) copied
-          (cast (congrArg (Density P.n) hLen) path.trailing.2)
-      else 0
+      let path := p.withFreshLabels request fresh
+      nativeSourceOrientationPathOperator (fun i => (path.retained (Fin.cast hLen.symm i) side).ideal)
+        D I (fun i => (path.retained (Fin.cast hLen.symm i) side).marked) copied
+        (cast (congrArg (Density P.n) hLen) path.trailing.2)
+    let read (key : Fin m → Key) := if guard key then op (originalRSPGraphSeedTickets mode key) (labels key) else 0
     let Letters := (Fin equator.card → ZMod 8) × (Fin comp.card → ZMod 2)
     ∃ (F : Letters → raw → Matrix (Qubits P.n) bank ℂ) (accept : Letters → Prop)
       (cipher : (Fin m → Axis) → raw → Matrix (Qubits P.n) bank ℂ),
-      ∀ book : MBQCOriginalRosterKeys plans 0,
+      (∀ book : MBQCOriginalRosterKeys plans 0,
         let key := mbqcOriginalRosterInputKeysEquiv plans book
         F (describe book) = read key ∧ (accept (describe book) ↔ guard key) ∧
-          F (describe book) = if guard key then cipher (fun j => (nativeSourceComputationKeyAxisReply (mode j) (key j)).1) else 0 := by
+          F (describe book) = if guard key then cipher (fun j => (nativeSourceComputationKeyAxisReply (mode j) (key j)).1) else 0) ∧
+      ∀ tickets fresh, cipher (fun j => (modes.getD j.val .computational).axis (bitsEquivFin 2 (tickets j).1.1)) = op tickets fresh := by
   subst K₀
   intro m pick windows family p hSlots K hLen D hD marked mode hFit site equator comp describe labels word copied side
-    I raw bank guard read Letters
+    I raw bank guard op read Letters
   let row (key : Fin m → Key) := (read key,decide (guard key))
   have hFactor : ∃ H : Letters → (raw → Matrix (Qubits P.n) bank ℂ) × Bool,
       ∀ book : MBQCOriginalRosterKeys plans 0, H (describe book) = row (mbqcOriginalRosterInputKeysEquiv plans book) := by
@@ -97,7 +97,7 @@ theorem reticketGraph_guardedFourierOperator {S : QFHEScheme} {κ L bits N : ℕ
     · rfl
   obtain ⟨H,hH⟩ := hFactor
   obtain ⟨cipher,hCipher⟩ := p.reticketGraph_axisOperator P calibration defect modes coins hSlots hLen D hD copied side
-  refine ⟨fun a => (H a).1,fun a => (H a).2 = true,cipher,?_⟩
+  refine ⟨fun a => (H a).1,fun a => (H a).2 = true,cipher,?_,hCipher⟩
   intro book key
   have hRow := hH book
   change H (describe book) = row key at hRow
