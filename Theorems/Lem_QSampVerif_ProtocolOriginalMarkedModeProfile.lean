@@ -57,6 +57,15 @@ private theorem profile_filter_card {K : ℕ} (plans : List MBQCCopyPlan) (fit :
   exact (Finset.card_map (s := L) (f := e)).symm.trans
     ((congrArg Finset.card hMap).trans (Finset.card_map (s := R) (f := Fin.castLEEmb fit)))
 
+/-- Reindex a filter of the marked graph prefix onto its coordinates
+in the original complete marked mode word. -/
+theorem originalGraphActiveModeProfile_filter_card {K : ℕ} (plans : List MBQCCopyPlan)
+    (fit : mbqcPlanVertices plans ≤ K) (marks : Finset (Fin K)) (keep : Fin K → Prop) [DecidablePred keep] :
+    ((originalGraphActiveModeProfile (mbqcPlanVertices plans) marks).filter
+      (fun i => keep ((marks.orderIsoOfFin rfl) i).val)).card =
+      ((mbqcOriginalActiveMarkedSlots plans fit marks).filter (fun j => keep (j.castLE fit))).card :=
+  profile_filter_card plans fit marks keep
+
 /-- The actual equatorial and computational Fourier arities are the
 two counts in the profile used by the global centered-output budget. -/
 theorem originalGraphMarkedModeProfile_card {K : ℕ} (plans : List MBQCCopyPlan) (fit : mbqcPlanVertices plans ≤ K)
