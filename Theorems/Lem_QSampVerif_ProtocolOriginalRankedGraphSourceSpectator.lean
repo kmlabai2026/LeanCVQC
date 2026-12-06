@@ -29,15 +29,11 @@ private def completedSpectator {P : Prover} {S : QFHEScheme} {κ depth r m : ℕ
   let X := {p.orientationHistory hFull hKeep input hInput false with copied := copied}
   nativeSourceGraphSpectatorKet fit marks s (nativeSourceGraphSpectatorLabelCompletion fit (X.graphLabels marks tags) word) ψ₀
 
-/-- The two canonical rosters carry exactly the same original unused
-source and tag spectator when the mode books agree beyond the graph
-prefix. The first replies of the unused sites keep their original
-common completion. -/
-theorem originalRankedModeRequest_spectator {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
+/-- The exact source spectator comparison on a shared original raw schedule. -/
+def OriginalRankedModeRequestSpectator {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
     (P : Prover) (calibration defect : ℕ) (left right : List RSPComputationMode)
-    (coins : ℕ → RSPAttemptCoins S κ L bits) (hLen : left.length = right.length)
-    (hTail : left.drop m = right.drop m) (hSquare : left.length = r*r) :
-    let pick := rspIndexedChoice calibration left.length defect coins
+    (coins : ℕ → RSPAttemptCoins S κ L bits)
+    (pick : ℕ → Bool) : Prop :=
     let windows := rspSourceKeepWindows pick (r*r) N
     ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
       (p : NativeSourceLowFixedPath P S κ L windows family) (hFull : windows.before.length = r*r)
@@ -49,8 +45,21 @@ theorem originalRankedModeRequest_spectator {S : QFHEScheme} {κ L bits N r m : 
       (input : Matrix (Qubits P.n) (Qubits P.n) ℂ) (hInput : 0 ≤ input)
       (copied : Fin (r*r) → Bool) (s : RSPTagVertex r → Bool) (word : Qubits (r*r-m)) (ψ₀ : QState P.n),
     completedSpectator p hFull fit hKeepP marks tags input hInput copied s word ψ₀ =
-    completedSpectator q hFull fit hKeepQ marks tags input hInput copied s word ψ₀ := by
-  intro pick windows family p hFull hRequest fit q hKeepP hKeepQ marks tags input hInput copied s word ψ₀
+    completedSpectator q hFull fit hKeepQ marks tags input hInput copied s word ψ₀
+
+/-- The two canonical rosters carry exactly the same original unused
+source and tag spectator when the mode books agree beyond the graph
+prefix. The first replies of the unused sites keep their original
+common completion. -/
+theorem originalRankedModeRequest_spectator {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
+    (P : Prover) (calibration defect : ℕ) (left right : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (hLen : left.length = right.length)
+    (hTail : left.drop m = right.drop m) (hSquare : left.length = r*r) :
+    OriginalRankedModeRequestSpectator (N := N) (r := r) (m := m) P calibration defect left right coins
+      (rspIndexedChoice calibration left.length defect coins) := by
+  unfold OriginalRankedModeRequestSpectator
+  intro windows family p hFull hRequest fit q hKeepP hKeepQ marks tags input hInput copied s word ψ₀
+  let pick := rspIndexedChoice calibration left.length defect coins
   let L := {p.orientationHistory hFull hKeepP input hInput false with copied := copied}
   let R := {q.orientationHistory hFull hKeepQ input hInput false with copied := copied}
   have hPick (table : List RSPComputationMode) (hb : table.length = left.length) :
@@ -119,6 +128,16 @@ theorem originalRankedModeRequest_spectator {S : QFHEScheme} {κ L bits N r m : 
     · simp only [nativeSourceGraphSpectatorLabelCompletion,Fin.cons_succ,NativeSourceOrientationHistory.graphLabels,
         NativeSourceOrientationHistory.labels,if_neg h]
       exact congrFun hBell.2.2.1 (z,j) |>.symm
+
+/-- Use the actual shared original source schedule for the spectator. -/
+theorem originalRankedModeRequest_spectator_onSchedule {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
+    (P : Prover) (calibration defect : ℕ) (left right : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (hLen : left.length = right.length)
+    (hTail : left.drop m = right.drop m) (hSquare : left.length = r*r) (pick : ℕ → Bool)
+    (hPick : rspIndexedChoice calibration left.length defect coins = pick) :
+    OriginalRankedModeRequestSpectator (N := N) (r := r) (m := m) P calibration defect left right coins pick := by
+  subst pick
+  exact originalRankedModeRequest_spectator (N := N) (r := r) (m := m) P calibration defect left right coins hLen hTail hSquare
 
 end
 
