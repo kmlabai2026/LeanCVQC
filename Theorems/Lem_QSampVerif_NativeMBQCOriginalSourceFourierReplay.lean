@@ -23,7 +23,9 @@ private theorem originalAdaptivePath_fst (P : Prover) (next : Transcript → Str
     (adaptivePath P next k h p tr ψ).1 = (adaptivePath P next k h p tr φ).1 := by
   rw [adaptivePath_eq_replay P next k h p tr ψ,adaptivePath_eq_replay P next k h p tr φ]
 
-private theorem originalSourceZeroCharge {n : ℕ} {plans : List MBQCCopyPlan} {S : Type*} [Fintype S]
+/-- An uncharged original source arm applies exactly its physical pad
+and rectangular ciphertext operator to the carried clear ket. -/
+theorem originalSourceZeroCharge {n : ℕ} {plans : List MBQCCopyPlan} {S : Type*} [Fintype S]
     (K : Matrix (Qubits n) (MBQCOriginalRosterBasis plans S 0) ℂ)
     (ψ : MBQCOriginalRosterBasis plans S 0 → ℂ) (keys : MBQCOriginalRosterKeys plans 0) (aux : Matrix S S ℂ) :
     (⟨K,ψ,fun _ _ => (0,0)⟩ : MBQCOriginalRosterCoherentSide n plans S 0).ket keys aux =

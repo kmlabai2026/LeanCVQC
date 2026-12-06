@@ -26,6 +26,48 @@ single actual path of the same prover. -/
 def appendPath (P : Prover) (i k m : ℕ) (left : Path P i k) (right : Path P (i+k) m) : Path P i (k+m) :=
   (Nat.add_comm m k) ▸ joinPaths P m i k left ((pathEnd_eq i k).symm ▸ right)
 
+private def joinPathsEquiv (P : Prover) (tail : ℕ) : (i k : ℕ) →
+    Path P i k × Path P (pathEnd i k) tail ≃ Path P i (tail+k)
+  | i,0 => by
+    change Unit × Path P i tail ≃ Path P i tail
+    exact Equiv.uniqueProd _ _
+  | i,k+1 => (Equiv.prodAssoc _ _ _).trans ((Equiv.refl _).prodCongr (joinPathsEquiv P tail (i+1) k))
+
+private theorem joinPathsEquiv_apply (P : Prover) (m i k : ℕ) (a : Path P i k) (b : Path P (pathEnd i k) m) :
+    joinPathsEquiv P m i k (a,b) = joinPaths P m i k a b := by
+  induction k generalizing i with
+  | zero => rfl
+  | succ k ih =>
+    obtain ⟨x,t⟩ := a
+    change (x,joinPathsEquiv P m (i+1) k (t,b)) = (x,joinPaths P m (i+1) k t b)
+    exact congrArg (fun r => (x,r)) (ih (i+1) t b)
+
+/-- An original chronological prefix and suffix form a bijection onto
+all paths of the combined physical window. The join keeps every raw
+reply at its original prover step. -/
+def appendPathEquiv (P : Prover) (i k m : ℕ) : Path P i k × Path P (i+k) m ≃ Path P i (k+m) :=
+  (((Equiv.refl _).prodCongr (Equiv.cast (congrArg (fun j => Path P j m) (pathEnd_eq i k).symm))).trans
+    (joinPathsEquiv P m i k)).trans (Equiv.cast (congrArg (Path P i) (Nat.add_comm m k)))
+
+private theorem castPathStart {P : Prover} {i j k : ℕ} (h : i = j) (p : Path P i k) :
+    Equiv.cast (congrArg (fun t => Path P t k) h) p = h ▸ p := by
+  subst j
+  rfl
+
+private theorem castPathCount {P : Prover} {i k m : ℕ} (h : k = m) (p : Path P i k) :
+    Equiv.cast (congrArg (Path P i) h) p = h ▸ p := by
+  subst m
+  rfl
+
+@[simp]
+theorem appendPathEquiv_apply (P : Prover) (i k m : ℕ) (a : Path P i k) (b : Path P (i+k) m) :
+    appendPathEquiv P i k m (a,b) = appendPath P i k m a b := by
+  let endPath := Equiv.cast (congrArg (fun j => Path P j m) (pathEnd_eq i k).symm) b
+  change Equiv.cast (congrArg (Path P i) (Nat.add_comm m k)) (joinPathsEquiv P m i k (a,endPath)) = _
+  rw [joinPathsEquiv_apply,castPathCount]
+  unfold appendPath endPath
+  rw [castPathStart]
+
 private theorem joinPaths_head {P : Prover} (m : ℕ) (i k : ℕ)
     {a b : Path P i k} {c d : Path P (pathEnd i k) m}
     (h : joinPaths P m i k a c = joinPaths P m i k b d) : a = b := by
