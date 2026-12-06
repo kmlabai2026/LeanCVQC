@@ -83,6 +83,18 @@ def originalRosterGraphCCZFault {K : ℕ} (marks : Finset (Fin K)) (pauli : Paul
     (i : Roots jobs) (l : Fin (14^d)) : Bool :=
   decide (⟨originalCCZRosterJobIndex jobs i,originalCCZRosterLeafIndex d i l⟩ ∈ R.originalRosterGraphRecordBad marks pauli)
 
+/-- The original graph columns outside the witnessed bad set are
+clean in the exact root and leaf order of the unopened CCZ forest. -/
+theorem originalRosterGraphCCZFault_clean {K : ℕ} (marks : Finset (Fin K)) (pauli : Pauli (Plans v d bits π jobs tapes))
+    (columns : ∀ j : Fin jobs.length, Fin (jobs[j].realCopies d) → (Fin (jobs[j].resourceRows v) → ZMod 2) → ℂ)
+    (hClean : ∀ a : PreparationRosterLeaf d jobs, a ∉ R.originalRosterGraphRecordBad marks pauli →
+      ∃ c : ℂ, columns a.1 a.2 = c • jobs[a.1].plainResourceColumn v (R.originalJobSecret a.1) π) :
+    ∀ (i : Roots jobs) (l : Fin (14^d)), R.originalRosterGraphCCZFault marks pauli i l = false →
+      let j := originalCCZRosterJobIndex jobs i
+      ∃ c : ℂ, columns j (originalCCZRosterLeafIndex d i l) = c • jobs[j].plainResourceColumn v (R.originalJobSecret j) π := by
+  intro i l hf j
+  exact hClean ⟨j,originalCCZRosterLeafIndex d i l⟩ (of_decide_eq_false hf)
+
 /-- The actual unopened CCZ leaves inherit the low-event bound in
 the same numbering used by the forest's initial pad ledger. -/
 theorem originalRosterGraphCCZFault_below_of_low {K μ : ℕ} (hDepth : d = Nat.clog 2 (μ^3+2*(8*μ)+1))
