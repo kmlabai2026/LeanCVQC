@@ -85,6 +85,52 @@ theorem targetPositiveReadouts_withExceptions {I : Type*} [Fintype I] {v lam : �
     (fun _ => rfl) hPrepPos hAuthPos hPrep hAuth
 
 /-- Average the canonical physical target reader on the actual full target pad and order tapes after clean preparation. -/
+theorem targetPhysicalRetainedReadout_centered_orderWeight {I : Type*} [Fintype I] {v lam : ℕ} {C : TargetCircuit}
+    (hOut : C.outW.Nodup) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (P : Prover) (cap start : ℕ) (past : I → Transcript) (next : I → Orders lam C → Transcript → Str)
+    (hLen : start+Count lam C ≤ P.steps.length)
+    (G : I → Orders lam C → Matrix (Qubits P.n) (targetChronologicalBasis v lam C Unit hOut split tracks 0) ℂ)
+    (aux : I → Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v))) (record : TargetStrictDecodedTape lam C)
+    (weight : I → ℝ) (hWeight : ∀ i, 0 ≤ weight i)
+    (w : I → Orders lam C → Equiv.Perm (Positions v) → ℝ) (hw : ∀ i o π, 0 ≤ w i o π) (hW : ∀ i o π, w i o π ≤ 1)
+    (J checks M : ℕ) (h : ℝ) (budget : I → ℝ) (mass : ℝ)
+    (hMass : 0 ≤ mass) (hChecks : checks+1 ≤ M) (hBudget : ∑ i, weight i * budget i ≤ mass)
+    (hLocal : ∀ i, (Fintype.card (Orders lam C) : ℝ)⁻¹ * ∑ s,
+      refMass (nativePacketUniformReference (targetChronologicalBasis v lam C Unit hOut split tracks 0)) (G i s) ≤ budget i)
+    (prep early : Qubits C.outW.length → ℝ) (hPrepPos : ∀ z, 0 ≤ prep z) (hEarlyPos : ∀ z, 0 ≤ early z)
+    (hPrep : ∑ z, prep z ≤ (2*J*Real.exp (-h/16))*mass)
+    (hEarly : ∑ z, early z ≤ (checks : ℝ)*(2/3 : ℝ)^(3^v)*mass) :
+    let Secrets := TargetPhysicalSecrets v lam C
+    let secret : ℝ := (Fintype.card Secrets : ℝ)⁻¹
+    let density (i : I) (k : Secrets) (sel : Orders lam C) := (w i k.2.1 k.1 : ℂ) • amplitudeDensity (G i sel *ᵥ
+      k.2.2.initialCipherColumn hOut k.1 split tracks (record.padRefinement k.2.1) 1 (fun _ : Unit => 1))
+    let clean (i : I) (z : Qubits C.outW.length) := ∑ k : Secrets, (secret : ℂ) *
+      targetPhysicalRetainedReadout hOut split tracks P cap start (past i) (next i) k.1 k.2.1 k.2.2 (density i k) z
+    let compiled := compiledTargetCircuit lam C
+    let route : Qubits compiled.outW.length ≃ Qubits C.outW.length :=
+      (Equiv.cast (congrArg Qubits (compiledTarget_outputWidth lam C))).symm
+    let Y (z : Qubits compiled.outW.length) := (∑ i, (weight i : ℂ) * clean i (route z)) +
+       (prep (route z) : ℂ) + (early (route z) : ℂ)
+    acceptedL1 (centerAccepted (fun z => (compiled.outputDist z : ℂ)) Y) ≤
+      2*nativeFactorizableError J M (3^v) h*mass := by
+  intro Secrets secret density clean compiled route Y
+  have hDensity (i : I) (k : Secrets) (s : Orders lam C) : (density i k s).PosSemidef :=
+    (Matrix.posSemidef_vecMulVec_self_star _).smul (Complex.nonneg_iff.mpr ⟨hw i k.2.1 k.1,rfl⟩)
+  have hPos (i : I) (z : Qubits C.outW.length) : 0 ≤ clean i z := by
+    unfold clean
+    apply Finset.sum_nonneg
+    intro k _
+    have hSecret : 0 ≤ secret := inv_nonneg.mpr (Nat.cast_nonneg _)
+    exact mul_nonneg (Complex.nonneg_iff.mpr ⟨hSecret,rfl⟩)
+      (targetPhysicalRetainedReadout_nonneg hOut split tracks P cap start (past i) (next i) k.1 k.2.1 k.2.2 (density i k) (hDensity i k) z)
+  apply targetPositiveReadouts_withExceptions weight hWeight clean hPos J checks M h budget mass hMass hChecks hBudget
+    prep early hPrepPos hEarlyPos hPrep hEarly
+  intro i
+  obtain ⟨q,hq,high,hHigh,hDone⟩ := targetPhysicalRetainedReadout_weightedOrderCleanMass hOut split tracks P cap start
+    (past i) (next i) hLen (G i) (aux i) record (budget i) (hLocal i) (w i) (hw i) (hW i)
+  refine ⟨q,hq,high,fun z => ⟨(hHigh z).1,?_⟩,hDone⟩
+  simpa only [clean,density,secret,Complex.re_sum,Complex.re_ofReal_mul] using (hHigh z).2
+
 theorem targetPhysicalRetainedReadout_centered {I : Type*} [Fintype I] {v lam : ℕ} {C : TargetCircuit}
     (hOut : C.outW.Nodup) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (P : Prover) (cap start : ℕ) (past : I → Transcript) (next : I → Orders lam C → Transcript → Str)
@@ -112,24 +158,11 @@ theorem targetPhysicalRetainedReadout_centered {I : Type*} [Fintype I] {v lam : 
     let Y (z : Qubits compiled.outW.length) := (∑ i, (weight i : ℂ) * clean i (route z)) +
        (prep (route z) : ℂ) + (early (route z) : ℂ)
     acceptedL1 (centerAccepted (fun z => (compiled.outputDist z : ℂ)) Y) ≤
-      2*nativeFactorizableError J M (3^v) h*mass := by
-  intro Secrets secret density clean compiled route Y
-  have hDensity (i : I) (k : Secrets) (s : Orders lam C) : (density i k s).PosSemidef :=
-    (Matrix.posSemidef_vecMulVec_self_star _).smul (Complex.nonneg_iff.mpr ⟨hw i k.1,rfl⟩)
-  have hPos (i : I) (z : Qubits C.outW.length) : 0 ≤ clean i z := by
-    unfold clean
-    apply Finset.sum_nonneg
-    intro k _
-    have hSecret : 0 ≤ secret := inv_nonneg.mpr (Nat.cast_nonneg _)
-    exact mul_nonneg (Complex.nonneg_iff.mpr ⟨hSecret,rfl⟩)
-      (targetPhysicalRetainedReadout_nonneg hOut split tracks P cap start (past i) (next i) k.1 k.2.1 k.2.2 (density i k) (hDensity i k) z)
-  apply targetPositiveReadouts_withExceptions weight hWeight clean hPos J checks M h budget mass hMass hChecks hBudget
-    prep early hPrepPos hEarlyPos hPrep hEarly
-  intro i
-  obtain ⟨q,hq,high,hHigh,hDone⟩ := targetPhysicalRetainedReadout_weightedCleanMass hOut split tracks P cap start
-    (past i) (next i) hLen (G i) (aux i) record (budget i) (hLocal i) (w i) (hw i) (hW i)
-  refine ⟨q,hq,high,fun z => ⟨(hHigh z).1,?_⟩,hDone⟩
-  simpa only [clean,density,secret,Complex.re_sum,Complex.re_ofReal_mul] using (hHigh z).2
+      2*nativeFactorizableError J M (3^v) h*mass :=
+  targetPhysicalRetainedReadout_centered_orderWeight hOut split tracks P cap start past next hLen G aux record weight hWeight
+    (fun i _ π => w i π) (fun i _ π => hw i π) (fun i _ π => hW i π) J checks M h budget mass
+    hMass hChecks hBudget hLocal prep early hPrepPos hEarlyPos hPrep hEarly
+
 
 end
 

@@ -36,19 +36,19 @@ theorem targetStrictDecodedTape_sum {lam : ℕ} {C : TargetCircuit} (f : TargetS
 /-- The original target's low collected mass is proportional to the
 compiled sample law. The ciphertext mass can depend on the trap permutation, the selected
 physical members, and the complete adaptive native records. -/
-theorem targetChronologicalOrderedLowMass_weighted {n v lam : ℕ} {C : TargetCircuit}
+theorem targetChronologicalOrderedLowMass_weightedOrder {n v lam : ℕ} {C : TargetCircuit}
     (R : Type) [Fintype R] (hOut : C.outW.Nodup)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (cap : ℕ) (step : ℕ → RoundStep n)
     (aux : Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v))) (ξ : targetGatePastBasis v lam C R 0 → ℂ)
-    (mass : Orders lam C → Equiv.Perm (Positions v) → NativePacketPauliHistory (targetReadPadWidth v lam C) step (targetReadRounds lam C).length → ℝ)
-    (hMass : ∀ s π H, 0 ≤ mass s π H) :
+    (mass : Orders lam C → Orders lam C → Equiv.Perm (Positions v) → NativePacketPauliHistory (targetReadPadWidth v lam C) step (targetReadRounds lam C).length → ℝ)
+    (hMass : ∀ o s π H, 0 ≤ mass o s π H) :
     let Hist := NativePacketPauliHistory (targetReadPadWidth v lam C) step (targetReadRounds lam C).length
     let D := TargetStrictGateTape lam C
     let b (d : D) (o : Orders lam C) := (d.withOutput (fun _ => false)).padRefinement o
     let clear (o : Orders lam C) (π : Equiv.Perm (Positions v)) (H : Hist) (d : D) (z : Qubits C.outW.length) :=
       targetChronologicalClearHistoryWeight R hOut π split tracks cap step H (b d o) z (targetClearInitialCore ξ)
-    let weight (o : Orders lam C) (d : D) := mass (targetCCZOrderSelectorsEquiv lam C (b d (fun _ => false)).ccz o)
+    let weight (o : Orders lam C) (d : D) := mass o (targetCCZOrderSelectorsEquiv lam C (b d (fun _ => false)).ccz o)
     ∃ coeff : ℝ, 0 ≤ coeff ∧ ∀ z : Qubits C.outW.length,
       (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
         ((Fintype.card (Orders lam C) : ℝ)⁻¹ * ∑ o : Orders lam C, ∑ π : Equiv.Perm (Positions v),
@@ -70,7 +70,7 @@ theorem targetChronologicalOrderedLowMass_weighted {n v lam : ℕ} {C : TargetCi
           clear o π H d z = a * compiledTargetLaw lam C (some (List.ofFn z)) :=
         targetChronologicalClearHistoryWeight_lowCoefficient R hOut π split tracks cap step H (b d o) aux ξ hFirst
       choose a ha hEq using hGate
-      refine ⟨∑ d : D, weight o d π H * a d,Finset.sum_nonneg (fun d _ => mul_nonneg (hMass _ π H) (ha d)),?_⟩
+      refine ⟨∑ d : D, weight o d π H * a d,Finset.sum_nonneg (fun d _ => mul_nonneg (hMass o _ π H) (ha d)),?_⟩
       intro z
       simp only [Option.isSome_none,Bool.false_eq_true,if_false,hEq,← mul_assoc,Finset.sum_mul]
   choose a ha hEq using hLocal
@@ -87,6 +87,29 @@ theorem targetChronologicalOrderedLowMass_weighted {n v lam : ℕ} {C : TargetCi
         refine Finset.sum_congr rfl fun o _ => Finset.sum_congr rfl fun π _ => ?_
         exact Finset.sum_congr rfl fun H _ => hEq o π H z
       _ = _ := by simp only [← Finset.sum_mul, ← mul_assoc]
+
+theorem targetChronologicalOrderedLowMass_weighted {n v lam : ℕ} {C : TargetCircuit}
+    (R : Type) [Fintype R] (hOut : C.outW.Nodup)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (step : ℕ → RoundStep n)
+    (aux : Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v))) (ξ : targetGatePastBasis v lam C R 0 → ℂ)
+    (mass : Orders lam C → Equiv.Perm (Positions v) → NativePacketPauliHistory (targetReadPadWidth v lam C) step (targetReadRounds lam C).length → ℝ)
+    (hMass : ∀ s π H, 0 ≤ mass s π H) :
+    let Hist := NativePacketPauliHistory (targetReadPadWidth v lam C) step (targetReadRounds lam C).length
+    let D := TargetStrictGateTape lam C
+    let b (d : D) (o : Orders lam C) := (d.withOutput (fun _ => false)).padRefinement o
+    let clear (o : Orders lam C) (π : Equiv.Perm (Positions v)) (H : Hist) (d : D) (z : Qubits C.outW.length) :=
+      targetChronologicalClearHistoryWeight R hOut π split tracks cap step H (b d o) z (targetClearInitialCore ξ)
+    let weight (o : Orders lam C) (d : D) := mass (targetCCZOrderSelectorsEquiv lam C (b d (fun _ => false)).ccz o)
+    ∃ coeff : ℝ, 0 ≤ coeff ∧ ∀ z : Qubits C.outW.length,
+      (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
+        ((Fintype.card (Orders lam C) : ℝ)⁻¹ * ∑ o : Orders lam C, ∑ π : Equiv.Perm (Positions v),
+          ∑ H : NativePacketPauliHistory (targetReadPadWidth v lam C) step (targetReadRounds lam C).length,
+          if (targetNativeHistoryFirstHigh v lam C step H).isSome then 0
+          else ∑ d : TargetStrictGateTape lam C, weight o d π H * clear o π H d z) =
+        coeff * compiledTargetLaw lam C (some (List.ofFn z)) :=
+  targetChronologicalOrderedLowMass_weightedOrder R hOut split tracks cap step aux ξ
+    (fun _ s π H => mass s π H) (fun _ s π H => hMass s π H)
 
 theorem targetChronologicalOrderedLowMass_compiled {n v lam : ℕ} {C : TargetCircuit}
     (R : Type) [Fintype R] (hOut : C.outW.Nodup)

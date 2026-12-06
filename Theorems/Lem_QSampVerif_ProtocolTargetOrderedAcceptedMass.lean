@@ -42,8 +42,8 @@ private theorem targetMean_sum {O T H Z : Type} [Fintype O] [Fintype T] [Fintype
 /-- After the original private order is reindexed by the physical
 members, the complete accepted native target mass is a compiled-law
 part plus a nonnegative first-high part with the original trap budget.
-A bounded clean preparation weight may depend on the hidden permutation. -/
-theorem targetChronologicalOrderedAccepted_decompose_weightedMean {n v lam : ℕ} {C : TargetCircuit}
+A bounded clean preparation weight may depend on the hidden permutation and original private order. -/
+theorem targetChronologicalOrderedAccepted_decompose_weightedOrderMean {n v lam : ℕ} {C : TargetCircuit}
     (R : Type) [Fintype R] (hOut : C.outW.Nodup)
     (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (cap : ℕ) (step : ℕ → RoundStep n) (next : Orders lam C → Transcript → Str) (initial : Transcript)
@@ -53,7 +53,7 @@ theorem targetChronologicalOrderedAccepted_decompose_weightedMean {n v lam : ℕ
     (budget : ℝ)
     (hBudget : (Fintype.card (Orders lam C) : ℝ)⁻¹ *
       (∑ s, refMass (nativePacketUniformReference (targetChronologicalBasis v lam C R hOut split tracks 0)) (G s)) ≤ budget) :
-    ∀ (w : Equiv.Perm (Positions v) → ℝ), (∀ π, 0 ≤ w π) → (∀ π, w π ≤ 1) →
+    ∀ (w : Orders lam C → Equiv.Perm (Positions v) → ℝ), (∀ o π, 0 ≤ w o π) → (∀ o π, w o π ≤ 1) →
     let B := targetChronologicalBasis v lam C R hOut split tracks
     let m := targetReadPadWidth v lam C
     let count := (targetReadRounds lam C).length
@@ -63,7 +63,7 @@ theorem targetChronologicalOrderedAccepted_decompose_weightedMean {n v lam : ℕ
       (nativePreparedPacketDirectHistoryOperator m step read (next s) initial (fun j _ =>
         targetChronologicalPrepare (v := v) R hOut split tracks (targetPhysicalCCZTable s) none j) (G s) count H)
     let term (o : Orders lam C) (π : Equiv.Perm (Positions v)) (H : Hist) (d : TargetStrictDecodedTape lam C) :=
-      (w π * weight (targetCCZOrderSelectorsEquiv lam C (d.padRefinement (fun _ => false)).ccz o) H) *
+      (w o π * weight (targetCCZOrderSelectorsEquiv lam C (d.padRefinement (fun _ => false)).ccz o) H) *
         targetChronologicalClearHistoryWeight R hOut π split tracks cap step H (d.padRefinement o) d.2.2 (targetClearInitialCore ξ)
     let total (z : Qubits C.outW.length) :=
       (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
@@ -90,9 +90,9 @@ theorem targetChronologicalOrderedAccepted_decompose_weightedMean {n v lam : ℕ
       0 ≤ targetChronologicalClearHistoryWeight R hOut π split tracks cap step H (d.padRefinement o) d.2.2 (targetClearInitialCore ξ) :=
     Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hTerm (o : Orders lam C) (π : Equiv.Perm (Positions v)) (H : Hist) (d : TargetStrictDecodedTape lam C) :
-      0 ≤ term o π H d := mul_nonneg (mul_nonneg (hw π) (hWeight _ _)) (hClear o π H d)
-  obtain ⟨coeff,hCoeff,hLow⟩ := targetChronologicalOrderedLowMass_weighted R hOut split tracks cap step aux ξ
-    (fun s π H => w π * weight s H) (fun s π H => mul_nonneg (hw π) (hWeight s H))
+      0 ≤ term o π H d := mul_nonneg (mul_nonneg (hw o π) (hWeight _ _)) (hClear o π H d)
+  obtain ⟨coeff,hCoeff,hLow⟩ := targetChronologicalOrderedLowMass_weightedOrder R hOut split tracks cap step aux ξ
+    (fun o s π H => w o π * weight s H) (fun o s π H => mul_nonneg (hw o π) (hWeight s H))
   refine ⟨coeff,hCoeff,fun z => targetMean (high z),?_,?_⟩
   · intro z
     refine ⟨targetMean_nonneg _ (fun o π H => ?_),?_⟩
@@ -129,9 +129,42 @@ theorem targetChronologicalOrderedAccepted_decompose_weightedMean {n v lam : ℕ
         dsimp only
         split
         · exact Finset.sum_le_sum (fun d _ => mul_le_mul_of_nonneg_right
-            (mul_le_of_le_one_left (hWeight _ _) (hBound π)) (hClear o π H d))
+            (mul_le_of_le_one_left (hWeight _ _) (hBound o π)) (hClear o π H d))
         · exact le_rfl
       _ ≤ _ := hTotal
+
+theorem targetChronologicalOrderedAccepted_decompose_weightedMean {n v lam : ℕ} {C : TargetCircuit}
+    (R : Type) [Fintype R] (hOut : C.outW.Nodup)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (cap : ℕ) (step : ℕ → RoundStep n) (next : Orders lam C → Transcript → Str) (initial : Transcript)
+    (G : Orders lam C → Matrix (Qubits n) (targetChronologicalBasis v lam C R hOut split tracks 0) ℂ)
+    (aux : Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v)))
+    (ξ : targetGatePastBasis v lam C R 0 → ℂ) (hξ : nativePlainMass ξ ≤ 1)
+    (budget : ℝ)
+    (hBudget : (Fintype.card (Orders lam C) : ℝ)⁻¹ *
+      (∑ s, refMass (nativePacketUniformReference (targetChronologicalBasis v lam C R hOut split tracks 0)) (G s)) ≤ budget) :
+    ∀ (w : Equiv.Perm (Positions v) → ℝ), (∀ π, 0 ≤ w π) → (∀ π, w π ≤ 1) →
+    let B := targetChronologicalBasis v lam C R hOut split tracks
+    let m := targetReadPadWidth v lam C
+    let count := (targetReadRounds lam C).length
+    let Hist := NativePacketPauliHistory m step count
+    let read (j : ℕ) (_ : Transcript) := targetRoundNativeSelector v cap ((targetReadRounds lam C)[j]?)
+    let weight (s : Orders lam C) (H : Hist) := refMass (nativePacketUniformReference (B count))
+      (nativePreparedPacketDirectHistoryOperator m step read (next s) initial (fun j _ =>
+        targetChronologicalPrepare (v := v) R hOut split tracks (targetPhysicalCCZTable s) none j) (G s) count H)
+    let term (o : Orders lam C) (π : Equiv.Perm (Positions v)) (H : Hist) (d : TargetStrictDecodedTape lam C) :=
+      (w π * weight (targetCCZOrderSelectorsEquiv lam C (d.padRefinement (fun _ => false)).ccz o) H) *
+        targetChronologicalClearHistoryWeight R hOut π split tracks cap step H (d.padRefinement o) d.2.2 (targetClearInitialCore ξ)
+    let total (z : Qubits C.outW.length) :=
+      (Fintype.card (Equiv.Perm (Positions v)) : ℝ)⁻¹ *
+        ((Fintype.card (Orders lam C) : ℝ)⁻¹ * ∑ o : Orders lam C, ∑ π : Equiv.Perm (Positions v),
+          ∑ H : NativePacketPauliHistory (targetReadPadWidth v lam C) step (targetReadRounds lam C).length,
+            ∑ d : TargetStrictGateTape lam C, term o π H (d.withOutput z))
+    ∃ coeff : ℝ, 0 ≤ coeff ∧ ∃ high : Qubits C.outW.length → ℝ,
+      (∀ z, 0 ≤ high z ∧ total z = coeff * compiledTargetLaw lam C (some (List.ofFn z)) + high z) ∧
+      (∑ z : Qubits C.outW.length, high z) ≤ (2/3 : ℝ)^(3^v)*budget :=
+  fun w hw hW => targetChronologicalOrderedAccepted_decompose_weightedOrderMean R hOut split tracks cap step next initial
+    G aux ξ hξ budget hBudget (fun _ π => w π) (fun _ π => hw π) (fun _ π => hW π)
 
 theorem targetChronologicalOrderedAccepted_decompose_mean {n v lam : ℕ} {C : TargetCircuit}
     (R : Type) [Fintype R] (hOut : C.outW.Nodup)

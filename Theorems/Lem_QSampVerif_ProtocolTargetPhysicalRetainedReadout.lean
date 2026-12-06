@@ -141,7 +141,7 @@ theorem protocolNativeLiteralTargetReadout_physicalRetained
   exact h
 
 /-- The canonical clean readout has the compiled target law with a first-high remainder. The input uses the same placed matrix at each selected physical continuation. -/
-theorem targetPhysicalRetainedReadout_weightedCleanMass {v lam : ℕ} {C : TargetCircuit}
+theorem targetPhysicalRetainedReadout_weightedOrderCleanMass {v lam : ℕ} {C : TargetCircuit}
     (hOut : C.outW.Nodup) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
     (P : Prover) (cap start : ℕ) (past : Transcript) (next : Orders lam C → Transcript → Str)
     (hLen : start+Count lam C ≤ P.steps.length)
@@ -150,13 +150,13 @@ theorem targetPhysicalRetainedReadout_weightedCleanMass {v lam : ℕ} {C : Targe
     (budget : ℝ)
     (hBudget : (Fintype.card (Orders lam C) : ℝ)⁻¹ * ∑ s,
       refMass (nativePacketUniformReference (targetChronologicalBasis v lam C Unit hOut split tracks 0)) (G s) ≤ budget)
-    (w : Equiv.Perm (Positions v) → ℝ) (hw : ∀ π, 0 ≤ w π) (hWeight : ∀ π, w π ≤ 1) :
+    (w : Orders lam C → Equiv.Perm (Positions v) → ℝ) (hw : ∀ o π, 0 ≤ w o π) (hWeight : ∀ o π, w o π ≤ 1) :
     let Secrets := TargetPhysicalSecrets v lam C
     let column (k : Secrets) (sel : Orders lam C) := G sel *ᵥ
       k.2.2.initialCipherColumn hOut k.1 split tracks (record.padRefinement k.2.1) 1 (fun _ : Unit => 1)
     let born (k : Secrets) (z : Qubits C.outW.length) :=
       (targetPhysicalRetainedReadout hOut split tracks P cap start past next k.1 k.2.1 k.2.2
-        (fun sel => (w k.1 : ℂ) • amplitudeDensity (column k sel)) z).re
+        (fun sel => (w k.2.1 k.1 : ℂ) • amplitudeDensity (column k sel)) z).re
     let uniform (z : Qubits C.outW.length) := ∑ k : Secrets, (Fintype.card Secrets : ℝ)⁻¹ * born k z
     ∃ coeff : ℝ, 0 ≤ coeff ∧ ∃ high : Qubits C.outW.length → ℝ,
       (∀ z, 0 ≤ high z ∧ uniform z = coeff * compiledTargetLaw lam C (some (List.ofFn z)) + high z) ∧
@@ -169,7 +169,7 @@ theorem targetPhysicalRetainedReadout_weightedCleanMass {v lam : ℕ} {C : Targe
   have hOne : nativePlainMass one ≤ 1 := by
     change nativePlainMass (fun _ : Unit => (1 : ℂ)) ≤ 1
     simp [nativePlainMass]
-  obtain ⟨q,hq,high,hHigh,hMass⟩ := targetPhysicalAcceptedMass_decompose_of_guardedBorn_weightedMean hOut split tracks cap P
+  obtain ⟨q,hq,high,hHigh,hMass⟩ := targetPhysicalAcceptedMass_decompose_of_guardedBorn_weightedOrderMean hOut split tracks cap P
     next start past unweighted hLen G aux one hOne budget hBudget w hw hWeight (by
       intro k z _
       change (∑ d : TargetStrictGateTape lam C, ∑ a : Path P start (Count lam C), (_ : ℂ)).re = _
@@ -194,12 +194,36 @@ theorem targetPhysicalRetainedReadout_weightedCleanMass {v lam : ℕ} {C : Targe
         exact adaptivePathKraus_trace_dyad P (next sel) start (Count lam C) a past _
       · rw [if_neg h,if_neg h,Complex.zero_re])
   refine ⟨q,hq,high,fun z => ⟨(hHigh z).1,?_⟩,hMass⟩
-  have hBorn (k : Secrets) : born k z = w k.1 * unweighted k z := by
+  have hBorn (k : Secrets) : born k z = w k.2.1 k.1 * unweighted k z := by
     simp only [born,unweighted,← Pi.smul_def,map_smul,Pi.smul_apply,smul_eq_mul,Complex.re_ofReal_mul]
   refine (targetPhysicalSecrets_uniform_sum (fun k => born k z)).trans ?_
   simp_rw [hBorn]
   simp only [← Finset.mul_sum,mul_left_comm ((Fintype.card (TargetPhysicalPadInput v lam C) : ℝ)⁻¹)]
   exact (hHigh z).2
+
+theorem targetPhysicalRetainedReadout_weightedCleanMass {v lam : ℕ} {C : TargetCircuit}
+    (hOut : C.outW.Nodup) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (P : Prover) (cap start : ℕ) (past : Transcript) (next : Orders lam C → Transcript → Str)
+    (hLen : start+Count lam C ≤ P.steps.length)
+    (G : Orders lam C → Matrix (Qubits P.n) (targetChronologicalBasis v lam C Unit hOut split tracks 0) ℂ)
+    (aux : Fin (Last lam C) → UseAuxiliaryPads (Pad (Positions v))) (record : TargetStrictDecodedTape lam C)
+    (budget : ℝ)
+    (hBudget : (Fintype.card (Orders lam C) : ℝ)⁻¹ * ∑ s,
+      refMass (nativePacketUniformReference (targetChronologicalBasis v lam C Unit hOut split tracks 0)) (G s) ≤ budget)
+    (w : Equiv.Perm (Positions v) → ℝ) (hw : ∀ π, 0 ≤ w π) (hWeight : ∀ π, w π ≤ 1) :
+    let Secrets := TargetPhysicalSecrets v lam C
+    let column (k : Secrets) (sel : Orders lam C) := G sel *ᵥ
+      k.2.2.initialCipherColumn hOut k.1 split tracks (record.padRefinement k.2.1) 1 (fun _ : Unit => 1)
+    let born (k : Secrets) (z : Qubits C.outW.length) :=
+      (targetPhysicalRetainedReadout hOut split tracks P cap start past next k.1 k.2.1 k.2.2
+        (fun sel => (w k.1 : ℂ) • amplitudeDensity (column k sel)) z).re
+    let uniform (z : Qubits C.outW.length) := ∑ k : Secrets, (Fintype.card Secrets : ℝ)⁻¹ * born k z
+    ∃ coeff : ℝ, 0 ≤ coeff ∧ ∃ high : Qubits C.outW.length → ℝ,
+      (∀ z, 0 ≤ high z ∧ uniform z = coeff * compiledTargetLaw lam C (some (List.ofFn z)) + high z) ∧
+      (∑ z, high z) ≤ (2/3 : ℝ)^(3^v)*budget :=
+  targetPhysicalRetainedReadout_weightedOrderCleanMass hOut split tracks P cap start past next hLen G aux record budget hBudget
+    (fun _ π => w π) (fun _ π => hw π) (fun _ π => hWeight π)
+
 
 end
 
