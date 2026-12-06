@@ -19,6 +19,97 @@ private abbrev Cuts (jobs : List PreparationTreeKind) (d : ℕ) := (fourPreparat
 private abbrev Leaves (jobs : List PreparationTreeKind) (v d : ℕ) :=
   ∀ j : FourJobs jobs, Fin (4^d) → Key (originalRosterWidth jobs v j)
 
+/-- The literal paired readout agrees on passing public Four paths
+with the same retained keys. -/
+noncomputable def OriginalRosterTargetPassingReadout {O : Type*}
+    [Fintype O] [DecidableEq O]
+    {v d : ℕ} {jobs : List PreparationTreeKind}
+    (P : Prover) (front beforeCCZ Vfy : ClassicalVerifier)
+    (lam : ℕ) (C : TargetCircuit) (tape : Leaves jobs v d → Str) (history : Leaves jobs v d → Transcript)
+    (disclosure : Str) (decode : Str → Option O)
+    (V : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j)))
+    (pub : Transcript → Str) : Prop :=
+    let width := originalRosterWidth jobs v
+    let pattern (j : FourJobs jobs) := jobs[originalRosterJobIndex jobs j].distillationOrientation v
+    let x := commonInput lam C
+    let cut := front.rounds x
+    let start := cut+1
+    let N := Cuts jobs d
+    let endFour := start+N
+    let Leaf := Leaves jobs v d
+    let D := Path P cut 1
+    let Raw := Path P start N
+    let book := fourOriginalRosterKeyEquiv d width pattern
+    let history₀ := history (fun _ _ => 0)
+    let next (p : Leaf) (tr : Transcript) := (Vfy.next (Vfy.view x (tape p) tr)).take (Vfy.msgBound x)
+    let output (p : Leaf) (tr : Transcript) := (Vfy.output (Vfy.view x (tape p) tr)).bind decode
+    let past (a : D) := adaptiveResourceHistory P (fun _ => disclosure) cut 1 a history₀
+    let actualPast (a : D) (p : Leaf) := adaptiveResourceHistory P (next p) cut 1 a (history p)
+    let after (a : D) (b : Raw) (p : Leaf) := adaptiveResourceHistory P pub start N b (actualPast a p)
+    let readout (a : D) (b : Raw) (p : Leaf) := nativeAcceptedOutput P (next p) (output p) endFour
+      (Vfy.rounds x-endFour) (after a b p)
+    let path (a : D) (b : Raw) := originalRosterReadPath P pub start (beforeCCZ.msgBound x) (past a) b V
+    let pad (p : Leaf) := fourOriginalRosterMeasuredEquiv width (book p).2
+    ∀ a b p p', (path a b).passes 0 N (pad p) → (path a b).passes 0 N (pad p') →
+      (book p).1 = (book p').1 → readout a b p = readout a b p'
+
+/-- The original guarded leaf-pad average after the public Four path,
+with the literal retained output and its common reference-mass bound. -/
+noncomputable def OriginalRosterTargetLeafAverageResult {S O : Type*}
+    [Fintype S] [DecidableEq S] [Fintype O] [DecidableEq O]
+    {v d : ℕ} {jobs : List PreparationTreeKind}
+    (P : Prover) (front beforeCCZ prior Vfy : ClassicalVerifier)
+    (lam : ℕ) (C : TargetCircuit) (tape : Leaves jobs v d → Str) (history : Leaves jobs v d → Transcript)
+    (disclosure : Str) (decode : Str → Option O)
+    (V : ∀ j : FourJobs jobs, AddSubgroup (Word (originalRosterWidth jobs v j))) (s : FourJobs jobs → ℂ)
+    (pub : Transcript → Str) : Prop :=
+    let width := originalRosterWidth jobs v
+    let pattern (j : FourJobs jobs) := jobs[originalRosterJobIndex jobs j].distillationOrientation v
+    let x := commonInput lam C
+    let cut := front.rounds x
+    let start := cut+1
+    let N := Cuts jobs d
+    let endFour := start+N
+    let m k := 3*fourOriginalRosterWidth d width k
+    let Leaf := Leaves jobs v d
+    let Roots := ∀ j, Key (width j)
+    let D := Path P cut 1
+    let Raw := Path P start N
+    let Q := ∀ i : Fin N, Key (m i.val)
+    let book := fourOriginalRosterKeyEquiv d width pattern
+    let history₀ := history (fun _ _ => 0)
+    let next (p : Leaf) (tr : Transcript) := (Vfy.next (Vfy.view x (tape p) tr)).take (Vfy.msgBound x)
+    let output (p : Leaf) (tr : Transcript) := (Vfy.output (Vfy.view x (tape p) tr)).bind decode
+    let A₁ (a : D) := adaptivePathKraus P (fun _ => disclosure) cut 1 a history₀
+    let past (a : D) := adaptiveResourceHistory P (fun _ => disclosure) cut 1 a history₀
+    let actualPast (a : D) (p : Leaf) := adaptiveResourceHistory P (next p) cut 1 a (history p)
+    let after (a : D) (b : Raw) (p : Leaf) := adaptiveResourceHistory P pub start N b (actualPast a p)
+    let readout (a : D) (b : Raw) (p : Leaf) := nativeAcceptedOutput P (next p) (output p) endFour
+      (Vfy.rounds x-endFour) (after a b p)
+    let path (a : D) (b : Raw) := originalRosterReadPath P pub start (beforeCCZ.msgBound x) (past a) b V
+    let pad (p : Leaf) := fourOriginalRosterMeasuredEquiv width (book p).2
+    let keptReadout (a : D) := originalRosterKeptReadout (fun p : Leaf => (book p).1)
+      (fun b p => (path a b).passes 0 N (pad p)) (readout a)
+    ∀ (G : Matrix (Qubits P.n) (FourOriginalRosterWords d width 0 × S) ℂ)
+      (F : FourOriginalRosterClear d width pattern V s 0) (aux : S → ℂ)
+      (fault : FourJobs jobs → Fin (4^d) → Bool),
+      (∀ j, (F j).SupportBound (fault j)) →
+      (∀ j, (Finset.univ.filter fun i => fault j i = true).card < 2^d) →
+      (∀ j, vectorWeight (mixedSingleWalsh (publicFrameSplit (pattern j)) (cssAmplitudes (V j) (s j))) = 1) →
+      let clearRoot (root : Roots) := (fourOriginalRosterIdealRoots d width pattern V s).padded (fun j _ => root j) aux
+      let outer (a : D) (b : Raw) (q : Q) :=
+        (fourOriginalRosterFramedHistory (path a b).step (path a b).msg (path a b).raw (path a b).select
+          (A₁ a * G) F (fourOriginalRosterPauliRow q) N (fun _ => 0)).1
+      ∃ weight : D → Raw → Q → ℝ, (∀ a b q, 0 ≤ weight a b q ∧ weight a b q ≤ F.weight) ∧
+        ((Fintype.card Leaf : ℂ)⁻¹ • (∑ p : Leaf,
+          protocolNativeTargetCutOutput front prior Vfy P lam C (tape p) cut (history p) decode
+            (amplitudeDensity (G *ᵥ F.padded (fun j l => p j l.val) aux))) =
+          ∑ a : D, ∑ b : Raw, (Fintype.card Roots : ℂ)⁻¹ • (∑ root : Roots, ∑ q : Q, (weight a b q : ℂ) •
+            keptReadout a b root (amplitudeDensity (outer a b q *ᵥ clearRoot root)))) ∧
+        (∑ a : D, ∑ b : Raw, ∑ q : Q, weight a b q *
+          ((Fintype.card Roots : ℝ)⁻¹ * ∑ root : Roots, bornWeight (outer a b q *ᵥ clearRoot root))) ≤
+          F.weight * refMass (liveReference (FourOriginalRosterWords d width 0) (amplitudeDensity aux)) G
+
 /-- The actual linear target continuation of a positive original
 Four input can average all independent selected leaf pads before later
 stages. On accepted paired prefixes it needs only the equality of the
@@ -45,31 +136,15 @@ theorem originalRosterTargetOutput_leafAverage_clean {S O : Type*}
         supportedCSSReport (V j) y)
     (hSelection : ∀ p (r : Fin (rounds jobs d)), ((roster p).leaves r).selected = (reference.leaves r).selected)
     (hClock : rounds jobs d = protocolFourDistillationRounds lam C) :
-    let width := originalRosterWidth jobs v
-    let pattern (j : FourJobs jobs) := jobs[originalRosterJobIndex jobs j].distillationOrientation v
     let x := commonInput lam C
     let cut := front.rounds x
     let start := cut+1
     let N := Cuts jobs d
     let endFour := start+N
     let endDecoration := beforeCCZ.rounds x
-    let m k := 3*fourOriginalRosterWidth d width k
     let Leaf := Leaves jobs v d
-    let Roots := ∀ j, Key (width j)
-    let D := Path P cut 1
-    let Raw := Path P start N
-    let Q := ∀ i : Fin N, Key (m i.val)
-    let book := fourOriginalRosterKeyEquiv d width pattern
-    let history₀ := history (fun _ _ => 0)
     let next (p : Leaf) (tr : Transcript) := (Vfy.next (Vfy.view x (tape p) tr)).take (Vfy.msgBound x)
-    let output (p : Leaf) (tr : Transcript) := (Vfy.output (Vfy.view x (tape p) tr)).bind decode
     let pub := reference.originalRosterPublicNext start
-    let A₁ (a : D) := adaptivePathKraus P (fun _ => disclosure) cut 1 a history₀
-    let past (a : D) := adaptiveResourceHistory P (fun _ => disclosure) cut 1 a history₀
-    let actualPast (a : D) (p : Leaf) := adaptiveResourceHistory P (next p) cut 1 a (history p)
-    let after (a : D) (b : Raw) (p : Leaf) := adaptiveResourceHistory P pub start N b (actualPast a p)
-    let readout (a : D) (b : Raw) (p : Leaf) := nativeAcceptedOutput P (next p) (output p) endFour
-      (Vfy.rounds x-endFour) (after a b p)
     (∀ p, (history p).length = cut) →
     (∀ p, (front.output (front.view x (tape p) (history p))).isSome = true) →
     (∀ p, next p (history p) = disclosure) →
@@ -89,34 +164,29 @@ theorem originalRosterTargetOutput_leafAverage_clean {S O : Type*}
       (beforeCCZ.output (beforeCCZ.view x (tape p) (τ.take endDecoration))).isSome = true) →
     (∀ p τ, (Vfy.output (Vfy.view x (tape p) τ)).isSome = true →
       (prior.output (prior.view x (tape p) (τ.take (prior.rounds x)))).isSome = true) →
-    let path (a : D) (b : Raw) := originalRosterReadPath P pub start (beforeCCZ.msgBound x) (past a) b V
-    let pad (p : Leaf) := fourOriginalRosterMeasuredEquiv width (book p).2
-    (∀ a b p p', (path a b).passes 0 N (pad p) → (path a b).passes 0 N (pad p') →
-      (book p).1 = (book p').1 → readout a b p = readout a b p') →
-    let keptReadout (a : D) := originalRosterKeptReadout (fun p : Leaf => (book p).1)
-      (fun b p => (path a b).passes 0 N (pad p)) (readout a)
-    ∀ (G : Matrix (Qubits P.n) (FourOriginalRosterWords d width 0 × S) ℂ)
-      (F : FourOriginalRosterClear d width pattern V s 0) (aux : S → ℂ)
-      (fault : FourJobs jobs → Fin (4^d) → Bool),
-      (∀ j, (F j).SupportBound (fault j)) →
-      (∀ j, (Finset.univ.filter fun i => fault j i = true).card < 2^d) →
-      (∀ j, vectorWeight (mixedSingleWalsh (publicFrameSplit (pattern j)) (cssAmplitudes (V j) (s j))) = 1) →
-      let clearRoot (root : Roots) := (fourOriginalRosterIdealRoots d width pattern V s).padded (fun j _ => root j) aux
-      let outer (a : D) (b : Raw) (q : Q) :=
-        (fourOriginalRosterFramedHistory (path a b).step (path a b).msg (path a b).raw (path a b).select
-          (A₁ a * G) F (fourOriginalRosterPauliRow q) N (fun _ => 0)).1
-      ∃ weight : D → Raw → Q → ℝ, (∀ a b q, 0 ≤ weight a b q ∧ weight a b q ≤ F.weight) ∧
-        ((Fintype.card Leaf : ℂ)⁻¹ • (∑ p : Leaf,
-          protocolNativeTargetCutOutput front prior Vfy P lam C (tape p) cut (history p) decode
-            (amplitudeDensity (G *ᵥ F.padded (fun j l => p j l.val) aux))) =
-          ∑ a : D, ∑ b : Raw, (Fintype.card Roots : ℂ)⁻¹ • (∑ root : Roots, ∑ q : Q, (weight a b q : ℂ) •
-            keptReadout a b root (amplitudeDensity (outer a b q *ᵥ clearRoot root)))) ∧
-        (∑ a : D, ∑ b : Raw, ∑ q : Q, weight a b q *
-          ((Fintype.card Roots : ℝ)⁻¹ * ∑ root : Roots, bornWeight (outer a b q *ᵥ clearRoot root))) ≤
-          F.weight * refMass (liveReference (FourOriginalRosterWords d width 0) (amplitudeDensity aux)) G := by
-  intro width pattern x cut start N endFour endDecoration m Leaf Roots D Raw Q book history₀ next output pub A₁ past
-    actualPast after readout hLength hFront hReveal hPrior hFour hTarget hDecoration hCap hNext hContext hBounds hSize
-    hFrontPass hDecorationPass hPriorPass path pad hPair keptReadout G F aux fault hSupport hLow hUnit clearRoot outer
+    OriginalRosterTargetPassingReadout (v := v) (d := d) (jobs := jobs) P front beforeCCZ Vfy lam C
+      tape history disclosure decode V pub →
+    OriginalRosterTargetLeafAverageResult (S := S) (v := v) (d := d) (jobs := jobs) P front beforeCCZ prior Vfy lam C
+      tape history disclosure decode V s pub := by
+  intro x cut start N endFour endDecoration Leaf next pub hLength hFront hReveal hPrior hFour hTarget hDecoration hCap hNext hContext hBounds hSize
+    hFrontPass hDecorationPass hPriorPass hPair
+  unfold OriginalRosterTargetLeafAverageResult
+  dsimp only
+  intro G F aux fault hSupport hLow hUnit
+  let width := originalRosterWidth jobs v
+  let pattern (j : FourJobs jobs) := jobs[originalRosterJobIndex jobs j].distillationOrientation v
+  let D := Path P cut 1
+  let Raw := Path P start N
+  let book := fourOriginalRosterKeyEquiv d width pattern
+  let history₀ := history (fun _ _ => 0)
+  let output (p : Leaf) (tr : Transcript) := (Vfy.output (Vfy.view x (tape p) tr)).bind decode
+  let past (a : D) := adaptiveResourceHistory P (fun _ => disclosure) cut 1 a history₀
+  let actualPast (a : D) (p : Leaf) := adaptiveResourceHistory P (next p) cut 1 a (history p)
+  let after (a : D) (b : Raw) (p : Leaf) := adaptiveResourceHistory P pub start N b (actualPast a p)
+  let readout (a : D) (b : Raw) (p : Leaf) := nativeAcceptedOutput P (next p) (output p) endFour
+    (Vfy.rounds x-endFour) (after a b p)
+  let m k := 3*fourOriginalRosterWidth d width k
+  let A₁ (a : D) := adaptivePathKraus P (fun _ => disclosure) cut 1 a history₀
   have hLen (a : D) (p : Leaf) : (actualPast a p).length = (past a).length := by
     simp only [actualPast,past,adaptiveResourceHistory_length,hLength,history₀]
   have hPub (u w : Transcript) (h : u.length = w.length) : pub u = pub w := by
