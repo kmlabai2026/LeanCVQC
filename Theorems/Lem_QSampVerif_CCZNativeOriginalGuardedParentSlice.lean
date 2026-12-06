@@ -1,0 +1,80 @@
+import Theorems.Lem_QSampVerif_CCZNativeOriginalPhysicalCleanSlice
+import Theorems.Lem_QSampVerif_CCZNativeOriginalClearWitness
+
+set_option autoImplicit false
+set_option maxHeartbeats 1800000
+set_option maxRecDepth 11200
+set_option synthInstance.maxSize 512
+set_option linter.style.haveILetI false
+
+namespace QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout
+
+open QAlgorithms QAlgorithms.Complexity TrapCode CCZInjection Distillation NativeFixedTranscript
+open scoped Classical Matrix Kronecker
+
+variable {v depth ambient : ℕ} {before after : List PreparationTreeKind}
+  (P : CCZGlobalPreparationLayout v depth ambient before after)
+  (node : CCZTreeNode depth) (member : CCZPublicMembers depth)
+
+private abbrev N := 14*10
+private abbrev Load := P.OriginalNodeLoadedReference node member
+private abbrev Ext := P.OriginalDecoderExternalReference node member
+private abbrev Ret := P.OriginalDecoderRetainedBasis node member
+private abbrev Passive := P.OriginalNodePassiveSpectators node member
+private abbrev Inactive (v : ℕ) := OriginalDecoderInactiveSlot → Report v
+private abbrev Use (v : ℕ) := Fin 14 → UseBankReports v
+private abbrev Tail (v : ℕ) :=
+  ((Fin 3 → Fin 3 → Report v) × (Fin 3 → Fin 9 → Report v)) × (OriginalDecoderRemaining 0 → BellRecord v)
+private abbrev SynWord (v : ℕ) := NativeMeasuredWord (36*(3*7^v))
+private abbrev BellWord (v : ℕ) := NativeMeasuredWord (1*(3*7^v+3*7^v))
+private abbrev Mask (v : ℕ) := FutureUseMasks (nativeUseLayerGroupWidth v) 0 N
+private abbrev Outcomes (v : ℕ) (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (raw : Fin 14 → UseRawRecord v) (b : Fin 14 → UseDecodedRecord) :=
+  FutureUseOutcomes (nativeUseLayerGroupWidth v) (nativeUseLayerOriginalRawAt v split tr π raw b)
+    (nativeUseLayerOriginalAcceptAt v split tr π raw b) 0 N
+
+/-- The exact low original Bell slice is zero if its strict native refinement
+does not exist. Every surviving clean scalar therefore has a literal
+admitted original retained-pad witness. -/
+theorem originalNodePhysicalBellSlice_cleanGuarded {n : ℕ}
+    [Fintype (P.Load node member)] [DecidableEq (P.Load node member)]
+    (gates reports : ℕ) (hDigits : ∀ w ∈ P.keys, w.length ≤ 2)
+    (hSlots : ∀ k : PreparationTreeKind,6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2)
+    (π : Equiv.Perm (Positions v)) (cap : ℕ) (F : NativePacketPathFields n) (decoded : Fin 11 → BellLabel)
+    (b : Fin 14 → UseDecodedRecord) (bad : Fin 14) (q : Mask v)
+    (y : Outcomes v split tr π (nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)) b)
+    (aux : UseAuxiliaryPads (Pad (Positions v))) (magic : CoordinateTriple v → ℂ)
+    (s : SynWord v × SynWord v) (w : SynWord v) (hw : w ∈ nativeOriginalSyndromeAccept v π)
+    (d : OriginalDecoderPauliTape v) (k : RegisterKeys v 3)
+    (G : Matrix (Qubits n) (NativeUseLayerRegister v split tr 0 (P.Load node member)) ℂ)
+    (hLow : firstOneBadHighRead v split bad (nativeUseLayerTapeTable v q) ((nativeOriginalSyndromeMaskEquiv v).symm s)
+      (originalDecoderHistoryPads (originalDecoderAbsolutePauliTape d)) = none)
+    (opened : OriginalNodeOpenedKeys v) (order : Fin 14 → Fin 3 → Bool)
+    (column : MagicSource depth → RegisterBasis v 3 → ℂ)
+    {done future : List (CCZTreeNode depth)} (hOrder : cczTreeNodeOrder depth = done ++ node :: future)
+    (ρ external : QState ambient) (hρ : P.TreeResidueSupported member done ρ) (hExt : P.TreeExternal member external) :
+    let raw := nativeCCZOriginalLayerRaw v cap (originalNodeFieldSuffix F 1)
+    let records (i : Fin 14) := (useBankRawRecordEquiv v).symm (raw i)
+    let BF := originalNodeFieldSuffix F 143
+    let syn := (nativeOriginalSyndromeMaskEquiv v).symm s
+    let Q := P.originalNodeCompressedCiphertextOperator node member split tr cap F q s d G
+    let R := originalDecoderRetainedPauli (Ref := P.Ext node member) (originalDecoderReconstructedOutsidePauli bad syn)
+    let ψ (a : Fin 14 → RegisterBasis v 3) := originalNodeOneBadChildColumn v bad magic (fun _ : Unit => 1) a ()
+    P.originalNodeFrontierBellSlice node member gates reports hDigits hSlots split tr π cap BF raw b q y (w+s.1)
+      decoded d records (originalPlacedTailReports v cap F) Q k ψ column done future ρ external =
+      if Nonempty (OriginalDecoderLabelOutcomes π cap BF decoded) then
+      ∑ i : Inactive v, ∑ l : SyndromeRetiredBank v, ∑ t : SyndromeRetiredBank v,
+        (↑(originalNodeOneBadFrontierWeight split tr π cap F raw bad q syn d magic w b y t decoded) : ℂ) •
+            P.originalNodeFrontierParentRow node member gates reports hDigits hSlots split tr records
+              (originalPlacedTailReports v cap F) (Q*R) i l (authenticatedMagicColumn π k) column done future ρ external else 0 := by
+  intro raw records BF syn Q R ψ
+  by_cases h : Nonempty (OriginalDecoderLabelOutcomes π cap BF decoded)
+  · rw [if_pos h]
+    let hb := originalDecoderLabelOutcomes_width π cap BF decoded h.some
+    exact P.originalNodePhysicalBellSlice_clean node member gates reports hDigits hSlots split tr π cap F decoded
+      b bad q y aux magic s w hw d k G hb hLow opened order column hOrder ρ external hρ hExt
+  · letI : IsEmpty (OriginalDecoderLabelOutcomes π cap BF decoded) := not_nonempty_iff.mp h
+    simp only [if_neg h,originalNodeFrontierBellSlice,Fintype.sum_empty]
+
+end QSampVerif.TriorthogonalCCZ.CCZGlobalPreparationLayout

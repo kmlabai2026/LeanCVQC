@@ -89,4 +89,18 @@ theorem originalNodeTapeGuards_of_clearRefinement {v n : ℕ}
   intro r i l
   exact (originalNodeTapeGuards_retainedTape π split tr cap F (b,bell) q s d r i l).mpr ⟨hq,⟨hSyn,hs⟩,hd⟩
 
+/-- An actual strict original Bell refinement witnesses the full clipped
+width at every decoder reply. -/
+theorem originalDecoderLabelOutcomes_width {v n : ℕ} (π : Equiv.Perm (Positions v)) (cap : ℕ)
+    (F : NativePacketPathFields n) (bell : Fin 11 → BellLabel) (z : OriginalDecoderLabelOutcomes π cap F bell) :
+    ∀ j : Fin 11, 2*(3*7^v) ≤ ((List.ofFn (F.raw j)).take cap).length := by
+  let R := originalDecoderLiteralReadPath cap F π bell
+  obtain ⟨d,hd⟩ := passingTape_of_clearOutcomes R (fun j => R.select j (R.raw j)) (fun j _ => R.accept j) 0 11 z
+    (fun _ _ _ _ h => h)
+  let p := (originalDecoderPadTape v).symm d
+  have hp : R.passes 0 11 (originalDecoderPadTape v p) := by
+    rw [(originalDecoderPadTape v).apply_symm_apply]
+    exact hd
+  exact fun j => ((originalDecoderLiteralReadPath_passes cap F π bell p).1 hp j).1
+
 end QSampVerif.TriorthogonalCCZ
