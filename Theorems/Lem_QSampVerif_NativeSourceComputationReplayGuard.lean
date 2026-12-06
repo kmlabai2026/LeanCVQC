@@ -62,4 +62,48 @@ theorem withFreshLabels_score_bellQuestion
   · unfold rspVerifierTagMessage
     rw [hAddr]
 
+/-- The original private Bell check uses the retained tag ports only.
+Resampling the computation coordinate in each raw row therefore keeps
+its verdict on every original Bell reply, also after the checked tag
+assignment is inserted. -/
+theorem withFreshLabels_tagParity
+    {P : Prover} {S : QFHEScheme} {κ L r N : ℕ} [NeZero r] {windows : RSPKeepWindows}
+    {family : Fin windows.before.length → Option SourceDefectFamily}
+    (p : NativeSourceLowFixedPath P S κ L windows family) (hLen : windows.before.length = r*r)
+    (hClock : windows.flatten = List.range N)
+    (hKeep : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares p.request) (r*r) N)
+    (request : ℕ → RSPAttemptRequest) (fresh : ∀ i, NativeSourceLowFreshLabel (family i))
+    (hReq : p.request = request) (marks : Finset (RSPTagVertex r))
+    (a : Fin (NativeSourceCheckedCount r marks) → RSPTagPairLabel) (reply : Str) :
+    let q := p.withFreshLabels request fresh
+    (∀ (i : Fin windows.before.length) (j : Fin 8),
+      nativeSourceLowActiveKeptLabel (family i) (q.raw i).2 j.succ =
+        nativeSourceLowActiveKeptLabel (family i) (p.raw i).2 j.succ) →
+    rspTagReplyAccepted r ((q.log (r*r)).withCheckedTags r marks a) reply =
+      rspTagReplyAccepted r ((p.log (r*r)).withCheckedTags r marks a) reply := by
+  intro q hTagAnswers
+  have hQReq : q.request = p.request := hReq.symm
+  have hKeepQ : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares q.request) (r*r) N := by
+    rw [hQReq]
+    exact hKeep
+  have hP := ((p.retained_length (r*r) N hClock hKeep).trans hLen).ge
+  have hQ := ((q.retained_length (r*r) N hClock hKeepQ).trans hLen).ge
+  have hTags : rspTagPrivateLabel r ((q.log (r*r)).withCheckedTags r marks a) =
+      rspTagPrivateLabel r ((p.log (r*r)).withCheckedTags r marks a) := by
+    funext ⟨v,j⟩
+    let i := Fin.cast hLen.symm (rspTagVertexOrder r v)
+    have hLeft := p.retainedRow hLen hClock hKeep hP v
+    have hRight := q.retainedRow hLen hClock hKeepQ hQ v
+    have hLabel : rspTagPrivateLabel r (q.log (r*r)) (v,j) = rspTagPrivateLabel r (p.log (r*r)) (v,j) := by
+      rw [rspTagPrivateLabel_kept r _ hP,rspTagPrivateLabel_kept r _ hQ,hLeft,hRight]
+      change (sourceRequestAxes (q.request (windows.before.get i).2) j.succ,
+        nativeSourceLowActiveKeptLabel (family i) (q.raw i).2 j.succ) =
+        (sourceRequestAxes (p.request (windows.before.get i).2) j.succ,
+          nativeSourceLowActiveKeptLabel (family i) (p.raw i).2 j.succ)
+      rw [hQReq,hTagAnswers i j]
+    rw [RSPAttemptLog.withCheckedTags_tag r marks (q.log (r*r)) a hQ,
+      RSPAttemptLog.withCheckedTags_tag r marks (p.log (r*r)) a hP,hLabel]
+  unfold rspTagReplyAccepted
+  rw [hTags]
+
 end QSampVerif.HNTest.NativeLabel.NativeSourceLowFixedPath

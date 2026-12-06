@@ -39,6 +39,29 @@ def protocolNativeGraphSourceArm {S : Type*} [Fintype S] {n r : ℕ} [NeZero r]
   let M := responseKraus step msg a * (c • (K * P))
   (if conjugate then M.map star else M).submatrix id (mbqcOriginalSourcePrefixBasis plans hSize S)
 
+/-- The Bell Kraus on the original prover wires acts on the left of
+the same normalized rectangular coefficient used at graph entry. -/
+theorem protocolNativeGraphSourceArm_leftMul {S : Type*} [Fintype S] {n r : ℕ} [NeZero r]
+    (plans : List MBQCCopyPlan) (hSize : mbqcPlanVertices plans ≤ r*r)
+    (step : Option (RoundStep n)) (cap : ℕ) (log : RSPAttemptLog)
+    (conjugate : Bool) (q : RSPTagVertex r → Fin 4) (count bound : ℕ)
+    (K : Matrix (Qubits n) (SourceCoordinates r S) ℂ) (a : Outcome step) :
+    let H := responseKraus step ((rspVerifierTagMessage r log).take cap) a
+    let F := mbqcOriginalSourcePrefixBasis plans hSize S
+    let Q := orientationPauliProduct q ⊗ₖ (1 : Matrix S S ℂ)
+    let c := (Real.sqrt ((2 : ℝ)^count / (2 : ℝ)^bound) : ℂ)
+    let G := c • (K * Q)
+    protocolNativeGraphSourceArm plans hSize step cap log conjugate q count bound K a =
+      (if conjugate then H.map star else H) * (if conjugate then G.map star else G).submatrix id F := by
+  intro H F Q c G
+  change (if conjugate then (H * G).map star else H * G).submatrix id F = _
+  cases conjugate
+  · exact (Matrix.submatrix_mul H G id id F Function.bijective_id).trans
+      (congrArg (· * G.submatrix id F) (Matrix.submatrix_id_id H))
+  · simp only [if_true,nativeMatrix_mapStar_mul]
+    exact (Matrix.submatrix_mul (H.map star) (G.map star) id id F Function.bijective_id).trans
+      (congrArg (· * (G.map star).submatrix id F) (Matrix.submatrix_id_id (H.map star)))
+
 /-- Sum over actual original Bell raw outcomes after the parity guard.
 Moving the minority Pauli and its square-root factor into the graph
 coefficient preserves the source bound in either majority sector. -/
