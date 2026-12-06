@@ -14,7 +14,8 @@ open scoped Classical
 
 attribute [local irreducible] protocolScale protocolPreparationJobs
 
-private theorem targetCCZOrder_inInterval {lam : ℕ} {C : TargetCircuit}
+/-- The target CCZ control bit is read from a job inside its original compiled instruction interval. -/
+theorem targetCCZOrder_inInterval {lam : ℕ} {C : TargetCircuit}
     (i : TargetCCZIndex lam C) (g : Fin 3) :
     targetCCZRosterInterval i (targetInstructionRosterBase lam C i.val.val+(5+g.val)) := by
   let j := i.val

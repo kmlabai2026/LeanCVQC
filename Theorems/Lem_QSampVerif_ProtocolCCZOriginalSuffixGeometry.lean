@@ -9,22 +9,32 @@ set_option cleanup.letToHave false
 namespace QSampVerif.TriorthogonalCCZ.NativeCCZRun
 
 open QAlgorithms QAlgorithms.Complexity HonestSourceEval TrapCode NativeProgramEncoding NativeFixedTranscript
+open CCZGlobalPreparationLayout
 open scoped Classical
 
 noncomputable section
 
 variable {v depth ambient : ℕ}
 
-/-- The two continuations use the same original public resource placement and private order tape.
+/-- The two continuations use the same original public resource placement and the same order bits read by Section 10.
 The original key records may vary on spent packets independently of this geometry. -/
 structure SuffixGeometryEq (R T : NativeCCZRun v depth ambient) : Prop where
   jobs : R.jobs = T.jobs
   perm : R.π = T.π
-  orders : R.orders = T.orders
+  orders : ∀ (j : Fin (cczRootJobIndices R.jobs).length) (n : CCZTreeNode depth) (i : Fin 14) (g : Fin 3),
+    R.orders.getD (cczUseControlJob (firstNodeJob (R.rootAt j).before n) i g) false =
+      T.orders.getD (cczUseControlJob (firstNodeJob (R.rootAt j).before n) i g) false
   place : ∀ (i : ℕ) (hi : i < (cczRootJobIndices R.jobs).length) (hj : i < (cczRootJobIndices T.jobs).length),
     (R.rootAt ⟨i,hi⟩).layout.place = (T.rootAt ⟨i,hj⟩).layout.place
 
 namespace SuffixGeometryEq
+
+/-- Agreement of the full order table is sufficient for agreement on the original node control cells. -/
+theorem of_fullOrder {R T : NativeCCZRun v depth ambient} (hJobs : R.jobs = T.jobs) (hPerm : R.π = T.π)
+    (hOrder : R.orders = T.orders)
+    (hPlace : ∀ (i : ℕ) (hi : i < (cczRootJobIndices R.jobs).length) (hj : i < (cczRootJobIndices T.jobs).length),
+      (R.rootAt ⟨i,hi⟩).layout.place = (T.rootAt ⟨i,hj⟩).layout.place) : R.SuffixGeometryEq T :=
+  ⟨hJobs,hPerm,fun _ _ _ _ => congrArg (fun l : List Bool => l.getD _ false) hOrder,hPlace⟩
 
 variable {R T : NativeCCZRun v depth ambient} (h : R.SuffixGeometryEq T)
 
@@ -84,9 +94,20 @@ theorem advance_on_scope {slots : Set ℕ}
     change Option.Rel (CCZEffectivePadAgreement slots R.ledgerFallback T.ledgerFallback)
       (P.layout.roundAdvance split tracks node first R.π R.orders P.keyDigits (R.localRound k hr) raw s)
       (Q.layout.roundAdvance split tracks node first T.π T.orders Q.keyDigits (R.localRound k hr) raw t)
-    rw [← h.perm,← h.orders]
+    have hBefore : P.before.length = Q.before.length := h.sameRootBefore a.1 i.isLt j.isLt
+    have hOrder (c : Fin 14) (g : Fin 3) :
+        T.orders.getD (cczUseControlJob (firstNodeJob Q.before node) c g) false =
+          R.orders.getD (cczUseControlJob (firstNodeJob Q.before node) c g) false := by
+      have he := (h.orders i node c g).symm
+      unfold firstNodeJob at he ⊢
+      exact (congrArg (fun q => T.orders.getD (cczUseControlJob (cczNodeRosterBase (q+cczEvaluationJobs.length)
+        (cczTreeNodeOrdinal node).val) c g) false) hBefore.symm).trans
+        (he.trans (congrArg (fun q => R.orders.getD (cczUseControlJob (cczNodeRosterBase (q+cczEvaluationJobs.length)
+          (cczTreeNodeOrdinal node).val) c g) false) hBefore))
+    rw [Q.layout.roundAdvance_eq_of_controlOrders split tracks node first T.π T.orders R.orders Q.keyDigits
+      (R.localRound k hr) raw t hOrder,← h.perm]
     exact roundAgreement P.layout Q.layout (P.jobsEq.symm.trans (h.jobs.trans Q.jobsEq))
-      (h.sameRootBefore a.1 i.isLt j.isLt) hPlace P.keyDigits Q.keyDigits split tracks node first R.π R.orders
+      hBefore hPlace P.keyDigits Q.keyDigits split tracks node first R.π R.orders
       (R.localRound k hr) raw s t hp
       (fun p hIn => hSlots hr p hIn)
       (fun p _ => (R.ledgerFallback_packet i p).symm)

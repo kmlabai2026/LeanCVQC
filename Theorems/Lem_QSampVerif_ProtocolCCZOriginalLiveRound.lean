@@ -53,6 +53,20 @@ theorem packetPadSlot_injective : Function.Injective P.packetPadSlot := by
 theorem packetPadSlot_eq_of_place (hPlace : P.place = Q.place) (a : CCZTreePacket depth) : P.packetPadSlot a = Q.packetPadSlot a :=
   congrArg (fun e : CCZTreePacket depth × Fin (3*7^v) ↪ Fin ambient => (e (a,⟨0,by positivity⟩)).val) hPlace
 
+/-- An original node reads only the private order bits at its own fourteen ordered gadget banks. -/
+theorem roundAdvance_eq_of_controlOrders
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tracks : Fin 4 ≃ Bool × Fin 2)
+    (node : CCZTreeNode depth) (first : ℕ) (π : Equiv.Perm (Positions v)) (l r : List Bool)
+    (digits : ∀ d ∈ P.keys,d.length ≤ 2) (k : Fin cczDistillationNodeRounds) (raw : Str) (s : NativeCCZKeyState v)
+    (h : ∀ i g, l.getD (cczUseControlJob (firstNodeJob before node) i g) false =
+      r.getD (cczUseControlJob (firstNodeJob before node) i g) false) :
+    P.roundAdvance split tracks node first π l digits k raw s =
+      P.roundAdvance split tracks node first π r digits k raw s := by
+  unfold roundAdvance
+  cases eq : cczDistillationRoundAt k with
+  | use i stage => simp only [h i (cczUseControlGroup stage)]
+  | outerEncoder | syndrome | outerDecoder | decoderH => rfl
+
 /-- An actual original node round sees only the effective live incoming, fresh auxiliary and decoder keys.
 Its output preserves agreement on the future pad slots even when consumed keys or fallback records differ. -/
 theorem roundAdvance_effectiveAgreement {slots : Set ℕ} {fallbackL fallbackR : ℕ → Pad (Positions v)}
