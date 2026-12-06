@@ -84,6 +84,61 @@ theorem protocolNativePristineRankedRosterRawReader_rejected
   · exact h.1
   · exact h.2
 
+/-- Obtain the admitted original roster's actual source log, Bell
+observer, axis books and readout equality on the common packed cell. -/
+noncomputable def protocolNativePristineRankedRosterRawReader_admitted
+    {S : QFHEScheme} {b : ℕ} {front prior V : ClassicalVerifier}
+    {Pprep : ℕ → TargetCircuit → Prover} {suffix offset geometry physicalBase : Str → Str}
+    {pubFamily : ℕ → TargetCircuit → PublicSource}
+    (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
+    (P : Prover) (lam : ℕ) (C : TargetCircuit) (referenceTape : Str)
+    (p : RSPPublicSetup) [NeZero p.side] (hK : K lam C = p.side*p.side) (hSize : M lam C ≤ p.side*p.side)
+    (hp : p = protocolPreparationFrontSetup (pubFamily lam C) b lam C (suffix (commonInput lam C)).length
+      (protocolRosterPlansFromTape lam C (offset (commonInput lam C)).length referenceTape))
+    (reference : Question 9) (width : ℕ)
+    (T : Finset (Fin (K lam C))) (f : ↥T → SourceDefectFamily) (majority : Bool)
+    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (neg : Bool) (roster : Roster lam C) (Result : Prop)
+    (hRecorded : ProtocolNativePristineCanonicalRawCellRecorded (S := S) (b := b) (front := front) (prior := prior) (V := V)
+      (suffix := suffix) (pubFamily := pubFamily) hLayout P lam C (fun s => nativeOutputWord width (some s))
+      (protocolNativePristineRankedRosterTape lam C (offset (commonInput lam C)).length roster) reference q Result true true)
+    (advice : RSPPreparedSourceAdvice S p.security p.depth (V.msgBound (commonInput lam C)))
+    (hCode : p.evalCode = sourceCircuit.code) {packetSize data gates reports : ℕ}
+    (hPackets : SourcePacketsFit S p.security p.depth packetSize data gates reports)
+    (hReport : reports ≤ V.msgBound (commonInput lam C)) (hNine : 9 ≤ V.msgBound (commonInput lam C))
+    (cell : NativeSourcePristineGraphRawCell (S := S) P p (rspAttemptCount p.calibration (K lam C) p.defect)
+      (K lam C) (M lam C) hK hSize (fun _ => default) reference T f)
+    (hSmall : cell.minority ≤ cutoff lam C) :
+  let x := commonInput lam C
+  let boundary := (offset x).length
+  let suffixCap := (suffix x).length
+  let tape := protocolNativePristineRankedRosterTape lam C boundary roster
+  let plans := protocolRosterPlansFromTape lam C boundary tape
+  let actual := protocolPreparationFrontSetup (pubFamily lam C) b lam C suffixCap plans
+  let book : RSPPublicSetup := {p with modes := actual.modes}
+  cell.originalSectorPass book.modes majority word neg q → {claim : Prop // claim} := by
+  intro x boundary suffixCap tape plans actual book hPass
+  let valid := protocolPreparationFrontSetup_valid (pubFamily lam C) b lam C suffixCap plans
+  let hGeo := protocolRosterPlansFromTape_geometry lam C boundary tape
+  let hSide := (protocolPreparationPublicSetup_sameSizes (pubFamily lam C) b lam C suffixCap plans hGeo).1
+  let hModes : book.modes.length = K lam C := valid.2.2.2.2.trans (congrArg (fun n : ℕ => n*n) hSide).symm
+  let hN : rspAttemptCount p.calibration (K lam C) p.defect =
+      rspAttemptCount book.calibration book.modes.length book.defect :=
+    congrArg (fun n => rspAttemptCount p.calibration n p.defect) hModes.symm
+  let hm : M lam C = mbqcPlanVertices plans := (congrArg mbqcVertexCount hGeo).symm
+  let observed := protocolNativePristineRankedRosterRawReader_recorded (V := V) hLayout P lam C referenceTape
+    p hK hSize hp reference width T f majority q word neg roster Result hRecorded advice hCode hPackets hReport hNine cell hSmall
+  have hObservation := observed.2
+  let moved := nativeSourcePristineGraphRawCell_originalBook (S := S) P p hN hm hK hSize book.modes hModes
+    (fun _ _ => default) reference T f cell
+  have hTransfer := nativeSourcePristineGraphRawCell_originalBook_sector (S := S) P p hN hm hK hSize book.modes hModes
+    (fun _ _ => default) reference T f cell majority word neg q
+  have hMoved := hTransfer.mpr hPass
+  have admitted := hObservation.2 (by
+    constructor
+    · exact hMoved.1
+    · exact hMoved.2)
+  exact ⟨_,admitted⟩
+
 /-- If the literal common packed sector rejects, its readout vanishes
 over the whole original exact ranked law. -/
 theorem protocolNativePristineRankedProfileRawReader_rejected

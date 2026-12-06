@@ -71,7 +71,7 @@ def ProtocolNativePristineCanonicalRawCellRecorded {O : Type*} [Fintype O] [Deci
     {pubFamily : ℕ → TargetCircuit → PublicSource}
     (hLayout : ProtocolNativePreparationLayoutSpec Pprep offset geometry physicalBase)
     (P : Prover) (lam : ℕ) (C : TargetCircuit) (decode : Str → Option O) (referenceTape : Str) (reference : Question 9)
-    {t : ℕ} (q : Fin t → Fin 4) (Result : Prop) (replaceReader : Bool := false) : Prop :=
+    {t : ℕ} (q : Fin t → Fin 4) (Result : Prop) (replaceReader : Bool := false) (retainWitness : Bool := false) : Prop :=
     let x := commonInput lam C
     let boundary := (offset x).length
     let plans := protocolRosterPlansFromTape lam C boundary referenceTape
@@ -241,39 +241,56 @@ def ProtocolNativePristineCanonicalRawCellRecorded {O : Type*} [Fintype O] [Deci
     let selected : A ↪ (Σ i : Fin plans.length, Fin plans[i].shape.rows) := by
       unfold plans protocolRosterPlansFromTape
       exact R.originalRosterTerminalByLeaf
-    canonicalRawCellReadoutResult replaceReader current fun read =>
-    ((¬ passed) → ∀ o : O, read o = 0) ∧
-    (passed →
-      (∀ (log : Seed m → RSPAttemptLog) (w : Seed m → Str × Transcript),
-      (∀ seed, ProtocolSourceLogRealized S p cap ((w seed).1.drop bits) (log seed) (w seed) ∧
+    let Observer := Ax → Row → End → (A → ZMod 2 × ZMod 2) →
+      Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] (O → ℂ)
+    let sourceLaw (log : Seed m → RSPAttemptLog) (w : Seed m → Str × Transcript) :=
+      ∀ seed, ProtocolSourceLogRealized S p cap ((w seed).1.drop bits) (log seed) (w seed) ∧
         (w seed).1.drop boundary = after ∧ protocolRosterPlansFromTape lam C boundary (w seed).1 = plans ∧
         originalRSPGraphSeed plans (log seed) (w seed).1 bits = seed ∧ p.modes.length ≤ (log seed).retained.length ∧
         rspAttemptChecks p.calibration p.defect p.modes.length (log seed) = true ∧
         rspVerifierTagMessage r (log seed) = rspVerifierTagMessage r priorLog ∧
-        ∀ raw, rspTagReplyAccepted r (log seed) raw = rspTagReplyAccepted r priorLog raw) →
-        ∀ (left right : Letters → Raw → Src) (allowL allowR : Letters → Prop)
-      (axisL axisR : (Fin m → Axis) → Raw → Src)
-      (observe : Ax → Row → End → (A → ZMod 2 × ZMod 2) → Matrix (Qubits P.n) (Qubits P.n) ℂ →ₗ[ℂ] (O → ℂ)),
+        ∀ raw, rspTagReplyAccepted r (log seed) raw = rspTagReplyAccepted r priorLog raw
+    let observerLaw (w : Seed m → Str × Transcript) (observe : Observer) :=
       protocolNativeGraphOriginalRecordedObserverSupported (Ref := Ref) (A := A) front prior V graphProver
-        lam C (2*N) r decode plans hCols w priorLog selected observe →
-      (∀ (tickets : Fin m → Ticket) (fresh : ∀ i, NativeSourceLowFreshLabel (family i)),
+        lam C (2*N) r decode plans hCols w priorLog selected observe
+    let axisLaw (axisL axisR : (Fin m → Axis) → Raw → Src) :=
+      ∀ (tickets : Fin m → Ticket) (fresh : ∀ i, NativeSourceLowFreshLabel (family i)),
         let axes (j : Fin m) := (p.modes.getD j.val .computational).axis (bitsEquivFin 2 (tickets j).1.1)
-        axisL axes = sourceOp tickets fresh false ∧ axisR axes = sourceOp tickets fresh true) →
-      (∀ book : MBQCOriginalRosterKeys plans 0,
+        axisL axes = sourceOp tickets fresh false ∧ axisR axes = sourceOp tickets fresh true
+    let coefficientLaw (left right : Letters → Raw → Src) (allowL allowR : Letters → Prop)
+        (axisL axisR : (Fin m → Axis) → Raw → Src) :=
+      ∀ book : MBQCOriginalRosterKeys plans 0,
         let key := mbqcOriginalRosterInputKeysEquiv plans book
         let axes (j : Fin m) := (nativeSourceComputationKeyAxisReply (mode j) (key j)).1
         let guard := (fun j : ↥marked => (nativeSourceComputationKeyAxisReply (mode j.val) (key j.val)).2) = markedReply
         (allowL (describe book) ↔ guard) ∧ (allowR (describe book) ↔ guard) ∧
           (∀ z, left (describe book) z = if guard then axisL axes z else 0) ∧
-          ∀ z, right (describe book) z = if guard then axisR axes z else 0) →
-      (∀ o : O, read o =
+          ∀ z, right (describe book) z = if guard then axisR axes z else 0
+    let outputLaw (read : O → ℂ) (left right : Letters → Raw → Src) (allowL allowR : Letters → Prop)
+        (observe : Observer) :=
+      ∀ o : O, read o =
         ((Fintype.card Comp : ℂ)*(2 : ℂ)^marked.card) •
           ((Fintype.card Unused : ℂ)⁻¹ • (∑ u : Unused,
           protocolNativeGraphOriginalRecordedOutput (A := A) front graphProver x (2*N) cap r plans hCols priorLog E ψ ψ
             (Matrix.replicateCol Unit (spectator u)) (1 : Matrix Ref Ref ℂ)
             (mbqcOriginalGraphMarkedEmbedding plans equator) (mbqcOriginalGraphMarkedEmbedding plans comp)
             (mbqcOriginalGraphMarkedEmbedding plans equator) (mbqcOriginalGraphMarkedEmbedding plans comp)
-            (fun ν z => normalized (left ν z)) (fun ν z => normalized (right ν z)) selected allowL allowR observe o))) → Result) → Result)
+            (fun ν z => normalized (left ν z)) (fun ν z => normalized (right ν z)) selected allowL allowR observe o))
+    let witness (read : O → ℂ) :=
+      ∃ (log : Seed m → RSPAttemptLog) (w : Seed m → Str × Transcript)
+        (left right : Letters → Raw → Src) (allowL allowR : Letters → Prop)
+        (axisL axisR : (Fin m → Axis) → Raw → Src) (observe : Observer),
+        sourceLaw log w ∧ observerLaw w observe ∧ axisLaw axisL axisR ∧
+          coefficientLaw left right allowL allowR axisL axisR ∧ outputLaw read left right allowL allowR observe
+    let withRecord (read : O → ℂ) :=
+      ∀ (log : Seed m → RSPAttemptLog) (w : Seed m → Str × Transcript),
+      sourceLaw log w → ∀ (left right : Letters → Raw → Src) (allowL allowR : Letters → Prop)
+        (axisL axisR : (Fin m → Axis) → Raw → Src) (observe : Observer),
+        observerLaw w observe → axisLaw axisL axisR → coefficientLaw left right allowL allowR axisL axisR →
+          outputLaw read left right allowL allowR observe → Result
+    canonicalRawCellReadoutResult replaceReader current fun read =>
+      ((¬ passed) → ∀ o : O, read o = 0) ∧
+      (passed → if retainWitness then witness read else withRecord read → Result)
 
 /-- The original marked-sector reader on the canonical source tape
 uses the actual certified recorded graph continuation. -/
@@ -301,9 +318,9 @@ theorem protocolNativePristineCanonicalRawCell_recorded {O : Type*} [Fintype O] 
       (V.output (V.view x tape tr)).isSome = true →
       (prior.output (prior.view x tape (tr.take (prior.rounds x)))).isSome = true)
     (P : Prover) (lam : ℕ) (C : TargetCircuit) (decode : Str → Option O) (referenceTape : Str) (reference : Question 9)
-    {t : ℕ} (q : Fin t → Fin 4) (Result : Prop) (replaceReader : Bool := false) :
+    {t : ℕ} (q : Fin t → Fin 4) (Result : Prop) (replaceReader : Bool := false) (retainWitness : Bool := false) :
     ProtocolNativePristineCanonicalRawCellRecorded (S := S) (b := b) (front := front) (prior := prior) (V := V)
-      (suffix := suffix) (pubFamily := pubFamily) hLayout P lam C decode referenceTape reference q Result replaceReader := by
+      (suffix := suffix) (pubFamily := pubFamily) hLayout P lam C decode referenceTape reference q Result replaceReader retainWitness := by
   unfold ProtocolNativePristineCanonicalRawCellRecorded
   intro x boundary plans originalSetup p hp hPublic r inst K hK N bits m cap after advice hCode packetSize data gates reports hPackets hReport hNine
     hSize bg cipher pick windows hFull marks T majority sectorWord neg copied tags order first next hSlot hSource clock hFit site e
@@ -311,7 +328,7 @@ theorem protocolNativePristineCanonicalRawCell_recorded {O : Type*} [Fintype O] 
     request hAxis path base address marked markedReply mode Comp Unused AxisBook Pad Mask pathKeep small input hInput I recordedMajority
     physical current record passed priorLog hKeepBase D chargedSites equator comp Letters describe originalHistory orientation minority
     hMinor pauli missing unusedMarked free completion ψ η Ref Raw Src Den sourceOp E normalized graphProver spectator R hCols bell Ax Row End
-    A instA selected
+    A instA selected Observer sourceLaw observerLaw axisLaw coefficientLaw outputLaw witness withRecord
   let _ : NeZero r := inst
   let _ : Fintype A := instA
   have hChart := nativeSourcePristineComputationCell_graphBase P p N m hK hSize reference (fun _ => 0) bg cipher
@@ -328,27 +345,33 @@ theorem protocolNativePristineCanonicalRawCell_recorded {O : Type*} [Fintype O] 
   have hRawCell := hMarkedCell family hMarked hRawMarked outside raw outsideTags unchecked tail small
   apply canonicalRawCellReadoutResult_intro replaceReader current
   intro read hRead
-  refine ⟨fun failed o => (hRead o).trans (hRawCell.1 failed o),fun admissible consume => ?_⟩
-  let hTrue := hRawCell.2 admissible
-  let log := hTrue.choose
-  let w := hTrue.choose_spec.choose
-  have hFamily := hTrue.choose_spec.choose_spec.1
-  have hValue := hTrue.choose_spec.choose_spec.2
-  have hRecorded := @protocolNativePristineAuthenticatedSeedMean_recordedOnSchedule O _ _ S b front beforeCCZ prior V Pprep
-    suffix setup offset config source geometry physicalBase bank retained pubFamily split tracks hFront hAuth hLayout hRun hFour hCCZ
-    hTarget hMsg hCap hClocks hNextFront hNextPrior hAcceptPrior P lam C decode referenceTape t q Result
-  unfold ProtocolNativePristineSeedReadoutOnSchedule at hRecorded
-  have hGivenMarks := hRecorded p hp marks tags copied baseSetup
-  let hSlots := @hGivenMarks cipher pick hPick family base hSlot hFull hMarked hRequest
-  let hPositive := hSlots small hKeepBase log w hFamily
-  apply hPositive
-  intro left right allowL allowR axisL axisR observe hObserver hPhysical hCoefficient hOutcome
-  refine consume log w hFamily left right allowL allowR axisL axisR observe hObserver hPhysical hCoefficient ?_
-  intro o
-  let coefficient : ℂ := (Fintype.card Comp : ℂ)*(2 : ℂ)^marked.card
-  have hFirst := hValue o
-  have hGraph := hOutcome o
-  have hScaled := congrArg (fun z : ℂ => coefficient • z) hGraph
-  exact (hRead o).trans (hFirst.trans hScaled)
+  refine ⟨fun failed o => (hRead o).trans (hRawCell.1 failed o),fun admissible => ?_⟩
+  have stored : witness read := by
+    let hTrue := hRawCell.2 admissible
+    let log := hTrue.choose
+    let w := hTrue.choose_spec.choose
+    have hFamily := hTrue.choose_spec.choose_spec.1
+    have hValue := hTrue.choose_spec.choose_spec.2
+    have hRecorded := @protocolNativePristineAuthenticatedSeedMean_recordedOnSchedule O _ _ S b front beforeCCZ prior V Pprep
+      suffix setup offset config source geometry physicalBase bank retained pubFamily split tracks hFront hAuth hLayout hRun hFour hCCZ
+      hTarget hMsg hCap hClocks hNextFront hNextPrior hAcceptPrior P lam C decode referenceTape t q (witness read)
+    unfold ProtocolNativePristineSeedReadoutOnSchedule at hRecorded
+    have hGivenMarks := hRecorded p hp marks tags copied baseSetup
+    let hSlots := @hGivenMarks cipher pick hPick family base hSlot hFull hMarked hRequest
+    let hPositive := hSlots small hKeepBase log w hFamily
+    apply hPositive
+    intro left right allowL allowR axisL axisR observe hObserver hPhysical hCoefficient hOutcome
+    refine ⟨log,w,left,right,allowL,allowR,axisL,axisR,observe,hFamily,hObserver,hPhysical,hCoefficient,?_⟩
+    intro o
+    let coefficient : ℂ := (Fintype.card Comp : ℂ)*(2 : ℂ)^marked.card
+    have hFirst := hValue o
+    have hGraph := hOutcome o
+    have hScaled := congrArg (fun z : ℂ => coefficient • z) hGraph
+    exact (hRead o).trans (hFirst.trans hScaled)
+  cases retainWitness
+  · intro consume
+    obtain ⟨log,w,left,right,allowL,allowR,axisL,axisR,observe,hFamily,hObserver,hPhysical,hCoefficient,hOutcome⟩ := stored
+    exact consume log w hFamily left right allowL allowR axisL axisR observe hObserver hPhysical hCoefficient hOutcome
+  · exact stored
 
 end QSampVerif.HNTest.NativeMeasurement

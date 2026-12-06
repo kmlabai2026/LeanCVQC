@@ -37,10 +37,10 @@ noncomputable def protocolNativePristineRankedRosterRawReader_recorded
       (protocolRosterPlansFromTape lam C (offset (commonInput lam C)).length referenceTape))
     (reference : Question 9) (width : ℕ)
     (T : Finset (Fin (K lam C))) (f : ↥T → SourceDefectFamily) (majority : Bool)
-    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (neg : Bool) (roster : Roster lam C) (Result : Prop)
+    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (neg : Bool) (roster : Roster lam C) (Result : Prop) {retainWitness : Bool}
     (hRecorded : ProtocolNativePristineCanonicalRawCellRecorded (S := S) (b := b) (front := front) (prior := prior) (V := V)
       (suffix := suffix) (pubFamily := pubFamily) hLayout P lam C (fun s => nativeOutputWord width (some s))
-      (protocolNativePristineRankedRosterTape lam C (offset (commonInput lam C)).length roster) reference q Result true)
+      (protocolNativePristineRankedRosterTape lam C (offset (commonInput lam C)).length roster) reference q Result true retainWitness)
     (advice : RSPPreparedSourceAdvice S p.security p.depth (V.msgBound (commonInput lam C)))
     (hCode : p.evalCode = sourceCircuit.code) {packetSize data gates reports : ℕ}
     (hPackets : SourcePacketsFit S p.security p.depth packetSize data gates reports)
