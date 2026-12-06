@@ -40,10 +40,9 @@ private theorem sourceReticketReferenceAux_side
 /-- The normalized rectangle at a reticketed first axis has the same
 original source score and the same source reference as its baseline
 physical record. Only the original rectangular operator changes. -/
-def NativeSourceOriginalGraphAxisReferenceReticket {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
+def NativeSourceOriginalGraphAxisReferenceReticketOnSchedule {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
     (P : Prover) (calibration defect : ℕ) (modes : List RSPComputationMode)
-    (coins : ℕ → RSPAttemptCoins S κ L bits) : Prop :=
-    let pick := rspIndexedChoice calibration modes.length defect coins
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (pick : ℕ → Bool) : Prop :=
     let windows := rspSourceKeepWindows pick (r*r) N
     ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
       (base : NativeSourceLowFixedPath P S κ L windows family)
@@ -74,17 +73,18 @@ def NativeSourceOriginalGraphAxisReferenceReticket {S : QFHEScheme} {κ L bits N
       else 0
 
 set_option cleanup.letToHave false in
-theorem nativeSourceOriginalGraphAxisReference_reticket {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
+theorem nativeSourceOriginalGraphAxisReference_reticketOnSchedule {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
     (P : Prover) (calibration defect : ℕ) (modes : List RSPComputationMode)
-    (coins : ℕ → RSPAttemptCoins S κ L bits) :
-    NativeSourceOriginalGraphAxisReferenceReticket (N := N) (r := r) (m := m) P calibration defect modes coins := by
-  unfold NativeSourceOriginalGraphAxisReferenceReticket
-  intro pick windows family base hFull hSlot hKeep hRequest marks tags copied right tickets answer hFit site request refill hRefill
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (pick : ℕ → Bool)
+    (hPick : rspIndexedChoice calibration modes.length defect coins = pick) :
+    NativeSourceOriginalGraphAxisReferenceReticketOnSchedule (N := N) (r := r) (m := m) P calibration defect modes coins pick := by
+  unfold NativeSourceOriginalGraphAxisReferenceReticketOnSchedule
+  intro windows family base hFull hSlot hKeep hRequest marks tags copied right tickets answer hFit site request refill hRefill
     input hInput I X Y T
   have hBefore : sourceRequestPrepares base.request = pick :=
-    (congrArg sourceRequestPrepares hRequest).trans (nativeSourceIndexedRequest_prepares calibration defect modes coins)
+    (congrArg sourceRequestPrepares hRequest).trans ((nativeSourceIndexedRequest_prepares calibration defect modes coins).trans hPick)
   have hAfter : sourceRequestPrepares request = pick :=
-    nativeSourceIndexedRequest_prepares calibration defect modes (originalGraphReticketCoins site tickets coins)
+    (nativeSourceIndexedRequest_prepares calibration defect modes (originalGraphReticketCoins site tickets coins)).trans hPick
   have hSchedule : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares base.request) (r*r) N := by
     rw [hBefore]
     exact (rspSourceKeepWindows_spec pick (r*r) N).1
@@ -122,6 +122,21 @@ theorem nativeSourceOriginalGraphAxisReference_reticket {S : QFHEScheme} {κ L b
     ∑ j, refMass (liveReference (RSPTagVertex r → Bool) (Y.computationReferenceAux marks tags))
       (Y.computationReferenceOperator marks T j) else 0) = _
   rw [hGuard.1,hSame]
+
+abbrev NativeSourceOriginalGraphAxisReferenceReticket {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
+    (P : Prover) (calibration defect : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) : Prop :=
+  NativeSourceOriginalGraphAxisReferenceReticketOnSchedule (N := N) (r := r) (m := m) P calibration defect modes coins
+    (rspIndexedChoice calibration modes.length defect coins)
+
+/-- Read the new physical rectangle on the original source
+keep schedule before Bell. -/
+theorem nativeSourceOriginalGraphAxisReference_reticket {S : QFHEScheme} {κ L bits N r m : ℕ} [NeZero r]
+    (P : Prover) (calibration defect : ℕ) (modes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) :
+    NativeSourceOriginalGraphAxisReferenceReticket (N := N) (r := r) (m := m) P calibration defect modes coins :=
+  nativeSourceOriginalGraphAxisReference_reticketOnSchedule P calibration defect modes coins
+    (rspIndexedChoice calibration modes.length defect coins) rfl
 
 /-- The same checked private tag table gives the same workspace
 reference for the physical source rectangles across ranked rosters. -/
