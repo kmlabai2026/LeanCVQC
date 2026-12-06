@@ -1,6 +1,7 @@
 import Theorems.Lem_QSampVerif_ProtocolNativePristinePhysicalProfileEstimate
 import Theorems.Lem_QSampVerif_ProtocolNativePristineCanonicalRawCoordinates
 import Theorems.Lem_QSampVerif_ProtocolNativeGraphRecordedFrameMean
+import Theorems.Lem_QSampVerif_ProtocolNativePristineReferencePartition
 
 set_option autoImplicit false
 set_option maxHeartbeats 2100000
@@ -15,6 +16,9 @@ open scoped Classical
 
 attribute [local irreducible] protocolPreparationPublicSetup protocolPreparationGeometry protocolScale
   protocolPreparationFrontSetup protocolRosterPlansFromTape commonInput TargetCircuit.encode
+
+private abbrev Roster (lam : ℕ) (C : TargetCircuit) :=
+  PreparationExactCoins (protocolPreparationCoinSlots lam C) × PreparationPermutations (protocolPreparationCoinSlots lam C)
 
 private abbrev K (lam : ℕ) (C : TargetCircuit) :=
   (protocolPreparationPublicSetup lam C).side*(protocolPreparationPublicSetup lam C).side
@@ -122,14 +126,12 @@ noncomputable def OriginalPristineProfileCellBounds.of_recordedMeans {O F L U B 
     (fun f g => graphRecordedFrameMean_centered_le scale hScale pass (fun o => (target o : ℂ))
       (row f g) (left f) (right g) error hError (hPosL f) (hPosR g) (hCross f g))
 
-/-- On each admitted shared source cell, use the actual marked
-profile's paired graph estimate together with its original reference
-weights, then evaluate the full exact source fold. -/
-def ProtocolNativePristineRankedPhysicalProfileCellAssembly {S : QFHEScheme} {b : ℕ}
+def nativePristineRankedProfileCellRequirements {S : QFHEScheme} {b : ℕ}
     (front prior V : ClassicalVerifier) (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource)
     (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Question 9) (width : ℕ)
     (T : Finset (Fin (K lam C))) (f : ↥T → SourceDefectFamily) (majority : Bool)
-    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (target : Qubits width → ℝ) (error : ℝ) : Prop :=
+    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (target : Qubits width → ℝ) (error : ℝ)
+    (Result : Prop → Prop → Prop → Prop) : Prop :=
     let x := commonInput lam C
     let boundary := (offset x).length
     let suffixCap := (suffix x).length
@@ -169,13 +171,58 @@ def ProtocolNativePristineRankedPhysicalProfileCellAssembly {S : QFHEScheme} {b 
       OriginalPristineProfileCellBounds (F := F i) (L := Labels (eq i).card (co i).card)
         (fun neg => cell.eval (literal neg i)) target error
         ((2 : ℝ)^T.card * cell.eval (ref i false)) ((2 : ℝ)^T.card * cell.eval (ref i true))
-    (∀ (arm : Bool) i setup,
+    let occurs (i : Fin T.card → Bool) := ∃ r : Roster lam C,
+      protocolNativePristineRankedRosterProfile source b lam C suffixCap boundary T r = i
+    Result (∀ (arm : Bool) i setup,
       let marked := nativeSourceCastFamily (hModes i).symm T f
       nativeSourceCanonicalPristineMixedReferenceMass (S := S) P (p i) (N i) ((hModes i).trans (hK i))
-        setup (fun _ => default) reference (fun _ => 0) marked.1 marked.2 arm ≤ 1) →
-    (∀ (i : Fin T.card → Bool) (cell : Cell i), (cell.minority : ℝ) < cutoff lam C → Nonempty (Claim i cell)) →
-    ProtocolNativePristineRankedLocalProfileEstimate S b front prior V suffix offset family lam C P reference width
-      T f majority q word target error
+        setup (fun _ => default) reference (fun _ => 0) marked.1 marked.2 arm ≤ 1)
+    (∀ (i : Fin T.card → Bool) (cell : Cell i), (cell.minority : ℝ) < cutoff lam C → Nonempty (Claim i cell))
+    (∀ (i : Fin T.card → Bool), occurs i → ∀ (cell : Cell i), (cell.minority : ℝ) < cutoff lam C → Nonempty (Claim i cell))
+
+/-- The certified physical graph and forest calculation supplies one
+local bound at each admitted source cell and original mode profile. -/
+def ProtocolNativePristineRankedPhysicalProfileCellWitnesses {S : QFHEScheme} {b : ℕ}
+    (front prior V : ClassicalVerifier) (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource)
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Question 9) (width : ℕ)
+    (T : Finset (Fin (K lam C))) (f : ↥T → SourceDefectFamily) (majority : Bool)
+    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (target : Qubits width → ℝ) (error : ℝ) : Prop :=
+  nativePristineRankedProfileCellRequirements (S := S) (b := b) front prior V suffix offset family
+    lam C P reference width T f majority q word target error (fun _ witnesses _ => witnesses)
+
+/-- Only mode profiles that occur in the original ranked roster need
+a physical graph and forest certificate. -/
+def ProtocolNativePristineRankedAttainedProfileCellWitnesses {S : QFHEScheme} {b : ℕ}
+    (front prior V : ClassicalVerifier) (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource)
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Question 9) (width : ℕ)
+    (T : Finset (Fin (K lam C))) (f : ↥T → SourceDefectFamily) (majority : Bool)
+    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (target : Qubits width → ℝ) (error : ℝ) : Prop :=
+  nativePristineRankedProfileCellRequirements (S := S) (b := b) front prior V suffix offset family
+    lam C P reference width T f majority q word target error (fun _ _ witnesses => witnesses)
+
+/-- Both positive source arms obey the original unit budget at each
+actual profile tape and each unaveraged source setup. -/
+def ProtocolNativePristineRankedPhysicalProfileReferenceNormalized {S : QFHEScheme} {b : ℕ}
+    (front prior V : ClassicalVerifier) (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource)
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Question 9) (width : ℕ)
+    (T : Finset (Fin (K lam C))) (f : ↥T → SourceDefectFamily) (majority : Bool)
+    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (target : Qubits width → ℝ) (error : ℝ) : Prop :=
+  nativePristineRankedProfileCellRequirements (S := S) (b := b) front prior V suffix offset family
+    lam C P reference width T f majority q word target error (fun normalized _ _ => normalized)
+
+/-- On each admitted shared source cell, use the actual marked
+profile's paired graph estimate together with its original reference
+weights, then evaluate the full exact source fold. -/
+def ProtocolNativePristineRankedPhysicalProfileCellAssembly {S : QFHEScheme} {b : ℕ}
+    (front prior V : ClassicalVerifier) (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource)
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Question 9) (width : ℕ)
+    (T : Finset (Fin (K lam C))) (f : ↥T → SourceDefectFamily) (majority : Bool)
+    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (target : Qubits width → ℝ) (error : ℝ) : Prop :=
+  nativePristineRankedProfileCellRequirements (S := S) (b := b) front prior V suffix offset family
+    lam C P reference width T f majority q word target error fun normalized witnesses _ =>
+      normalized → witnesses →
+        ProtocolNativePristineRankedLocalProfileEstimate S b front prior V suffix offset family lam C P reference width
+          T f majority q word target error
 
 /-- The original raw source fold accepts a proof on each packed cell.
 Its two exact sign sectors use one and the same chosen local estimate. -/
@@ -187,9 +234,9 @@ theorem protocolNativePristineRankedLocalProfileEstimate_fromCells {S : QFHESche
     (hError : 0 ≤ error) :
     ProtocolNativePristineRankedPhysicalProfileCellAssembly (S := S) (b := b) front prior V suffix offset family
       lam C P reference width T f majority q word target error := by
-  unfold ProtocolNativePristineRankedPhysicalProfileCellAssembly
+  unfold ProtocolNativePristineRankedPhysicalProfileCellAssembly nativePristineRankedProfileCellRequirements
   intro x boundary suffixCap source tape plans p valid fit hK inst hSize N hModes hGeo hPlaced eq co F L read ref literal
-    finite Cell Claim hNorm hCells
+    finite Cell Claim occurs hNorm hCells
   let _ : ∀ i : Fin T.card → Bool, NeZero (p i).side := inst
   let _ : ∀ i : Fin T.card → Bool, Fintype (F i) := finite
   let select (i : Fin T.card → Bool) (cell : Cell i) :=
@@ -239,5 +286,41 @@ theorem protocolNativePristineRankedLocalProfileEstimate_fromCells {S : QFHESche
     have small : (NativeSourcePristineGraphRawCell.minority (⟨bg,full,outside,raw,outTags,unchecked,tail,s,tags⟩ : Cell i) : ℝ) < cutoff lam C := h
     have useCell := hChoose i ⟨bg,full,outside,raw,outTags,unchecked,tail,s,tags⟩ small
     simpa only [out,left,right,useCell,Option.map_some,Option.getD_some,cell,NativeSourcePristineGraphRawCell.eval] using (hCells i cell small).some.cross neg a c
+
+/-- Profiles absent from the original rank law have zero literal
+readout. The attained-profile certificates therefore suffice for
+all cells in the exact rank fold. -/
+theorem protocolNativePristineRankedProfileCellWitnesses_of_attained {S : QFHEScheme} {b : ℕ}
+    (front prior V : ClassicalVerifier) (suffix offset : Str → Str) (family : ℕ → TargetCircuit → PublicSource)
+    (lam : ℕ) (C : TargetCircuit) (P : Prover) (reference : Question 9) (width : ℕ)
+    (T : Finset (Fin (K lam C))) (f : ↥T → SourceDefectFamily) (majority : Bool)
+    (q : Fin (cutoff lam C) → Fin 4) (word : ↥T → Qubits 9) (target : Qubits width → ℝ) (error : ℝ) :
+    ProtocolNativePristineRankedAttainedProfileCellWitnesses (S := S) (b := b) front prior V suffix offset family
+      lam C P reference width T f majority q word target error →
+    ProtocolNativePristineRankedPhysicalProfileCellWitnesses (S := S) (b := b) front prior V suffix offset family
+      lam C P reference width T f majority q word target error := by
+  intro attained
+  unfold ProtocolNativePristineRankedPhysicalProfileCellWitnesses nativePristineRankedProfileCellRequirements
+  intro x boundary suffixCap source tape plans p valid fit hK inst hSize N hModes hGeo hPlaced eq co F L read ref literal
+    finite Cell Claim occurs i cell small
+  let _ : ∀ i : Fin T.card → Bool, NeZero (p i).side := inst
+  let _ : ∀ i : Fin T.card → Bool, Fintype (F i) := finite
+  by_cases hOccurs : occurs i
+  · exact attained i hOccurs cell small
+  · have hZero (neg : Bool) : cell.eval (literal neg i) = 0 := by
+      let Reader := read (Qubits width → ℂ) i
+      let evaluate (r : Reader) := cell.eval r
+      let blank : Reader := fun _ _ _ _ _ _ _ _ _ => 0
+      have hNone : literal neg i = blank := protocolNativePristineRankedProfileRawReader_empty (S := S) front prior V source b lam C P suffixCap boundary
+        (p i) (hK i) (hSize i) reference width T f majority q word neg i hOccurs
+      have hBlank : evaluate blank = 0 := rfl
+      exact (congrArg evaluate hNone).trans hBlank
+    have hRef (right : Bool) : 0 ≤ (2 : ℝ)^T.card * cell.eval (ref i right) := by
+      apply mul_nonneg (by positivity)
+      rcases cell with ⟨bg,full,outside,raw,outTags,unchecked,tail,s,tags⟩
+      exact nativeSourcePristineGraphReferenceReader_nonneg (S := S) P (p i) (N i) (K lam C) (M lam C) (hK i) (hSize i)
+        (hModes i) (fun _ => default) reference (fun _ => 0) T f right bg full outside raw outTags unchecked tail s tags
+    exact ⟨OriginalPristineProfileCellBounds.of_rejected (fun neg => cell.eval (literal neg i)) target error _ _ hZero
+      (hRef false) (hRef true)⟩
 
 end QSampVerif.HNTest.NativeMeasurement
