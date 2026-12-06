@@ -85,8 +85,10 @@ theorem originalCCZForestPureKet_tree (past : ℕ) (member : R.Member)
 
 /-- All tree-exterior factors are unchanged under changes to the current
 tree's original physical bank. -/
-theorem originalCCZForestTreeExternalKet_away
-    (hRoster : B.roster = R.roster) (past : ℕ) (member : R.Member)
+theorem originalCCZForestTreeExternalKet_away_of_disjoint
+    (hDisjoint : ∀ i j : R.Roots, i ≠ j →
+      Disjoint (Set.range (R.originalCCZReplayBlock B hJobs i).place)
+        (Set.range (R.originalCCZReplayBlock B hJobs j).place)) (past : ℕ) (member : R.Member)
     (gates reports : ℕ) (hSlots : ∀ k : PreparationTreeKind,6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
     (clear : R.Clear) (pad : R.PadTable lam C) (order : TargetCCZIndex lam C → Fin 3 → Bool)
     (fresh : Fresh v lam ambient C)
@@ -105,7 +107,7 @@ theorem originalCCZForestTreeExternalKet_away
     have hne : i ≠ j := by simpa using hi
     let P := R.originalCCZReplayBlock B hJobs i
     have hTogether (a : Fin ambient) (ha : a ∈ Set.range P.place) : x a = y a :=
-      h a (fun hj => Set.disjoint_left.mp (R.originalCCZReplayBlock_disjoint B hJobs hRoster hne) ha hj)
+      h a (fun hj => Set.disjoint_left.mp (hDisjoint i j hne) ha hj)
     apply congrArg₂ (· * ·)
     · exact P.originalArbitraryFrontier_owned (member i) gates reports B.keyDigits hSlots
         (R.originalCCZForestPaddedColumns member clear pad i) (R.originalCCZTreePrefix past i) (R.originalCCZTreeRest past i) x y hTogether
@@ -121,5 +123,23 @@ theorem originalCCZForestTreeExternalKet_away
     funext r p
     apply congrArg packetBit
     exact h _ (fun hh => Set.disjoint_left.mp (hFresh j) ⟨_,rfl⟩ hh)
+
+/-- All other original forest rows are supported outside this root's
+physical bank. -/
+theorem originalCCZForestTreeExternalKet_away
+    (hRoster : B.roster = R.roster) (past : ℕ) (member : R.Member)
+    (gates reports : ℕ) (hSlots : ∀ k : PreparationTreeKind,6*k.resourceRows v ≤ gates ∧ 3*k.resourceRows v ≤ reports)
+    (clear : R.Clear) (pad : R.PadTable lam C) (order : TargetCCZIndex lam C → Fin 3 → Bool)
+    (fresh : Fresh v lam ambient C)
+    (hFresh : ∀ j : R.Roots, Disjoint (Set.range fresh) (Set.range (R.originalCCZReplayBlock B hJobs j).place))
+    (retired : R.Roots → QState ambient) (blank : QState ambient)
+    (hRetired : ∀ i : R.Roots, (R.originalCCZReplayBlock B hJobs i).TreeResidueSupported (member i)
+      (R.originalCCZTreePrefix past i) (retired i)) (j : R.Roots)
+    (hBlank : SupportedAwayFrom (Set.range (R.originalCCZReplayBlock B hJobs j).place) blank) :
+    SupportedAwayFrom (Set.range (R.originalCCZReplayBlock B hJobs j).place)
+      (R.originalCCZForestTreeExternalKet B hJobs past member gates reports hSlots clear pad order fresh retired blank j) :=
+  R.originalCCZForestTreeExternalKet_away_of_disjoint B hJobs
+    (fun _ _ hne => R.originalCCZReplayBlock_disjoint B hJobs hRoster hne)
+    past member gates reports hSlots clear pad order fresh hFresh retired blank hRetired j hBlank
 
 end QSampVerif.TriorthogonalCCZ.NativeCCZRun

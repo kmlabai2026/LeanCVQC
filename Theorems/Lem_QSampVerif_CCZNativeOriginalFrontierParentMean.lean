@@ -50,6 +50,36 @@ private abbrev Raw (v : ℕ) := (Fin 14 → UseBankReports v) ×
     (OriginalDecoderRemaining 0 → BellRecord v)) ×
   (OriginalDecoderInactiveSlot → Report v) × SyndromeRetiredBank v
 
+/-- Average the original unused pads with a fixed physical ciphertext
+chart and an arbitrary coherent outside column. -/
+theorem originalNodeUnopenedParent_mean {n : ℕ}
+    (split : Fin 8 ≃ Fin 4 ⊕ Fin 4) (tr : Fin 4 ≃ Bool × Fin 2) (raw : Raw v)
+    (G : Matrix (Qubits n) (RegisterBasis v 3 × P.Passive node member) ℂ)
+    (π : Equiv.Perm (Positions v)) (opened : OriginalNodeOpenedKeys v) (order : Fin 14 → Fin 3 → Bool)
+    (parent : RegisterBasis v 3 → ℂ) (out : QState ambient)
+    (hOut : SupportedAwayFrom (Set.range (P.fullBankPlace node member)) out) :
+    let E := originalNodeKeyTapeEquiv node member tr
+    let B := P.fullNodeBankBasis node member
+    let M := P.originalNodeRetiredParentAmbient node member split tr raw G
+    let D (i : Inactive v) := P.originalNodeRetiredParentInactiveDiagonal node member split tr raw (normalizedBasisForFrontier i)
+    let state (x : Qubits ambient) := parent (fun j => P.decoderPacketReport x (node.retainedPacket member j)) * out x
+    let z (k : OriginalNodeUnopenedKeys v) (a : RegisterBasis v 3 × P.Passive node member) :=
+      parent a.1 * (P.originalNodePreparedInactiveColumn node member π (E.symm (opened,k)).1 order a.2 * out (B.symm (0,a.2.2)))
+    (Fintype.card (OriginalNodeUnopenedKeys v) : ℂ)⁻¹ • (∑ k : OriginalNodeUnopenedKeys v, amplitudeDensity (G *ᵥ z k)) =
+      ∑ i : Inactive v, amplitudeDensity ((M * D i) *ᵥ state) := by
+  intro E B M D state z
+  let χ (x : AmbientPacketReference (P.fullBankPlace node member)) := out (B.symm (0,x))
+  have hAvg := P.originalNodePreparedInactive_parentAverage node member tr π opened order parent χ G
+  refine hAvg.trans ?_
+  apply Finset.sum_congr rfl
+  intro i _
+  apply congrArg amplitudeDensity
+  refine Eq.trans (inactiveCoordinate_basis_mulVec G i (fun x => parent x.1 * χ x.2)) ?_
+  rw [P.originalNodeRetiredParentAmbient_absorb node member split tr raw G parent (normalizedBasisForFrontier i) out hOut]
+  apply congrArg (G *ᵥ ·)
+  funext x
+  exact mul_left_comm _ _ _
+
 /-- At the original child-first cut, the actual unopened key
 expectation advances the frontier under a common family of ambient
 ciphertext operations indexed by the original retired basis words. -/

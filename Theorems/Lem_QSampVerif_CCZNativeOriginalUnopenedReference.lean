@@ -112,6 +112,30 @@ private abbrev Outside := AmbientPacketReference (P.fullBankPlace node member)
 
 attribute [local irreducible] nativePacketUniformReference liveReference amplitudeDensity
 
+/-- The actual inactive prepared column uses only the unopened half
+of the original node pad record. -/
+theorem originalNodePreparedInactiveColumn_opened_eq
+    (split : Fin 4 ≃ Bool × Fin 2) (π : Equiv.Perm (Positions v))
+    (p o : OriginalNodeOpenedKeys v) (u : OriginalNodeUnopenedKeys v) (order : Fin 14 → Fin 3 → Bool)
+    (r : P.OriginalNodePassiveSpectators node member) :
+    let E := originalNodeKeyTapeEquiv node member split
+    P.originalNodePreparedInactiveColumn node member π (E.symm (p,u)).1 order r =
+      P.originalNodePreparedInactiveColumn node member π (E.symm (o,u)).1 order r := by
+  intro E
+  let F (a : OriginalNodeOpenedKeys v) (i : Fin 14) (g : Fin 3) (e : GadgetMemberEndpoint 2) :=
+    (E.symm (a,u)).1 (CCZNodeAuxPacket.gadget i g ((!(member node i g),e.1),e.2))
+  have hF (a : OriginalNodeOpenedKeys v) : F a = u :=
+    congrArg Prod.snd (E.apply_symm_apply (a,u))
+  have he (i : Fin 14) (g : Fin 3) : F p i g = F o i g :=
+    congrArg (fun k => k i g) ((hF p).trans (hF o).symm)
+  unfold originalNodePreparedInactiveColumn originalNodeInactive
+  apply Finset.prod_congr rfl
+  intro i _
+  apply Finset.prod_congr rfl
+  intro g _
+  exact congrArg (fun key => indexedCipherColumn π key
+    (decoratedRoutedMember (xor (!(member node i g)) (order i g)) 0 1) (r.1 i g)) (he i g)
+
 /-- The original unopened pad keys average to the same normalized
 inactive register for every secret permutation and order table.
 The actual remaining coherent exterior is preserved. -/
