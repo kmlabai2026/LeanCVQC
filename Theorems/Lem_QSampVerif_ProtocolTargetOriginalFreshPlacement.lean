@@ -135,6 +135,24 @@ private theorem targetOriginalFreshWire_injective :
 def targetOriginalFreshPacketPlacement : TargetOriginalFreshPacket lam C × Fin (3*7^V lam C) ↪ Fin ambient :=
   ⟨(B.selectedPhysicalInput R hJobs hDepth s).originalFreshWire,targetOriginalFreshWire_injective B R hJobs hRoster hDepth s⟩
 
+/-- The target's unconsumed zero, H and CCZ supply addresses are
+independent of the original foreground CCZ state. -/
+theorem targetOriginalFreshPacketPlacement_eq_of_state (t : NativeCCZKeyState (V lam C)) :
+    targetOriginalFreshPacketPlacement B R hJobs hRoster hDepth s =
+      targetOriginalFreshPacketPlacement B R hJobs hRoster hDepth t := by
+  apply Function.Embedding.ext
+  rintro ⟨(q|⟨i,b⟩)|⟨i,p⟩,u⟩
+  · rfl
+  · let H := (targetHadamardResourceAddress (V lam C) (D lam C) lam C i.val
+      (targetHadamardOperand i) (targetHadamardOperand_gate i)).trans B.place
+    have hS : (B.selectedPhysicalInput R hJobs hDepth s).hadamard i = H :=
+      B.selectedPhysicalInput_hadamard R hJobs hDepth s i.val (targetHadamardOperand i) (targetHadamardOperand_gate i)
+    have hT : (B.selectedPhysicalInput R hJobs hDepth t).hadamard i = H :=
+      B.selectedPhysicalInput_hadamard R hJobs hDepth t i.val (targetHadamardOperand i) (targetHadamardOperand_gate i)
+    exact congrFun (hS.trans hT.symm) (finTwoEquiv.symm b,u)
+  · exact congrFun ((B.selectedPhysicalInput_ccz R hJobs hDepth s i).2.trans
+      (B.selectedPhysicalInput_ccz R hJobs hDepth t i).2.symm) (p,u)
+
 /-- Every unopened target packet is physically outside every original Section 10 tree bank. -/
 theorem targetOriginalFreshPacketPlacement_disjoint (j : Fin (cczRootJobIndices R.jobs).length) :
     Disjoint (Set.range (targetOriginalFreshPacketPlacement B R hJobs hRoster hDepth s))

@@ -39,7 +39,7 @@ private theorem originalCCZFrontierPackets_complete {d : ℕ} (hDepth : 0 < d) (
 
 variable {v depth ambient : ℕ} (R : NativeCCZRun v depth ambient)
 
-private theorem originalCCZTreePrefix_complete (j : Fin (cczRootJobIndices R.jobs).length) :
+theorem originalCCZTreePrefix_complete (j : Fin (cczRootJobIndices R.jobs).length) :
     R.originalCCZTreePrefix R.nodes j = cczTreeNodeOrder depth := by
   let n := cczDistillationNodes depth
   have h : (j.val+1)*n ≤ R.nodes := Nat.mul_le_mul_right n (Nat.succ_le_of_lt j.isLt)
