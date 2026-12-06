@@ -22,7 +22,9 @@ def originalRSPGraphSeed (plans : List MBQCCopyPlan) (log : RSPAttemptLog) (tape
   let keys := rspMBQCKeyList log m (mbqcKeyTape tape bits m)
   (fun i => keys.getD i.val (0,0),fun i => tape.getD (bits+4*m+i.val) false)
 
-private theorem originalRSPGraphSeed_keyList (plans : List MBQCCopyPlan) (log : RSPAttemptLog) (tape : Str) (bits : ℕ) :
+/-- The complete original seed replays the same literal chronological
+long-key list as the retained source log and graph pad tape. -/
+theorem originalRSPGraphSeed_keyList (plans : List MBQCCopyPlan) (log : RSPAttemptLog) (tape : Str) (bits : ℕ) :
     let m := mbqcPlanVertices plans
     List.ofFn (originalRSPGraphSeed plans log tape bits).1 = rspMBQCKeyList log m (mbqcKeyTape tape bits m) := by
   intro m
