@@ -76,12 +76,6 @@ def ProtocolOriginalCCZHonestTail {S : QFHEScheme} {b : ℕ} {front beforeCCZ V 
             (protocolCCZDistillationRounds lam C+(targetReadRounds lam C).length) tr initial =
               bornWeight decorated * compiledTargetLaw lam C sample
 
-private theorem protocolCCZRecordedKeys_cap (S : QFHEScheme) (A B : ClassicalVerifier) (h : A.msgBound = B.msgBound)
-    (lam : ℕ) (C : TargetCircuit) (boundary : ℕ) (tape : Str) (tr : Transcript) (p : RSPPublicSetup) :
-    protocolCCZRecordedKeys S A lam C boundary tape tr p = protocolCCZRecordedKeys S B lam C boundary tape tr p := by
-  unfold protocolCCZRecordedKeys mbqcTerminalKeyAt MBQCCopyLayout.replay
-  simp only [h]
-
 private theorem enlargedWorkspaceMask_zero {n p q width : ℕ} (size : n+p+q = width)
     (mask : Qubits (n+p)) (hCore : ∀ j : Fin (n+p), j.val < n → mask j = false) :
     let enlarged : Qubits width := size ▸ Fin.addCases mask (fun _ : Fin q => false)

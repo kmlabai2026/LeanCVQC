@@ -117,6 +117,13 @@ noncomputable def protocolCCZRecordedKeys (S : QFHEScheme) (V : ClassicalVerifie
   let first := sourceRounds+mbqcPlanEdgeRounds plans
   (List.range (copies.map MBQCVerifierCopy.terminalRounds).sum).map (mbqcTerminalKeyAt first copies keys masks V x tr)
 
+/-- Matching clipping limits give the same original terminal key records. -/
+theorem protocolCCZRecordedKeys_cap (S : QFHEScheme) (A B : ClassicalVerifier) (h : A.msgBound = B.msgBound)
+    (lam : ℕ) (C : TargetCircuit) (boundary : ℕ) (tape : Str) (tr : List (Str × Str)) (p : RSPPublicSetup) :
+    protocolCCZRecordedKeys S A lam C boundary tape tr p = protocolCCZRecordedKeys S B lam C boundary tape tr p := by
+  unfold protocolCCZRecordedKeys mbqcTerminalKeyAt MBQCCopyLayout.replay
+  simp only [h]
+
 /-- Terminal pads depend only on the completed preparation transcript. -/
 theorem protocolCCZRecordedKeys_take (S : QFHEScheme) (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit)
     (boundary : ℕ) (tape : Str) (tr : List (Str × Str)) (p : RSPPublicSetup) (stop : ℕ) :

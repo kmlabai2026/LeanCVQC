@@ -22,6 +22,27 @@ private theorem verifierCopies_terminalSizes (sourceRounds : ℕ) (plans : List 
     rw [mbqcVerifierCopies_at 0 0 sourceRounds plans j hj]
     rfl
 
+/-- The preparation clock includes every original terminal key row. -/
+theorem protocolCCZRecordedKeys_takeFront {S : QFHEScheme} {b : ℕ}
+    {suffix setup offset config encodeSource : Str → Str}
+    {family : ℕ → TargetCircuit → PublicSource} {front : ClassicalVerifier}
+    (hFront : ProtocolPreparationFrontSpec S b suffix front setup offset config encodeSource family)
+    (V : ClassicalVerifier) (lam : ℕ) (C : TargetCircuit) (tape : Str) (tr : List (Str × Str)) :
+    let x := commonInput lam C
+    let boundary := (offset x).length
+    let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length
+      (protocolRosterPlansFromTape lam C boundary tape)
+    protocolCCZRecordedKeys S V lam C boundary tape (tr.take (front.rounds x)) p =
+      protocolCCZRecordedKeys S V lam C boundary tape tr p := by
+  intro x boundary p
+  let plans := protocolRosterPlansFromTape lam C boundary tape
+  have hRounds := (hFront lam C tape).2.2.2.2.2.2.1
+  change front.rounds x = 2*rspAttemptCount p.calibration p.modes.length p.defect+1+
+    mbqcPlanEdgeRounds plans+((protocolPreparationGeometry lam C).map MBQCDimensions.terminalRounds).sum at hRounds
+  apply protocolCCZRecordedKeys_take
+  rw [verifierCopies_terminalSizes,protocolRosterPlansFromTape_geometry]
+  exact hRounds.ge
+
 /-- The accepted original preparation verdict certifies the exact source
 reports and the complete terminal record interval. -/
 private theorem acceptedPreparationHandoffFacts {S : QFHEScheme} {b : ℕ}
@@ -143,20 +164,15 @@ theorem protocolCCZBank_takeFront {S : QFHEScheme} {b : ℕ}
     bank (V.view x tape past) = bank (V.view x tape tr) := by
   intro x plans cut past hGeo hBase hWires hLen hPass
   let p := protocolPreparationFrontSetup (family lam C) b lam C (suffix x).length plans
-  let sourceRounds := 2*rspAttemptCount p.calibration p.modes.length p.defect+1
-  let copies := mbqcVerifierCopies 0 0 sourceRounds plans
   have hPast : past.length = cut := by
     change (tr.take cut).length = cut
     rw [List.length_take,Nat.min_eq_left hLen]
   have hPass' : (front.output (front.view x tape (past.take cut))).isSome = true := by
     rw [List.take_of_length_le hPast.le]
     exact hPass
-  have hFit : sourceRounds+mbqcPlanEdgeRounds plans+(copies.map MBQCVerifierCopy.terminalRounds).sum ≤ cut := by
-    obtain ⟨_,_,_,_,h⟩ := acceptedPreparationHandoffFacts hFront hCap lam C tape past (show cut ≤ past.length from hPast.ge) hPass'
-    exact h.trans_eq hPast
   have hKeys : protocolCCZRecordedKeys S V lam C (offset x).length tape past p =
       protocolCCZRecordedKeys S V lam C (offset x).length tape tr p :=
-    protocolCCZRecordedKeys_take S V lam C (offset x).length tape tr p cut hFit
+    protocolCCZRecordedKeys_takeFront hFront V lam C tape tr
   obtain ⟨_,hSmall⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C tape past base ambient
     hGeo hBase hWires hPast.ge hPass'
   obtain ⟨_,hFull⟩ := protocolCCZBank_fromAcceptedFront hFront hAuth hCap lam C tape tr base ambient hGeo hBase hWires hLen hPass
