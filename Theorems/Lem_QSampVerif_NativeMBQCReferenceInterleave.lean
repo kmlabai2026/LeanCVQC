@@ -13,7 +13,8 @@ noncomputable section
 
 private abbrev W := Fin 1 → ZMod 2
 
-private theorem refMass_complete_outer {I A B C : Type*} [Fintype I] [Fintype A] [Fintype B] [DecidableEq B] [Fintype C]
+/-- A complete outer Kraus instrument preserves the input reference mass. -/
+theorem refMass_complete_outer {I A B C : Type*} [Fintype I] [Fintype A] [Fintype B] [DecidableEq B] [Fintype C]
     (Ω : Matrix A A ℂ) (K : Matrix B A ℂ) (M : I → Matrix C B ℂ) (hM : (∑ i, (M i)ᴴ * M i) = 1) :
     (∑ i, refMass Ω (M i * K)) = refMass Ω K := by
   let X := K * Ω * Kᴴ

@@ -64,6 +64,47 @@ theorem nativeSourceCrossLinear_majorityTape {r : ℕ} [NeZero r] {B C I : Type*
   rw [hComp,hTape]
   simp only [map_smul,map_sum,run,nativeSourceComputationCross_conjugate,op,weight,A,Q,qOf,smul_smul,smul_eq_mul]
 
+private theorem nativeSourceCrossLinear_realScale {A B I : Type*} [Fintype A] [Fintype I]
+    (c : ℝ) (K L : I → Matrix B A ℂ) (ρ : Matrix A A ℂ) :
+    nativeSourceCrossLinear (fun i => (c : ℂ) • K i) (fun i => (c : ℂ) • L i) ρ =
+      ((c^2 : ℝ) : ℂ) • nativeSourceCrossLinear K L ρ := by
+  have hConj : star (c : ℂ) = (c : ℂ) := Complex.conj_ofReal c
+  simp only [nativeSourceCrossLinear_apply,Matrix.conjTranspose_smul,hConj,
+    Matrix.mul_smul,Matrix.smul_mul,smul_smul,pow_two,Complex.ofReal_mul,Finset.smul_sum]
+
+/-- Put the padded minority probability into both physical source arms.
+The remaining scalar is only the common Pauli sign, so each signed raw
+record can use the normalized Fourier budgets of the two arms. -/
+theorem nativeSourceCrossLinear_majorityTape_normalized {r : ℕ} [NeZero r] {B C I : Type*}
+    [Fintype B] [DecidableEq B] [Fintype I]
+    (marks : Finset (RSPTagVertex r)) (s : RSPTagVertex r → Bool) (label : RSPTagVertex r → Axis × Bool)
+    (K L : I → Matrix C ((RSPTagVertex r → Bool) × B) ℂ) (ρ : Matrix B B ℂ)
+    (t : ℕ) (ht : tagMinority marks s ≤ t) :
+    let U := nativeSourceMinoritySites r marks s
+    let hU : U.card ≤ t := (nativeSourceMinoritySites_card r marks s).trans_le ht
+    let qOf (tape : Fin t → Fin 4) := (minorityOrientationTape U hU tape).1
+    let Q (tape : Fin t → Fin 4) := orientationPauliProduct fun v => if h : v ∈ U then qOf tape ⟨v,h⟩ else 0
+    let scale : ℝ := (2 : ℝ)^U.card / (2 : ℝ)^t
+    let sign (tape : Fin t → Fin 4) := ∏ i : U, orientationPauliSign (qOf tape i)
+    let op (M : I → Matrix C ((RSPTagVertex r → Bool) × B) ℂ) (tape : Fin t → Fin 4) :=
+      fun p => ((Real.sqrt scale : ℝ) : ℂ) • (M p * (Q tape ⊗ₖ (1 : Matrix B B ℂ)))
+    let comp := orientationProduct fun v => orientedSourceTagState (s v) (label v)
+    let A := orientationProduct (nativeSourceMajorityComputation r marks s label)
+    nativeSourceCrossLinear K L (comp ⊗ₖ ρ) =
+      ((2 : ℂ)^t * ((4 : ℂ)^t)⁻¹) • ∑ tape : Fin t → Fin 4, sign tape •
+        nativeSourceCrossLinear (op K tape) (op L tape) (A ⊗ₖ ρ) := by
+  intro U hU qOf Q scale sign op comp A
+  have hScale : 0 ≤ scale := by unfold scale; positivity
+  rw [nativeSourceCrossLinear_majorityTape marks s label K L ρ t ht,smul_smul]
+  apply congrArg (_ • ·)
+  apply Finset.sum_congr rfl
+  intro tape _
+  simp only [op,nativeSourceCrossLinear_realScale,Real.sq_sqrt hScale]
+  have hCast : (scale : ℂ) = (2 : ℂ)^U.card / (2 : ℂ)^t := by
+    simp only [scale,Complex.ofReal_div,Complex.ofReal_pow,Complex.ofReal_ofNat]
+  rw [hCast,smul_smul,mul_comm]
+  rfl
+
 end
 
 end QSampVerif.HNTest.NativeLabel
