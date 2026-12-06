@@ -1,5 +1,6 @@
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalMarkedSlotEmbeddings
 import Theorems.Lem_QSampVerif_NativeMBQCOriginalSourcePrefixGeometry
+import Theorems.Lem_QSampVerif_NativeMBQCOriginalMarkedDescriptions
 
 set_option autoImplicit false
 set_option maxHeartbeats 3800000
@@ -223,6 +224,75 @@ theorem mbqcOriginalRosterSourceFourierSide_geometry {p q : List MBQCCopyPlan} {
   intro E B M hE hJ hRect ν u v
   exact ⟨mbqcOriginalMarkedLabelEquiv_fourier I J B K L hRect ν,
     mbqcOriginalRosterSourceCharge_geometry h I J equatorP compP equatorQ compQ ν hE hJ⟩
+
+/-- The same original long key, indexed by chronological vertex
+ordinal, has the same marked descriptions in both ranked rosters. -/
+theorem mbqcOriginalRosterSourceDescriptions_geometry {p q : List MBQCCopyPlan} {e z e' z' : ℕ}
+    (h : p.map MBQCCopyPlan.dimensions = q.map MBQCCopyPlan.dimensions)
+    (I : Fin e ≃ Fin e') (J : Fin z ≃ Fin z')
+    (equatorP : Fin e ↪ Vertices p 0) (compP : Fin z ↪ Vertices p 0)
+    (equatorQ : Fin e' ↪ Vertices q 0) (compQ : Fin z' ↪ Vertices q 0) :
+    let E := Equiv.sigmaCongr (mbqcOriginalRosterGeometryCopies h) (mbqcOriginalRosterGeometryVertex h 0)
+    let F : Fin (mbqcPlanVertices p) ≃ Fin (mbqcPlanVertices q) := finCongr (congrArg mbqcVertexCount h)
+    (∀ i, equatorQ (I i) = E (equatorP i)) →
+    (∀ i, compQ (J i) = E (compP i)) →
+    ∀ key : Fin (mbqcPlanVertices p) → MBQCPadWord.Key,
+    mbqcOriginalRosterSourceDescriptions equatorQ compQ ((mbqcOriginalRosterInputKeysEquiv q).symm (key ∘ F.symm)) =
+      mbqcOriginalMarkedLabelEquiv I J (mbqcOriginalRosterSourceDescriptions equatorP compP
+        ((mbqcOriginalRosterInputKeysEquiv p).symm key)) := by
+  intro E F hEquator hComp key
+  let left := (mbqcOriginalRosterInputKeysEquiv p).symm key
+  let right := (mbqcOriginalRosterInputKeysEquiv q).symm (key ∘ F.symm)
+  have hAt (v : Vertices p 0) : right (E v).1 (E v).2 = left v.1 v.2 := by
+    have hOrder : mbqcOriginalRosterVertexOrder q (E v) = F (mbqcOriginalRosterVertexOrder p v) :=
+      mbqcOriginalRosterVertexOrder_geometry h v.1 v.2
+    change key (F.symm (mbqcOriginalRosterVertexOrder q (E v))) = key (mbqcOriginalRosterVertexOrder p v)
+    rw [hOrder]
+    exact congrArg key (F.symm_apply_apply _)
+  apply Prod.ext
+  · funext i
+    obtain ⟨j,rfl⟩ := I.surjective i
+    change equatorPadExponent (right (equatorQ (I j)).1 (equatorQ (I j)).2).1 (right (equatorQ (I j)).1 (equatorQ (I j)).2).2 =
+      equatorPadExponent (left (equatorP (I.symm (I j))).1 (equatorP (I.symm (I j))).2).1
+        (left (equatorP (I.symm (I j))).1 (equatorP (I.symm (I j))).2).2
+    rw [hEquator,Equiv.symm_apply_apply,hAt]
+  · funext i
+    obtain ⟨j,rfl⟩ := J.surjective i
+    change (right (compQ (J j)).1 (compQ (J j)).2).1 = (left (compP (J.symm (J j))).1 (compP (J.symm (J j))).2).1
+    rw [hComp,Equiv.symm_apply_apply,hAt]
+
+/-- Agreement of the physical source coefficients at every original
+long key determines their equality on the entire marked Fourier
+chart, with the corresponding physical basis transport. -/
+theorem mbqcOriginalRosterSourceCoefficient_geometry {p q : List MBQCCopyPlan} {n e z e' z' : ℕ} {S : Type*}
+    (h : p.map MBQCCopyPlan.dimensions = q.map MBQCCopyPlan.dimensions)
+    (I : Fin e ≃ Fin e') (J : Fin z ≃ Fin z')
+    (equatorP : Fin e ↪ Vertices p 0) (compP : Fin z ↪ Vertices p 0)
+    (equatorQ : Fin e' ↪ Vertices q 0) (compQ : Fin z' ↪ Vertices q 0)
+    (K : Labels e z → Matrix (Qubits n) (MBQCOriginalRosterBasis p S 0) ℂ)
+    (L : Labels e' z' → Matrix (Qubits n) (MBQCOriginalRosterBasis q S 0) ℂ) :
+    let E := Equiv.sigmaCongr (mbqcOriginalRosterGeometryCopies h) (mbqcOriginalRosterGeometryVertex h 0)
+    let F : Fin (mbqcPlanVertices p) ≃ Fin (mbqcPlanVertices q) := finCongr (congrArg mbqcVertexCount h)
+    let B := mbqcOriginalRosterGeometryBasis h S 0
+    let pWord (key : Fin (mbqcPlanVertices p) → MBQCPadWord.Key) :=
+      mbqcOriginalRosterSourceDescriptions equatorP compP ((mbqcOriginalRosterInputKeysEquiv p).symm key)
+    let qWord (key : Fin (mbqcPlanVertices p) → MBQCPadWord.Key) :=
+      mbqcOriginalRosterSourceDescriptions equatorQ compQ ((mbqcOriginalRosterInputKeysEquiv q).symm (key ∘ F.symm))
+    (∀ i, equatorQ (I i) = E (equatorP i)) →
+    (∀ i, compQ (J i) = E (compP i)) →
+    (∀ key, K (pWord key) = (L (qWord key)).submatrix id B) →
+    ∀ ν, K ν = (L (mbqcOriginalMarkedLabelEquiv I J ν)).submatrix id B := by
+  intro E F B pWord qWord hEquator hComp hOperator ν
+  obtain ⟨book,hBook⟩ := mbqcOriginalRosterSourceDescriptions_surjective equatorP compP ν
+  let key := mbqcOriginalRosterInputKeysEquiv p book
+  have hp : pWord key = ν := by
+    unfold pWord key
+    rwa [Equiv.symm_apply_apply]
+  have hq : qWord key = mbqcOriginalMarkedLabelEquiv I J (pWord key) :=
+    mbqcOriginalRosterSourceDescriptions_geometry h I J equatorP compP equatorQ compQ hEquator hComp key
+  have hMatch := hOperator key
+  rw [hq,hp] at hMatch
+  exact hMatch
 
 end
 

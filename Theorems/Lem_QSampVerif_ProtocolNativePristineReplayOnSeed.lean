@@ -17,6 +17,34 @@ private abbrev RawArm (n r : ℕ) (I : Fin (r*r) → Type) :=
   (∀ i : Fin (r*r), Qubits 9 ⊕ (I i × Qubits 9)) ×
     ({j : Fin (nativeSourceWidth n (r*r)) // j ∉ Set.range (nativeSourceLiveCore n (r*r))} → Bool)
 
+/-- A rejected original source score removes the complete physical
+branch, including every marked sector and later graph pad tape. -/
+theorem protocolNativePristinePhysicalSourceBranch_zero_of_score {S : QFHEScheme}
+    {O : Type*} [Fintype O] [DecidableEq O]
+    (front prior V : ClassicalVerifier) (P : Prover) (lam : ℕ) (C : TargetCircuit)
+    (p : RSPPublicSetup) [NeZero p.side] (N : ℕ)
+    (plans : List MBQCCopyPlan) (hFit : mbqcPlanVertices plans ≤ p.side*p.side)
+    (later : Str) (decode : Str → Option O) (weight : O → ℝ) (t : ℕ) (q : Fin t → Fin 4)
+    (pick : ℕ → Bool) (marks : Finset (RSPTagVertex p.side))
+    (hFull : (rspSourceKeepWindows pick (p.side*p.side) N).before.length = p.side*p.side)
+    (modes : Fin (rspSourceKeepWindows pick (p.side*p.side) N).before.length → Option SourceDefectFamily)
+    (hMarked : ∀ i, (modes i).isSome = true ↔ (nativeSourcePristineRetainedOrder pick hFull).symm i ∈ marks)
+    (path : NativeSourceLowFixedPath P S p.security p.depth (rspSourceKeepWindows pick (p.side*p.side) N) modes)
+    (hKeep : p.side*p.side ≤ (path.log (p.side*p.side)).retained.length) (copied : Fin (p.side*p.side) → Bool)
+    (tags : Fin (NativeSourceCheckedCount p.side marks) → RSPTagPairLabel)
+    (log : RSPAttemptLog) (ρ : Matrix (Qubits P.n) (Qubits P.n) ℂ)
+    (hScore : rspAttemptChecks p.calibration p.defect p.modes.length log = false) :
+    protocolNativePristinePhysicalSourceBranch front prior V P lam C p N plans hFit later decode weight t q
+      pick marks hFull modes hMarked path hKeep copied tags log ρ = 0 := by
+  unfold protocolNativePristinePhysicalSourceBranch
+  dsimp only
+  split
+  · split
+    · rw [hScore]
+      rfl
+    · rfl
+  · rfl
+
 /-- An admitted original source branch is read on the authenticated
 representative of its own long graph seed. The two physical source
 arms use the same witness, checked tags, and original graph observer. -/

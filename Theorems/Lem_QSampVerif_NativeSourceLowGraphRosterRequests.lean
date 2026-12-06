@@ -1,4 +1,5 @@
 import Theorems.Lem_QSampVerif_NativeSourceLowGraphReticketOperators
+import Theorems.Lem_QSampVerif_NativeSourceComputationReplayGuard
 
 set_option autoImplicit false
 set_option maxHeartbeats 1700000
@@ -6,7 +7,7 @@ set_option maxHeartbeats 1700000
 namespace QSampVerif.HNTest.NativeLabel
 
 open QAlgorithms QAlgorithms.Complexity
-open NativeMeasurement
+open NativeMeasurement NativeLabel.MarkedSourcePrepass
 open scoped Classical
 
 /-- At a common original source clock, the test request uses the same
@@ -196,6 +197,61 @@ theorem reticketGraphRoster_orientationPathOperator {S : QFHEScheme} {κ L bits 
   change op (L.withFreshLabels request b) = op L at h
   rw [hReplay] at h
   exact h.symm
+
+/-- The original source score and public Bell question are common
+across the full ranked rosters of one raw source cell. The sampled
+test requests and raw test openings are independent of graph modes. -/
+theorem reticketGraphRoster_score_bellQuestion {S : QFHEScheme} {κ L bits N m r : ℕ}
+    (P : Prover) (calibration defect : ℕ) (leftModes rightModes : List RSPComputationMode)
+    (coins : ℕ → RSPAttemptCoins S κ L bits) (K : ℕ)
+    (hLen : leftModes.length = rightModes.length) :
+    let pick := rspIndexedChoice calibration leftModes.length defect coins
+    let windows := rspSourceKeepWindows pick K N
+    ∀ {family : Fin windows.before.length → Option SourceDefectFamily}
+      (path : NativeSourceLowFixedPath P S κ L windows family) (hSlots : m ≤ windows.before.length),
+    let hFit : m ≤ (rspKeptIndices pick K N).length :=
+      hSlots.trans (by rw [← (rspSourceKeepWindows_spec pick K N).1,List.length_map])
+    let site := originalGraphRetainedAttemptEmbedding pick K N m hFit
+    ∀ (left right : Fin m → Ticket) (a b : ∀ i, NativeSourceLowFreshLabel (family i)),
+    let requestL := rspIndexedRequest calibration defect leftModes (originalGraphReticketCoins site left coins)
+    let requestR := rspIndexedRequest calibration defect rightModes (originalGraphReticketCoins site right coins)
+    let leftLog := (path.withFreshLabels requestL a).log K
+    let rightLog := (path.withFreshLabels requestR b).log K
+    rspAttemptChecks calibration defect K rightLog = rspAttemptChecks calibration defect K leftLog ∧
+      rspVerifierTagMessage r rightLog = rspVerifierTagMessage r leftLog := by
+  intro pick windows family path hSlots hFit site left right a b requestL requestR leftLog rightLog
+  let base := path.withFreshLabels requestL a
+  let cL := originalGraphReticketCoins site left coins
+  let cR := originalGraphReticketCoins site right coins
+  have hPickL : sourceRequestPrepares base.request = pick :=
+    nativeSourceIndexedRequest_prepares calibration defect leftModes cL
+  have hPickR : sourceRequestPrepares requestR = pick := by
+    refine (nativeSourceIndexedRequest_prepares calibration defect rightModes cR).trans ?_
+    funext j
+    unfold pick rspIndexedChoice
+    exact congrArg (fun k => rspChoosePreparation calibration k defect (coins j).keep) hLen.symm
+  have hWindow := rspSourceKeepWindows_spec pick K N
+  have hKeep : windows.before.map Prod.snd = rspKeptIndices (sourceRequestPrepares base.request) K N := by
+    rw [hPickL]
+    exact hWindow.1
+  have hTest (i : ℕ) (hi : sourceRequestPrepares base.request i = false) : base.request i = requestR i := by
+    have hi' : pick i = false := (congrFun hPickL i).symm.trans hi
+    change rspIndexedRequest calibration defect leftModes cL i = rspIndexedRequest calibration defect rightModes cR i
+    apply rspIndexedRequest_eq_of_clockAxis calibration defect leftModes rightModes cL cR i hLen (fun _ => rfl) rfl rfl
+    intro h
+    have hp : pick i = true := h
+    exact Bool.false_ne_true (hi'.symm.trans hp) |>.elim
+  have h := base.withFreshLabels_score_bellQuestion_of_requests calibration defect K N r hWindow.2 hKeep
+    requestR b (hPickL.trans hPickR.symm) hTest
+  have hReplay : base.withFreshLabels requestR b = path.withFreshLabels requestR b := by
+    unfold base withFreshLabels
+    dsimp only
+    rw [Equiv.apply_symm_apply]
+  have hRead := congrArg (fun p : NativeSourceLowFixedPath P S κ L windows family => p.log K) hReplay
+  change rspAttemptChecks calibration defect K ((base.withFreshLabels requestR b).log K) =
+    rspAttemptChecks calibration defect K leftLog ∧ rspVerifierTagMessage r ((base.withFreshLabels requestR b).log K) =
+      rspVerifierTagMessage r leftLog at h
+  simpa only [hRead,rightLog] using h
 
 end NativeSourceLowFixedPath
 

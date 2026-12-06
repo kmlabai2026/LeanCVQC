@@ -113,22 +113,24 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
     let Src := Matrix (Qubits P.n) ((RSPTagVertex r → Bool) × Workspace P.n r) ℂ
     let E := mbqcOriginalRosterInputEquiv plans Ref
     let normalized : Src → Den := protocolNativeGraphSourceEntryCipher plans hSize conjugate pauli minority.card t
-    ∃ (left right : Letters → Raw → Den) (allowL allowR : Letters → Prop) (A B : (Fin m → Axis) → Raw → Src),
+    ∃ (left right : Letters → Raw → Src) (allowL allowR : Letters → Prop) (A B : (Fin m → Axis) → Raw → Src),
       (∀ book : MBQCOriginalRosterKeys plans 0,
         let key := mbqcOriginalRosterInputKeysEquiv plans book
         let axes (j : Fin m) := (nativeSourceComputationKeyAxisReply (mode j) (key j)).1
         (allowL (describe book) ↔ guard key) ∧ (allowR (describe book) ↔ guard key) ∧
-          (∀ z, left (describe book) z = if guard key then normalized (A axes z) else 0) ∧
-          ∀ z, right (describe book) z = if guard key then normalized (B axes z) else 0) ∧
+          (∀ z, left (describe book) z = if guard key then A axes z else 0) ∧
+          ∀ z, right (describe book) z = if guard key then B axes z else 0) ∧
       ∀ (seed : (Fin m → Key) × Qubits m) (u : Unused) (o : O), guard seed.1 →
         let letters := describe ((mbqcOriginalRosterInputKeysEquiv plans).symm seed.1)
+        let leftArm (z : Raw) := normalized (left letters z)
+        let rightArm (z : Raw) := normalized (right letters z)
         protocolNativeGraphSourcePauliOnSeed (S := S) (κ := κ) (L := L) (r := r) (t := t) (I := Index)
           front prior V P lam C stop sourceBits decode o plans hSize (X seed.1 u) marks tags (other seed.1 u) (tail seed.1 u)
           hSmall ψ₀ conjugate q (witness seed) (logs seed) =
         if conjugate then protocolNativeGraphSourcePauliSeedReadout front prior V P.conjugated lam C stop sourceBits r
-          decode o plans (witness seed) (logs seed) E ψ (star (η u)) (left letters) (right letters)
+          decode o plans (witness seed) (logs seed) E ψ (star (η u)) leftArm rightArm
         else protocolNativeGraphSourcePauliSeedReadout front prior V P lam C stop sourceBits r
-          decode o plans (witness seed) (logs seed) E ψ (η u) (left letters) (right letters) := by
+          decode o plans (witness seed) (logs seed) E ψ (η u) leftArm rightArm := by
   intro m pick windows family path hSlot hFull D hD hRequest hSize hFit site mode marked equator comp Letters describe addr
     word Unused guard order ticket answer label request refill hKeep hRefill hSmall witness logs
     input hInput Index X₀ X other tail orientation minority hMinor pauli missing unusedMarked free completion ψ η Ref Raw Den Src E normalized
@@ -141,8 +143,8 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
   obtain ⟨G,allowR,B,hG⟩ := hRight
   let lift (K : Raw → Matrix (Qubits P.n) (Qubits P.n × (NativeSourceUnreadBank (r*r) 0 → Qubits 9)) ℂ) (z : Raw) : Src :=
     (K z).submatrix id (nativeSourceMajorityOperatorBasis P.n r)
-  let left (ν : Letters) (z : Raw) : Den := normalized (lift (F ν) z)
-  let right (ν : Letters) (z : Raw) : Den := normalized (lift (G ν) z)
+  let left (ν : Letters) (z : Raw) : Src := lift (F ν) z
+  let right (ν : Letters) (z : Raw) : Src := lift (G ν) z
   refine ⟨left,right,allowL,allowR,fun a => lift (A a),fun a => lift (B a),?_,?_⟩
   · intro book key axes
     have hf := hF book
@@ -154,15 +156,15 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
       by_cases h : guard key
       · rw [if_pos h,if_pos h]
       · rw [if_neg h,if_neg h]
-        exact protocolNativeGraphSourceEntryCipher_zero plans hSize conjugate pauli minority.card t
+        rfl
     · intro z
       unfold right
       rw [hg.2.2]
       by_cases h : guard key
       · rw [if_pos h,if_pos h]
       · rw [if_neg h,if_neg h]
-        exact protocolNativeGraphSourceEntryCipher_zero plans hSize conjugate pauli minority.card t
-  intro seed unused o hGuard letters
+        rfl
+  intro seed unused o hGuard letters leftArm rightArm
   let key := seed.1
   let book := (mbqcOriginalRosterInputKeysEquiv plans).symm key
   have hBook : mbqcOriginalRosterInputKeysEquiv plans book = key := (mbqcOriginalRosterInputKeysEquiv plans).apply_symm_apply key
@@ -219,12 +221,12 @@ theorem protocolNativeGraphSourcePauliOnSeed_physicalFactors {O : Type*} [Fintyp
     rw [hClear]
     congr 1
     · funext z
-      unfold left
+      unfold leftArm left
       rw [hFbook.1,if_pos hYes]
       -- The same raw ciphertext map is used at every unused first reply word.
       exact congrArg (fun f => normalized (lift f z)) (hOp false)
     · funext z
-      unfold right
+      unfold rightArm right
       rw [hGbook.1,if_pos hYes]
       have h := hOp true
       unfold op at h

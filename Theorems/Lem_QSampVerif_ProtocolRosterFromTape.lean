@@ -59,6 +59,26 @@ theorem protocolRosterPlansFromTape_geometry (lam : ℕ) (C : TargetCircuit) (fi
     (protocolRosterPlansFromTape lam C first raw).map MBQCCopyPlan.dimensions = protocolPreparationGeometry lam C := by
   exact preparationRosterPlans_geometry _ _ _ _ _ _ (protocolPreparationRunTapes_length lam C first raw).symm
 
+private theorem mbqcPlans_columns_of_dimensions (plans : List MBQCCopyPlan) (ds : List MBQCDimensions)
+    (hGeo : plans.map MBQCCopyPlan.dimensions = ds) (hPos : ∀ d ∈ ds, 0 < d.2) :
+    ∀ i : Fin plans.length, 0 < plans[i].shape.columns := by
+  intro i
+  have hi : plans[i].dimensions ∈ ds := hGeo ▸ List.mem_map_of_mem (f := MBQCCopyPlan.dimensions) (List.getElem_mem i.isLt)
+  exact hPos _ hi
+
+/-- Every original graph copy has a last column, uniformly in the
+decoded private rank and color tape. -/
+theorem protocolRosterPlansFromTape_columns_pos (lam : ℕ) (C : TargetCircuit) (first : ℕ) (raw : Str) :
+    let plans := protocolRosterPlansFromTape lam C first raw
+    ∀ i : Fin plans.length, 0 < plans[i].shape.columns := by
+  intro plans
+  refine mbqcPlans_columns_of_dimensions plans (protocolPreparationGeometry lam C) (protocolRosterPlansFromTape_geometry lam C first raw) ?_
+  intro dims h
+  unfold protocolPreparationGeometry preparationGeometry at h
+  obtain ⟨k,_,hk⟩ := List.mem_flatMap.mp h
+  rw [List.eq_of_mem_replicate hk]
+  simp [PreparationTreeKind.dimensions]
+
 theorem protocolAuthLevel_positive (lam : ℕ) (C : TargetCircuit) :
     1 ≤ Nat.clog 3 ((protocolScale lam C.encode.length)^3) := by
   have hLog : 0 < Nat.clog 2 (C.encode.length+2) := Nat.clog_pos (by decide) (by omega)
