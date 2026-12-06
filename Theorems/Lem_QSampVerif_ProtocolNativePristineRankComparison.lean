@@ -92,7 +92,7 @@ theorem protocolNativePristineSourceTailValue_range_eventually
   have hLiteral := hBell lam C tape ((le_max_left _ _).trans hLam) P hP p rfl advice choose weight hWeight hRounds
   have hBound : |payoff (tape.drop (N*rspAttemptCoinWidth S p.security p.depth p.bits))| ≤
       pristineRangeConstant*(1+63*(p.modes.length : ℝ))^p.defect :=
-    hLiteral.2.trans_eq (by unfold pristineRangeConstant; ring)
+    hLiteral.2.1.trans_eq (by unfold pristineRangeConstant; ring)
   have hK : p.modes.length = (protocolPreparationPublicSetup lam C).side*(protocolPreparationPublicSetup lam C).side :=
     hValid.2.2.2.2.trans (congrArg (fun n : ℕ => n*n) hSizes.1.symm)
   have hDefect : p.defect = 8*μ := rfl

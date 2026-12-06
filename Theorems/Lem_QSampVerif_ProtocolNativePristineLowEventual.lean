@@ -67,7 +67,11 @@ theorem protocolNativePristineLowWindow_eventually
     let endpoint := protocolNativePristineLowValue (S := S) P p N hK reference (fun _ => 0) (fun _ => default) effect
     let constant := 4*(1+2*canonicalPreparationConstant)+6
     |averaged-endpoint| ≤ constant*Real.exp (-(μ : ℝ)) ∧
-      |endpoint| ≤ (constant+1)*(1+63*(K : ℝ))^p.defect := by
+      |endpoint| ≤ (constant+1)*(1+63*(K : ℝ))^p.defect ∧
+      ∀ (setupCoins : Fin N → NativeSourceSetupWithoutTags p.bits) (T : Finset (Fin K)) (f : ↥T → SourceDefectFamily),
+        T.card < p.defect → ∀ right,
+          nativeSourceCanonicalPristineReferenceMass (S := S) P p N hK setupCoins (fun _ => default)
+            reference (fun _ => 0) T f right ∈ Set.Icc 0 1 := by
   obtain ⟨νL,hLeft⟩ := protocolOriginalDiagnosticMoment_eventually hS hη hSecure hFrontPPT hFront reference false q
   obtain ⟨νR,hRight⟩ := protocolOriginalDiagnosticMoment_eventually hS hη hSecure hFrontPPT hFront reference true q
   obtain ⟨rate,hRate,hClock⟩ := protocolSourceClock_exp hFrontPPT hFront
@@ -200,7 +204,7 @@ theorem protocolNativePristineLowWindow_eventually
     linarith only [hDecay]
   have hCompare : |averaged-endpoint| ≤ constant*Real.exp (-(μ : ℝ)) :=
     hDifference.trans_le (hBound.1.trans hErrorScale)
-  refine ⟨hCompare,?_⟩
+  refine ⟨hCompare,?_,hBound.2.2⟩
   have hAve : |averaged| ≤ (1+63*(K : ℝ))^p.defect :=
     (congrArg (fun x : ℝ => |(Fintype.card Setup : ℝ)⁻¹*x|) hReadAverage).trans_le hBound.2.1
   have hConstant : 0 ≤ constant := by
